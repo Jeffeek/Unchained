@@ -52,6 +52,7 @@
   </Folder>
   <Folder Name="/src/Ooxml/Xlsx/">
     <Project Path="src/Unchained.Xlsx/Unchained.Xlsx.csproj" />
+    <Project Path="src/Unchained.Xlsx.Extensions/Unchained.Xlsx.Extensions.csproj" />
   </Folder>
   <Folder Name="/src/Pdf/">
     <Project Path="src/Unchained.Pdf.Rendering/Unchained.Pdf.Rendering.csproj" />
@@ -70,6 +71,7 @@
     <Project Path="tests/Unchained.Pptx.Tests/Unchained.Pptx.Tests.csproj" />
     <Project Path="tests/Unchained.Pptx.Tests.Shared/Unchained.Pptx.Tests.Shared.csproj" />
     <Project Path="tests/Unchained.Xlsx.Tests/Unchained.Xlsx.Tests.csproj" />
+    <Project Path="tests/Unchained.Xlsx.Extensions.Tests/Unchained.Xlsx.Extensions.Tests.csproj" />
     <Project Path="tests/Unchained.Studio.Tests/Unchained.Studio.Tests.csproj" />
   </Folder>
   <Folder Name="/tools/">

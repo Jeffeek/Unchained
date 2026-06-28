@@ -171,8 +171,8 @@ public sealed class PdfRenderer : IRenderer
             //   = [0,1,1,0,-cropLly, rawW+cropLlx]? Simplification: shift before rotate
             90 => [0, 1, 1, 0, -cropLly, cropLlx],
 
-            // 180°: (x,y) → pixel (rawW-(x-cropLlx), rawH-(y-cropLly))
-            180 => [-1, 0, 0, 1, rawW + cropLlx, cropLly],
+            // 180°: flip both axes around crop origin, then shift to pixel origin
+            180 => [-1, 0, 0, -1, rawW + cropLlx, rawH + cropLly],
 
             // 270° CW (= 90° CCW)
             270 => [0, -1, -1, 0, rawH + cropLly, rawW - cropLlx],

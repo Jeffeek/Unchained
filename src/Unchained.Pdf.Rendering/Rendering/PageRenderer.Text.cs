@@ -272,7 +272,6 @@ internal sealed partial class PageRenderer
         for (var i = 0; i + 1 < bytes.Length; i += 2)
         {
             var cid = (bytes[i] << 8) | bytes[i + 1];
-
             var gid = (uint)cid;
             if (info is { IdentityCidToGid: false, CidToGid: not null })
                 gid = info.CidToGid.TryGetValue(cid, out var mapped) ? (uint)mapped : 0;
@@ -286,6 +285,7 @@ internal sealed partial class PageRenderer
             if (gid != 0)
             {
                 GlyphsAttempted++;
+
                 var (px, py) = UToPixel(_gs.TextMatrix[4], _gs.TextMatrix[5] + _gs.TextRise);
                 if (_gs.ShouldFillText)
                 {
@@ -306,6 +306,8 @@ internal sealed partial class PageRenderer
                 if (_gs.ShouldClipText)
                     ClipGlyphOutline(ftFace, (int)px, (int)py);
             }
+            else
+                GlyphsSkipped++;
 
             // Advance from /W (glyph-space units, 1000 per em) → text-space.
             // CTM rotation is applied below via the 2D advance.

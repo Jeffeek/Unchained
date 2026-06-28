@@ -1,5 +1,4 @@
 using Shouldly;
-using Unchained.Drawing.Text;
 using Xunit;
 
 namespace Unchained.Drawing.Text.Tests;

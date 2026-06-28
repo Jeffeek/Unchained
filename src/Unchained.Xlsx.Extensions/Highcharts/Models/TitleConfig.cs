@@ -1,0 +1,14 @@
+namespace Unchained.Xlsx.Extensions.Highcharts.Models;
+
+/// <summary>Chart title.</summary>
+public class TitleConfig
+{
+    /// <summary>The display text of the chart title.</summary>
+    public string Text { get; set; } = string.Empty;
+
+    /// <summary>Whether the title is displayed.</summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>Title style (font family, size, color, etc.).</summary>
+    public StyleConfig? Style { get; set; }
+}

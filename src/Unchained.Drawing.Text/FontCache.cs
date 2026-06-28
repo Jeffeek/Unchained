@@ -58,7 +58,8 @@ internal sealed class FontCache : IDisposable
             ? $"{fontName}:{embeddedBytes.Length}"
             : fontName;
 
-        if (_fonts.TryGetValue(cacheKey, out var cached)) return (cached.Face, cached.HbFont);
+        if (_fonts.TryGetValue(cacheKey, out var cached))
+            return (cached.Face, cached.HbFont);
 
         var bytes = embeddedBytes is { Length: > 0 }
             ? embeddedBytes
