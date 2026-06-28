@@ -443,6 +443,7 @@ internal static partial class FormulaFunctions
         var noThousands = values.Count > 2 && FormulaEvaluator.ToBoolean(values[2]);
         if (noThousands)
             return Str(x.ToString("F" + decimals, CultureInfo.InvariantCulture));
+
         var fmt = "#,##0." + new string('0', decimals);
         return Str(x.ToString(fmt, CultureInfo.InvariantCulture));
     }

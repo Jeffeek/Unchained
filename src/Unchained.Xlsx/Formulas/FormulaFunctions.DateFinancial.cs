@@ -87,6 +87,7 @@ internal static partial class FormulaFunctions
             // End date 31 → 30 only if start date was also 31.
             if (day2 == 31 && d1.Day == 31) day2 = 30;
         }
+
         return Number((360 * (d2.Year - d1.Year)) + (30 * (d2.Month - d1.Month)) + (day2 - day1));
     }
 
