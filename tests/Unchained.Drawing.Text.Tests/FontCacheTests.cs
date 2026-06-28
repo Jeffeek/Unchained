@@ -1,10 +1,8 @@
 using Shouldly;
 using Unchained.Drawing.Text;
-using Unchained.Pdf.Tests.Helpers;
-using Unchained.Pdf.Tests.IntegrationTests;
 using Xunit;
 
-namespace Unchained.Pdf.Tests.UnitTests.Rendering;
+namespace Unchained.Drawing.Text.Tests;
 
 /// <summary>
 ///     Direct unit tests for <see cref="FontCache" /> — substitute-font selection across the Standard
@@ -12,8 +10,24 @@ namespace Unchained.Pdf.Tests.UnitTests.Rendering;
 ///     <see cref="FontCache.DiagnoseGlyphRender" /> success/failure summaries. Requires the FreeType2
 ///     native library; skipped when it is unavailable.
 /// </summary>
-public sealed class FontCacheTests : RendererTestBase
+public sealed class FontCacheTests
 {
+    private static bool FreeTypeAvailable()
+    {
+        try
+        {
+            using var probe = new FontCache();
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static void SkipIfNoFreeType() =>
+        Assert.SkipUnless(FreeTypeAvailable(), "FreeType2 native library not available at runtime.");
+
     [
         Theory,
         InlineData("Helvetica-Bold"),
@@ -62,7 +76,7 @@ public sealed class FontCacheTests : RendererTestBase
     {
         SkipIfNoFreeType();
 
-        var bytes = FontSubsystemTests.LoadBundledDejaVuBytesPublic();
+        var bytes = BundledFonts.DejaVuSansRegular();
         using var cache = new FontCache();
         var (face, _) = cache.GetFonts("Embedded+Font", bytes);
         face.ShouldNotBeNull();

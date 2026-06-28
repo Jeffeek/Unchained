@@ -5,7 +5,7 @@ using Unchained.Drawing;
 using Unchained.Drawing.Text.Extensions;
 using Xunit;
 
-namespace Unchained.Pdf.Tests.UnitTests.Rendering;
+namespace Unchained.Drawing.Text.Tests;
 
 /// <summary>
 ///     Branch coverage for <see cref="RasterBufferGlyphExtensions" />'s low-level

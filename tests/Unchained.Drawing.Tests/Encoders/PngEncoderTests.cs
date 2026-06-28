@@ -2,14 +2,23 @@ using Shouldly;
 using Unchained.Drawing;
 using Unchained.Drawing.Constants;
 using Unchained.Drawing.Encoders;
-using Unchained.Drawing.Primitives.Extensions;
-using Unchained.Pdf.Tests.Helpers;
 using Xunit;
 
-namespace Unchained.Pdf.Tests.UnitTests.Rendering;
+namespace Unchained.Drawing.Tests.Encoders;
 
 public sealed class PngEncoderTests
 {
+    /// <summary>The 8-byte PNG file signature (magic bytes).</summary>
+    private static readonly byte[] PngSignature = [137, 80, 78, 71, 13, 10, 26, 10];
+
+    /// <summary>Extracts the pixel width from a PNG byte array (IHDR bytes 16–19).</summary>
+    private static int PngWidth(byte[] png) =>
+        (png[16] << 24) | (png[17] << 16) | (png[18] << 8) | png[19];
+
+    /// <summary>Extracts the pixel height from a PNG byte array (IHDR bytes 20–23).</summary>
+    private static int PngHeight(byte[] png) =>
+        (png[20] << 24) | (png[21] << 16) | (png[22] << 8) | png[23];
+
     private static RasterBuffer SinglePixel(byte r, byte g, byte b)
     {
         var buf = new RasterBuffer(1, 1);
@@ -22,7 +31,7 @@ public sealed class PngEncoderTests
     {
         var png = PngEncoder.Encode(SinglePixel(255, 0, 0));
         png.Length.ShouldBeGreaterThan(8);
-        png[..8].ShouldBe(PdfTestConstants.PngSignature);
+        png[..8].ShouldBe(PngSignature);
     }
 
     [Fact]
@@ -31,7 +40,7 @@ public sealed class PngEncoderTests
         var png = PngEncoder.Encode(SinglePixel(0, 255, 0));
         // IHDR starts at byte 16 (after 8-byte sig + 4-byte len + 4-byte "IHDR")
         // Width is at bytes 16..19
-        var width = PdfTestConstants.PngWidth(png);
+        var width = PngWidth(png);
         width.ShouldBe(1);
     }
 
@@ -39,7 +48,7 @@ public sealed class PngEncoderTests
     public void Encode_1x1Buffer_IhdrContainsCorrectHeight()
     {
         var png = PngEncoder.Encode(SinglePixel(0, 0, 255));
-        var height = PdfTestConstants.PngHeight(png);
+        var height = PngHeight(png);
         height.ShouldBe(1);
     }
 
@@ -49,8 +58,8 @@ public sealed class PngEncoderTests
         var buf = new RasterBuffer(10, 20);
         buf.Clear();
         var png = PngEncoder.Encode(buf);
-        var width = PdfTestConstants.PngWidth(png);
-        var height = PdfTestConstants.PngHeight(png);
+        var width = PngWidth(png);
+        var height = PngHeight(png);
         width.ShouldBe(10);
         height.ShouldBe(20);
     }
@@ -82,7 +91,7 @@ public sealed class PngEncoderTests
         iendStart.ShouldBeGreaterThanOrEqualTo(0);
 
         var iendType = new[] { png[iendStart + 4], png[iendStart + 5], png[iendStart + 6], png[iendStart + 7] };
-        iendType.ShouldBe(PngConstants.IEND.ToUtf8Span().ToArray());
+        iendType.ShouldBe(System.Text.Encoding.ASCII.GetBytes(PngConstants.IEND));
     }
 
     [Fact]

@@ -72,8 +72,21 @@ internal static partial class FormulaFunctions
         var d1 = DateTimeSerializer.ToDateTime(Num(values, 0), false) ?? DateTime.MinValue;
         var d2 = DateTimeSerializer.ToDateTime(Num(values, 1), false) ?? DateTime.MinValue;
         var usa = values.Count > 2 && FormulaEvaluator.ToBoolean(values[2]);
-        var day1 = d1.Day == 31 || (!usa && d1.Day == 30) ? 30 : d1.Day;
-        var day2 = d2.Day == 31 ? (usa ? 30 : 31) : d2.Day;
+        var day1 = d1.Day;
+        var day2 = d2.Day;
+        if (usa)
+        {
+            // European: 30 or 31 → 30 for both dates.
+            if (day1 >= 30) day1 = 30;
+            if (day2 >= 30) day2 = 30;
+        }
+        else
+        {
+            // US method: start date 31 → 30.
+            if (day1 == 31) day1 = 30;
+            // End date 31 → 30 only if start date was also 31.
+            if (day2 == 31 && d1.Day == 31) day2 = 30;
+        }
         return Number((360 * (d2.Year - d1.Year)) + (30 * (d2.Month - d1.Month)) + (day2 - day1));
     }
 

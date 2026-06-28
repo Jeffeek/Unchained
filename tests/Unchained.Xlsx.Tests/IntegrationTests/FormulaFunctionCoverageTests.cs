@@ -189,12 +189,13 @@ public class FormulaFunctionCoverageTests
     [Fact]
     public void Skew_And_TrimMean()
     {
-        Num("=TRIMMEAN(A1:A6,0.5)", Fill)!.Value.ShouldBe(3.5, 1e-9);
+        // TRIMMEAN({1..10}, 0.2) removes 2 from each side → {3..8} → avg = 5.5
+        Num("=TRIMMEAN(A1:A10,0.2)", Fill)!.Value.ShouldBe(5.5, 1e-9);
         Num("=SKEW(A1:A6)", Fill).ShouldNotBeNull();
 
         static void Fill(Worksheet s)
         {
-            for (var i = 1; i <= 6; i++) s.SetValue(i, 1, i);
+            for (var i = 1; i <= 10; i++) s.SetValue(i, 1, i);
         }
     }
 

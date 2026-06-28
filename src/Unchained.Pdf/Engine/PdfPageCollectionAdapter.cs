@@ -104,7 +104,7 @@ internal sealed class PdfPageAdapter(PdfDictionary page, int pageNumber, PdfDocu
 
     /// <inheritdoc />
     public IReadOnlyList<TextSpan> GetTextSpans() =>
-        TextExtractor.Extract(GetContentOperators(), PageFontResolver.ResolveFontNames(page, core));
+        TextExtractor.Extract(GetContentOperators(), PageFontResolver.ResolveFontNames(page, core), PageFontResolver.GetToUnicodeMaps(page, core));
 
     /// <inheritdoc />
     public string ExtractText() =>

@@ -4,7 +4,7 @@ using Unchained.Drawing.Text;
 using Unchained.Drawing.Text.Extensions;
 using Xunit;
 
-namespace Unchained.Pdf.Tests.UnitTests.Rendering;
+namespace Unchained.Drawing.Text.Tests;
 
 /// <summary>
 ///     Unit tests for <see cref="GlyphFace" /> and <see cref="RasterBufferGlyphExtensions" />
