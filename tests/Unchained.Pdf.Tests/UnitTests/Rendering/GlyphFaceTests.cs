@@ -22,8 +22,17 @@ public sealed class GlyphFaceTests : IDisposable
         try
         {
             _cache = new FontCache();
-            // Touch a face to confirm the native library actually loads.
-            _ = _cache.GetFace("Helvetica");
+            // Touch the bundled DejaVu Sans to confirm the native library loads.
+            byte[] bytes;
+            using (var stream = typeof(GlyphFaceTests).Assembly.GetManifestResourceStream("Unchained.Drawing.Text.Fonts.DejaVuSans-Regular.ttf")
+                                ?? throw new InvalidOperationException("DejaVuSans-Regular not found"))
+            using (var ms = new MemoryStream())
+            {
+                stream.CopyTo(ms);
+                bytes = ms.ToArray();
+            }
+
+            _cache.GetFace("DejaVuSans", bytes);
             _available = true;
         }
         catch
@@ -37,8 +46,20 @@ public sealed class GlyphFaceTests : IDisposable
     private void SkipIfNoFreeType() =>
         Assert.SkipUnless(_available, "FreeType2 native library not available at runtime.");
 
-    // Loads the substitute DejaVu Sans face (Helvetica → DejaVuSans-Regular).
-    private GlyphFace Face() => _cache!.GetFace("Helvetica");
+    private GlyphFace Face()
+    {
+        SkipIfNoFreeType();
+        byte[] bytes;
+        using (var stream = typeof(GlyphFaceTests).Assembly.GetManifestResourceStream("Unchained.Drawing.Text.Fonts.DejaVuSans-Regular.ttf")
+                            ?? throw new InvalidOperationException("DejaVuSans-Regular not found"))
+        using (var ms = new MemoryStream())
+        {
+            stream.CopyTo(ms);
+            bytes = ms.ToArray();
+        }
+
+        return _cache!.GetFace("DejaVuSans", bytes);
+    }
 
     [Fact]
     public void UnitsPerEm_IsPositive()
@@ -184,7 +205,8 @@ public sealed class GlyphFaceTests : IDisposable
         for (var x = 0; x < 80; x++)
         {
             var (r, g, b) = buffer.GetPixelRgb(x, y);
-            if (r <= 150 || g >= 120 || b >= 120) continue;
+            // Color dominance: red is dominant and notably brighter than green/blue.
+            if (r <= g + 80 || r <= b + 80) continue;
 
             redFound = true;
             break;

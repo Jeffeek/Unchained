@@ -55,7 +55,7 @@ internal static class CsvExporter
                 CellType.Boolean => cell.GetBoolean() == true ? options.TrueValue : options.FalseValue,
                 CellType.Error => cell.GetError()?.ToLiteral() ?? string.Empty,
                 CellType.Number => FormatNumber(cell, options),
-                CellType.Formula => cell.GetString() ?? FormatNumber(cell, options),
+                CellType.Formula => cell.GetString() ?? FormatNumber(cell, options) ?? cell.Formula ?? string.Empty,
                 _ => string.Empty
             };
 

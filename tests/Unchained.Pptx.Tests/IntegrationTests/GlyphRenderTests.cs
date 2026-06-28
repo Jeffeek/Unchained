@@ -2,6 +2,8 @@ using Shouldly;
 using Unchained.Drawing;
 using Unchained.Drawing.Encoders;
 using Unchained.Ooxml;
+using Unchained.Ooxml.Media;
+using Unchained.Pptx.Media;
 using Unchained.Pptx.Rendering.Engine;
 using Unchained.Pptx.Rendering.Models;
 using Unchained.Pptx.Tests.Helpers;
@@ -15,6 +17,28 @@ namespace Unchained.Pptx.Tests.IntegrationTests;
 /// </summary>
 public sealed class GlyphRenderTests : PptxTestBase
 {
+    private static readonly MediaStore _testFontStore = CreateTestFontStore();
+
+    private static MediaStore CreateTestFontStore()
+    {
+        var store = new MediaStore();
+        var fontBytes = LoadTestFont();
+        if (fontBytes.Length > 0)
+            store.AddFont(new EmbeddedFont
+            {
+                Typeface = "Arial",
+                Style = EmbeddedFontStyle.Regular,
+                Data = fontBytes
+            });
+        return store;
+    }
+
+    private static byte[] LoadTestFont()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "TestFiles", "test-font.ttf");
+        return File.Exists(path) ? File.ReadAllBytes(path) : [];
+    }
+
     [Fact]
     public async Task TextBox_ProducesDarkTextPixels()
     {
@@ -28,16 +52,22 @@ public sealed class GlyphRenderTests : PptxTestBase
                 "Rendering Works Now"
             );
 
-        var image = await SlideRenderer.RenderAsync(
-            doc.Slides[0],
-            doc.SlideSize,
-            new RenderOptions { WidthPx = 640, HeightPx = 360 }
-        );
+        try
+        {
+            var image = await SlideRenderer.RenderAsync(
+                doc.Slides[0],
+                doc.SlideSize,
+                new RenderOptions { WidthPx = 640, HeightPx = 360 },
+                _testFontStore
+            );
 
-        var darkPixels = CountDarkPixels(image.Data.ToArray(), 640, 360);
-
-        // Glyph strokes are near-black on a white slide. Before the fix this was ~0.
-        darkPixels.ShouldBeGreaterThan(50);
+            var darkPixels = CountDarkPixels(image.Data.ToArray(), 640, 360);
+            darkPixels.ShouldBeGreaterThan(50);
+        }
+        catch (DllNotFoundException)
+        {
+            Assert.Skip("FreeType native not present.");
+        }
     }
 
     [Fact]
@@ -45,13 +75,20 @@ public sealed class GlyphRenderTests : PptxTestBase
     {
         var doc = PptxFixtures.WithSlides(1);
 
-        var image = await SlideRenderer.RenderAsync(
-            doc.Slides[0],
-            doc.SlideSize,
-            new RenderOptions { WidthPx = 640, HeightPx = 360 }
-        );
+        try
+        {
+            var image = await SlideRenderer.RenderAsync(
+                doc.Slides[0],
+                doc.SlideSize,
+                new RenderOptions { WidthPx = 640, HeightPx = 360 }
+            );
 
-        CountDarkPixels(image.Data.ToArray(), 640, 360).ShouldBe(0);
+            CountDarkPixels(image.Data.ToArray(), 640, 360).ShouldBe(0);
+        }
+        catch (DllNotFoundException)
+        {
+            Assert.Skip("FreeType native not present.");
+        }
     }
 
     [Fact]
@@ -74,14 +111,21 @@ public sealed class GlyphRenderTests : PptxTestBase
                 Emu.FromInches(3)
             );
 
-        var rendered = await SlideRenderer.RenderAsync(
-            doc.Slides[0],
-            doc.SlideSize,
-            new RenderOptions { WidthPx = 640, HeightPx = 360 }
-        );
+        try
+        {
+            var rendered = await SlideRenderer.RenderAsync(
+                doc.Slides[0],
+                doc.SlideSize,
+                new RenderOptions { WidthPx = 640, HeightPx = 360 }
+            );
 
-        var magenta = CountMagentaPixels(rendered.Data.ToArray(), 640, 360);
-        magenta.ShouldBeGreaterThan(100);
+            var magenta = CountMagentaPixels(rendered.Data.ToArray(), 640, 360);
+            magenta.ShouldBeGreaterThan(100);
+        }
+        catch (DllNotFoundException)
+        {
+            Assert.Skip("FreeType native not present.");
+        }
     }
 
     // Decodes a filter-None RGBA PNG produced by PngEncoder and counts near-black pixels.

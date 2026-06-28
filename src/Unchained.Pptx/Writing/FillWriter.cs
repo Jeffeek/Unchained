@@ -107,7 +107,7 @@ internal static class FillWriter
         {
             var blip = new XElement(DmlNames.Blip);
             if (!string.IsNullOrEmpty(picture.Image.RelationshipId))
-                blip.Add(new XAttribute(PmlNames.RelationshipId, picture.Image.RelationshipId));
+                blip.Add(new XAttribute(PmlNames.RelationshipEmbed, picture.Image.RelationshipId));
             blipFill.Add(blip);
         }
 

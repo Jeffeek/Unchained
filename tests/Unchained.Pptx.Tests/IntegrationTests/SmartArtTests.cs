@@ -44,7 +44,7 @@ public sealed class SmartArtTests : PptxTestBase
         var smartArt = doc.Slides.SelectMany(static s => s.Shapes).OfType<SmartArtShape>().First();
 
         smartArt.Nodes.ShouldNotBeEmpty("the diagram has text nodes");
-        // The sample's diagram contains a node reading "Smart Art" (with leading space in source).
+        // The sample's diagram contains a node reading " Smart Art" (with leading space in source).
         smartArt.GetAllText().ShouldContain("Smart Art");
     }
 
@@ -104,7 +104,7 @@ public sealed class SmartArtTests : PptxTestBase
             .GetAllText();
 
         reloadedText.ShouldContain("Edited Node");
-        reloadedText.ShouldNotContain("Smart Art");
+        reloadedText.ShouldNotContain(" Smart Art");
     }
 
     private static SmartArtNode? FindNodeWithText(IEnumerable<SmartArtNode> nodes, string contains)

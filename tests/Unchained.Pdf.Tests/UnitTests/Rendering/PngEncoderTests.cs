@@ -56,6 +56,24 @@ public sealed class PngEncoderTests
     }
 
     [Fact]
+    public void Encode_256x128Buffer_IHDRBytesAreCorrect()
+    {
+        var buf = new RasterBuffer(256, 128);
+        buf.Clear(128, 128, 128);
+        var png = PngEncoder.Encode(buf);
+        // IHDR width at bytes 16..19 = [0, 0, 1, 0] (256 = 0x0100)
+        png[16].ShouldBe((byte)0);
+        png[17].ShouldBe((byte)0);
+        png[18].ShouldBe((byte)1);
+        png[19].ShouldBe((byte)0);
+        // IHDR height at bytes 20..23 = [0, 0, 0, 128] (128 = 0x80)
+        png[20].ShouldBe((byte)0);
+        png[21].ShouldBe((byte)0);
+        png[22].ShouldBe((byte)0);
+        png[23].ShouldBe((byte)128);
+    }
+
+    [Fact]
     public void Encode_Buffer_EndsWithIENDChunk()
     {
         var png = PngEncoder.Encode(SinglePixel(128, 128, 128));

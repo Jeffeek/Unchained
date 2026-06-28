@@ -75,7 +75,7 @@ public sealed class HtmlExportRichTests : PptxTestBase
         shape.Line.SetSolid(ColorSpec.FromRgb(0, 0, 0), 2);
 
         var html = await WriteAndReadAsync(doc);
-        html.ShouldContain("border:");
+        html.ShouldContain("border:2.0px solid rgb(0,0,0)");
     }
 
     [Fact]

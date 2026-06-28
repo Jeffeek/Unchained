@@ -42,19 +42,27 @@ public sealed class RenderingTests : PptxTestBase
     }
 
     // ── Rendering (requires FreeType2 native DLLs via fetch-natives) ──
-    // If FreeType2 is not present, these tests throw DllNotFoundException and fail —
-    // the same behaviour as Unchained.Pdf.Tests rendering tests.
-    // Run scripts/FetchNatives/fetch-natives.{ps1,sh} before executing.
+    // Wrap in try/catch for graceful skip when native DLLs are missing.
+
+    private static async Task<T> RenderSafe<T>(Func<Task<T>> render)
+    {
+        try { return await render(); }
+        catch (DllNotFoundException)
+        {
+            Assert.Skip("FreeType native not present (run scripts/FetchNatives/fetch-natives).");
+            return default!;
+        }
+    }
 
     [Fact]
     public async Task RenderSlide_BlankSlide_ProducesNonEmptyData()
     {
         var doc = PptxFixtures.WithSlides(1);
-        var image = await SlideRenderer.RenderAsync(
+        var image = await RenderSafe(async () => await SlideRenderer.RenderAsync(
             doc.Slides[0],
             doc.SlideSize,
             new RenderOptions { WidthPx = 320, HeightPx = 180 }
-        );
+        ));
 
         image.Data.IsEmpty.ShouldBeFalse();
         image.Data.Length.ShouldBeGreaterThan(0);
@@ -64,11 +72,11 @@ public sealed class RenderingTests : PptxTestBase
     public async Task RenderSlide_OutputIsPng()
     {
         var doc = PptxFixtures.WithSlides(1);
-        var image = await SlideRenderer.RenderAsync(
+        var image = await RenderSafe(async () => await SlideRenderer.RenderAsync(
             doc.Slides[0],
             doc.SlideSize,
             new RenderOptions { WidthPx = 320, HeightPx = 180 }
-        );
+        ));
 
         // PNG magic bytes: 89 50 4E 47
         var bytes = image.Data.Span;
@@ -82,11 +90,11 @@ public sealed class RenderingTests : PptxTestBase
     public async Task RenderSlide_DimensionsMatchOptions()
     {
         var doc = PptxFixtures.WithSlides(1);
-        var image = await SlideRenderer.RenderAsync(
+        var image = await RenderSafe(async () => await SlideRenderer.RenderAsync(
             doc.Slides[0],
             doc.SlideSize,
             new RenderOptions { WidthPx = 640, HeightPx = 360 }
-        );
+        ));
 
         image.WidthPx.ShouldBe(640);
         image.HeightPx.ShouldBe(360);
@@ -105,11 +113,11 @@ public sealed class RenderingTests : PptxTestBase
                 "Hello Renderer"
             );
 
-        var image = await SlideRenderer.RenderAsync(
+        var image = await RenderSafe(async () => await SlideRenderer.RenderAsync(
             doc.Slides[0],
             doc.SlideSize,
             new RenderOptions { WidthPx = 320, HeightPx = 180 }
-        );
+        ));
 
         image.Data.Length.ShouldBeGreaterThan(100);
     }
@@ -128,11 +136,11 @@ public sealed class RenderingTests : PptxTestBase
             );
         shape.Fill.SetSolid(ColorSpec.FromRgb(0, 112, 192));
 
-        var image = await SlideRenderer.RenderAsync(
+        var image = await RenderSafe(async () => await SlideRenderer.RenderAsync(
             doc.Slides[0],
             doc.SlideSize,
             new RenderOptions { WidthPx = 320, HeightPx = 180 }
-        );
+        ));
 
         image.Data.Length.ShouldBeGreaterThan(0);
     }
@@ -141,10 +149,10 @@ public sealed class RenderingTests : PptxTestBase
     public async Task RenderAllAsync_FiveSlides_ReturnsFiveImages()
     {
         var doc = PptxFixtures.WithSlides(5);
-        var images = await SlideRenderer.RenderAllAsync(
+        var images = await RenderSafe(async () => await SlideRenderer.RenderAllAsync(
             doc,
             new RenderOptions { WidthPx = 320, HeightPx = 180 }
-        );
+        ));
 
         images.Length.ShouldBe(5);
         foreach (var img in images)
@@ -155,10 +163,10 @@ public sealed class RenderingTests : PptxTestBase
     public async Task RenderAllAsync_AllImagesArePng()
     {
         var doc = PptxFixtures.WithSlides(3);
-        var images = await SlideRenderer.RenderAllAsync(
+        var images = await RenderSafe(async () => await SlideRenderer.RenderAllAsync(
             doc,
             new RenderOptions { WidthPx = 160, HeightPx = 90 }
-        );
+        ));
 
         foreach (var img in images)
         {
@@ -171,10 +179,10 @@ public sealed class RenderingTests : PptxTestBase
     public async Task RenderAllAsync_EmptyPresentation_ReturnsEmpty()
     {
         var doc = new PresentationProcessor().CreateBlank();
-        var images = await SlideRenderer.RenderAllAsync(
+        var images = await RenderSafe(async () => await SlideRenderer.RenderAllAsync(
             doc,
             new RenderOptions { WidthPx = 320, HeightPx = 180 }
-        );
+        ));
 
         images.Length.ShouldBe(0);
     }
@@ -183,11 +191,11 @@ public sealed class RenderingTests : PptxTestBase
     public async Task RenderSlide_BmpFormat_ProducesBmpBytesAndLabel()
     {
         var doc = PptxFixtures.WithSlides(1);
-        var image = await SlideRenderer.RenderAsync(
+        var image = await RenderSafe(async () => await SlideRenderer.RenderAsync(
             doc.Slides[0],
             doc.SlideSize,
             new RenderOptions { WidthPx = 64, HeightPx = 48, Format = RenderImageFormat.Bmp }
-        );
+        ));
 
         image.Format.ShouldBe(RenderImageFormat.Bmp);
         var bytes = image.Data.Span;
@@ -199,11 +207,11 @@ public sealed class RenderingTests : PptxTestBase
     public async Task RenderSlide_JpegFormat_ProducesJpegBytesAndLabel()
     {
         var doc = PptxFixtures.WithSlides(1);
-        var image = await SlideRenderer.RenderAsync(
+        var image = await RenderSafe(async () => await SlideRenderer.RenderAsync(
             doc.Slides[0],
             doc.SlideSize,
             new RenderOptions { WidthPx = 64, HeightPx = 48, Format = RenderImageFormat.Jpeg }
-        );
+        ));
 
         image.Format.ShouldBe(RenderImageFormat.Jpeg);
         var bytes = image.Data.Span;

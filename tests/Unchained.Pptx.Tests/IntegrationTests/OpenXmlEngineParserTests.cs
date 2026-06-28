@@ -5,6 +5,7 @@ using Unchained.Drawing.Encoders;
 using Unchained.Ooxml;
 using Unchained.Ooxml.Charts;
 using Unchained.Pptx.Comments;
+using Unchained.Pptx.Core;
 using Unchained.Pptx.Models;
 using Unchained.Pptx.Models.Shapes;
 using Unchained.Pptx.Models.Themes;
@@ -338,7 +339,7 @@ public sealed class OpenXmlEngineParserTests : PptxTestBase
         // A DOCX/XLSX OOXML package is a valid zip but not a presentation — the engine recognises
         // the format mismatch and the parser surfaces a PptxException (and disposes the engine).
         var fakeWord = BuildMinimalWordPackage();
-        await Should.ThrowAsync<Exception>(async () =>
+        await Should.ThrowAsync<PptxException>(async () =>
             await Processor.LoadAsync(fakeWord, new OpenOptions { UseOpenXmlEngine = true })
         );
     }

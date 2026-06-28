@@ -17,12 +17,11 @@ public sealed class RealPptxDocumentTests : PptxTestBase
     private static string FilePath(string name) =>
         Path.Combine(TestFilesDir, name);
 
-    private static bool Exists(string name) => File.Exists(FilePath(name));
-
     [Fact]
     public async Task Simple_LoadsWithoutException()
     {
-        if (!Exists("simple.pptx")) return; // skip gracefully
+        var path = FilePath("simple.pptx");
+        Assert.SkipUnless(File.Exists(path), "sample missing: simple.pptx");
 
         await using var stream = File.OpenRead(FilePath("simple.pptx"));
         var doc = await Processor.LoadAsync(stream);
@@ -33,7 +32,8 @@ public sealed class RealPptxDocumentTests : PptxTestBase
     [Fact]
     public async Task Simple_RoundTrip_PreservesSlideCount()
     {
-        if (!Exists("simple.pptx")) return;
+        var path = FilePath("simple.pptx");
+        Assert.SkipUnless(File.Exists(path), "sample missing: simple.pptx");
 
         await using var stream = File.OpenRead(FilePath("simple.pptx"));
         var doc = await Processor.LoadAsync(stream);
@@ -46,7 +46,8 @@ public sealed class RealPptxDocumentTests : PptxTestBase
     [Fact]
     public async Task Multipage_HasExpectedSlideCount()
     {
-        if (!Exists("multipage.pptx")) return;
+        var path = FilePath("multipage.pptx");
+        Assert.SkipUnless(File.Exists(path), "sample missing: multipage.pptx");
 
         await using var stream = File.OpenRead(FilePath("multipage.pptx"));
         var doc = await Processor.LoadAsync(stream);
@@ -56,7 +57,8 @@ public sealed class RealPptxDocumentTests : PptxTestBase
     [Fact]
     public async Task WithTables_ContainsTableShape()
     {
-        if (!Exists("with-tables.pptx")) return;
+        var path = FilePath("with-tables.pptx");
+        Assert.SkipUnless(File.Exists(path), "sample missing: with-tables.pptx");
 
         await using var stream = File.OpenRead(FilePath("with-tables.pptx"));
         var doc = await Processor.LoadAsync(stream);
@@ -69,7 +71,8 @@ public sealed class RealPptxDocumentTests : PptxTestBase
     [Fact]
     public async Task WithImages_ContainsPictureShape()
     {
-        if (!Exists("with-images.pptx")) return;
+        var path = FilePath("with-images.pptx");
+        Assert.SkipUnless(File.Exists(path), "sample missing: with-images.pptx");
 
         await using var stream = File.OpenRead(FilePath("with-images.pptx"));
         var doc = await Processor.LoadAsync(stream);
@@ -82,7 +85,8 @@ public sealed class RealPptxDocumentTests : PptxTestBase
     [Fact]
     public async Task AnyPptx_GetAllText_DoesNotThrow()
     {
-        if (!Exists("simple.pptx")) return;
+        var path = FilePath("simple.pptx");
+        Assert.SkipUnless(File.Exists(path), "sample missing: simple.pptx");
 
         await using var stream = File.OpenRead(FilePath("simple.pptx"));
         var doc = await Processor.LoadAsync(stream);

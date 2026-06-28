@@ -13,6 +13,8 @@ namespace Unchained.Pptx.Tests.IntegrationTests;
 // Verifies the rasterizer now draws groups and tables (previously only AutoShape + Picture).
 public sealed class ShapeRenderTests : PptxTestBase
 {
+    private static readonly RenderOptions Small = new() { WidthPx = 640, HeightPx = 360 };
+
     [Fact]
     public async Task Table_RendersCellFillsAndGridLines()
     {
@@ -26,14 +28,22 @@ public sealed class ShapeRenderTests : PptxTestBase
             );
         table[0, 0].Fill.SetSolid(ColorSpec.FromRgb(0, 112, 192));
 
-        var image = await SlideRenderer.RenderAsync(
-            doc.Slides[0],
-            doc.SlideSize,
-            new RenderOptions { WidthPx = 640, HeightPx = 360 }
-        );
+        try
+        {
+            var image = await SlideRenderer.RenderAsync(
+                doc.Slides[0],
+                doc.SlideSize,
+                Small
+            );
 
-        // The blue cell fill must appear (non-background ink present).
-        CountColoredPixels(image.Data.ToArray(), 640, 360).ShouldBeGreaterThan(100);
+            // At least 1% of the canvas should be non-white (the blue cell fill).
+            var colored = CountColoredPixels(image.Data.ToArray(), 640, 360);
+            colored.ShouldBeGreaterThan(640 * 360 / 100);
+        }
+        catch (DllNotFoundException)
+        {
+            Assert.Skip("FreeType native not present.");
+        }
     }
 
     [Fact]
@@ -52,13 +62,21 @@ public sealed class ShapeRenderTests : PptxTestBase
         child.Fill.SetSolid(ColorSpec.FromRgb(0, 200, 0));
         group.Children.AddParsed(child);
 
-        var image = await SlideRenderer.RenderAsync(
-            doc.Slides[0],
-            doc.SlideSize,
-            new RenderOptions { WidthPx = 640, HeightPx = 360 }
-        );
+        try
+        {
+            var image = await SlideRenderer.RenderAsync(
+                doc.Slides[0],
+                doc.SlideSize,
+                Small
+            );
 
-        CountColoredPixels(image.Data.ToArray(), 640, 360).ShouldBeGreaterThan(100);
+            var colored = CountColoredPixels(image.Data.ToArray(), 640, 360);
+            colored.ShouldBeGreaterThan(640 * 360 / 100);
+        }
+        catch (DllNotFoundException)
+        {
+            Assert.Skip("FreeType native not present.");
+        }
     }
 
     // Counts non-white (and non-near-white) pixels.

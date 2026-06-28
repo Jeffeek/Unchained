@@ -283,7 +283,8 @@ internal static partial class FormulaFunctions
 
         var mean = nums.Average();
         var n = (double)nums.Count;
-        var s = Math.Pow(nums.Sum(x => Math.Pow(x - mean, 3)) / n, 1.0 / 3.0);
+        var sumCubed = nums.Sum(x => Math.Pow(x - mean, 3));
+        var s = Math.Sign(sumCubed) * Math.Pow(Math.Abs(sumCubed / n), 1.0 / 3.0);
         return s == 0 ? Number(0) : Number(n * nums.Average(x => Math.Pow((x - mean) / s, 3)));
     }
 
@@ -294,7 +295,7 @@ internal static partial class FormulaFunctions
 
         var percent = Math.Clamp(Num(values, 1), 0, 1);
         var count = (int)Math.Round(nums.Count * percent);
-        if (count * 2 >= nums.Count) return FormulaValue.FromError(CellError.Number);
+        if (count * 2 > nums.Count) return FormulaValue.FromError(CellError.Number);
 
         nums.Sort();
         return Number(nums[count..^count].Average());
@@ -419,7 +420,7 @@ internal static partial class FormulaFunctions
             start = pos + delimiter.Length;
         }
 
-        return Str(string.Empty);
+        return Str(text);
     }
 
     private static FormulaValue Dollar(IReadOnlyList<FormulaValue> values)
@@ -427,7 +428,8 @@ internal static partial class FormulaFunctions
         var x = Num(values, 0);
         var decimals = values.Count > 1 ? (int)Num(values, 1) : 2;
         decimals = Math.Clamp(decimals, 0, 10);
-        return Str("$" + x.ToString("F" + decimals, CultureInfo.InvariantCulture));
+        var fmt = "$#,##0." + new string('0', decimals);
+        return Str(x.ToString(fmt, CultureInfo.InvariantCulture));
     }
 
     private static FormulaValue Fixed(IReadOnlyList<FormulaValue> values)
@@ -436,10 +438,13 @@ internal static partial class FormulaFunctions
         var decimals = values.Count > 1 ? (int)Num(values, 1) : 2;
         decimals = Math.Clamp(decimals, 0, 30);
         var thousands = values.Count > 2 && FormulaEvaluator.ToBoolean(values[2]);
+        if (thousands)
+        {
+            var fmt = "#,##0." + new string('0', decimals);
+            return Str(x.ToString(fmt, CultureInfo.CurrentCulture));
+        }
         var formatted = x.ToString("F" + decimals, CultureInfo.InvariantCulture);
-        return thousands && decimals < 15
-            ? Str(string.Join(",", formatted.Split('.')))
-            : Str(formatted);
+        return Str(formatted);
     }
 
     // ── Utility helpers ─────────────────────────────────────────────────────────

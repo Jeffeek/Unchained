@@ -41,7 +41,7 @@ public sealed class ShapeTests : PptxTestBase
             Emu.FromInches(1),
             Emu.FromInches(1)
         );
-        shape.ShapeId.ShouldBeGreaterThan(0u);
+        shape.ShapeId.ShouldBe(2u);
     }
 
     [Fact]

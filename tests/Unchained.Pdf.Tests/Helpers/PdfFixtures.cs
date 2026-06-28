@@ -498,7 +498,13 @@ internal static class PdfFixtures
         BuildWithDuplicateFontStreams(fontData);
 
     private static string EscapeString(string s) =>
-        s.Replace("\\", @"\\").Replace("(", "\\(").Replace(")", "\\)");
+        s
+            .Replace("\\", @"\\")
+            .Replace("(", "\\(")
+            .Replace(")", "\\)")
+            .Replace("\r", "\\r")
+            .Replace("\t", "\\t")
+            .Replace("\0", "\\0");
 
     /// <summary>
     ///     Generates a single-page PDF whose page paints a vertical black→white axial shading
@@ -1241,67 +1247,8 @@ internal static class PdfFixtures
         return Encoding.Latin1.GetBytes(sb.ToString());
     }
 
-    private static byte[] BuildWithOutlines(IEnumerable<(string title, int page)> bookmarks)
-    {
-        var bms = bookmarks.ToList();
-        var sb = new StringBuilder();
-        const int pageCount = 2;
-
-        Ln(sb, "%PDF-1.7");
-        Ln(sb, "%\xE2\xE3\xCF\xD3");
-
-        // Object 1 — Catalog (with /Outlines)
-        Ln(sb, "1 0 obj");
-        Ln(sb, "<< /Type /Catalog /Pages 2 0 R /Outlines 3 0 R >>");
-        Ln(sb, "endobj");
-
-        // Object 2 — Pages
-        Ln(sb, "2 0 obj");
-        Ln(sb, "<< /Type /Pages /Kids [5 0 R 6 0 R] /Count 2 >>");
-        Ln(sb, "endobj");
-
-        // Object 3 — Outlines root
-        // Items start at object 4
-        var itemCount = bms.Count;
-        var firstRef = itemCount > 0 ? "4 0 R" : "null";
-        var lastRef = itemCount > 0 ? $"{3 + itemCount} 0 R" : "null";
-        Ln(sb, "3 0 obj");
-        Ln(sb, $"<< /Type /Outlines /Count {itemCount} /First {firstRef} /Last {lastRef} >>");
-        Ln(sb, "endobj");
-
-        // ReSharper disable once GrammarMistakeInComment
-        // Objects 4..(3+N) — outline items
-        for (var i = 0; i < bms.Count; i++)
-        {
-            var num = 4 + i;
-            var (title, pageNum) = bms[i];
-            var pageObjNum = pageNum == 1 ? 5 : 6;
-            var prev = i > 0 ? $" /Prev {num - 1} 0 R" : string.Empty;
-            var next = i < bms.Count - 1 ? $" /Next {num + 1} 0 R" : string.Empty;
-            Ln(sb, $"{num} 0 obj");
-            Ln(sb, $"<< /Title ({EscapeString(title)}) /Parent 3 0 R /Dest [{pageObjNum} 0 R /Fit]{prev}{next} >>");
-            Ln(sb, "endobj");
-        }
-
-        // Page objects
-        var page1ObjNum = 4 + bms.Count;
-        Ln(sb, $"{page1ObjNum} 0 obj");
-        Ln(sb, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] >>");
-        Ln(sb, "endobj");
-
-        var page2ObjNum = page1ObjNum + 1;
-        Ln(sb, $"{page2ObjNum} 0 obj");
-        Ln(sb, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] >>");
-        Ln(sb, "endobj");
-
-        // Fix Pages /Kids to use correct page object numbers
-        // We need to re-write object 2 at the actual page object numbers.
-        // Since we built it above with [5 0 R 6 0 R] but actual numbers depend on bm count,
-        // rebuild the whole thing with correct numbers.
-        _ = pageCount; // avoid unused warning
-
-        return BuildWithOutlinesFinal(bms);
-    }
+    private static byte[] BuildWithOutlines(IEnumerable<(string title, int page)> bookmarks) =>
+        BuildWithOutlinesFinal(bookmarks.ToList());
 
     private static byte[] BuildWithOutlinesFinal(IReadOnlyList<(string title, int page)> bms)
     {

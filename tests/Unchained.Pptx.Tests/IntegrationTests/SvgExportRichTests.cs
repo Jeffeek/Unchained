@@ -74,6 +74,19 @@ public sealed class SvgExportRichTests : PptxTestBase
     }
 
     [Fact]
+    public async Task ImplicitNoFillShape_EmitsFillNone()
+    {
+        // A freshly created shape has Fill.Type = None by default (never called SetNone).
+        // The SVG exporter should emit fill="none", not a default color.
+        var doc = PptxFixtures.WithSlides(1);
+        doc.Slides[0]
+            .Shapes.AddShape(AutoShapeType.Rectangle, Emu.FromInches(1), Emu.FromInches(1), Emu.FromInches(2), Emu.FromInches(1));
+
+        var svg = await ExportFirstAsync(doc);
+        svg.ShouldContain("fill=\"none\"");
+    }
+
+    [Fact]
     public async Task EmbeddedPicture_EmitsImageElementWithDataUri()
     {
         var doc = PptxFixtures.WithSlides(1);

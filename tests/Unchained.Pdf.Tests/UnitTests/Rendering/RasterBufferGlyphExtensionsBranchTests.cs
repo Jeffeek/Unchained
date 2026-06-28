@@ -142,7 +142,10 @@ public sealed class RasterBufferGlyphExtensionsBranchTests
     {
         var buffer = new RasterBuffer(8, 4);
         buffer.Clear();
-        var pixels = new byte[] { 0b11110000, 0b00001111 };
+        // Asymmetric data: row 0 = all dark (0xFF), row 1 = all light (0x00).
+        // With negative pitch, data row 0 maps to the BOTTOM of the glyph,
+        // data row 1 maps to the TOP of the glyph.
+        var pixels = new byte[] { 0xFF, 0x00 };
         Blit(
             buffer,
             0,
@@ -153,7 +156,8 @@ public sealed class RasterBufferGlyphExtensionsBranchTests
             pixels,
             PixelModeMono
         );
-        // 4 bits set in each row → 8 dark pixels total regardless of row order.
+        // data[0]=0xFF → bottom of glyph (buffer row 2), data[1]=0x00 → top of glyph (buffer row 1).
+        // All 8 pixels in the glyph area should be dark.
         CountDark(buffer).ShouldBe(8);
     }
 

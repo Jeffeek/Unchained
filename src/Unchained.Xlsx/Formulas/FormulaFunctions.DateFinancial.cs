@@ -72,7 +72,7 @@ internal static partial class FormulaFunctions
         var d1 = DateTimeSerializer.ToDateTime(Num(values, 0), false) ?? DateTime.MinValue;
         var d2 = DateTimeSerializer.ToDateTime(Num(values, 1), false) ?? DateTime.MinValue;
         var usa = values.Count > 2 && FormulaEvaluator.ToBoolean(values[2]);
-        var day1 = d1.Day == 31 || (usa && d1.Day == 30) ? 30 : d1.Day;
+        var day1 = d1.Day == 31 || (!usa && d1.Day == 30) ? 30 : d1.Day;
         var day2 = d2.Day == 31 ? (usa ? 30 : 31) : d2.Day;
         return Number((360 * (d2.Year - d1.Year)) + (30 * (d2.Month - d1.Month)) + (day2 - day1));
     }
@@ -95,7 +95,12 @@ internal static partial class FormulaFunctions
 
         var type = values.Count > 1 ? (int)Num(values, 1) : 1;
         var cal = type == 21 ? new GregorianCalendar(GregorianCalendarTypes.USEnglish) : new GregorianCalendar();
-        return Number(cal.GetWeekOfYear(date.Value, CalendarWeekRule.FirstDay, (DayOfWeek)(type - 2)));
+        var firstDay = type switch
+        {
+            1 => DayOfWeek.Sunday,
+            _ => DayOfWeek.Monday
+        };
+        return Number(cal.GetWeekOfYear(date.Value, CalendarWeekRule.FirstDay, firstDay));
     }
 
     private static FormulaValue IsoWeekNum(IReadOnlyList<FormulaValue> values)
@@ -130,11 +135,40 @@ internal static partial class FormulaFunctions
             "D" => Number(Math.Floor(Num(values, 1)) - Math.Floor(Num(values, 0))),
             "M" => Number(((d2.Value.Year - d1.Value.Year) * 12) + d2.Value.Month - d1.Value.Month),
             "Y" => Number(d2.Value.Year - d1.Value.Year),
-            "MD" => Number(d2.Value.Day - d1.Value.Day),
+            "MD" => Number(d2.Value.Day >= d1.Value.Day
+                    ? d2.Value.Day - d1.Value.Day
+                    : d2.Value.Day + DateTime.DaysInMonth(d2.Value.Year, d2.Value.Month - 1) - d1.Value.Day),
             "YM" => Number(d2.Value.Month - d1.Value.Month),
             "YD" => Number((new DateTime(d2.Value.Year, d1.Value.Month, d1.Value.Day) - d1.Value).Days),
             _ => FormulaValue.FromError(CellError.Value)
         };
+    }
+
+    private static FormulaValue YearFrac(IReadOnlyList<FormulaValue> values)
+    {
+        var d1 = DateTimeSerializer.ToDateTime(Num(values, 0), false);
+        var d2 = DateTimeSerializer.ToDateTime(Num(values, 1), false);
+        if (d1 is null || d2 is null) return FormulaValue.FromError(CellError.Number);
+
+        var basis = values.Count > 2 ? (int)Math.Round(Num(values, 2)) : 0;
+        var days = (d2.Value - d1.Value).Days;
+
+        if (basis == 0 || basis == 3)
+            return Number(days / 365.0);
+
+        if (basis == 1)
+            return Number((double)days / (DateTime.IsLeapYear(d1.Value.Year) ? 366 : 365));
+
+        if (basis == 4)
+        {
+            // European 30/360.
+            var day1 = Math.Min(d1.Value.Day, 30);
+            var day2 = d2.Value.Day == 31 && day1 >= 30 ? 30 : d2.Value.Day;
+            var y = (d2.Value.Year - d1.Value.Year) * 360 + (d2.Value.Month - d1.Value.Month) * 30 + (day2 - day1);
+            return Number(y / 360.0);
+        }
+
+        return Number(days / 365.0);
     }
 
     // ── Combinators ─────────────────────────────────────────────────────────────
@@ -258,7 +292,7 @@ internal static partial class FormulaFunctions
 
     private static double Fv(double rate, double nper, double pmt, double pv = 0, int type = 0)
     {
-        if (rate == 0) return pv + (pmt * nper);
+        if (rate == 0) return -(pv + (pmt * nper));
 
         var factor = Math.Pow(1 + rate, nper);
         var annuity = pmt * (1 + (rate * type)) * (factor - 1) / rate;
@@ -313,6 +347,7 @@ internal static partial class FormulaFunctions
             FormulaValueKind.Text => Number(4),
             FormulaValueKind.Boolean => Number(16),
             FormulaValueKind.Error => Number(16),
+            FormulaValueKind.Array => Number(64),
             _ => Number(1)
         };
     }

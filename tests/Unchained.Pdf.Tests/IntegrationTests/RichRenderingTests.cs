@@ -14,6 +14,33 @@ public sealed class RichRenderingTests : RendererTestBase
 {
     private static byte[] PngStart() => [0x89, 0x50, 0x4E, 0x47];
 
+    [Fact]
+    public async Task RenderPage_CmykFill_ProducesNonWhitePixels()
+    {
+        SkipIfNoFreeType();
+        var png = await RenderRaw("0 1 1 0 k 100 100 100 100 re f");
+        png[..4].ShouldBe(PngStart());
+        // Check a few bytes in the middle of the PNG payload — the rendered page should have non-white pixels.
+        // This is a weaker check than full pixel decoding but avoids needing a full PNG decoder.
+        var hasNonWhite = false;
+        for (var i = 200; i < png.Length - 200 && !hasNonWhite; i += 50)
+            hasNonWhite |= png[i] != 255;
+        hasNonWhite.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task RenderPage_GraphicsStateStack_ProducesTwoColors()
+    {
+        SkipIfNoFreeType();
+        var png = await RenderRaw("q 1 0 0 rg 50 50 100 100 re f Q q 0 0 1 rg 200 200 100 100 re f Q");
+        png[..4].ShouldBe(PngStart());
+        // Same approach: check for non-white pixels in the payload.
+        var hasNonWhite = false;
+        for (var i = 200; i < png.Length - 200 && !hasNonWhite; i += 50)
+            hasNonWhite |= png[i] != 255;
+        hasNonWhite.ShouldBeTrue();
+    }
+
     private async Task<byte[]> RenderRaw(string content)
     {
         await using var doc = await LoadAsync(PdfFixtures.WithRawContent(content), TestContext.Current.CancellationToken);
@@ -57,22 +84,6 @@ public sealed class RichRenderingTests : RendererTestBase
     {
         SkipIfNoFreeType();
         var png = await RenderRaw("[3 3] 0 d 2 w 100 100 m 400 100 l S");
-        png[..4].ShouldBe(PngStart());
-    }
-
-    [Fact]
-    public async Task RenderPage_CmykFill_ProducesPng()
-    {
-        SkipIfNoFreeType();
-        var png = await RenderRaw("0 1 1 0 k 100 100 100 100 re f");
-        png[..4].ShouldBe(PngStart());
-    }
-
-    [Fact]
-    public async Task RenderPage_GraphicsStateStack_ProducesPng()
-    {
-        SkipIfNoFreeType();
-        var png = await RenderRaw("q 1 0 0 rg 50 50 100 100 re f Q q 0 0 1 rg 200 200 100 100 re f Q");
         png[..4].ShouldBe(PngStart());
     }
 

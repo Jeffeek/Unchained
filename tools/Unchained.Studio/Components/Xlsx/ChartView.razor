@@ -13,18 +13,18 @@
         }
         @if (_kind is MudChartType.Pie or MudChartType.Donut)
         {
-            <MudChart T="double" ChartType="_kind"
+            <MudChart T="double" ChartType="@_kind"
                       inputData="@_pieData"
                       inputLabels="@_pieLabels"
-                      chartOptions="Options"
+                      chartOptions="@_options"
                       Width="100%" Height="100%"/>
         }
         else
         {
-            <MudChart T="double" ChartType="_kind"
-                      chartSeries="Series"
-                      xAxisLabels="_categories"
-                      chartOptions="Options"
+            <MudChart T="double" ChartType="@_kind"
+                      chartSeries="@Series"
+                      xAxisLabels="@_categories"
+                      chartOptions="@_options"
                       Width="100%" Height="100%"/>
         }
     </div>
@@ -49,7 +49,7 @@ else
     private string[] _categories = [];
     private double[] _pieData = [];
     private string[] _pieLabels = [];
-    private MudBlazor.ChartOptions Options = new();
+    private ChartOptions _options = new();
 
     // Default series palette (hex without '#') used when a series has no explicit fill.
     private static readonly string[] DefaultPalette =
@@ -68,7 +68,7 @@ else
 
         _kind = MapKind(Model.Type);
         _categories = Model.Data.Categories.ToArray();
-        Options = new MudBlazor.ChartOptions
+        _options = new ChartOptions
         {
             ChartPalette = BuildPalette()
         };

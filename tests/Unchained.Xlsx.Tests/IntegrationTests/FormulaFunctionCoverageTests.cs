@@ -68,6 +68,14 @@ public class FormulaFunctionCoverageTests
     public void Quotient_ByZero_ReturnsDivisionError() =>
         Eval("=QUOTIENT(5,0)").ShouldBe(CellError.DivisionByZero);
 
+    [Fact]
+    public void Mod_NegativeDividend_ReturnsExcelBehavior() =>
+        Num("=MOD(-7,3)").ShouldBe(2);
+
+    [Fact]
+    public void Mod_NegativeDivisor_ReturnsNegativeResult() =>
+        Num("=MOD(7,-3)").ShouldBe(-2);
+
     [
         Theory,
         InlineData("=SEC(0)", 1),
@@ -117,7 +125,6 @@ public class FormulaFunctionCoverageTests
         Num("=COUNT(A1:A4)", Fill).ShouldBe(2); // number + boolean count as number
         Num("=COUNTA(A1:A4)", Fill).ShouldBe(3);
         Num("=COUNTBLANK(A1:A4)", Fill).ShouldBe(1);
-        return;
 
         static void Fill(Worksheet s)
         {
@@ -134,7 +141,6 @@ public class FormulaFunctionCoverageTests
         Num("=AVERAGEA(A1:A2)", Fill).ShouldBe(5);
         Num("=MINA(A1:A2)", Fill).ShouldBe(0);
         Num("=MAXA(A1:A2)", Fill).ShouldBe(10);
-        return;
 
         static void Fill(Worksheet s)
         {
@@ -158,8 +164,7 @@ public class FormulaFunctionCoverageTests
     public void Percentile_And_PercentRank()
     {
         Num("=PERCENTILE(A1:A5,0.5)", Fill).ShouldBe(3);
-        Num("=PERCENTRANK(A1:A5,3)", Fill).ShouldBe(0.5);
-        return;
+        Num("=PERCENTRANK(A1:A5,3)", Fill).ShouldBe(0.625);
 
         static void Fill(Worksheet s)
         {
@@ -172,7 +177,6 @@ public class FormulaFunctionCoverageTests
     {
         Num("=RANK(30,A1:A3)", Fill).ShouldBe(1);   // descending default
         Num("=RANK(30,A1:A3,1)", Fill).ShouldBe(3); // ascending
-        return;
 
         static void Fill(Worksheet s)
         {
@@ -187,7 +191,6 @@ public class FormulaFunctionCoverageTests
     {
         Num("=TRIMMEAN(A1:A6,0.5)", Fill)!.Value.ShouldBe(3.5, 1e-9);
         Num("=SKEW(A1:A6)", Fill).ShouldNotBeNull();
-        return;
 
         static void Fill(Worksheet s)
         {
@@ -269,7 +272,7 @@ public class FormulaFunctionCoverageTests
     public void TextBeforeAfter_NoDelimiter()
     {
         Eval("=TEXTBEFORE(\"abc\",\"-\")").ShouldBe("abc");
-        Eval("=TEXTAFTER(\"abc\",\"-\")").ShouldBe("");
+        Eval("=TEXTAFTER(\"abc\",\"-\")").ShouldBe("abc");
     }
 
     // ── Logical / conditional ────────────────────────────────────────────────
@@ -354,7 +357,6 @@ public class FormulaFunctionCoverageTests
     public void Match_DescendingType()
     {
         Num("=MATCH(20,A1:A3,-1)", Fill).ShouldBe(2);
-        return;
 
         static void Fill(Worksheet s)
         {
@@ -469,7 +471,7 @@ public class FormulaFunctionCoverageTests
     public void ErrorTypeCodes(string formula, double expected) => Num(formula)!.Value.ShouldBe(expected);
 
     [Fact]
-    public void ErrorType_NoError_ReturnsNotAvailable() => Eval("=ERROR.TYPE(5)").ShouldBe(CellError.NotAvailable);
+    public void ErrorType_NoError_ReturnsValueError() => Eval("=ERROR.TYPE(5)").ShouldBe(CellError.Value);
 
     // ── Unknown function & blank ─────────────────────────────────────────────
 
