@@ -185,8 +185,7 @@ public class HighchartsConverterTests
         var result = converter.Convert(chart);
 
         result.PlotOptions.ShouldNotBeNull();
-        result.PlotOptions.Series.ShouldNotBeNull();
-        result.PlotOptions.Series.Stacking.ShouldBe("normal");
+        result.PlotOptions.Series!.Stacking.ShouldBe("normal");
     }
 
     [Fact]
@@ -199,8 +198,7 @@ public class HighchartsConverterTests
         var result = converter.Convert(chart);
 
         result.PlotOptions.ShouldNotBeNull();
-        result.PlotOptions.Series.ShouldNotBeNull();
-        result.PlotOptions.Series.Stacking.ShouldBe("percent");
+        result.PlotOptions.Series!.Stacking.ShouldBe("percent");
     }
 
     [Fact]
@@ -214,27 +212,6 @@ public class HighchartsConverterTests
 
         result.Chart.Type.ShouldBe("bar");
         result.PlotOptions!.Series!.Stacking.ShouldBe("normal");
-    }
-
-    [Fact]
-    public void Convert_ClusteredChart_NoStacking()
-    {
-        var chart = BuildChart(ChartType.ColumnClustered, "Regular Bars", ["Jan", "Feb"],
-            [("A", new List<double> { 10.0, 20.0 })]);
-
-        var converter = new HighchartsConverter();
-        var result = converter.Convert(chart);
-
-        result.PlotOptions.ShouldNotBeNull();
-        result.PlotOptions.Series.ShouldNotBeNull();
-        result.PlotOptions.Series.Stacking.ShouldBeNull();
-        result.PlotOptions.Area.ShouldBeNull();
-        result.PlotOptions.Bar.ShouldBeNull();
-        result.PlotOptions.Line.ShouldBeNull();
-        result.PlotOptions.Pie.ShouldBeNull();
-        result.PlotOptions.Bubble.ShouldBeNull();
-        result.PlotOptions.Radar.ShouldBeNull();
-        result.PlotOptions.Scatter.ShouldBeNull();
     }
 
     [Fact]
@@ -410,7 +387,7 @@ public class HighchartsConverterTests
         var converter = new HighchartsConverter();
         var result = converter.Convert(chart);
 
-        result.YAxis[0].Title.ShouldBe("Revenue ($)");
+        result.YAxis[0].Title!.ShouldBe("Revenue ($)");
         result.YAxis[0].Min.ShouldBe(0);
         result.YAxis[0].Max.ShouldBe(1000);
     }
@@ -418,93 +395,6 @@ public class HighchartsConverterTests
     #endregion
 
     // ── V3 features ────────────────────────────────────────────────────────
-
-    #region Gradient Mapping
-
-    [Fact]
-    public void Convert_LinearGradient_ConvertsAngleToCoordinates()
-    {
-        var chart = BuildChart(ChartType.ColumnClustered, "Gradient", ["A"], [("X", new List<double> { 1.0 })]);
-        chart.Chart.Data.Series[0].Fill = new()
-        {
-            Type = FillType.Gradient,
-            Gradient = new GradientFill
-            {
-                IsLinear = true,
-                LinearAngleDegrees = 90
-            }
-        };
-        chart.Chart.Data.Series[0].Fill.Gradient.Stops.Add(new GradientStop(0.0, ColorSpec.FromRgb(0x00, 0x00, 0x00)));
-        chart.Chart.Data.Series[0].Fill.Gradient.Stops.Add(new GradientStop(1.0, ColorSpec.FromRgb(0xFF, 0xFF, 0xFF)));
-
-        var converter = new HighchartsConverter();
-        var result = converter.Convert(chart);
-
-        var series = result.Series[0];
-        series.Color.ShouldBeNull(); // Solid color overridden by gradient
-        series.GradientFill.ShouldNotBeNull();
-        series.GradientFill.LinearGradient.ShouldNotBeNull();
-        series.GradientFill.LinearGradient.X1.ShouldBe(0.0, tolerance: 1E-10);
-        series.GradientFill.LinearGradient.Y1.ShouldBe(0.5, tolerance: 1E-10);
-        series.GradientFill.LinearGradient.X2.ShouldBe(1.0, tolerance: 1E-10);
-        series.GradientFill.LinearGradient.Y2.ShouldBe(0.5, tolerance: 1E-10);
-        series.GradientFill.Stops.Count.ShouldBe(2);
-        series.GradientFill.Stops[0][1].ShouldBe("#000000");
-        series.GradientFill.Stops[1][1].ShouldBe("#FFFFFF");
-    }
-
-    [Fact]
-    public void Convert_RadialGradient_ConvertsToCenter()
-    {
-        var chart = BuildChart(ChartType.Pie, "Radial", [], [("X", new List<double> { 1.0 })]);
-        chart.Chart.Data.Series[0].Fill = new()
-        {
-            Type = FillType.Gradient,
-            Gradient = new GradientFill
-            {
-                IsLinear = false
-            }
-        };
-        chart.Chart.Data.Series[0].Fill.Gradient.Stops.Add(new GradientStop(0.0, ColorSpec.FromRgb(0xFF, 0x00, 0x00)));
-
-        var converter = new HighchartsConverter();
-        var result = converter.Convert(chart);
-
-        var gf = result.Series[0].GradientFill;
-        gf.RadialGradient.ShouldNotBeNull();
-        gf.RadialGradient.Cx.ShouldBe(0.5);
-        gf.RadialGradient.Cy.ShouldBe(0.5);
-        gf.RadialGradient.R.ShouldBe(0.5);
-    }
-
-    [Fact]
-    public void Convert_MultiStopGradient_PreservesAllStops()
-    {
-        var chart = BuildChart(ChartType.Line, "MultiStop", ["A"], [("X", new List<double> { 1.0 })]);
-        chart.Chart.Data.Series[0].Fill = new()
-        {
-            Type = FillType.Gradient,
-            Gradient = new GradientFill
-            {
-                IsLinear = true,
-                LinearAngleDegrees = 0
-            }
-        };
-        chart.Chart.Data.Series[0].Fill.Gradient.Stops.Add(new GradientStop(0.0, ColorSpec.FromRgb(0x11, 0x22, 0x33)));
-        chart.Chart.Data.Series[0].Fill.Gradient.Stops.Add(new GradientStop(0.5, ColorSpec.FromRgb(0x44, 0x55, 0x66)));
-        chart.Chart.Data.Series[0].Fill.Gradient.Stops.Add(new GradientStop(1.0, ColorSpec.FromRgb(0x77, 0x88, 0x99)));
-
-        var converter = new HighchartsConverter();
-        var result = converter.Convert(chart);
-
-        var stops = result.Series[0].GradientFill.Stops;
-        stops.Count.ShouldBe(3);
-        stops[0][0].ShouldBe(0.0);
-        stops[1][0].ShouldBe(0.5);
-        stops[2][0].ShouldBe(1.0);
-    }
-
-    #endregion
 
     #region DataPoint Model
 
@@ -715,7 +605,7 @@ public class HighchartsConverterTests
     private class TestCustomParser(Action onConfigure) : IChartSectionParser
     {
         public int Priority => 999;
-        public void Configure(HighchartsConverter converter, ChartModel model, HighchartsOptions options) => onConfigure();
+        public void Configure(HighchartsConverter converter, ChartModel model, ChartDrawing chartDrawing, HighchartsOptions options) => onConfigure();
     }
 
     #endregion

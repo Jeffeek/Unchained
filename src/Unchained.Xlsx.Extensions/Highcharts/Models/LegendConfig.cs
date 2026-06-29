@@ -40,4 +40,25 @@ public class LegendConfig
 
     /// <summary>Whether the legend floats above the plot area.</summary>
     public bool? Floating { get; set; }
+
+    /// <summary>Distance between legend items in pixels.</summary>
+    public double? ItemDistance { get; set; }
+
+    /// <summary>Width of legend items in pixels.</summary>
+    public double? ItemWidth { get; set; }
+
+    /// <summary>Margin below each legend item in pixels.</summary>
+    public double? ItemMarginBottom { get; set; }
+
+    /// <summary>Legend item style (font family, size, color, etc.).</summary>
+    public StyleConfig? ItemStyle { get; set; }
+
+    /// <summary>Format string for legend items (e.g. "{percentage:.0f}% {name}").</summary>
+    public string? LabelFormat { get; set; }
+
+    /// <summary>Navigation for scrolling long legends.</summary>
+    public LegendNavigation? Navigation { get; set; }
+
+    /// <summary>Additional properties not covered by the typed API.</summary>
+    public Dictionary<string, object>? AdditionalProperties { get; set; }
 }

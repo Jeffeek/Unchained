@@ -19,4 +19,7 @@ public class Pane
 
     /// <summary>Pane background(s).</summary>
     public List<BackgroundConfig> Background { get; set; } = new();
+
+    /// <summary>Additional properties not covered by the typed API.</summary>
+    public Dictionary<string, object>? AdditionalProperties { get; set; }
 }

@@ -32,6 +32,27 @@ public class ChartConfig
     /// <summary>Chart border width in pixels.</summary>
     public double? BorderWidth { get; set; }
 
+    /// <summary>Chart margin from top in pixels.</summary>
+    public double? MarginTop { get; set; }
+
+    /// <summary>Chart margin from left in pixels.</summary>
+    public double? MarginLeft { get; set; }
+
+    /// <summary>Chart padding in pixels.</summary>
+    public double? Padding { get; set; }
+
+    /// <summary>Maximum chart width in pixels.</summary>
+    public int? MaxWidth { get; set; }
+
+    /// <summary>Chart height in pixels.</summary>
+    public int? Height { get; set; }
+
+    /// <summary>Chart width in pixels.</summary>
+    public int? Width { get; set; }
+
     /// <summary>Overall chart style (font family, size, color, etc.).</summary>
     public StyleConfig? Style { get; set; }
+
+    /// <summary>Additional properties not covered by the typed API.</summary>
+    public Dictionary<string, object>? AdditionalProperties { get; set; }
 }

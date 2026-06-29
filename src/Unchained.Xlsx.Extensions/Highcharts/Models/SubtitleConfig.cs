@@ -1,8 +1,6 @@
 namespace Unchained.Xlsx.Extensions.Highcharts.Models;
 
-/// <summary>
-///     Subtitle configuration.
-/// </summary>
+/// <summary>Chart subtitle configuration.</summary>
 public class SubtitleConfig
 {
     /// <summary>Subtitle text.</summary>
@@ -11,15 +9,21 @@ public class SubtitleConfig
     /// <summary>Horizontal alignment: "left", "center", "right".</summary>
     public string? Align { get; set; }
 
-    /// <summary>Vertical alignment: "top", "middle", "bottom".</summary>
-    public string? VerticalAlign { get; set; }
-
-    /// <summary>Subtitle X offset in pixels.</summary>
+    /// <summary>X offset in pixels.</summary>
     public double? X { get; set; }
 
-    /// <summary>Subtitle Y offset in pixels.</summary>
+    /// <summary>Y offset in pixels.</summary>
     public double? Y { get; set; }
 
-    /// <summary>Subtitle style (font family, size, color, etc.).</summary>
-    public StyleConfig? Style { get; set; }
+    /// <summary>CSS style object.</summary>
+    public object? Style { get; set; }
+
+    /// <summary>Whether to render as HTML.</summary>
+    public bool? UseHTML { get; set; }
+
+    /// <summary>Whether the subtitle floats.</summary>
+    public bool? Floating { get; set; }
+
+    /// <summary>Vertical alignment.</summary>
+    public string? VerticalAlign { get; set; }
 }

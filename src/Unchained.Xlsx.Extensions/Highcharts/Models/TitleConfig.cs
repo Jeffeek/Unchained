@@ -11,4 +11,7 @@ public class TitleConfig
 
     /// <summary>Title style (font family, size, color, etc.).</summary>
     public StyleConfig? Style { get; set; }
+
+    /// <summary>Additional properties not covered by the typed API.</summary>
+    public Dictionary<string, object>? AdditionalProperties { get; set; }
 }

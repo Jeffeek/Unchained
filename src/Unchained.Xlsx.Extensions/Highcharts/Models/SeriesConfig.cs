@@ -9,11 +9,11 @@ public class SeriesConfig
     /// <summary>Series chart type (overrides chart default for this series).</summary>
     public string? Type { get; set; }
 
+    /// <summary>Whether each point uses its own color from the data array.</summary>
+    public bool? ColorByPoint { get; set; }
+
     /// <summary>Explicit RGB colour as <c>#RRGGBB</c>. Null = let the frontend theme decide.</summary>
     public string? Color { get; set; }
-
-    /// <summary>Gradient fill (overrides <see cref="Color"/> when present).</summary>
-    public GradientConfig? GradientFill { get; set; }
 
     /// <summary>Data points (simple scalar values). <see langword="null"/> entries represent missing data.</summary>
     public List<double?> Data { get; set; } = new();
@@ -26,4 +26,10 @@ public class SeriesConfig
     ///     <c>0</c> = primary axis, <c>1</c> = secondary axis.
     /// </summary>
     public int YAxis { get; set; }
+
+    /// <summary>Marker configuration for this series.</summary>
+    public MarkerConfig? Marker { get; set; }
+
+    /// <summary>Additional properties not covered by the typed API.</summary>
+    public Dictionary<string, object>? AdditionalProperties { get; set; }
 }

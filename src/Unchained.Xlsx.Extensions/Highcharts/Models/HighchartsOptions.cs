@@ -56,4 +56,10 @@ public class HighchartsOptions
 
     /// <summary>Credits configuration.</summary>
     public CreditsConfig? Credits { get; set; }
+
+    /// <summary>Whether to use UTC for dates in the chart.</summary>
+    public bool? TimeUseUtc { get; set; }
+
+    /// <summary>Additional properties not covered by the typed API.</summary>
+    public Dictionary<string, object>? AdditionalProperties { get; set; }
 }

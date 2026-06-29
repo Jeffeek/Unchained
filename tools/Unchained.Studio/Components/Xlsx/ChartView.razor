@@ -84,6 +84,13 @@ else
         Series = Model.Data.Series
             .Select(static s => new MudBlazorChartSeries { Name = s.Name, Data = s.Values.ToArray() })
             .ToList();
+
+        // Cartesian charts need x-axis labels; auto-number them when the range had no category column.
+        if (_categories.Length == 0)
+        {
+            var pointCount = Model.Data.Series.Count > 0 ? Model.Data.Series.Max(static s => s.Values.Count) : 0;
+            _categories = Enumerable.Range(1, pointCount).Select(static n => n.ToString()).ToArray();
+        }
     }
 
     private string[] BuildPalette()

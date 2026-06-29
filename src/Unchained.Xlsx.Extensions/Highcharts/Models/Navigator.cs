@@ -25,4 +25,7 @@ public class Navigator
 
     /// <summary>Scrollbar configuration.</summary>
     public ScrollbarConfig? Scrollbar { get; set; }
+
+    /// <summary>Additional properties not covered by the typed API.</summary>
+    public Dictionary<string, object>? AdditionalProperties { get; set; }
 }

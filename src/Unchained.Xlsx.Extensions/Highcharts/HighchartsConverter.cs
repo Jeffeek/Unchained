@@ -6,54 +6,6 @@ using Unchained.Xlsx.Extensions.Highcharts.Models;
 namespace Unchained.Xlsx.Extensions.Highcharts;
 
 /// <summary>
-///     Converts an <see cref="ChartDrawing"/> from an <c>Unchained.Xlsx</c> workbook into
-///     a strongly-typed <see cref="HighchartsOptions"/> configuration that serialises
-///     cleanly to camelCase JSON via <c>System.Text.Json</c>.
-/// </summary>
-public interface IHighchartsConverter
-{
-    /// <summary>
-    ///     Converts the given chart drawing into a Highcharts-compatible options model.
-    ///     Formula values are read from the chart's underlying data (call
-    ///     <c>chart.Workbook?.Recalculate()</c> first to force a recalculation pass).
-    /// </summary>
-    /// <param name="excelChart">The chart drawing to convert.</param>
-    /// <returns>A <see cref="HighchartsOptions"/> ready for JSON serialisation.</returns>
-    HighchartsOptions Convert(ChartDrawing excelChart);
-}
-
-/// <summary>
-///     A sub-parser that processes one section of the chart model and populates the corresponding
-///     Highcharts options object. Parsers are sorted by priority so dependent sections run in order.
-/// </summary>
-public interface IChartSectionParser
-{
-    /// <summary>Execution priority. Lower values run first.</summary>
-    int Priority { get; }
-
-    /// <summary>Converts the chart model section and populates the options.</summary>
-    void Configure(HighchartsConverter converter, ChartModel model, HighchartsOptions options);
-}
-
-/// <summary>
-///     Sorted collection of chart section parsers. Built-in parsers are registered in the converter
-///     constructor; users may add custom parsers via <see cref="RegisterParser"/>.
-/// </summary>
-public sealed class ChartSectionRegistry
-{
-    private readonly List<IChartSectionParser> _parsers = new();
-
-    /// <summary>Registers a parser into the registry.</summary>
-    public void RegisterParser(IChartSectionParser parser) => _parsers.Add(parser);
-
-    /// <summary>
-    ///     Returns all parsers sorted by <see cref="IChartSectionParser.Priority"/>.
-    ///     Stable sort preserves insertion order among equal priorities.
-    /// </summary>
-    public IReadOnlyList<IChartSectionParser> SortedParsers => _parsers.OrderBy(p => p.Priority).ToList().AsReadOnly();
-}
-
-/// <summary>
 ///     Maps an <see cref="ChartDrawing"/> to <see cref="HighchartsOptions"/>.
 ///     Uses a pipeline of registered <see cref="IChartSectionParser"/> instances so each chart
 ///     section (axes, series, legend, etc.) is processed by its own dedicated converter.
@@ -76,7 +28,6 @@ public class HighchartsConverter : IHighchartsConverter
         // Register built-in parsers in priority order.
         RegisterParser(new ChartConfigParser());
         RegisterParser(new TitleParser());
-        RegisterParser(new SubtitleParser());
         RegisterParser(new XAxisParser());
         RegisterParser(new YAxisParser());
         RegisterParser(new SeriesParser());
@@ -87,21 +38,12 @@ public class HighchartsConverter : IHighchartsConverter
         RegisterParser(new AnnotationsParser());
         RegisterParser(new NavigatorParser());
         RegisterParser(new PaneParser());
-        RegisterParser(new CreditsParser());
-        RegisterParser(new ExportingParser());
         RegisterParser(new ColorsParser());
     }
 
     /// <summary>Registers a custom parser at runtime.</summary>
-    public void RegisterParser(IChartSectionParser parser) => _registry.RegisterParser(parser);
+    public void RegisterParser(IChartSectionParser parser) => _registry.Register(parser);
 
-    /// <summary>Finds the workbook that owns a chart drawing.</summary>
-    internal Engine.SpreadsheetDocument? FindWorkbook(ChartModel model) =>
-        model.Data.Series.Count > 0
-            ? null // Placeholder — workbook reference comes from ChartDrawing.Workbook
-            : null;
-
-    /// <inheritdoc />
     public HighchartsOptions Convert(ChartDrawing excelChart)
     {
         var model = excelChart.Chart;
@@ -112,9 +54,7 @@ public class HighchartsConverter : IHighchartsConverter
             YAxis = [new YAxisConfig()]
         };
 
-        // Run all parsers in priority order.
-        foreach (var parser in _registry.SortedParsers)
-            parser.Configure(this, model, options);
+        _registry.Invoke(this, model, excelChart, options);
 
         return options;
     }
@@ -188,45 +128,6 @@ public class HighchartsConverter : IHighchartsConverter
         var b = argb & 0xFF;
 
         return $"#{r:X2}{g:X2}{b:X2}";
-    }
-
-    /// <summary>Converts an OOXML gradient to a Highcharts gradient config.</summary>
-    internal static GradientConfig? MapGradient(GradientFill? gradient, ColorScheme? colorScheme)
-    {
-        if (gradient is null || gradient.Stops.Count == 0)
-            return null;
-
-        var config = new GradientConfig();
-
-        if (gradient.IsLinear)
-        {
-            var angle = gradient.LinearAngleDegrees;
-            var rad = angle * Math.PI / 180.0;
-            // OOXML angle: 0=top-to-bottom, 90=left-to-right
-            // Highcharts linearGradient: x1,y1 → x2,y2
-            config.LinearGradient = new()
-            {
-                X1 = 0.5 - Math.Sin(rad) * 0.5,
-                Y1 = 0.5 - Math.Cos(rad) * 0.5,
-                X2 = 0.5 + Math.Sin(rad) * 0.5,
-                Y2 = 0.5 + Math.Cos(rad) * 0.5
-            };
-        }
-        else
-        {
-            config.RadialGradient = new() { Cx = 0.5, Cy = 0.5, R = 0.5 };
-        }
-
-        foreach (var stop in gradient.Stops)
-        {
-            var color = stop.Color.Resolve(colorScheme);
-            var r = (color >> 16) & 0xFF;
-            var g = (color >> 8) & 0xFF;
-            var b = color & 0xFF;
-            config.Stops.Add([stop.Position, $"#{r:X2}{g:X2}{b:X2}"]);
-        }
-
-        return config;
     }
 
     /// <summary>

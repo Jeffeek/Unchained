@@ -14,6 +14,9 @@ public class YAxisConfig
     /// <summary>Axis type: "linear", "datetime", "logarithmic".</summary>
     public string? Type { get; set; }
 
+    /// <summary>Whether to show opposite (secondary) axis on the right.</summary>
+    public bool Opposite { get; set; }
+
     /// <summary>Minimum axis value.</summary>
     public double? Min { get; set; }
 
@@ -25,9 +28,6 @@ public class YAxisConfig
 
     /// <summary>Maximum gridline value.</summary>
     public double? MaxGridline { get; set; }
-
-    /// <summary>Whether to show opposite (secondary) axis on the right.</summary>
-    public bool Opposite { get; set; }
 
     /// <summary>Axis line color.</summary>
     public string? LineColor { get; set; }
@@ -79,4 +79,10 @@ public class YAxisConfig
 
     /// <summary>Scrollbar configuration.</summary>
     public ScrollbarConfig? Scrollbar { get; set; }
+
+    /// <summary>Axis identifier for referencing in series.</summary>
+    public string? Id { get; set; }
+
+    /// <summary>Additional properties not covered by the typed API.</summary>
+    public Dictionary<string, object>? AdditionalProperties { get; set; }
 }

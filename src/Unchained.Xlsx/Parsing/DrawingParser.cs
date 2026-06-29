@@ -168,7 +168,8 @@ internal static class DrawingParser
             RelationshipId = relId,
             ChartPartUri = chartUri,
             ChartPartData = chartPart.Data,
-            Chart = ChartXml.Parse(OoXmlHelper.ParseXml(chartPart.Data).Root)
+            Chart = ChartXml.Parse(OoXmlHelper.ParseXml(chartPart.Data).Root),
+            Workbook = document
         };
     }
 }

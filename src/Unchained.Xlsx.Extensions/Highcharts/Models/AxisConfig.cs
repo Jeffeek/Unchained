@@ -76,4 +76,10 @@ public class AxisConfig
 
     /// <summary>Scrollbar configuration.</summary>
     public ScrollbarConfig? Scrollbar { get; set; }
+
+    /// <summary>Date/time label formats for datetime axes.</summary>
+    public DateTimeLabelFormats? DateTimeLabelFormats { get; set; }
+
+    /// <summary>Additional properties not covered by the typed API.</summary>
+    public Dictionary<string, object>? AdditionalProperties { get; set; }
 }

@@ -1,42 +1,32 @@
 namespace Unchained.Xlsx.Extensions.Highcharts.Models;
 
-/// <summary>
-///     Exporting configuration for the chart.
-/// </summary>
+/// <summary>Exporting configuration (download, CSV, PDF, PNG, SVG).</summary>
 public class ExportingConfig
 {
-    /// <summary>Whether exporting is enabled. Default <c>true</c>.</summary>
-    public bool Enabled { get; set; } = true;
+    /// <summary>Whether exporting is enabled.</summary>
+    public bool? Enabled { get; set; }
 
-    /// <summary>CSV export options.</summary>
-    public ExportingCsvConfig? Csv { get; set; }
+    /// <summary>Export filename (without extension).</summary>
+    public string? Filename { get; set; }
 
-    /// <summary>Nested chart options applied to exported charts.</summary>
-    public ExportingChartOptionsConfig? ChartOptions { get; set; }
-}
+    /// <summary>Export resolution scale factor.</summary>
+    public double? Scale { get; set; }
 
-/// <summary>CSV export options.</summary>
-public class ExportingCsvConfig
-{
-    /// <summary>Character separating CSV items (default ",").</summary>
-    public string? ItemDelimiter { get; set; }
+    /// <summary>Override export width in pixels.</summary>
+    public double? Width { get; set; }
 
-    /// <summary>Character separating CSV lines (default "\n").</summary>
-    public string? LineDelimiter { get; set; }
+    /// <summary>Source chart width for export.</summary>
+    public double? SourceWidth { get; set; }
 
-    /// <summary>Decimal separator for numbers (default ".").</summary>
-    public string? DecimalSeparator { get; set; }
-}
+    /// <summary>Source chart height for export.</summary>
+    public double? SourceHeight { get; set; }
 
-/// <summary>Chart options applied to exported charts.</summary>
-public class ExportingChartOptionsConfig
-{
-    /// <summary>Title style for exported charts.</summary>
-    public StyleConfig? Title { get; set; }
+    /// <summary>CSV export settings.</summary>
+    public CsvExportConfig? Csv { get; set; }
 
-    /// <summary>X-axis labels style for exported charts.</summary>
-    public StyleConfig? XAxis { get; set; }
+    /// <summary>Export button configuration.</summary>
+    public ExportingButtonsConfig? Buttons { get; set; }
 
-    /// <summary>Y-axis labels style for exported charts.</summary>
-    public StyleConfig? YAxis { get; set; }
+    /// <summary>Maximum width for print output.</summary>
+    public double? PrintMaxWidth { get; set; }
 }

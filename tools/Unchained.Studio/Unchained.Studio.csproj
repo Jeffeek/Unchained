@@ -14,6 +14,7 @@
     <ProjectReference Include="../../src/Unchained.Pptx/Unchained.Pptx.csproj" />
     <ProjectReference Include="../../src/Unchained.Pptx.Rendering/Unchained.Pptx.Rendering.csproj" />
     <ProjectReference Include="../../src/Unchained.Xlsx/Unchained.Xlsx.csproj" />
+    <ProjectReference Include="../../src/Unchained.Xlsx.Extensions/Unchained.Xlsx.Extensions.csproj" />
   </ItemGroup>
 
   <ItemGroup>

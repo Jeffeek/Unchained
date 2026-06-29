@@ -26,4 +26,7 @@ public class Tooltip
 
     /// <summary>Tooltip style (font family, size, color, etc.).</summary>
     public StyleConfig? Style { get; set; }
+
+    /// <summary>Additional properties not covered by the typed API.</summary>
+    public Dictionary<string, object>? AdditionalProperties { get; set; }
 }
