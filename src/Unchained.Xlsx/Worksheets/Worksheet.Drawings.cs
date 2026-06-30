@@ -84,6 +84,7 @@ public sealed partial class Worksheet
             chart.Chart.HasTitle = true;
         }
 
+        chart.Chart.SourceRange = dataRange.ToA1();
         chart.Chart.Legend.IsVisible = true;
         PopulateChartData(chart.Chart, dataRange);
         Drawings.Add(chart);

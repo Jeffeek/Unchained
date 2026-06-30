@@ -2,10 +2,12 @@
 @using System.Text
 @using Unchained.Pptx.Rendering.Engine
 @using Unchained.Pptx.Rendering.Models
+@using Unchained.Studio.Infrastructure
 @inject SessionStateService Session
 @inject FileExportService Exporter
-@inject IDialogService Dialogs
-@inject ISnackbar Snackbar
+@inject IUserFeedback Feedback
+@inject IStudioDialogs Dialogs
+@implements IDisposable
 
 <div class="studio-tab">
     @if (Session.Pptx is null)
@@ -16,7 +18,7 @@
                           Icon="@Icons.Material.Outlined.Slideshow"
                           Accept=".pptx,.ppt"
                           OnFileLoaded="LoadPptx"
-                          OnError="ShowError"/>
+                          OnError="Feedback.Error"/>
         </div>
     }
     else
@@ -151,6 +153,18 @@
     private string? _extractedText;
     private bool _showInfo;
 
+    private BusyScope _busyScope = null!;
+
+    protected override void OnInitialized()
+    {
+        _busyScope = new BusyScope(msg =>
+        {
+            _busyMessage = msg ?? string.Empty;
+            _busy = msg is not null;
+            StateHasChanged();
+        });
+    }
+
     protected override void OnAfterRender(bool firstRender)
     {
         if (!firstRender) return;
@@ -162,19 +176,26 @@
     private void OnSessionRefreshed() =>
         InvokeAsync(StateHasChanged);
 
+    public void Dispose()
+    {
+        if (Session.Pptx is not null)
+            Session.Pptx.Refreshed -= OnSessionRefreshed;
+    }
+
     private async Task LoadPptx((byte[] Bytes, string FileName) file)
     {
         // Legacy binary .ppt (BIFF/OLE compound document) is not OOXML and not supported.
         if (file.FileName.EndsWith(".ppt", StringComparison.OrdinalIgnoreCase)
             && !file.FileName.EndsWith(".pptx", StringComparison.OrdinalIgnoreCase))
         {
-            ShowError("Legacy binary .ppt is not supported. Please convert it to .pptx and try again.");
+            Feedback.Error("Legacy binary .ppt is not supported. Please convert it to .pptx and try again.");
             return;
         }
 
-        SetBusy("Loading PPTX…");
         try
         {
+            using var _ = _busyScope.Begin("Loading PPTX…");
+
             if (Session.Pptx is not null)
                 Session.Pptx.Refreshed -= OnSessionRefreshed;
 
@@ -183,15 +204,11 @@
             if (Session.Pptx is not null)
                 Session.Pptx.Refreshed += OnSessionRefreshed;
 
-            ShowInfo($"Loaded {file.FileName}");
+            Feedback.Info($"Loaded {file.FileName}");
         }
         catch (Exception ex)
         {
-            ShowError($"Failed to load PPTX: {ex.Message}");
-        }
-        finally
-        {
-            ClearBusy();
+            Feedback.Error($"Failed to load PPTX: {ex.Message}");
         }
     }
 
@@ -205,14 +222,15 @@
         if (Session.Pptx is null)
             return;
 
-        SetBusy("Refreshing…");
         try
         {
+            using var _ = _busyScope.Begin("Refreshing…");
+
             await Session.Pptx.RefreshAsync();
         }
-        finally
+        catch (Exception ex)
         {
-            ClearBusy();
+            Feedback.Error($"Refresh failed: {ex.Message}");
         }
     }
 
@@ -230,9 +248,10 @@
         if (Session.Pptx is null)
             return;
 
-        SetBusy("Extracting text…");
         try
         {
+            using var _ = _busyScope.Begin("Extracting text…");
+
             var sb = new StringBuilder();
             var slides = Session.Pptx.Document.Slides;
             for (var i = 0; i < slides.Count; i++)
@@ -245,9 +264,9 @@
             _extractedText = sb.ToString();
             _showTextPanel = true;
         }
-        finally
+        catch (Exception ex)
         {
-            ClearBusy();
+            Feedback.Error($"Text extraction failed: {ex.Message}");
         }
     }
 
@@ -266,7 +285,7 @@
         }
         catch (Exception ex)
         {
-            ShowError($"Download failed: {ex.Message}");
+            Feedback.Error($"Download failed: {ex.Message}");
         }
     }
 
@@ -275,9 +294,10 @@
         if (Session.Pptx is null)
             return;
 
-        SetBusy("Rendering slide…");
         try
         {
+            using var _ = _busyScope.Begin("Rendering slide…");
+
             var state = Session.Pptx;
             var index = Math.Clamp(state.CurrentSlide, 1, state.Document.Slides.Count) - 1;
             var slide = state.Document.Slides[index];
@@ -296,15 +316,11 @@
         }
         catch (DllNotFoundException)
         {
-            ShowError("FreeType native library not found. Run scripts/FetchNatives/fetch-natives to enable rendering.");
+            Feedback.Error("FreeType native library not found. Run scripts/FetchNatives/fetch-natives to enable rendering.");
         }
         catch (Exception ex)
         {
-            ShowError($"Slide export failed: {ex.Message}");
-        }
-        finally
-        {
-            ClearBusy();
+            Feedback.Error($"Slide export failed: {ex.Message}");
         }
     }
 
@@ -313,19 +329,8 @@
         if (Session.Pptx is null)
             return;
 
-        var parameters = new DialogParameters
-        {
-            { nameof(SlideExportDialog.Document), Session.Pptx.Document },
-            { nameof(SlideExportDialog.FileName), Session.Pptx.FileName },
-            { nameof(SlideExportDialog.CurrentSlide), Session.Pptx.CurrentSlide }
-        };
-        var options = new DialogOptions
-        {
-            CloseOnEscapeKey = true,
-            MaxWidth = MaxWidth.Small,
-            FullWidth = true
-        };
-        await Dialogs.ShowAsync<SlideExportDialog>("Export Slides", parameters, options);
+        await Dialogs.ShowVoidAsync<SlideExportDialog>("Export Slides",
+            p => { p[nameof(SlideExportDialog.Document)] = Session.Pptx.Document; p[nameof(SlideExportDialog.FileName)] = Session.Pptx.FileName; p[nameof(SlideExportDialog.CurrentSlide)] = Session.Pptx.CurrentSlide; });
     }
 
     private async Task OpenExportDialog()
@@ -333,19 +338,8 @@
         if (Session.Pptx is null)
             return;
 
-        var parameters = new DialogParameters
-        {
-            { nameof(PptxExportDialog.Processor), Session.Pptx.Processor },
-            { nameof(PptxExportDialog.Document), Session.Pptx.Document },
-            { nameof(PptxExportDialog.FileName), Session.Pptx.FileName }
-        };
-        var options = new DialogOptions
-        {
-            CloseOnEscapeKey = true,
-            MaxWidth = MaxWidth.Small,
-            FullWidth = true
-        };
-        await Dialogs.ShowAsync<PptxExportDialog>("Export Presentation", parameters, options);
+        await Dialogs.ShowVoidAsync<PptxExportDialog>("Export Presentation",
+            p => { p[nameof(PptxExportDialog.Processor)] = Session.Pptx!.DocumentProcessor; p[nameof(PptxExportDialog.Document)] = Session.Pptx.Document; p[nameof(PptxExportDialog.FileName)] = Session.Pptx.FileName; });
     }
 
     private async Task OpenFindReplaceDialog()
@@ -353,18 +347,8 @@
         if (Session.Pptx is null)
             return;
 
-        var parameters = new DialogParameters
-        {
-            { nameof(FindReplaceDialog.Document), Session.Pptx.Document },
-            { nameof(FindReplaceDialog.OnReplaced), EventCallback.Factory.Create(this, RefreshTree) }
-        };
-        var options = new DialogOptions
-        {
-            CloseOnEscapeKey = true,
-            MaxWidth = MaxWidth.Small,
-            FullWidth = true
-        };
-        await Dialogs.ShowAsync<FindReplaceDialog>("Find & Replace", parameters, options);
+        await Dialogs.ShowVoidAsync<FindReplaceDialog>("Find & Replace",
+            p => { p[nameof(FindReplaceDialog.Document)] = Session.Pptx.Document; p[nameof(FindReplaceDialog.OnReplaced)] = EventCallback.Factory.Create(this, RefreshTree); });
     }
 
     private async Task OpenHyperlinkDialog()
@@ -372,21 +356,8 @@
         if (Session.Pptx is null)
             return;
 
-        var parameters = new DialogParameters
-        {
-            { nameof(HyperlinkBrowserDialog.Document), Session.Pptx.Document },
-            {
-                nameof(HyperlinkBrowserDialog.OnNavigate),
-                EventCallback.Factory.Create<int>(this, NavigateToSlide)
-            }
-        };
-        var options = new DialogOptions
-        {
-            CloseOnEscapeKey = true,
-            MaxWidth = MaxWidth.Medium,
-            FullWidth = true
-        };
-        await Dialogs.ShowAsync<HyperlinkBrowserDialog>("Hyperlinks", parameters, options);
+        await Dialogs.ShowVoidAsync<HyperlinkBrowserDialog>("Hyperlinks",
+            p => { p[nameof(HyperlinkBrowserDialog.Document)] = Session.Pptx.Document; p[nameof(HyperlinkBrowserDialog.OnNavigate)] = EventCallback.Factory.Create<int>(this, NavigateToSlide); });
     }
 
     private void NavigateToSlide(int slideNumber)
@@ -408,25 +379,6 @@
         _extractedText = null;
     }
 
-    private void SetBusy(string message)
-    {
-        _busy = true;
-        _busyMessage = message;
-        StateHasChanged();
-    }
-
-    private void ClearBusy()
-    {
-        _busy = false;
-        StateHasChanged();
-    }
-
-    private void ShowInfo(string message) =>
-        Snackbar.Add(message, Severity.Info);
-
-    private void ShowError(string message) =>
-        Snackbar.Add(message, Severity.Error);
-
     private async Task OnPlayboardDirty()
     {
         if (Session.Pptx is null) return;
@@ -435,9 +387,10 @@
         {
             await Session.Pptx.RefreshAsync();
         }
-        catch
+        catch (Exception ex)
         {
             // Refresh failure is non-fatal; tree will still update via Refreshed event.
+            Feedback.Error($"Refresh failed: {ex.Message}");
         }
     }
 

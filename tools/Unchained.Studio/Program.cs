@@ -2,6 +2,8 @@ using MudBlazor.Services;
 using Unchained.Pdf.Engine;
 using Unchained.Pdf.Rendering.Engine;
 using Unchained.Pptx.Engine;
+using Unchained.Studio.Features.Xlsx;
+using Unchained.Studio.Infrastructure;
 using Unchained.Studio.Services;
 using Unchained.Xlsx.Engine;
 
@@ -28,6 +30,20 @@ builder.Services.AddScoped<SessionStateService>();
 builder.Services.AddScoped<RenderingService>();
 builder.Services.AddScoped<FileExportService>();
 builder.Services.AddScoped<ThemeService>();
+
+// Studio infrastructure — scoped to one Blazor circuit
+builder.Services.AddScoped<IUserFeedback, UserFeedback>();
+builder.Services.AddScoped<IStudioDialogs, StudioDialogs>();
+
+// Xlsx editor — scoped per circuit, instantiated lazily via factory
+builder.Services.AddScoped(static sp =>
+    {
+        var session = sp.GetRequiredService<SessionStateService>();
+        var dialogs = sp.GetRequiredService<IStudioDialogs>();
+        var feedback = sp.GetRequiredService<IUserFeedback>();
+        return new XlsxEditorViewModel(session, dialogs, feedback, () => session.Xlsx?.Document.Sheets[session.Xlsx.CurrentSheet - 1]);
+    }
+);
 
 // Pdfium reference renderer — singleton (one Pdfium library per process)
 builder.Services.AddSingleton<PdfiumReferenceRenderer>();

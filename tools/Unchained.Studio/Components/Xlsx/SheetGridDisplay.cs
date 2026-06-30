@@ -67,19 +67,14 @@ internal static class SheetGridDisplay
 
         if (font.Bold) sb.Append("font-weight:bold;");
         if (font.Italic) sb.Append("font-style:italic;");
-        if (font.Underline != FontUnderline.None || font.Strikethrough)
-        {
-            var deco = new List<string>(2);
-            if (font.Underline != FontUnderline.None) deco.Add("underline");
-            if (font.Strikethrough) deco.Add("line-through");
-            sb.Append("text-decoration:").Append(string.Join(' ', deco)).Append(';');
-        }
+        if (font.Underline != FontUnderline.None) sb.Append("text-decoration:underline;");
+        if (font.Strikethrough) sb.Append("text-decoration:line-through;");
 
         if (font.Color is { } fc) sb.Append("color:").Append(XlsxColor.ToHex(fc)).Append(';');
         // SizePoints differs from the 11pt default → scale the cell font.
         if (Math.Abs(font.SizePoints - 11.0) > 0.01) sb.Append("font-size:").Append((font.SizePoints / 11.0 * 0.8).ToString("0.##", CultureInfo.InvariantCulture)).Append("rem;");
 
-        if (fill is { PatternType: FillPattern.Solid, ForegroundColor: { } bg })
+        if (fill is { PatternType: not FillPattern.None, ForegroundColor: { } bg })
             sb.Append("background-color:").Append(XlsxColor.ToHex(bg)).Append(';');
 
         AppendAlignment(sb, align);

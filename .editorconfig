@@ -693,3 +693,9 @@ resharper_xaml_constructor_warning_highlighting = error
 [tests/**/*.cs]
 dotnet_diagnostic.CA2007.severity = none
 dotnet_diagnostic.IDE0058.severity = none
+
+# Unchained.Studio is a Blazor Server UI project. ConfigureAwait(false) is unsafe in
+# component code — continuations must resume on the renderer's SynchronizationContext —
+# so CA2007 does not apply (matches the tests/ override above).
+[tools/Unchained.Studio/**/*.{cs,razor}]
+dotnet_diagnostic.CA2007.severity = none

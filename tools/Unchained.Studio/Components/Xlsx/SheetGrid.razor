@@ -98,6 +98,7 @@
                     <div class="@(isPicSelected ? "sg-drawing sg-drawing--selected" : "sg-drawing")" style="@box"
                          @onmousedown="e => OnDrawingMouseDown(pic, e)"
                          @onmousedown:stopPropagation="true"
+                         @onclick:stopPropagation="true"
                          @oncontextmenu:preventDefault="true" @oncontextmenu="e => OnDrawingContextMenu(pic, e)"
                          @oncontextmenu:stopPropagation="true">
                         <img class="sg-drawing-img" src="@SheetGridDisplay.ImageDataUri(pic)" alt="@pic.Name"/>
@@ -122,6 +123,7 @@
                     <div class="@SheetGridDisplay.DrawingClass(chart, isSelected)" style="@SheetGridDisplay.DrawingBox(Sheet, chart)"
                          @onmousedown="e => OnDrawingMouseDown(chart, e)"
                          @onmousedown:stopPropagation="true"
+                         @onclick:stopPropagation="true"
                          @ondblclick="() => OnChartDoubleClick(chart)"
                          @oncontextmenu:preventDefault="true" @oncontextmenu="e => OnChartContextMenu(chart, e)"
                          @oncontextmenu:stopPropagation="true">

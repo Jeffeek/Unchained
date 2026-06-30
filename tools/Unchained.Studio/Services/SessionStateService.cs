@@ -132,6 +132,34 @@ public sealed class SessionStateService(
         }
     }
 
+    public async Task LoadCsvAsync(
+        byte[] bytes,
+        string fileName,
+        CancellationToken ct = default
+    )
+    {
+        if (Interlocked.Exchange(ref _loading, 1) == 1)
+            throw new InvalidOperationException("A document load is already in progress.");
+
+        try
+        {
+            using var inStream = new MemoryStream(bytes);
+            using var imported = await xlsxProcessor.LoadFromCsvAsync(inStream, cancellationToken: ct).ConfigureAwait(false);
+            using var outStream = new MemoryStream();
+            await xlsxProcessor.SaveAsync(imported, outStream, cancellationToken: ct).ConfigureAwait(false);
+
+            var name = Path.ChangeExtension(fileName, ".xlsx");
+            var newState = await XlsxSessionState.CreateAsync(xlsxProcessor, outStream.ToArray(), name, ct).ConfigureAwait(false);
+            var old = Interlocked.Exchange(ref _xlsx, newState);
+            if (old is not null)
+                await old.DisposeAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _loading, 0);
+        }
+    }
+
     public async Task CreateBlankXlsxAsync(string fileName = "workbook.xlsx")
     {
         var newState = XlsxSessionState.CreateBlank(xlsxProcessor, fileName);

@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Components.Web;
 using Unchained.Ooxml;
 using Unchained.Xlsx.Drawings;
+using Unchained.Xlsx.Models.Cell;
 using Unchained.Xlsx.Models.Drawings;
 
 namespace Unchained.Studio.Components.Xlsx;
@@ -81,13 +82,37 @@ public sealed partial class SheetGrid
         }
         else if (_dragChart != null)
         {
+            var anchor = _dragChart.Anchor;
             var deltaX = e.ClientX - _dragStartX;
             var deltaY = e.ClientY - _dragStartY;
-            var anchor = _dragChart.Anchor;
 
-            // Accumulate on top of the offsets that existed when the drag started.
-            anchor.FromOffsetX = _dragOffsetX + Emu.FromPixels(deltaX, 96);
-            anchor.FromOffsetY = _dragOffsetY + Emu.FromPixels(deltaY, 96);
+            // Total offset in pixels from the anchor cell's top-left corner.
+            var totalX = _dragOffsetX.Value / EmusPerPixel + deltaX;
+            var totalY = _dragOffsetY.Value / EmusPerPixel + deltaY;
+
+            // Walk columns to find the anchor cell.
+            var col = anchor.From.Column;
+            var running = 0.0;
+            for (var c = anchor.From.Column; c <= Math.Max(col, Sheet.Columns.Count); c++)
+            {
+                var cw = SheetGridDisplay.ColumnWidthPx(Sheet, c);
+                if (totalX < running + cw) { col = c; break; }
+                running += cw;
+            }
+
+            // Walk rows to find the anchor cell.
+            var row = anchor.From.Row;
+            running = 0.0;
+            for (var r = anchor.From.Row; r <= Math.Max(row, Sheet.Rows.Count); r++)
+            {
+                var rh = SheetGridDisplay.RowHeightPx(Sheet, r);
+                if (totalY < running + rh) { row = r; break; }
+                running += rh;
+            }
+
+            anchor.From = new CellReference(row, col);
+            anchor.FromOffsetX = Emu.FromPixels(totalX, 96);
+            anchor.FromOffsetY = Emu.FromPixels(totalY, 96);
 
             StateHasChanged();
         }

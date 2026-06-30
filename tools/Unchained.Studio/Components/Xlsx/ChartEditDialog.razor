@@ -163,6 +163,7 @@
         _valueMin = _model.ValueAxis.Minimum;
         _valueMax = _model.ValueAxis.Maximum;
         _valueGridlines = _model.ValueAxis.HasMajorGridlines;
+        _dataRange = _model.SourceRange ?? string.Empty;
     }
 
     private string SeriesColor(int index)
@@ -210,6 +211,7 @@
         _model.ValueAxis.Minimum = _valueMin;
         _model.ValueAxis.Maximum = _valueMax;
         _model.ValueAxis.HasMajorGridlines = _valueGridlines;
+        _model.SourceRange = CellRange.TryFromA1(_dataRange, out var _) ? _dataRange : null;
 
         await OnChanged.InvokeAsync();
         MudDialog.Close();
