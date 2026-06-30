@@ -1433,3 +1433,78 @@ html, body {
     height: 440px;
     min-height: 440px;
 }
+
+/* ── XLSX drawing selection ─────────────────────────────────────────────── */
+.sg-drawing--selected {
+    border: 2px solid var(--mud-palette-primary) !important;
+    outline: none;
+    box-shadow: 0 0 0 2px rgba(92, 107, 192, 0.25);
+}
+
+/* 4 corner resize handles on selected drawing */
+.sg-drawing-handle {
+    position: absolute;
+    width: 10px;
+    height: 10px;
+    background: var(--mud-palette-primary);
+    border: 2px solid var(--mud-palette-surface);
+    border-radius: 50%;
+    z-index: 10;
+    pointer-events: auto;
+}
+
+.sg-drawing-handle--tl {
+    top: -5px;
+    left: -5px;
+    cursor: nwse-resize;
+}
+
+.sg-drawing-handle--tr {
+    top: -5px;
+    right: -5px;
+    cursor: nesw-resize;
+}
+
+.sg-drawing-handle--bl {
+    bottom: -5px;
+    left: -5px;
+    cursor: nesw-resize;
+}
+
+.sg-drawing-handle--br {
+    bottom: -5px;
+    right: -5px;
+    cursor: nwse-resize;
+}
+
+/* ── XLSX context menu ─────────────────────────────────────────────────── */
+.sg-context-menu {
+    position: fixed;
+    z-index: 9999;
+    min-width: 180px;
+    background: var(--mud-palette-surface);
+    border: 1px solid var(--mud-palette-divider);
+    border-radius: 4px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+    padding: 4px 0;
+}
+
+.sg-context-menu-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 16px;
+    font-size: 0.85rem;
+    cursor: pointer;
+    color: var(--mud-palette-text-primary);
+}
+
+.sg-context-menu-item:hover {
+    background: var(--mud-palette-hover);
+}
+
+.sg-context-menu-separator {
+    height: 1px;
+    background: var(--mud-palette-divider);
+    margin: 4px 0;
+}

@@ -1,5 +1,6 @@
 @using System.Globalization
 @using System.Text
+@using Unchained.Ooxml
 @using Unchained.Xlsx.Cell
 @using Unchained.Xlsx.Drawings
 @using Unchained.Xlsx.Models
@@ -28,7 +29,9 @@
         </MudTooltip>
     </div>
 
-    <div class="sheet-grid-scroll" @onmouseup="EndDrag" @onmouseleave="EndDrag" @onmousemove="OnGridMouseMove">
+    <div class="sheet-grid-scroll" @onmouseup="EndDrag" @onmouseleave="EndDrag" @onmousemove="OnGridMouseMove"
+         @oncontextmenu:preventDefault="true" @oncontextmenu="OnGridContextMenu"
+         @onclick="OnScrollAreaClick">
         <table class="sheet-grid">
             <thead>
             <tr>
@@ -91,23 +94,99 @@
             switch (drawing)
             {
                 case PictureDrawing pic:
-                    <div class="sg-drawing" style="@box">
+                    var isPicSelected = _selectedDrawing == pic;
+                    <div class="@(isPicSelected ? "sg-drawing sg-drawing--selected" : "sg-drawing")" style="@box"
+                         @onmousedown="e => OnDrawingMouseDown(pic, e)"
+                         @onmousedown:stopPropagation="true"
+                         @oncontextmenu:preventDefault="true" @oncontextmenu="e => OnDrawingContextMenu(pic, e)"
+                         @oncontextmenu:stopPropagation="true">
                         <img class="sg-drawing-img" src="@ImageDataUri(pic)" alt="@pic.Name"/>
+                        @if (isPicSelected)
+                        {
+                            <div class="sg-drawing-handle sg-drawing-handle--tl" @onmousedown="e => StartResizeDrawing(pic, e, DrawingResizeDir.TopLeft)"
+                                 @onmousedown:stopPropagation="true"></div>
+                            <div class="sg-drawing-handle sg-drawing-handle--tr" @onmousedown="e => StartResizeDrawing(pic, e, DrawingResizeDir.TopRight)"
+                                 @onmousedown:stopPropagation="true"></div>
+                            <div class="sg-drawing-handle sg-drawing-handle--bl" @onmousedown="e => StartResizeDrawing(pic, e, DrawingResizeDir.BottomLeft)"
+                                 @onmousedown:stopPropagation="true"></div>
+                            <div class="sg-drawing-handle sg-drawing-handle--br" @onmousedown="e => StartResizeDrawing(pic, e, DrawingResizeDir.BottomRight)"
+                                 @onmousedown:stopPropagation="true"></div>
+                            <div class="sg-drawing-edit">
+                                <MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" OnClick="() => DeleteDrawing(pic)"/>
+                            </div>
+                        }
                     </div>
                 break;
                 case ChartDrawing chart:
-                    <div class="sg-drawing sg-drawing--chart" style="@box"
-                         @onclick="() => OnChartClick(chart)"
-                         @onclick:stopPropagation="true">
-                        <ChartView Model="chart.Chart"/>
+                    var isSelected = _selectedDrawing == chart;
+                    <div class="@DrawingClass(chart, isSelected)" style="@DrawingBox(chart)"
+                         @onmousedown="e => OnDrawingMouseDown(chart, e)"
+                         @onmousedown:stopPropagation="true"
+                         @ondblclick="() => OnChartDoubleClick(chart)"
+                         @oncontextmenu:preventDefault="true" @oncontextmenu="e => OnChartContextMenu(chart, e)"
+                         @oncontextmenu:stopPropagation="true">
+                        <ChartView Model="chart.Chart" ChartSize="DrawingSize(chart)"/>
+                        @if (isSelected)
+                        {
+                            <div class="sg-drawing-handle sg-drawing-handle--tl" @onmousedown="e => StartResizeDrawing(chart, e, DrawingResizeDir.TopLeft)"
+                                 @onmousedown:stopPropagation="true"></div>
+                            <div class="sg-drawing-handle sg-drawing-handle--tr" @onmousedown="e => StartResizeDrawing(chart, e, DrawingResizeDir.TopRight)"
+                                 @onmousedown:stopPropagation="true"></div>
+                            <div class="sg-drawing-handle sg-drawing-handle--bl" @onmousedown="e => StartResizeDrawing(chart, e, DrawingResizeDir.BottomLeft)"
+                                 @onmousedown:stopPropagation="true"></div>
+                            <div class="sg-drawing-handle sg-drawing-handle--br" @onmousedown="e => StartResizeDrawing(chart, e, DrawingResizeDir.BottomRight)"
+                                 @onmousedown:stopPropagation="true"></div>
+                        }
                         <div class="sg-drawing-edit">
-                            <MudIconButton Icon="@Icons.Material.Outlined.Edit" Size="Size.Small"/>
+                            <MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" OnClick="() => DeleteDrawing(chart)"/>
                         </div>
                     </div>
                 break;
             }
         }
     </div>
+
+    @* Context menu *@
+    @if (_contextMenuVisible)
+    {
+        <div class="sg-context-menu" style="left:@_contextMenuX px;top:@_contextMenuY px;">
+            @if (HasChartMenu)
+            {
+                <div class="sg-context-menu-item" @onclick="() => { CloseContextMenu(); ChartSelected.InvokeAsync((ChartDrawing)_contextMenuTarget!); }">
+                    <MudIcon Icon="@Icons.Material.Outlined.Edit" Size="Size.Small"/><span>Edit chart…</span>
+                </div>
+                <div class="sg-context-menu-item" @onclick="CloseContextMenu">
+                    <MudIcon Icon="@Icons.Material.Outlined.Insights" Size="Size.Small"/><span>Visualize</span>
+                </div>
+                <div class="sg-context-menu-separator"></div>
+                <div class="sg-context-menu-item" @onclick="() => { CloseContextMenu(); DeleteDrawing((WorksheetDrawing)_contextMenuTarget!); }">
+                    <MudIcon Icon="@Icons.Material.Outlined.Delete" Size="Size.Small"/><span>Delete chart</span>
+                </div>
+            }
+            else if (HasImageMenu)
+            {
+                <div class="sg-context-menu-item" @onclick="() => { CloseContextMenu(); DeleteDrawing((WorksheetDrawing)_contextMenuTarget!); }">
+                    <MudIcon Icon="@Icons.Material.Outlined.Delete" Size="Size.Small"/><span>Delete image</span>
+                </div>
+            }
+            else
+            {
+                <div class="sg-context-menu-item" @onclick="() => CloseContextMenu()">
+                    <MudIcon Icon="@Icons.Material.Outlined.KeyboardArrowUp" Size="Size.Small"/><span>Insert row</span>
+                </div>
+                <div class="sg-context-menu-item" @onclick="() => CloseContextMenu()">
+                    <MudIcon Icon="@Icons.Material.Outlined.KeyboardArrowLeft" Size="Size.Small"/><span>Insert column</span>
+                </div>
+                <div class="sg-context-menu-separator"></div>
+                <div class="sg-context-menu-item" @onclick="() => CloseContextMenu()">
+                    <MudIcon Icon="@Icons.Material.Outlined.DeleteForever" Size="Size.Small"/><span>Delete row</span>
+                </div>
+                <div class="sg-context-menu-item" @onclick="() => CloseContextMenu()">
+                    <MudIcon Icon="@Icons.Material.Outlined.DeleteForever" Size="Size.Small"/><span>Delete column</span>
+                </div>
+            }
+        </div>
+    }
 </div>
 
 @code {
@@ -176,6 +255,28 @@
     private int _resizeRow = -1;
     private double _resizeStartClient;
     private double _resizeStartSize;
+
+    // Drawing selection + drag/resize.
+    private WorksheetDrawing? _selectedDrawing;
+    private WorksheetDrawing? _dragChart;
+    private double _dragStartX;
+    private double _dragStartY;
+    private Emu _dragOffsetX = Emu.Zero;
+    private Emu _dragOffsetY = Emu.Zero;
+    private WorksheetDrawing? _resizeChart;
+    private DrawingResizeDir _resizeDirection;
+    private double _resizeStartX;
+    private double _resizeStartY;
+
+    // Context menu.
+    private double _contextMenuX;
+    private double _contextMenuY;
+    private bool _contextMenuVisible;
+    private object? _contextMenuTarget; // null = grid, ChartDrawing = chart
+
+    private enum DrawingResizeDir { TopLeft, TopRight, BottomLeft, BottomRight }
+
+    private enum ContextMenuTarget { None, Cell, Chart }
 
     /// <summary>The currently-selected range (normalised).</summary>
     public CellRange Selection =>
@@ -401,6 +502,179 @@
     private static string ImageDataUri(PictureDrawing pic) =>
         $"data:{pic.Image.ContentType};base64,{Convert.ToBase64String(pic.Image.Data.Span)}";
 
+    private (double Width, double Height) DrawingSize(WorksheetDrawing drawing)
+    {
+        var anchor = drawing.Anchor;
+        if (anchor.AnchorType == DrawingAnchorType.TwoCell)
+        {
+            var (left, top) = CellOrigin(anchor.From.Row, anchor.From.Column);
+            left += anchor.FromOffsetX.Value / EmusPerPixel;
+            top += anchor.FromOffsetY.Value / EmusPerPixel;
+            var (toLeft, toTop) = CellOrigin(anchor.To.Row, anchor.To.Column);
+            toLeft += anchor.ToOffsetX.Value / EmusPerPixel;
+            toTop += anchor.ToOffsetY.Value / EmusPerPixel;
+            return (Math.Max(20, toLeft - left), Math.Max(20, toTop - top));
+        }
+
+        return (anchor.Width.Value / EmusPerPixel, anchor.Height.Value / EmusPerPixel);
+    }
+
+    private string DrawingClass(ChartDrawing chart, bool isSelected) =>
+        $"sg-drawing sg-drawing--chart{(isSelected ? " sg-drawing--selected" : string.Empty)}";
+
+    // ── Drawing selection ─────────────────────────────────────────────────────
+
+    private void DeselectDrawing() => _selectedDrawing = null;
+
+    private void OnDrawingMouseDown(WorksheetDrawing drawing, MouseEventArgs e)
+    {
+        DeselectDrawing();
+        _selectedDrawing = drawing;
+
+        // Start drag (don't fire ChartSelected — that's on double-click).
+        _dragChart = drawing;
+        _dragStartX = e.ClientX;
+        _dragStartY = e.ClientY;
+
+        // Remember the current offsets so we accumulate the delta on top of them.
+        _dragOffsetX = drawing.Anchor.FromOffsetX;
+        _dragOffsetY = drawing.Anchor.FromOffsetY;
+
+        StateHasChanged();
+    }
+
+    private void OnChartDoubleClick(ChartDrawing chart) => ChartSelected.InvokeAsync(chart);
+
+    private void DeleteDrawing(WorksheetDrawing drawing)
+    {
+        Sheet.Drawings.Remove(drawing);
+        if (_selectedDrawing == drawing)
+            DeselectDrawing();
+
+        _ = OnEdited.InvokeAsync();
+    }
+
+    // ── Drawing drag ───────────────────────────────────────────────────────────
+
+    private void OnGridMouseMove(MouseEventArgs e)
+    {
+        if (_resizeCol != -1)
+        {
+            var deltaChars = (e.ClientX - _resizeStartClient) / PixelsPerChar;
+            var newWidth = Math.Max(0, _resizeStartSize + deltaChars);
+            Sheet.SetColumnWidth(_resizeCol, Math.Round(newWidth, 2));
+            StateHasChanged();
+        }
+        else if (_resizeRow != -1)
+        {
+            var deltaPoints = (e.ClientY - _resizeStartClient) / PixelsPerPoint;
+            var newHeight = Math.Max(1, _resizeStartSize + deltaPoints);
+            Sheet.SetRowHeight(_resizeRow, Math.Round(newHeight, 1));
+            StateHasChanged();
+        }
+        else if (_dragChart != null)
+        {
+            var deltaX = e.ClientX - _dragStartX;
+            var deltaY = e.ClientY - _dragStartY;
+            var anchor = _dragChart.Anchor;
+
+            // Accumulate on top of the offsets that existed when the drag started.
+            anchor.FromOffsetX = _dragOffsetX + Emu.FromPixels(deltaX, 96);
+            anchor.FromOffsetY = _dragOffsetY + Emu.FromPixels(deltaY, 96);
+
+            StateHasChanged();
+        }
+        else if (_resizeChart != null)
+        {
+            ApplyResizeDelta(e.ClientX - _resizeStartX, e.ClientY - _resizeStartY);
+            StateHasChanged();
+        }
+    }
+
+    private void ApplyResizeDelta(double deltaX, double deltaY)
+    {
+        if (_resizeChart == null)
+            return;
+
+        var anchor = _resizeChart.Anchor;
+        var minW = 100.0;
+        var minH = 60.0;
+
+        if (anchor.AnchorType == DrawingAnchorType.OneCell)
+        {
+            var w = anchor.Width.Value / EmusPerPixel + (_resizeDirection == DrawingResizeDir.TopLeft || _resizeDirection == DrawingResizeDir.BottomLeft ? -deltaX : deltaX);
+            var h = anchor.Height.Value / EmusPerPixel + (_resizeDirection == DrawingResizeDir.TopLeft || _resizeDirection == DrawingResizeDir.TopRight ? -deltaY : deltaY);
+
+            if (w >= minW)
+            {
+                anchor.Width = Emu.FromPixels(w, 96);
+                if (_resizeDirection == DrawingResizeDir.TopLeft || _resizeDirection == DrawingResizeDir.BottomLeft)
+                    anchor.FromOffsetX = Emu.FromPixels(deltaX, 96);
+            }
+
+            if (h >= minH)
+            {
+                anchor.Height = Emu.FromPixels(h, 96);
+                if (_resizeDirection == DrawingResizeDir.TopLeft || _resizeDirection == DrawingResizeDir.TopRight)
+                    anchor.FromOffsetY = Emu.FromPixels(deltaY, 96);
+            }
+        }
+    }
+
+    private void StartResizeDrawing(WorksheetDrawing drawing, MouseEventArgs e, DrawingResizeDir direction)
+    {
+        _resizeChart = drawing;
+        _resizeDirection = direction;
+        _resizeStartX = e.ClientX;
+        _resizeStartY = e.ClientY;
+        _selectedDrawing = drawing;
+
+        // Prevent any other drag from starting.
+        _dragChart = null;
+    }
+
+    // ── Drawing context menu ───────────────────────────────────────────────────
+
+    private void OnChartContextMenu(ChartDrawing chart, MouseEventArgs e)
+    {
+        _contextMenuTarget = chart;
+        _contextMenuX = e.ClientX;
+        _contextMenuY = e.ClientY;
+        _contextMenuVisible = true;
+        StateHasChanged();
+    }
+
+    private void OnDrawingContextMenu(WorksheetDrawing drawing, MouseEventArgs e)
+    {
+        _contextMenuTarget = drawing;
+        _contextMenuX = e.ClientX;
+        _contextMenuY = e.ClientY;
+        _contextMenuVisible = true;
+        StateHasChanged();
+    }
+
+    private void OnGridContextMenu(MouseEventArgs e)
+    {
+        _contextMenuTarget = null;
+        _contextMenuX = e.ClientX;
+        _contextMenuY = e.ClientY;
+        _contextMenuVisible = true;
+        StateHasChanged();
+    }
+
+    private void CloseContextMenu() => _contextMenuVisible = false;
+
+    private bool HasChartMenu => _contextMenuTarget is ChartDrawing;
+    private bool HasImageMenu => _contextMenuTarget is PictureDrawing;
+
+    // ── Drawing click on empty area ────────────────────────────────────────────
+
+    private void OnScrollAreaClick()
+    {
+        DeselectDrawing();
+        CloseContextMenu();
+    }
+
     private Task OnChartClick(ChartDrawing chart) => ChartSelected.InvokeAsync(chart);
 
     private bool InSelection(int row, int col)
@@ -446,6 +720,20 @@
         if (_resizeCol != -1 || _resizeRow != -1)
         {
             await FinishResize();
+            return;
+        }
+
+        if (_dragChart != null)
+        {
+            _dragChart = null;
+            await OnEdited.InvokeAsync();
+            return;
+        }
+
+        if (_resizeChart != null)
+        {
+            _resizeChart = null;
+            await OnEdited.InvokeAsync();
             return;
         }
 
@@ -519,25 +807,6 @@
     }
 
     // Wired from the scroll container's mousemove via OnGridMouseMove.
-    private Task OnGridMouseMove(MouseEventArgs e)
-    {
-        if (_resizeCol != -1)
-        {
-            var deltaChars = (e.ClientX - _resizeStartClient) / PixelsPerChar;
-            var newWidth = Math.Max(0, _resizeStartSize + deltaChars);
-            Sheet.SetColumnWidth(_resizeCol, Math.Round(newWidth, 2));
-            StateHasChanged();
-        }
-        else if (_resizeRow != -1)
-        {
-            var deltaPoints = (e.ClientY - _resizeStartClient) / PixelsPerPoint;
-            var newHeight = Math.Max(1, _resizeStartSize + deltaPoints);
-            Sheet.SetRowHeight(_resizeRow, Math.Round(newHeight, 1));
-            StateHasChanged();
-        }
-
-        return Task.CompletedTask;
-    }
 
     // ── Editing ──────────────────────────────────────────────────────────────
 

@@ -17,7 +17,7 @@
                       inputData="@_pieData"
                       inputLabels="@_pieLabels"
                       chartOptions="@_options"
-                      Width="100%" Height="100%"/>
+                      Width="@_pieWidth" Height="@_pieHeight"/>
         }
         else
         {
@@ -43,6 +43,10 @@ else
     [Parameter]
     public ChartModel Model { get; set; } = null!;
 
+    /// <summary>Container pixel size (optional). Used for pie/donut which need explicit dimensions.</summary>
+    [Parameter]
+    public (double Width, double Height) ChartSize { get; set; }
+
     private bool _supported;
     private MudChartType _kind;
     public List<MudBlazorChartSeries> Series { get; private set; } = [];
@@ -50,6 +54,8 @@ else
     private double[] _pieData = [];
     private string[] _pieLabels = [];
     private ChartOptions _options = new();
+    private string _pieWidth = "100%";
+    private string _pieHeight = "100%";
 
     // Default series palette (hex without '#') used when a series has no explicit fill.
     private static readonly string[] DefaultPalette =
@@ -78,6 +84,20 @@ else
             var first = Model.Data.Series.Count > 0 ? Model.Data.Series[0] : null;
             _pieData = first?.Values.ToArray() ?? [];
             _pieLabels = _categories.Length > 0 ? _categories : Enumerable.Range(1, _pieData.Length).Select(static n => n.ToString()).ToArray();
+
+            // Pie/donut need explicit pixel dimensions (Chart.js can't compute center/radius from percentages).
+            if (ChartSize.Width > 0 && ChartSize.Height > 0)
+            {
+                _pieWidth = $"{ChartSize.Width:0}px";
+                _pieHeight = $"{ChartSize.Height:0}px";
+            }
+            else
+            {
+                // Fallback: use a reasonable default size so the chart renders.
+                _pieWidth = "400px";
+                _pieHeight = "300px";
+            }
+
             return;
         }
 
