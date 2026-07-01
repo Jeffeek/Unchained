@@ -36,17 +36,38 @@
 
             <!-- CENTRE: slide playboard -->
             <div class="panel-preview">
+                @{
+                    var slideCount = state.Document.Slides.Count;
+                    var currentSlide = Math.Clamp(state.CurrentSlide, 1, Math.Max(1, slideCount));
+                }
+
+                <!-- Slide management bar -->
+                <div class="pptx-slidebar">
+                    <MudIconButton Icon="@Icons.Material.Outlined.ChevronLeft" Size="Size.Small" title="Previous slide"
+                                   Disabled="@(currentSlide <= 1)"
+                                   OnClick="() => GoToSlide(currentSlide - 1)"/>
+                    <span class="pptx-slidebar-label">Slide @currentSlide / @slideCount</span>
+                    <MudIconButton Icon="@Icons.Material.Outlined.ChevronRight" Size="Size.Small" title="Next slide"
+                                   Disabled="@(currentSlide >= slideCount)"
+                                   OnClick="() => GoToSlide(currentSlide + 1)"/>
+                    <span class="pptx-slidebar-sep"></span>
+                    <MudIconButton Icon="@Icons.Material.Outlined.AddBox" Size="Size.Small" Color="Color.Primary" title="Add slide"
+                                   OnClick="AddSlide"/>
+                    <MudIconButton Icon="@Icons.Material.Outlined.DeleteOutline" Size="Size.Small" Color="Color.Error" title="Delete slide"
+                                   Disabled="@(slideCount <= 1)"
+                                   OnClick="DeleteCurrentSlide"/>
+                </div>
+
                 @if (_showInfo)
                 {
                     <div class="pptx-info-strip">
                         <PptxInfoPanel Document="state.Document"/>
                     </div>
                 }
-                @if (state.Document.Slides.Count > 0)
+                @if (slideCount > 0)
                 {
-                    <SlidePlayboard @key="state.Document.GetHashCode() + state.CurrentSlide"
-                                    Document="state.Document"
-                                    Slide="state.Document.Slides[state.CurrentSlide - 1]"
+                    <SlidePlayboard Document="state.Document"
+                                    Slide="state.Document.Slides[currentSlide - 1]"
                                     State="state.PlayboardState"
                                     OnDirty="OnPlayboardDirty"/>
                 }
@@ -174,8 +195,14 @@
             Session.Pptx.Refreshed += OnSessionRefreshed;
     }
 
-    private void OnSessionRefreshed() =>
+    private void OnSessionRefreshed()
+    {
+        // Keep the active slide index valid after add/delete so the playboard never indexes past the end.
+        if (Session.Pptx is { } state)
+            state.CurrentSlide = Math.Clamp(state.CurrentSlide, 1, Math.Max(1, state.Document.Slides.Count));
+
         InvokeAsync(StateHasChanged);
+    }
 
     public void Dispose()
     {
@@ -393,6 +420,48 @@
         Session.Pptx.CurrentSlide = Math.Clamp(slideNumber, 1, Session.Pptx.Document.Slides.Count);
         StateHasChanged();
     }
+
+    private void GoToSlide(int slideNumber) => NavigateToSlide(slideNumber);
+
+    private void AddSlide()
+    {
+        if (Session.Pptx is not { } state)
+            return;
+
+        var layout = state.Document.Masters.FirstOrDefault()?.Layouts.FirstOrDefault();
+        if (layout is null)
+        {
+            Feedback.Error("No slide layout available to base a new slide on.");
+            return;
+        }
+
+        var slide = state.Document.Slides.AddBlank(layout);
+        slide.Name = $"Slide {state.Document.Slides.Count}";
+        state.CurrentSlide = state.Document.Slides.Count; // jump to the new slide
+        state.MarkDirty();
+    }
+
+    private async Task DeleteCurrentSlide()
+    {
+        if (Session.Pptx is not { } state)
+            return;
+
+        if (state.Document.Slides.Count <= 1)
+        {
+            Feedback.Error("A presentation must keep at least one slide.");
+            return;
+        }
+
+        var confirmed = await Dialogs.ShowMessageBoxAsync("Delete slide", "Delete this slide? This cannot be undone.", "Delete", cancelText: "Cancel");
+        if (confirmed != true)
+            return;
+
+        var index = Math.Clamp(state.CurrentSlide, 1, state.Document.Slides.Count) - 1;
+        state.Document.Slides.RemoveAt(index);
+        state.CurrentSlide = Math.Clamp(state.CurrentSlide, 1, state.Document.Slides.Count);
+        state.MarkDirty();
+    }
+
 
     private async Task CloseDocument()
     {

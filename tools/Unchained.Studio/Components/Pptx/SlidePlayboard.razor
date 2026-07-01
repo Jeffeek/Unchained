@@ -27,13 +27,6 @@
             </ChildContent>
         </MudMenu>
         <MudDivider Vertical="true"/>
-        <MudTooltip Text="Add slide">
-            <MudIconButton Icon="@Icons.Material.Outlined.Add" Size="Size.Small" OnClick="AddSlide"/>
-        </MudTooltip>
-        <MudTooltip Text="Delete slide">
-            <MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" OnClick="DeleteSlide"/>
-        </MudTooltip>
-        <MudDivider Vertical="true"/>
         <MudTooltip Text="Zoom out">
             <MudIconButton Icon="@Icons.Material.Outlined.ZoomOut" Size="Size.Small" OnClick="() => ZoomTo(Math.Max(0.25, _zoom - 0.25))"/>
         </MudTooltip>
@@ -50,6 +43,15 @@
         </MudTooltip>
         <MudTooltip Text="Slide properties">
             <MudIconButton Icon="@Icons.Material.Outlined.Settings" Size="Size.Small" OnClick="OpenSlideProps"/>
+        </MudTooltip>
+        <MudDivider Vertical="true"/>
+        <MudTooltip Text="@(_showProperties ? "Hide shape properties" : "Show shape properties")">
+            <MudToggleIconButton @bind-Toggled="_showProperties"
+                                 Icon="@Icons.Material.Outlined.Tune"
+                                 ToggledIcon="@Icons.Material.Filled.Tune"
+                                 Color="Color.Default"
+                                 ToggledColor="Color.Primary"
+                                 Size="Size.Small"/>
         </MudTooltip>
     </div>
 
@@ -105,23 +107,41 @@
             }
         </div>
 
-        <!-- PROPERTIES PANEL -->
-        <div class="playboard-properties">
-            @if (SelectedShape is not null)
-            {
-                <ShapePropertiesPanel Shape="SelectedShape"
-                                      OnChanged="OnShapeChanged"
-                                      OnDelete="DeleteSelected"/>
-            }
-            else
-            {
-                <MudText Typo="Typo.caption" Class="pa-4" Style="opacity:.5;text-align:center;margin-top:32px;">
-                    Select a shape to edit its properties.<br/>
-                    Use the toolbar above to add new shapes.
-                </MudText>
-            }
-        </div>
+        <!-- PROPERTIES PANEL (optional — summoned via the toolbar toggle or the button below) -->
+        @if (_showProperties)
+        {
+            <div class="playboard-properties">
+                <div class="playboard-properties-header">
+                    <MudText Typo="Typo.subtitle2">Shape properties</MudText>
+                    <MudSpacer/>
+                    <MudIconButton Icon="@Icons.Material.Outlined.Close" Size="Size.Small"
+                                   OnClick="@(() => _showProperties = false)" title="Close"/>
+                </div>
+                @if (SelectedShape is not null)
+                {
+                    <ShapePropertiesPanel Shape="SelectedShape"
+                                          OnChanged="OnShapeChanged"
+                                          OnDelete="DeleteSelected"/>
+                }
+                else
+                {
+                    <MudText Typo="Typo.caption" Class="pa-4" Style="opacity:.5;text-align:center;margin-top:32px;">
+                        Select a shape on the slide to edit its properties.
+                    </MudText>
+                }
+            </div>
+        }
     </div>
+
+    @* Floating summon button — appears when a shape is selected but the panel is hidden. *@
+    @if (SelectedShape is not null && !_showProperties)
+    {
+        <MudButton Class="playboard-props-fab" Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
+                   StartIcon="@Icons.Material.Outlined.Tune"
+                   OnClick="@(() => _showProperties = true)">
+            Edit properties
+        </MudButton>
+    }
 </div>
 
 @code {
@@ -150,6 +170,8 @@
     private Shape? SelectedShape => State.SelectedShape;
 
     private bool _dirtyWired;
+    private bool _showProperties;
+    private Slide? _renderedSlide;
     private ElementReference _pickerHost;
     private DotNetObjectReference<SlidePlayboard>? _selfRef;
     private bool _pickerAttached;
@@ -162,6 +184,13 @@
         {
             State.Dirty += HandleDirty;
             _dirtyWired = true;
+        }
+
+        // The shown slide changed (navigation) — re-render it and drop any stale selection.
+        if (!ReferenceEquals(_renderedSlide, Slide))
+        {
+            _renderedSlide = Slide;
+            State.ClearSelection();
         }
 
         _slideName = Slide?.Name ?? "Slide";
@@ -601,50 +630,6 @@
         State.OnShapeAdded(conn);
     }
 
-    // ── Slide operations ─────────────────────────────────────────────────
-
-    private void AddSlide()
-    {
-        var master = Document.Masters.FirstOrDefault();
-        if (master is null)
-        {
-            Snackbar.Add("No master slides available", Severity.Error);
-            return;
-        }
-
-        var layout = master.Layouts.FirstOrDefault();
-        if (layout is null)
-        {
-            Snackbar.Add("No layouts in master", Severity.Error);
-            return;
-        }
-
-        var newSlide = Document.Slides.AddBlank(layout);
-        newSlide.Name = $"Slide {Document.Slides.Count}";
-        State.InvokeDirty();
-        StateHasChanged();
-    }
-
-    private void DeleteSlide()
-    {
-        if (Document.Slides.Count <= 1)
-        {
-            Snackbar.Add("Cannot delete the only slide", Severity.Warning);
-            return;
-        }
-
-        Dialogs.ShowMessageBoxAsync("Delete slide", "Delete this slide?")
-            .ContinueWith(t =>
-            {
-                if (t.Result != true) return;
-
-                Document.Slides.RemoveAt(0);
-                State.InvokeDirty();
-                StateHasChanged();
-            }
-            );
-    }
-
     // ── Dialogs ──────────────────────────────────────────────────────────
 
     private Task OpenTransitions()
@@ -652,7 +637,8 @@
         var parameters = new DialogParameters
         {
             { nameof(TransitionsDialog.Slide), Slide },
-            { nameof(TransitionsDialog.OnChanged), EventCallback.Factory.Create(this, State.InvokeDirty) }
+            { nameof(TransitionsDialog.OnChanged), (Action)State.InvokeDirty } // dialog's OnChanged is an Action
+
         };
         return Dialogs.ShowAsync<TransitionsDialog>("Slide Transitions", parameters, Small());
     }

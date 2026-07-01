@@ -400,8 +400,7 @@ internal static class OpenXmlPresentationParser
         ReadCommon(sp.NonVisualShapeProperties?.NonVisualDrawingProperties, shape);
         ReadHyperlink(sp.NonVisualShapeProperties?.NonVisualDrawingProperties, slidePart, shape);
         ReadGeometry(sp.ShapeProperties?.Transform2D, shape);
-        ReadFillAndLine(sp.ShapeProperties, shape);
-        ReadEffects(sp.ShapeProperties, shape);
+        ReadFillAndLine(sp.ShapeProperties, shape); // also reads effects + 3D
 
         // Resolve spPr blipFill image (AutoShape with picture fill, e.g. group background images)
         if (slidePart is not null && mediaStore is not null && imageCache is not null)
@@ -536,8 +535,7 @@ internal static class OpenXmlPresentationParser
         var shape = new ConnectorShape();
         ReadCommon(cxn.NonVisualConnectionShapeProperties?.NonVisualDrawingProperties, shape);
         ReadGeometry(cxn.ShapeProperties?.Transform2D, shape);
-        ReadFillAndLine(cxn.ShapeProperties, shape);
-        ReadEffects(cxn.ShapeProperties, shape);
+        ReadFillAndLine(cxn.ShapeProperties, shape); // also reads effects + 3D
 
         var prst = cxn.ShapeProperties?.GetFirstChild<D.PresetGeometry>()?.Preset?.InnerText;
         shape.ConnectorType = prst switch

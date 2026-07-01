@@ -1,0 +1,25 @@
+// Shared Sass variables. Runtime theming still relies on MudBlazor's CSS custom properties
+// (var(--mud-palette-*)); these are build-time constants for values repeated across partials.
+
+// ── Colour ────────────────────────────────────────────────────────────────
+// The Studio accent — a fixed shade of the MudBlazor primary, used at various alphas for
+// selections, hovers, and highlights.
+$accent: #5c6bc0;
+
+// Typed-value colours in the properties panel.
+$val-hex-color: #1565c0;
+$val-number-color: #2e7d32;
+$val-bool-color: #6a1b9a;
+$val-date-color: #e65100;
+
+// Scrollbar thumb.
+$scrollbar-thumb: #bdbdbd;
+$scrollbar-thumb-hover: #9e9e9e;
+
+// ── Typography ──────────────────────────────────────────────────────────────
+$font-mono: "Roboto Mono", monospace;
+
+// ── Layout dimensions ───────────────────────────────────────────────────────
+$panel-tree-width: 260px; // left document-tree column
+$panel-props-width: 300px; // right properties column
+$playboard-props-width: 340px; // PPTX shape-properties panel

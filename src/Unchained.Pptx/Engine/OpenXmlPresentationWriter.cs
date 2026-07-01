@@ -3,8 +3,10 @@ using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using Unchained.Ooxml.Drawing;
 using Unchained.Ooxml.Media;
+using Unchained.Pptx.Animations;
 using Unchained.Pptx.Core;
 using Unchained.Pptx.Shapes;
+using Unchained.Pptx.Slides;
 using Unchained.Pptx.Writing;
 using P = DocumentFormat.OpenXml.Presentation;
 using SdkPresentationDocument = DocumentFormat.OpenXml.Packaging.PresentationDocument;
@@ -58,33 +60,154 @@ internal static class OpenXmlPresentationWriter
         var presPart = sdkDoc.PresentationPart
                        ?? throw new PptxException("The held package has no presentation part.");
 
-        // SDK slide parts in presentation (SlideIdList) order — the same order as model slides.
-        var slideParts = OrderedSlideParts(presPart).ToList();
-
-        var modelSlides = document.Slides;
-        var count = Math.Min(slideParts.Count, modelSlides.Count);
-        for (var i = 0; i < count; i++)
+        // A presentation with no slide id list has no slides to reconcile (e.g. a template with only
+        // masters/layouts) — leave it untouched.
+        if (presPart.Presentation?.SlideIdList is { } slideIdList)
         {
-            var part = slideParts[i];
-
-            // Parse the slide's existing XML so unmodelled content survives byte-for-byte.
-            var slideXml = XElement.Parse(part.Slide?.OuterXml ?? string.Empty);
-            var spTree = slideXml.Element(PresentationNs + "cSld")?.Element(PresentationNs + "spTree");
-
-            if (spTree is not null)
-            {
-                ReconcileShapes(part, spTree, modelSlides[i].Shapes);
-                part.Slide = new P.Slide(slideXml.ToString(SaveOptions.DisableFormatting));
-            }
-            else
-            {
-                part.Slide = new P.Slide(SlideWriter.Write(modelSlides[i]).ToString(SaveOptions.DisableFormatting));
-            }
-
-            part.Slide.Save();
+            ReconcileSlides(presPart, slideIdList, document.Slides);
+            presPart.Presentation.Save();
         }
 
         return engine.Save();
+    }
+
+    // Matches model slides to the package's slide parts by slide id: a kept slide is patched in
+    // place, a removed slide's part is deleted, an added slide gets a new part (reusing an existing
+    // layout). The SlideIdList is then rebuilt in model order — giving add/delete/reorder.
+    private static void ReconcileSlides(PresentationPart presPart, P.SlideIdList slideIdList, SlideCollection modelSlides)
+    {
+        var existing = new Dictionary<uint, (SlidePart Part, P.SlideId SlideId)>();
+        foreach (var slideId in slideIdList.Elements<P.SlideId>())
+        {
+            var id = slideId.Id?.Value ?? 0;
+            var rId = slideId.RelationshipId?.Value;
+            if (id != 0 && rId is not null && presPart.GetPartById(rId) is SlidePart part)
+                existing[id] = (part, slideId);
+        }
+
+        // Any existing layout works as the template for a newly-created slide's required layout link.
+        var templateLayout = existing.Values
+            .Select(static v => v.Part.SlideLayoutPart)
+            .FirstOrDefault(static l => l is not null);
+
+        var ordered = new List<P.SlideId>();
+        var kept = new HashSet<uint>();
+        foreach (var modelSlide in modelSlides)
+        {
+            if (modelSlide.SlideId != 0 && existing.TryGetValue(modelSlide.SlideId, out var match))
+            {
+                PatchSlidePart(match.Part, modelSlide);
+                ordered.Add(match.SlideId);
+                kept.Add(modelSlide.SlideId);
+                continue;
+            }
+
+            var newPart = CreateSlidePart(presPart, templateLayout, modelSlide);
+            ordered.Add(new P.SlideId
+            {
+                Id = modelSlide.SlideId != 0 ? modelSlide.SlideId : NextSlideId(existing.Keys, ordered),
+                RelationshipId = presPart.GetIdOfPart(newPart)
+            });
+        }
+
+        foreach (var (id, entry) in existing)
+        {
+            if (!kept.Contains(id))
+                presPart.DeletePart(entry.Part);
+        }
+
+        // Rebuild the list in model order (detaches then re-attaches the kept ids, appends new ones).
+        slideIdList.RemoveAllChildren<P.SlideId>();
+        foreach (var slideId in ordered)
+            slideIdList.AppendChild(slideId);
+    }
+
+    private static uint NextSlideId(IEnumerable<uint> existingIds, IEnumerable<P.SlideId> pending)
+    {
+        var max = 255u; // OOXML minimum usable slide id is 256
+        foreach (var id in existingIds)
+            max = Math.Max(max, id);
+        foreach (var slideId in pending)
+            max = Math.Max(max, slideId.Id?.Value ?? 0);
+        return max + 1;
+    }
+
+    private static SlidePart CreateSlidePart(PresentationPart presPart, SlideLayoutPart? layout, Slide modelSlide)
+    {
+        var slidePart = presPart.AddNewPart<SlidePart>();
+        if (layout is not null)
+            slidePart.AddPart(layout);
+
+        slidePart.Slide = new P.Slide(SlideWriter.Write(modelSlide).ToString(SaveOptions.DisableFormatting));
+        slidePart.Slide.Save();
+        return slidePart;
+    }
+
+    // Patches a single slide part in place: shapes, transition, and background — preserving all other
+    // slide XML (timing/animations, colour-map overrides, unmodelled content) verbatim.
+    private static void PatchSlidePart(SlidePart part, Slide modelSlide)
+    {
+        var slideXml = XElement.Parse(part.Slide?.OuterXml ?? string.Empty);
+        var spTree = slideXml.Element(PresentationNs + "cSld")?.Element(PresentationNs + "spTree");
+
+        if (spTree is null)
+        {
+            part.Slide = new P.Slide(SlideWriter.Write(modelSlide).ToString(SaveOptions.DisableFormatting));
+            part.Slide.Save();
+            return;
+        }
+
+        ReconcileShapes(part, spTree, modelSlide.Shapes);
+        PatchTransition(slideXml, modelSlide.Transition);
+        PatchBackground(slideXml, modelSlide.Background);
+        part.Slide = new P.Slide(slideXml.ToString(SaveOptions.DisableFormatting));
+        part.Slide.Save();
+    }
+
+    // Writes the transition only when the model carries one (TransitionWriter returns null otherwise),
+    // so a slide whose transition wasn't edited keeps its original element verbatim.
+    private static void PatchTransition(XElement slideXml, SlideTransition transition)
+    {
+        var generated = TransitionWriter.Write(transition);
+        if (generated is null)
+            return;
+
+        var existing = slideXml.Element(PresentationNs + "transition");
+        if (existing is not null)
+        {
+            existing.ReplaceWith(generated);
+            return;
+        }
+
+        // In CT_Slide order, transition follows cSld/clrMapOvr and precedes timing.
+        var anchor = slideXml.Element(PresentationNs + "clrMapOvr") ?? slideXml.Element(PresentationNs + "cSld");
+        if (anchor is not null)
+            anchor.AddAfterSelf(generated);
+        else
+            slideXml.AddFirst(generated);
+    }
+
+    // Writes an explicit slide background only when the model carries a fill, so slides that inherit
+    // their background from the layout/master are left untouched.
+    private static void PatchBackground(XElement slideXml, SlideBackground background)
+    {
+        if (background.Fill.Type == FillType.None)
+            return;
+
+        var cSld = slideXml.Element(PresentationNs + "cSld");
+        if (cSld is null)
+            return;
+
+        var bgProperties = new XElement(PresentationNs + "bgPr");
+        FillWriter.Write(bgProperties, background.Fill);
+        bgProperties.Add(new XElement(DrawingNs + "effectLst"));
+        var bg = new XElement(PresentationNs + "bg", bgProperties);
+
+        var existing = cSld.Element(PresentationNs + "bg");
+        if (existing is not null)
+            existing.ReplaceWith(bg);
+        else
+            cSld.AddFirst(bg); // bg is the first child of cSld
     }
 
     // Matches live shape elements to model shapes by id: kept shapes are patched in place, removed
@@ -366,34 +489,75 @@ internal static class OpenXmlPresentationWriter
         extents.SetAttributeValue("cy", model.Height.Value);
     }
 
-    // Replaces an explicit fill only — a shape that inherits its fill from the theme/placeholder has
-    // no fill element, and adding one would override that inheritance (e.g. paint a shape black).
+    // Writes the model's fill (solid/none/gradient/pattern). An existing explicit fill is replaced;
+    // when a shape has none it inherits from the theme, so a fill is inserted only when the model
+    // actually carries one — leaving genuine inheritance untouched. Picture/group fills reference
+    // package relationships, so their original element is preserved in place.
     private static void PatchFill(XElement spPr, FillFormat fill)
     {
-        if (fill.Type is not (FillType.Solid or FillType.None))
+        if (fill.Type is FillType.Picture or FillType.Group)
             return;
 
         var existing = spPr.Elements().FirstOrDefault(static e => FillElementNames.Contains(e.Name));
-        if (existing is null)
+        if (existing is null && fill.Type == FillType.None)
             return;
 
         var holder = new XElement("holder");
         FillWriter.Write(holder, fill);
-        if (holder.Elements().FirstOrDefault() is { } replacement)
+        if (holder.Elements().FirstOrDefault() is not { } replacement)
+            return;
+
+        if (existing is not null)
             existing.ReplaceWith(replacement);
+        else
+            InsertFill(spPr, replacement);
     }
 
-    // Replaces an explicit outline only — same inheritance reasoning as PatchFill.
+    // Writes the model's outline. An existing outline is replaced; when a shape has none it inherits,
+    // so an outline is inserted only when the model carries an explicit one.
     private static void PatchLine(XElement spPr, LineFormat line)
     {
         var existing = spPr.Element(DrawingNs + "ln");
-        if (existing is null)
+        if (existing is null && !HasExplicitLine(line))
             return;
 
         var holder = new XElement("holder");
         LineWriter.Write(holder, line);
-        if (holder.Element(DrawingNs + "ln") is { } replacement)
+        if (holder.Element(DrawingNs + "ln") is not { } replacement)
+            return;
+
+        if (existing is not null)
             existing.ReplaceWith(replacement);
+        else
+            InsertLine(spPr, replacement);
+    }
+
+    private static bool HasExplicitLine(LineFormat line) =>
+        line.Fill.Type != FillType.None || line.WidthPoints.HasValue;
+
+    // Fill follows the geometry (and precedes the outline) in the spPr schema order.
+    private static void InsertFill(XElement spPr, XElement fill)
+    {
+        var anchor = spPr.Element(DrawingNs + "prstGeom")
+                     ?? spPr.Element(DrawingNs + "custGeom")
+                     ?? spPr.Element(DrawingNs + "xfrm");
+        if (anchor is not null)
+            anchor.AddAfterSelf(fill);
+        else
+            spPr.AddFirst(fill);
+    }
+
+    // Outline follows the fill (or the geometry) in the spPr schema order.
+    private static void InsertLine(XElement spPr, XElement line)
+    {
+        var anchor = spPr.Elements().LastOrDefault(static e => FillElementNames.Contains(e.Name))
+                     ?? spPr.Element(DrawingNs + "prstGeom")
+                     ?? spPr.Element(DrawingNs + "custGeom")
+                     ?? spPr.Element(DrawingNs + "xfrm");
+        if (anchor is not null)
+            anchor.AddAfterSelf(line);
+        else
+            spPr.Add(line);
     }
 
     // Effects are read into the model on the SDK load path, so re-emitting is faithful: replace or
@@ -432,23 +596,5 @@ internal static class OpenXmlPresentationWriter
     {
         var existing = shapeElement.Element(PresentationNs + "txBody");
         existing?.ReplaceWith(Writing.TextWriter.WriteAsShape(model.TextFrame));
-    }
-
-    private static IEnumerable<SlidePart> OrderedSlideParts(PresentationPart presPart)
-    {
-        var idList = presPart.Presentation?.SlideIdList;
-        if (idList is null)
-        {
-            foreach (var sp in presPart.SlideParts)
-                yield return sp;
-
-            yield break;
-        }
-
-        foreach (var rId in idList.Elements<P.SlideId>().Select(static slideId => slideId.RelationshipId?.Value).OfType<string>())
-        {
-            if (presPart.GetPartById(rId) is SlidePart sp)
-                yield return sp;
-        }
     }
 }
