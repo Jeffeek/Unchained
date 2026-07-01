@@ -2,6 +2,7 @@ using System.Xml.Linq;
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using Unchained.Ooxml.Drawing;
+using Unchained.Ooxml.Media;
 using Unchained.Pptx.Core;
 using Unchained.Pptx.Shapes;
 using Unchained.Pptx.Writing;
@@ -17,19 +18,21 @@ namespace Unchained.Pptx.Engine;
 ///     part-dropping the custom writer suffers.
 /// </summary>
 /// <remarks>
-///     Each slide is patched in place: the original slide XML is kept verbatim (blip relationships,
-///     unmodelled attributes, theme inheritance, everything) and only the model-owned sub-elements of
-///     each shape are rewritten — transform (always), and fill/line/text body when the shape already
-///     carries an explicit element (so inherited theme fills/outlines are never clobbered). This makes
-///     move/resize, recolour, and text edits faithful while preserving all other content. When a
-///     slide's shape count no longer matches (shapes added/removed) the slide is regenerated with the
-///     custom <see cref="SlideWriter" /> instead — lossier, but the only option when in-place
-///     alignment is impossible. Requires a live engine; callers must check <see cref="CanSave" />.
+///     Each slide is reconciled against its live XML by shape id: a shape still present keeps its
+///     original element (blip relationships, unmodelled attributes, theme inheritance — all verbatim)
+///     with only the model-owned sub-elements rewritten (transform, non-visual name/alt/hidden, fill,
+///     line, effects, text body); a removed shape's element is dropped; an added shape is generated
+///     with the custom <see cref="SlideWriter" />/<see cref="ShapeWriter" />. Fill/line are rewritten
+///     only when the shape already carries an explicit element, so inherited theme fills/outlines are
+///     never clobbered. Requires a live engine; callers must check <see cref="CanSave" />.
 /// </remarks>
 internal static class OpenXmlPresentationWriter
 {
     private static readonly XNamespace DrawingNs = "http://schemas.openxmlformats.org/drawingml/2006/main";
     private static readonly XNamespace PresentationNs = "http://schemas.openxmlformats.org/presentationml/2006/main";
+    private static readonly XNamespace RelationshipsNs = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    private static readonly XNamespace DecorativeNs = "http://schemas.microsoft.com/office/drawing/2017/decorative";
+    private const string DecorativeExtensionUri = "{C183D7F6-B498-43B3-948B-1728B52AA6E4}";
 
     private static readonly XName[] FillElementNames =
     [
@@ -63,22 +66,18 @@ internal static class OpenXmlPresentationWriter
         for (var i = 0; i < count; i++)
         {
             var part = slideParts[i];
-            var modelShapes = modelSlides[i].Shapes;
 
             // Parse the slide's existing XML so unmodelled content survives byte-for-byte.
             var slideXml = XElement.Parse(part.Slide?.OuterXml ?? string.Empty);
-            var shapeElements = ShapeElements(slideXml).ToList();
+            var spTree = slideXml.Element(PresentationNs + "cSld")?.Element(PresentationNs + "spTree");
 
-            if (shapeElements.Count == modelShapes.Count)
+            if (spTree is not null)
             {
-                for (var j = 0; j < shapeElements.Count; j++)
-                    PatchShape(shapeElements[j], modelShapes[j]);
-
+                ReconcileShapes(part, spTree, modelSlides[i].Shapes);
                 part.Slide = new P.Slide(slideXml.ToString(SaveOptions.DisableFormatting));
             }
             else
             {
-                // Shape count changed (add/remove) — fall back to a full regenerate of the slide.
                 part.Slide = new P.Slide(SlideWriter.Write(modelSlides[i]).ToString(SaveOptions.DisableFormatting));
             }
 
@@ -88,17 +87,77 @@ internal static class OpenXmlPresentationWriter
         return engine.Save();
     }
 
-    // Shape-bearing children of the slide's spTree, in document order — matches the parser's order.
-    private static IEnumerable<XElement> ShapeElements(XElement slideXml)
+    // Matches live shape elements to model shapes by id: kept shapes are patched in place, removed
+    // ones are dropped, added ones are generated. The result is re-inserted in model order after the
+    // tree's own non-visual/group-props header.
+    private static void ReconcileShapes(SlidePart part, XElement spTree, ShapeCollection modelShapes)
     {
-        var spTree = slideXml.Element(PresentationNs + "cSld")?.Element(PresentationNs + "spTree");
-        return spTree is null
-            ? []
-            : spTree.Elements().Where(static e => e.Name.LocalName is "sp" or "pic" or "graphicFrame" or "grpSp" or "cxnSp");
+        var existing = spTree.Elements().Where(IsShapeElement).ToList();
+
+        var byId = new Dictionary<uint, XElement>();
+        foreach (var element in existing)
+        {
+            var id = ShapeIdOf(element);
+            if (id != 0)
+                byId.TryAdd(id, element);
+        }
+
+        var ordered = new List<XElement>();
+        foreach (var model in modelShapes)
+        {
+            if (model.ShapeId != 0 && byId.TryGetValue(model.ShapeId, out var matched))
+            {
+                PatchShape(part, matched, model);
+                ordered.Add(matched);
+                continue;
+            }
+
+            // A newly-added picture's image isn't in this slide part yet (its model relationship id,
+            // if any, comes from the model's media store, not the SDK package) — add it and wire the
+            // relationship id the generated blip will reference.
+            if (model is PictureShape { Image: { } image } && !HasImagePart(part, image.RelationshipId))
+                EnsureImagePart(part, image);
+
+            if (ShapeWriter.Write(model) is { } generated)
+            {
+                if (model is PictureShape)
+                    NormalizeBlipEmbed(generated);
+                ordered.Add(generated);
+            }
+        }
+
+        foreach (var element in existing)
+            element.Remove();
+
+        var anchor = spTree.Elements().LastOrDefault(static e => e.Name.LocalName is "nvGrpSpPr" or "grpSpPr");
+        foreach (var element in ordered)
+        {
+            if (anchor is not null)
+            {
+                anchor.AddAfterSelf(element);
+                anchor = element;
+            }
+            else
+            {
+                spTree.Add(element);
+            }
+        }
     }
 
-    private static void PatchShape(XElement element, Shape model)
+    private static bool IsShapeElement(XElement element) =>
+        element.Name.LocalName is "sp" or "pic" or "graphicFrame" or "grpSp" or "cxnSp";
+
+    private static uint ShapeIdOf(XElement shapeElement)
     {
+        var nv = shapeElement.Elements().FirstOrDefault(static e => e.Name.LocalName.StartsWith("nv", StringComparison.Ordinal));
+        var idValue = nv?.Element(PresentationNs + "cNvPr")?.Attribute("id")?.Value;
+        return uint.TryParse(idValue, out var id) ? id : 0u;
+    }
+
+    private static void PatchShape(SlidePart part, XElement element, Shape model)
+    {
+        PatchNonVisual(part, element, model);
+
         switch (element.Name.LocalName)
         {
             case "sp":
@@ -109,6 +168,7 @@ internal static class OpenXmlPresentationWriter
                     PatchTransform(spPr, DrawingNs + "xfrm", model);
                     PatchFill(spPr, model.Fill);
                     PatchLine(spPr, model.Line);
+                    PatchEffects(spPr, model.Effects);
                 }
 
                 if (model is AutoShape auto)
@@ -122,6 +182,7 @@ internal static class OpenXmlPresentationWriter
                 {
                     PatchTransform(spPr, DrawingNs + "xfrm", model);
                     PatchLine(spPr, model.Line);
+                    PatchEffects(spPr, model.Effects);
                 }
             }
             break;
@@ -129,7 +190,10 @@ internal static class OpenXmlPresentationWriter
             {
                 var spPr = element.Element(PresentationNs + "spPr");
                 if (spPr is not null)
+                {
                     PatchTransform(spPr, DrawingNs + "xfrm", model);
+                    PatchEffects(spPr, model.Effects);
+                }
             }
             break;
             case "graphicFrame":
@@ -143,6 +207,123 @@ internal static class OpenXmlPresentationWriter
             }
             break;
         }
+    }
+
+    // Name, alt-text (descr), alt-title, hidden, hyperlink, and the decorative flag all live on the
+    // shape's cNvPr.
+    private static void PatchNonVisual(SlidePart part, XElement shapeElement, Shape model)
+    {
+        var nv = shapeElement.Elements().FirstOrDefault(static e => e.Name.LocalName.StartsWith("nv", StringComparison.Ordinal));
+        var cNvPr = nv?.Element(PresentationNs + "cNvPr");
+        if (cNvPr is null)
+            return;
+
+        cNvPr.SetAttributeValue("name", model.Name);
+        cNvPr.SetAttributeValue("descr", string.IsNullOrEmpty(model.AltText) ? null : model.AltText);
+        cNvPr.SetAttributeValue("title", string.IsNullOrEmpty(model.AltTextTitle) ? null : model.AltTextTitle);
+        cNvPr.SetAttributeValue("hidden", model.IsHidden ? "1" : null);
+
+        PatchHyperlink(part, cNvPr, model);
+        PatchDecorative(cNvPr, model);
+    }
+
+    // Sets/clears the click hyperlink, adding an external OPC relationship for the URL when needed.
+    private static void PatchHyperlink(SlidePart part, XElement cNvPr, Shape model)
+    {
+        var existing = cNvPr.Element(DrawingNs + "hlinkClick");
+        var url = model.ClickAction?.Url;
+
+        if (string.IsNullOrEmpty(url))
+        {
+            existing?.Remove();
+            return;
+        }
+
+        var relationshipId = EnsureHyperlinkRelationship(part, model.ClickAction!, url);
+
+        var hlink = existing;
+        if (hlink is null)
+        {
+            hlink = new XElement(DrawingNs + "hlinkClick");
+            // hlinkClick precedes any extLst in cNvPr's child order.
+            var extLst = cNvPr.Element(DrawingNs + "extLst");
+            if (extLst is not null)
+                extLst.AddBeforeSelf(hlink);
+            else
+                cNvPr.Add(hlink);
+        }
+
+        hlink.SetAttributeValue(RelationshipsNs + "id", relationshipId);
+    }
+
+    private static string EnsureHyperlinkRelationship(SlidePart part, HyperlinkAction action, string url)
+    {
+        if (!string.IsNullOrEmpty(action.RelationshipId)
+            && part.HyperlinkRelationships.Any(r => r.Id == action.RelationshipId))
+            return action.RelationshipId;
+
+        var relationship = part.AddHyperlinkRelationship(new Uri(url, UriKind.RelativeOrAbsolute), true);
+        action.RelationshipId = relationship.Id;
+        return relationship.Id;
+    }
+
+    // Adds/removes the Office 2017 "decorative" extension in cNvPr's extLst.
+    private static void PatchDecorative(XElement cNvPr, Shape model)
+    {
+        var extLst = cNvPr.Element(DrawingNs + "extLst");
+        var decorativeExt = extLst?.Elements(DrawingNs + "ext")
+            .FirstOrDefault(static e => (string?)e.Attribute("uri") == DecorativeExtensionUri);
+
+        if (model.IsDecorative)
+        {
+            if (decorativeExt is not null)
+                return;
+
+            if (extLst is null)
+            {
+                extLst = new XElement(DrawingNs + "extLst");
+                cNvPr.Add(extLst);
+            }
+
+            extLst.Add(
+                new XElement(
+                    DrawingNs + "ext",
+                    new XAttribute("uri", DecorativeExtensionUri),
+                    new XElement(DecorativeNs + "decorative", new XAttribute("val", "1"))
+                )
+            );
+
+            return;
+        }
+
+        decorativeExt?.Remove();
+        if (extLst is not null && !extLst.HasElements)
+            extLst.Remove();
+    }
+
+    private static bool HasImagePart(SlidePart part, string relationshipId) =>
+        !string.IsNullOrEmpty(relationshipId)
+        && part.Parts.Any(p => p.RelationshipId == relationshipId && p.OpenXmlPart is ImagePart);
+
+    private static void EnsureImagePart(SlidePart part, EmbeddedImage image)
+    {
+        var imagePart = part.AddImagePart(image.ContentType);
+        using var stream = new MemoryStream(image.Data.ToArray());
+        imagePart.FeedData(stream);
+        image.RelationshipId = part.GetIdOfPart(imagePart);
+    }
+
+    // ShapeWriter emits the blip relationship as r:id, but a DrawingML <a:blip> references its image
+    // through r:embed — rewrite it so the added picture resolves in the SDK package (and PowerPoint).
+    private static void NormalizeBlipEmbed(XElement pictureElement)
+    {
+        var blip = pictureElement.Element(PresentationNs + "blipFill")?.Element(DrawingNs + "blip");
+        var idAttribute = blip?.Attribute(RelationshipsNs + "id");
+        if (idAttribute is null)
+            return;
+
+        blip!.SetAttributeValue(RelationshipsNs + "embed", idAttribute.Value);
+        idAttribute.Remove();
     }
 
     // Sets the shape's offset/extents (and, for an a:xfrm, rotation/flips) from the model. A group's
@@ -213,6 +394,37 @@ internal static class OpenXmlPresentationWriter
         LineWriter.Write(holder, line);
         if (holder.Element(DrawingNs + "ln") is { } replacement)
             existing.ReplaceWith(replacement);
+    }
+
+    // Effects are read into the model on the SDK load path, so re-emitting is faithful: replace or
+    // insert when the model has effects, remove when it has none.
+    private static void PatchEffects(XElement spPr, EffectFormat effects)
+    {
+        var generated = EffectWriter.Write(effects);
+        var existing = spPr.Element(DrawingNs + "effectLst");
+
+        if (generated is null)
+        {
+            existing?.Remove();
+            return;
+        }
+
+        if (existing is not null)
+        {
+            existing.ReplaceWith(generated);
+            return;
+        }
+
+        // effectLst follows the outline in the spPr schema order.
+        var anchor = spPr.Element(DrawingNs + "ln")
+                     ?? spPr.Elements().LastOrDefault(static e => FillElementNames.Contains(e.Name))
+                     ?? spPr.Element(DrawingNs + "prstGeom")
+                     ?? spPr.Element(DrawingNs + "custGeom")
+                     ?? spPr.Element(DrawingNs + "xfrm");
+        if (anchor is not null)
+            anchor.AddAfterSelf(generated);
+        else
+            spPr.Add(generated);
     }
 
     // Replaces an existing text body with the model's — never adds one to a shape that has none.

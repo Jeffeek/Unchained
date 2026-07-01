@@ -1,6 +1,8 @@
 using System.IO.Packaging;
 using Shouldly;
 using Unchained.Ooxml;
+using Unchained.Ooxml.Drawing;
+using Unchained.Ooxml.Media;
 using Unchained.Pptx.Engine;
 using Unchained.Pptx.Models;
 using Unchained.Pptx.Shapes;
@@ -144,6 +146,209 @@ public sealed class SdkSaveTests
             .SelectMany(static s => s.TextFrame.Paragraphs)
             .Select(static p => p.PlainText)
             .ShouldContain(edited, "edited paragraph text must persist through SDK save");
+
+        await doc.DisposeAsync();
+        await reloaded.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task SdkSave_EditedNameAltAndHidden_Persist()
+    {
+        var path = SamplePath("shp-shapes.pptx");
+        Assert.SkipUnless(File.Exists(path), "sample missing");
+        var original = await File.ReadAllBytesAsync(path);
+
+        using var processor = new PresentationProcessor();
+        var doc = await processor.LoadAsync(original, new OpenOptions { UseOpenXmlEngine = true });
+
+        var shape = doc.Slides.SelectMany(static s => s.Shapes).First();
+        shape.Name = "Renamed marker";
+        shape.AltText = "Alt marker";
+        shape.IsHidden = true;
+
+        using var ms = new MemoryStream();
+        await processor.SaveAsync(doc, ms, new SaveOptions { UseOpenXmlEngine = true });
+
+        var reloaded = await processor.LoadAsync(ms.ToArray(), new OpenOptions { UseOpenXmlEngine = true });
+        var reloadedShape = reloaded.Slides.SelectMany(static s => s.Shapes).First(static s => s.Name == "Renamed marker");
+        reloadedShape.AltText.ShouldBe("Alt marker");
+        reloadedShape.IsHidden.ShouldBeTrue();
+
+        await doc.DisposeAsync();
+        await reloaded.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task SdkSave_AddedShadow_Persists()
+    {
+        var path = SamplePath("shp-shapes.pptx");
+        Assert.SkipUnless(File.Exists(path), "sample missing");
+        var original = await File.ReadAllBytesAsync(path);
+
+        using var processor = new PresentationProcessor();
+        var doc = await processor.LoadAsync(original, new OpenOptions { UseOpenXmlEngine = true });
+
+        var shape = doc.Slides.SelectMany(static s => s.Shapes).OfType<AutoShape>().First();
+        shape.Name = "Shadowed marker";
+        shape.Effects.OuterShadow = new OuterShadowEffect();
+
+        using var ms = new MemoryStream();
+        await processor.SaveAsync(doc, ms, new SaveOptions { UseOpenXmlEngine = true });
+
+        var reloaded = await processor.LoadAsync(ms.ToArray(), new OpenOptions { UseOpenXmlEngine = true });
+        var reloadedShape = reloaded.Slides.SelectMany(static s => s.Shapes).First(static s => s.Name == "Shadowed marker");
+        reloadedShape.Effects.OuterShadow.ShouldNotBeNull("added shadow must persist through SDK save");
+
+        await doc.DisposeAsync();
+        await reloaded.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task SdkSave_DeletedShape_IsRemoved()
+    {
+        var path = SamplePath("shp-shapes.pptx");
+        Assert.SkipUnless(File.Exists(path), "sample missing");
+        var original = await File.ReadAllBytesAsync(path);
+
+        using var processor = new PresentationProcessor();
+        var doc = await processor.LoadAsync(original, new OpenOptions { UseOpenXmlEngine = true });
+
+        var slideIndex = 0;
+        while (slideIndex < doc.Slides.Count && doc.Slides[slideIndex].Shapes.Count == 0)
+            slideIndex++;
+        Assert.SkipUnless(slideIndex < doc.Slides.Count, "no slide with shapes");
+
+        var slide = doc.Slides[slideIndex];
+        var before = slide.Shapes.Count;
+        slide.Shapes.Remove(slide.Shapes[0]);
+
+        using var ms = new MemoryStream();
+        await processor.SaveAsync(doc, ms, new SaveOptions { UseOpenXmlEngine = true });
+
+        var reloaded = await processor.LoadAsync(ms.ToArray(), new OpenOptions { UseOpenXmlEngine = true });
+        reloaded.Slides[slideIndex].Shapes.Count.ShouldBe(before - 1, "deleted shape must not reappear");
+
+        await doc.DisposeAsync();
+        await reloaded.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task SdkSave_AddedTextBox_Persists()
+    {
+        var path = SamplePath("shp-shapes.pptx");
+        Assert.SkipUnless(File.Exists(path), "sample missing");
+        var original = await File.ReadAllBytesAsync(path);
+
+        using var processor = new PresentationProcessor();
+        var doc = await processor.LoadAsync(original, new OpenOptions { UseOpenXmlEngine = true });
+
+        var slide = doc.Slides[0];
+        var before = slide.Shapes.Count;
+        slide.Shapes.AddTextBox(
+            Emu.FromInches(1),
+            Emu.FromInches(1),
+            Emu.FromInches(4),
+            Emu.FromInches(1),
+            "Added box marker 999"
+        );
+
+        using var ms = new MemoryStream();
+        await processor.SaveAsync(doc, ms, new SaveOptions { UseOpenXmlEngine = true });
+
+        var reloaded = await processor.LoadAsync(ms.ToArray(), new OpenOptions { UseOpenXmlEngine = true });
+        reloaded.Slides[0].Shapes.Count.ShouldBe(before + 1, "added shape must persist");
+        reloaded.Slides[0].Shapes
+            .OfType<AutoShape>()
+            .SelectMany(static s => s.TextFrame.Paragraphs)
+            .Select(static p => p.PlainText)
+            .ShouldContain("Added box marker 999");
+
+        await doc.DisposeAsync();
+        await reloaded.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task SdkSave_Hyperlink_Persists()
+    {
+        var path = SamplePath("shp-shapes.pptx");
+        Assert.SkipUnless(File.Exists(path), "sample missing");
+        var original = await File.ReadAllBytesAsync(path);
+
+        using var processor = new PresentationProcessor();
+        var doc = await processor.LoadAsync(original, new OpenOptions { UseOpenXmlEngine = true });
+
+        var shape = doc.Slides.SelectMany(static s => s.Shapes).First();
+        shape.Name = "Linked marker";
+        shape.ClickAction = HyperlinkAction.ToUrl("https://unchained.example/xyz");
+
+        using var ms = new MemoryStream();
+        await processor.SaveAsync(doc, ms, new SaveOptions { UseOpenXmlEngine = true });
+
+        var reloaded = await processor.LoadAsync(ms.ToArray(), new OpenOptions { UseOpenXmlEngine = true });
+        var reloadedShape = reloaded.Slides.SelectMany(static s => s.Shapes).First(static s => s.Name == "Linked marker");
+        reloadedShape.ClickAction.ShouldNotBeNull();
+        reloadedShape.ClickAction.Url.ShouldBe("https://unchained.example/xyz");
+
+        await doc.DisposeAsync();
+        await reloaded.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task SdkSave_Decorative_Persists()
+    {
+        var path = SamplePath("shp-shapes.pptx");
+        Assert.SkipUnless(File.Exists(path), "sample missing");
+        var original = await File.ReadAllBytesAsync(path);
+
+        using var processor = new PresentationProcessor();
+        var doc = await processor.LoadAsync(original, new OpenOptions { UseOpenXmlEngine = true });
+
+        var shape = doc.Slides.SelectMany(static s => s.Shapes).First();
+        shape.Name = "Decorative marker";
+        shape.IsDecorative = true;
+
+        using var ms = new MemoryStream();
+        await processor.SaveAsync(doc, ms, new SaveOptions { UseOpenXmlEngine = true });
+
+        var reloaded = await processor.LoadAsync(ms.ToArray(), new OpenOptions { UseOpenXmlEngine = true });
+        reloaded.Slides.SelectMany(static s => s.Shapes)
+            .First(static s => s.Name == "Decorative marker")
+            .IsDecorative.ShouldBeTrue();
+
+        await doc.DisposeAsync();
+        await reloaded.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task SdkSave_AddedPicture_KeepsImage()
+    {
+        var path = SamplePath("shp-picture.pptx");
+        Assert.SkipUnless(File.Exists(path), "sample missing");
+        var original = await File.ReadAllBytesAsync(path);
+
+        using var processor = new PresentationProcessor();
+        var doc = await processor.LoadAsync(original, new OpenOptions { UseOpenXmlEngine = true });
+
+        var source = doc.Slides.SelectMany(static s => s.Shapes).OfType<PictureShape>().First();
+        source.Image.ShouldNotBeNull();
+
+        var slide = doc.Slides[0];
+        var beforePictures = slide.Shapes.OfType<PictureShape>().Count();
+        slide.Shapes.AddPicture(
+            new EmbeddedImage(source.Image.ContentType, source.Image.Data.ToArray()),
+            Emu.FromInches(1),
+            Emu.FromInches(1),
+            Emu.FromInches(2),
+            Emu.FromInches(2)
+        );
+
+        using var ms = new MemoryStream();
+        await processor.SaveAsync(doc, ms, new SaveOptions { UseOpenXmlEngine = true });
+
+        var reloaded = await processor.LoadAsync(ms.ToArray(), new OpenOptions { UseOpenXmlEngine = true });
+        var reloadedPictures = reloaded.Slides[0].Shapes.OfType<PictureShape>().ToList();
+        reloadedPictures.Count.ShouldBe(beforePictures + 1, "added picture must persist");
+        reloadedPictures.ShouldAllBe(p => p.Image != null, "every picture (incl. the added one) must keep its image");
 
         await doc.DisposeAsync();
         await reloaded.DisposeAsync();
