@@ -2,7 +2,7 @@
 
 // ── XLSX: sheet tabs, grid, drawings, formula bar, charts, context menu ──
 
-/* ── XLSX sheet tab bar ──────────────────────────────────────────────────── */
+// ── Sheet tab bar ─────────────────────────────────────────────────────────
 .sheet-tabbar {
     display: flex;
     align-items: center;
@@ -24,29 +24,29 @@
     white-space: nowrap;
     border: 1px solid transparent;
     user-select: none;
+
+    &:hover { background: rgba($accent, 0.08); }
+
+    &--active {
+        background: var(--mud-palette-surface);
+        border-color: var(--mud-palette-divider);
+        border-bottom-color: var(--mud-palette-primary);
+        font-weight: 600;
+    }
+
+    &--hidden .sheet-tab-label { opacity: 0.5; font-style: italic; }
+
+    &-close {
+        opacity: 0.45;
+        font-size: 1rem;
+        line-height: 1;
+        padding: 0 2px;
+
+        &:hover { opacity: 1; color: var(--mud-palette-error); }
+    }
 }
 
-.sheet-tab:hover { background: rgba($accent, 0.08); }
-
-.sheet-tab--active {
-    background: var(--mud-palette-surface);
-    border-color: var(--mud-palette-divider);
-    border-bottom-color: var(--mud-palette-primary);
-    font-weight: 600;
-}
-
-.sheet-tab--hidden .sheet-tab-label { opacity: 0.5; font-style: italic; }
-
-.sheet-tab-close {
-    opacity: 0.45;
-    font-size: 1rem;
-    line-height: 1;
-    padding: 0 2px;
-}
-
-.sheet-tab-close:hover { opacity: 1; color: var(--mud-palette-error); }
-
-/* ── XLSX live grid ──────────────────────────────────────────────────────── */
+// ── Live grid ─────────────────────────────────────────────────────────────
 .sheet-grid-wrapper {
     display: flex;
     flex-direction: column;
@@ -70,120 +70,122 @@
     position: relative;
 }
 
-/* ── XLSX drawing overlay (images & charts float above the cell grid) ────── */
+// ── Drawing overlay (images & charts float above the cell grid) ────────────
 .sg-drawing {
     position: absolute;
     z-index: 5;
     border: 1px solid var(--mud-palette-lines-default);
-    box-shadow: 0 1px 4px rgba(0,0,0,.18);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, .18);
     background: var(--mud-palette-surface);
     overflow: hidden;
     pointer-events: none;
-}
-.sg-drawing-img { width: 100%; height: 100%; object-fit: contain; display: block; }
-.sg-drawing-chart {
-    width: 100%;
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 4px;
-    font-size: 0.8rem;
-    opacity: 0.85;
-    background: repeating-linear-gradient(45deg, transparent, transparent 8px, rgba($accent, 0.06) 8px, rgba($accent, 0.06) 16px);
+
+    &-img { width: 100%; height: 100%; object-fit: contain; display: block; }
+
+    &-chart {
+        width: 100%;
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        font-size: 0.8rem;
+        opacity: 0.85;
+        background: repeating-linear-gradient(45deg, transparent, transparent 8px, rgba($accent, 0.06) 8px, rgba($accent, 0.06) 16px);
+    }
 }
 
 .sheet-grid {
     border-collapse: collapse;
     font-size: 0.8rem;
     table-layout: fixed;
+
+    th,
+    td {
+        border: 1px solid var(--mud-palette-divider);
+        height: 24px;
+    }
+
+    .sg-corner {
+        position: sticky;
+        top: 0;
+        left: 0;
+        z-index: 3;
+        background: var(--mud-palette-background-grey);
+        width: 44px;
+        min-width: 44px;
+    }
+
+    .sg-col-head {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        background: var(--mud-palette-background-grey);
+        font-weight: 600;
+        text-align: center;
+        min-width: 90px;
+        width: 90px;
+    }
+
+    .sg-row-head {
+        position: sticky;
+        left: 0;
+        z-index: 1;
+        background: var(--mud-palette-background-grey);
+        font-weight: 600;
+        text-align: center;
+        width: 44px;
+        min-width: 44px;
+    }
+
+    .sg-cell {
+        padding: 1px 6px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        cursor: cell;
+        max-width: 220px;
+    }
+
+    .sg-num,
+    .sg-formula { text-align: right; font-variant-numeric: tabular-nums; }
+    .sg-bool { text-align: center; }
+    .sg-err { color: var(--mud-palette-error); text-align: center; }
+    .sg-formula { color: var(--mud-palette-primary); }
+
+    .sg-selected {
+        outline: 2px solid var(--mud-palette-primary);
+        outline-offset: -2px;
+        background: rgba($accent, 0.06);
+    }
+
+    .sg-input {
+        width: 100%;
+        border: none;
+        outline: none;
+        font: inherit;
+        background: transparent;
+        color: inherit;
+        padding: 0;
+    }
+
+    // Range selection + header affordances
+    .sg-col-head,
+    .sg-row-head,
+    .sg-corner { cursor: pointer; }
+    .sg-col-head:hover,
+    .sg-row-head:hover { background: rgba($accent, 0.18); }
+
+    .sg-active {
+        outline: 2px solid var(--mud-palette-primary);
+        outline-offset: -2px;
+    }
+
+    .sg-merged { font-style: italic; }
 }
 
-.sheet-grid th,
-.sheet-grid td {
-    border: 1px solid var(--mud-palette-divider);
-    height: 24px;
-}
-
-.sheet-grid .sg-corner {
-    position: sticky;
-    top: 0;
-    left: 0;
-    z-index: 3;
-    background: var(--mud-palette-background-grey);
-    width: 44px;
-    min-width: 44px;
-}
-
-.sheet-grid .sg-col-head {
-    position: sticky;
-    top: 0;
-    z-index: 2;
-    background: var(--mud-palette-background-grey);
-    font-weight: 600;
-    text-align: center;
-    min-width: 90px;
-    width: 90px;
-}
-
-.sheet-grid .sg-row-head {
-    position: sticky;
-    left: 0;
-    z-index: 1;
-    background: var(--mud-palette-background-grey);
-    font-weight: 600;
-    text-align: center;
-    width: 44px;
-    min-width: 44px;
-}
-
-.sheet-grid .sg-cell {
-    padding: 1px 6px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    cursor: cell;
-    max-width: 220px;
-}
-
-.sheet-grid .sg-num,
-.sheet-grid .sg-formula { text-align: right; font-variant-numeric: tabular-nums; }
-.sheet-grid .sg-bool { text-align: center; }
-.sheet-grid .sg-err { color: var(--mud-palette-error); text-align: center; }
-.sheet-grid .sg-formula { color: var(--mud-palette-primary); }
-
-.sheet-grid .sg-selected {
-    outline: 2px solid var(--mud-palette-primary);
-    outline-offset: -2px;
-    background: rgba($accent, 0.06);
-}
-
-.sheet-grid .sg-input {
-    width: 100%;
-    border: none;
-    outline: none;
-    font: inherit;
-    background: transparent;
-    color: inherit;
-    padding: 0;
-}
-
-/* ── XLSX grid: range selection + header affordances ─────────────────────── */
-.sheet-grid .sg-col-head,
-.sheet-grid .sg-row-head,
-.sheet-grid .sg-corner { cursor: pointer; }
-.sheet-grid .sg-col-head:hover,
-.sheet-grid .sg-row-head:hover { background: rgba($accent, 0.18); }
-
-.sheet-grid .sg-active {
-    outline: 2px solid var(--mud-palette-primary);
-    outline-offset: -2px;
-}
-
-.sheet-grid .sg-merged { font-style: italic; }
-
-/* ── XLSX formatting toolbar ──────────────────────────────────────────────── */
+// ── Formatting toolbar ────────────────────────────────────────────────────
 .xlsx-toolbar {
     display: flex;
     align-items: center;
@@ -193,31 +195,36 @@
     flex: 0 0 auto;
 }
 
-/* ── XLSX grid: resize handles + style rendering ─────────────────────────── */
-.sheet-grid .sg-col-head { position: relative; }
-.sheet-grid .sg-row-head { position: relative; }
-.sheet-grid .sg-col-resize {
-    position: absolute;
-    top: 0;
-    right: 0;
-    width: 5px;
-    height: 100%;
-    cursor: col-resize;
-    user-select: none;
+// ── Grid: resize handles ──────────────────────────────────────────────────
+.sheet-grid {
+    .sg-col-head { position: relative; }
+    .sg-row-head { position: relative; }
+
+    .sg-col-resize {
+        position: absolute;
+        top: 0;
+        right: 0;
+        width: 5px;
+        height: 100%;
+        cursor: col-resize;
+        user-select: none;
+    }
+
+    .sg-row-resize {
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        width: 100%;
+        height: 5px;
+        cursor: row-resize;
+        user-select: none;
+    }
+
+    .sg-col-resize:hover,
+    .sg-row-resize:hover { background: var(--mud-palette-primary); opacity: 0.5; }
 }
-.sheet-grid .sg-row-resize {
-    position: absolute;
-    bottom: 0;
-    left: 0;
-    width: 100%;
-    height: 5px;
-    cursor: row-resize;
-    user-select: none;
-}
-.sheet-grid .sg-col-resize:hover,
-.sheet-grid .sg-row-resize:hover { background: var(--mud-palette-primary); opacity: 0.5; }
-/* Prevent text selection while drag-selecting a range. */
-/* ── XLSX chart view ──────────────────────────────────────────────────── */
+
+// ── Chart view ────────────────────────────────────────────────────────────
 .sg-chart-view {
     display: flex;
     flex-direction: column;
@@ -235,13 +242,11 @@
     padding: 2px 4px 0;
 }
 
-/* ── XLSX chart edit affordance ───────────────────────────────────────── */
+// ── Chart edit affordance ─────────────────────────────────────────────────
 .sg-drawing--chart {
     pointer-events: auto;
-}
 
-.sg-drawing--chart:hover .sg-drawing-edit {
-    opacity: 1;
+    &:hover .sg-drawing-edit { opacity: 1; }
 }
 
 .sg-drawing-edit {
@@ -256,7 +261,7 @@
     padding: 1px;
 }
 
-/* ── XLSX formula bar ─────────────────────────────────────────────────── */
+// ── Formula bar ───────────────────────────────────────────────────────────
 .formula-bar {
     display: flex;
     align-items: center;
@@ -265,53 +270,54 @@
     border-bottom: 1px solid var(--mud-palette-divider);
     background: var(--mud-palette-surface);
     flex-shrink: 0;
+
+    &-ref {
+        min-width: 64px;
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: var(--mud-palette-primary);
+        text-align: center;
+        white-space: nowrap;
+        flex-shrink: 0;
+    }
+
+    &-input {
+        flex: 1;
+        border: 1px solid var(--mud-palette-lines-default);
+        border-radius: 4px;
+        padding: 3px 8px;
+        font-size: 0.82rem;
+        font-family: $font-mono;
+        background: var(--mud-palette-surface);
+        color: var(--mud-palette-text-primary);
+        outline: none;
+        min-width: 0;
+
+        &:focus {
+            border-color: var(--mud-palette-primary);
+            box-shadow: 0 0 0 1px var(--mud-palette-primary);
+        }
+
+        &--error {
+            border-color: var(--mud-palette-error);
+            color: var(--mud-palette-error);
+        }
+    }
+
+    &-preview {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 0.72rem;
+        color: var(--mud-palette-text-secondary);
+        white-space: nowrap;
+        flex-shrink: 0;
+
+        &--error { color: var(--mud-palette-error); }
+    }
 }
 
-.formula-bar-ref {
-    min-width: 64px;
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: var(--mud-palette-primary);
-    text-align: center;
-    white-space: nowrap;
-    flex-shrink: 0;
-}
-
-.formula-bar-input {
-    flex: 1;
-    border: 1px solid var(--mud-palette-lines-default);
-    border-radius: 4px;
-    padding: 3px 8px;
-    font-size: 0.82rem;
-    font-family: $font-mono;
-    background: var(--mud-palette-surface);
-    color: var(--mud-palette-text-primary);
-    outline: none;
-    min-width: 0;
-}
-.formula-bar-input:focus {
-    border-color: var(--mud-palette-primary);
-    box-shadow: 0 0 0 1px var(--mud-palette-primary);
-}
-.formula-bar-input--error {
-    border-color: var(--mud-palette-error);
-    color: var(--mud-palette-error);
-}
-
-.formula-bar-preview {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    font-size: 0.72rem;
-    color: var(--mud-palette-text-secondary);
-    white-space: nowrap;
-    flex-shrink: 0;
-}
-.formula-bar-preview--error {
-    color: var(--mud-palette-error);
-}
-
-/* ── XLSX formula helper popover ──────────────────────────────────────── */
+// ── Formula helper popover ────────────────────────────────────────────────
 .fx-popover {
     width: 420px;
     max-height: 400px;
@@ -336,16 +342,17 @@
     cursor: pointer;
     transition: background 0.1s;
     border-left: 3px solid transparent;
-}
-.fx-item:hover {
-    background: rgba($accent, 0.08);
-    border-left-color: var(--mud-palette-primary);
-}
 
-.fx-item-head {
-    display: flex;
-    align-items: baseline;
-    gap: 6px;
+    &:hover {
+        background: rgba($accent, 0.08);
+        border-left-color: var(--mud-palette-primary);
+    }
+
+    &-head {
+        display: flex;
+        align-items: baseline;
+        gap: 6px;
+    }
 }
 
 .fx-name {
@@ -365,7 +372,7 @@
     font-size: 0.65rem;
     padding: 1px 5px;
     border-radius: 3px;
-    background: var(--mud-palette-action-default-hover, rgba(0,0,0,0.06));
+    background: var(--mud-palette-action-default-hover, rgba(0, 0, 0, 0.06));
     margin-left: auto;
     white-space: nowrap;
 }
@@ -383,7 +390,7 @@
     font-size: 0.82rem;
 }
 
-/* ── XLSX chart suggestions ─────────────────────────────────────────── */
+// ── Chart suggestions ─────────────────────────────────────────────────────
 .chart-suggestions {
     padding: 6px 8px;
     border-bottom: 1px solid var(--mud-palette-divider);
@@ -399,59 +406,58 @@
     border-top: 1px solid var(--mud-palette-divider);
 }
 
-/* ── XLSX generate data dialog ──────────────────────────────────────── */
+// ── Generate data dialog ──────────────────────────────────────────────────
 .gen-data-grid {
     width: 100%;
     border-collapse: collapse;
     font-size: 0.8rem;
     margin-top: 8px;
-}
-.gen-data-grid th,
-.gen-data-grid td {
-    border: 1px solid var(--mud-palette-divider);
-    padding: 4px 8px;
-    text-align: center;
-}
-.gen-data-grid th {
-    background: var(--mud-palette-background-gray);
-    font-weight: 600;
+
+    th,
+    td {
+        border: 1px solid var(--mud-palette-divider);
+        padding: 4px 8px;
+        text-align: center;
+    }
+
+    th {
+        background: var(--mud-palette-background-gray);
+        font-weight: 600;
+    }
 }
 
 .sheet-grid-scroll { user-select: none; }
 
-
-/* ── Highcharts visualize dialog ───────────────────────────────────────────── */
+// ── Highcharts visualize dialog ───────────────────────────────────────────
 .hc-dialog {
     display: flex;
     flex-direction: column;
     gap: 8px;
+
+    &-toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+
+        &-title { opacity: .7; }
+    }
+
+    &-chart {
+        width: 100%;
+        height: 440px;
+        min-height: 440px;
+    }
 }
 
-.hc-dialog-toolbar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-}
-
-.hc-dialog-toolbar-title {
-    opacity: .7;
-}
-
-.hc-dialog-chart {
-    width: 100%;
-    height: 440px;
-    min-height: 440px;
-}
-
-/* ── XLSX drawing selection ─────────────────────────────────────────────── */
+// ── Drawing selection ─────────────────────────────────────────────────────
 .sg-drawing--selected {
     border: 2px solid var(--mud-palette-primary) !important;
     outline: none;
     box-shadow: 0 0 0 2px rgba($accent, 0.25);
 }
 
-/* 4 corner resize handles on selected drawing */
+// 4 corner resize handles on a selected drawing.
 .sg-drawing-handle {
     position: absolute;
     width: 10px;
@@ -461,33 +467,14 @@
     border-radius: 50%;
     z-index: 10;
     pointer-events: auto;
+
+    &--tl { top: -5px; left: -5px; cursor: nwse-resize; }
+    &--tr { top: -5px; right: -5px; cursor: nesw-resize; }
+    &--bl { bottom: -5px; left: -5px; cursor: nesw-resize; }
+    &--br { bottom: -5px; right: -5px; cursor: nwse-resize; }
 }
 
-.sg-drawing-handle--tl {
-    top: -5px;
-    left: -5px;
-    cursor: nwse-resize;
-}
-
-.sg-drawing-handle--tr {
-    top: -5px;
-    right: -5px;
-    cursor: nesw-resize;
-}
-
-.sg-drawing-handle--bl {
-    bottom: -5px;
-    left: -5px;
-    cursor: nesw-resize;
-}
-
-.sg-drawing-handle--br {
-    bottom: -5px;
-    right: -5px;
-    cursor: nwse-resize;
-}
-
-/* ── XLSX context menu ─────────────────────────────────────────────────── */
+// ── Context menu ──────────────────────────────────────────────────────────
 .sg-context-menu {
     position: fixed;
     z-index: 9999;
@@ -497,24 +484,22 @@
     border-radius: 4px;
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
     padding: 4px 0;
-}
 
-.sg-context-menu-item {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 6px 16px;
-    font-size: 0.85rem;
-    cursor: pointer;
-    color: var(--mud-palette-text-primary);
-}
+    &-item {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 6px 16px;
+        font-size: 0.85rem;
+        cursor: pointer;
+        color: var(--mud-palette-text-primary);
 
-.sg-context-menu-item:hover {
-    background: var(--mud-palette-hover);
-}
+        &:hover { background: var(--mud-palette-hover); }
+    }
 
-.sg-context-menu-separator {
-    height: 1px;
-    background: var(--mud-palette-divider);
-    margin: 4px 0;
+    &-separator {
+        height: 1px;
+        background: var(--mud-palette-divider);
+        margin: 4px 0;
+    }
 }

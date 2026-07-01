@@ -2,8 +2,7 @@
 
 // ── PDF: preview/compare, text overlay, batch-export dialog, PDF playboard ──
 
-/* ── Preview panel ──────────────────────────────────────────────────── */
-
+// ── Preview panel ─────────────────────────────────────────────────────────
 .preview-panel {
     display: flex;
     flex-direction: column;
@@ -41,11 +40,12 @@
     color: var(--mud-palette-text-primary);
     outline: none;
     -moz-appearance: textfield;
-}
-.preview-page-input::-webkit-inner-spin-button,
-.preview-page-input::-webkit-outer-spin-button { -webkit-appearance: none; }
 
-/* Single-pane layout (default) */
+    &::-webkit-inner-spin-button,
+    &::-webkit-outer-spin-button { -webkit-appearance: none; }
+}
+
+// Single-pane layout (default)
 .preview-content {
     flex: 1;
     overflow: hidden;
@@ -63,13 +63,11 @@
     background: var(--mud-palette-background-gray);
 }
 
-/* Split layout when compare mode is active */
+// Split layout when compare mode is active
 .preview-content--compare {
     gap: 4px;
-}
 
-.preview-content--compare .preview-pane:first-child {
-    border-right: 2px solid #5C6BC0;
+    .preview-pane:first-child { border-right: 2px solid $accent; }
 }
 
 .preview-pane--native {
@@ -81,7 +79,7 @@
     position: absolute;
     top: 8px;
     z-index: 10;
-    background: rgba(0,0,0,0.55);
+    background: rgba(0, 0, 0, 0.55);
     color: #fff;
     font-size: 11px;
     font-family: $font-mono;
@@ -89,10 +87,10 @@
     border-radius: 4px;
     pointer-events: none;
     letter-spacing: 0.02em;
-}
 
-.pane-label--left { left: 8px; background: rgba($accent, 0.85); }
-.pane-label--right { left: 8px; background: rgba(38,166,154,0.85); }
+    &--left { left: 8px; background: rgba($accent, 0.85); }
+    &--right { left: 8px; background: rgba(38, 166, 154, 0.85); }
+}
 
 .preview-center {
     display: flex;
@@ -121,7 +119,7 @@
 
 .preview-page-img {
     display: block;
-    box-shadow: 0 4px 16px rgba(0,0,0,0.2);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
     background: white;
     max-width: 100%;
 }
@@ -134,7 +132,7 @@
     display: block;
 }
 
-/* Text overlay spans */
+// Text overlay spans
 .text-overlay-span {
     position: absolute;
     height: 1.2em;
@@ -143,9 +141,7 @@
     pointer-events: none;
 }
 
-
-/* ── Batch export dialog ────────────────────────────────────────────── */
-
+// ── Batch export dialog ───────────────────────────────────────────────────
 .batch-file-header {
     display: flex;
     align-items: center;
@@ -164,8 +160,9 @@
     cursor: pointer;
     transition: border-color 0.15s;
     background: var(--mud-palette-background-gray);
+
+    &:hover { border-color: var(--mud-palette-primary); background: var(--mud-palette-action-default-hover, rgba(0, 0, 0, 0.04)); }
 }
-.batch-drop-hint:hover { border-color: var(--mud-palette-primary); background: var(--mud-palette-action-default-hover, rgba(0,0,0,0.04)); }
 
 .batch-file-list {
     border: 1px solid var(--mud-palette-divider);
@@ -182,8 +179,9 @@
     gap: 8px;
     padding: 3px 8px;
     transition: background 0.1s;
+
+    &:hover { background: var(--mud-palette-action-default-hover, rgba(0, 0, 0, 0.04)); }
 }
-.batch-file-row:hover { background: var(--mud-palette-action-default-hover, rgba(0,0,0,0.04)); }
 
 .batch-status-list {
     border: 1px solid var(--mud-palette-divider);
@@ -209,8 +207,7 @@
     min-width: 0;
 }
 
-
-/* ── PDF Playboard ────────────────────────────────────────────────────── */
+// ── PDF Playboard ─────────────────────────────────────────────────────────
 .pdf-playboard-container {
     display: flex;
     flex-direction: column;
@@ -252,7 +249,7 @@
 
 .pdf-playboard-page-img {
     display: block;
-    box-shadow: 0 4px 24px rgba(0,0,0,0.3);
+    box-shadow: 0 4px 24px rgba(0, 0, 0, 0.3);
 }
 
 .pdf-playboard-annotations {
@@ -271,9 +268,6 @@
     font-size: 0.75rem;
     padding: 2px 6px;
     color: var(--mud-palette-text-primary);
-}
 
-.pdf-playboard-annotation:hover {
-    background: rgba($accent, 0.2);
+    &:hover { background: rgba($accent, 0.2); }
 }
-

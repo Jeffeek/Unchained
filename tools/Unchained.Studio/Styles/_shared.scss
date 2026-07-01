@@ -2,8 +2,7 @@
 
 // ── Shared: layout shell, panels, tree, properties, operations, scrollbars, app-bar ──
 
-/* ── Layout shell ────────────────────────────────────────────────────── */
-
+// ── Layout shell ──────────────────────────────────────────────────────────
 html, body {
     height: 100%;
     margin: 0;
@@ -11,7 +10,7 @@ html, body {
 }
 
 .studio-main {
-    height: calc(100vh - 64px); /* subtract app bar height */
+    height: calc(100vh - 64px); // subtract app bar height
     overflow: hidden;
     display: flex;
     flex-direction: column;
@@ -25,19 +24,19 @@ html, body {
     position: relative;
 }
 
-/* ── Header tabs ────────────────────────────────────────────────────── */
+// ── Header tabs ───────────────────────────────────────────────────────────
+.header-tabs {
+    .mud-tab {
+        color: rgba(255, 255, 255, 0.7) !important;
+        min-width: 80px;
+    }
 
-.header-tabs .mud-tab {
-    color: rgba(255,255,255,0.7) !important;
-    min-width: 80px;
+    .mud-tab-active {
+        color: #fff !important;
+    }
 }
 
-.header-tabs .mud-tab-active {
-    color: #fff !important;
-}
-
-/* ── Drop zone page ─────────────────────────────────────────────────── */
-
+// ── Drop zone page ────────────────────────────────────────────────────────
 .drop-zone-page {
     flex: 1;
     display: flex;
@@ -60,20 +59,19 @@ html, body {
     min-width: 360px;
     min-height: 240px;
     text-align: center;
+
+    &--dragging {
+        border-color: var(--mud-palette-primary);
+        background: var(--mud-palette-primary-hover);
+    }
+
+    &:hover {
+        border-color: var(--mud-palette-primary);
+        background: var(--mud-palette-action-default-hover, rgba(0, 0, 0, 0.04));
+    }
 }
 
-.drop-zone--dragging {
-    border-color: var(--mud-palette-primary);
-    background: var(--mud-palette-primary-hover);
-}
-
-.drop-zone:hover {
-    border-color: var(--mud-palette-primary);
-    background: var(--mud-palette-action-default-hover, rgba(0,0,0,0.04));
-}
-
-/* ── Three-panel layout ─────────────────────────────────────────────── */
-
+// ── Three-panel layout ────────────────────────────────────────────────────
 .three-panel {
     flex: 1;
     display: grid;
@@ -107,8 +105,7 @@ html, body {
     background: var(--mud-palette-surface);
 }
 
-/* ── Tree panel ─────────────────────────────────────────────────────── */
-
+// ── Tree panel ────────────────────────────────────────────────────────────
 .tree-panel {
     display: flex;
     flex-direction: column;
@@ -135,8 +132,7 @@ html, body {
     padding: 4px;
 }
 
-
-/* Text extraction panel */
+// ── Text extraction panel ─────────────────────────────────────────────────
 .text-panel {
     position: absolute;
     bottom: 0;
@@ -148,14 +144,14 @@ html, body {
     display: flex;
     flex-direction: column;
     z-index: 10;
-}
 
-.text-panel-toolbar {
-    display: flex;
-    align-items: center;
-    padding: 4px 12px;
-    border-bottom: 1px solid var(--mud-palette-divider);
-    flex-shrink: 0;
+    &-toolbar {
+        display: flex;
+        align-items: center;
+        padding: 4px 12px;
+        border-bottom: 1px solid var(--mud-palette-divider);
+        flex-shrink: 0;
+    }
 }
 
 .text-content {
@@ -171,8 +167,7 @@ html, body {
     background: var(--mud-palette-surface);
 }
 
-/* ── Properties panel ───────────────────────────────────────────────── */
-
+// ── Properties panel ──────────────────────────────────────────────────────
 .properties-panel {
     display: flex;
     flex-direction: column;
@@ -216,12 +211,12 @@ html, body {
 .prop-table {
     width: 100%;
     margin-bottom: 4px;
-}
 
-.prop-table td {
-    padding: 2px 16px !important;
-    font-size: 12px !important;
-    vertical-align: top;
+    td {
+        padding: 2px 16px !important;
+        font-size: 12px !important;
+        vertical-align: top;
+    }
 }
 
 .prop-key {
@@ -235,10 +230,8 @@ html, body {
     color: var(--mud-palette-text-primary);
     word-break: break-all;
     position: relative;
-}
 
-.prop-value:hover .prop-copy-btn {
-    opacity: 1;
+    &:hover .prop-copy-btn { opacity: 1; }
 }
 
 .prop-copy-btn {
@@ -271,8 +264,7 @@ html, body {
     word-break: break-all;
 }
 
-/* ── Operations bar ─────────────────────────────────────────────────── */
-
+// ── Operations bar ────────────────────────────────────────────────────────
 .operations-bar {
     display: flex;
     align-items: center;
@@ -289,10 +281,8 @@ html, body {
     display: flex;
     align-items: center;
     gap: 2px;
-}
 
-.ops-group--right {
-    margin-left: auto;
+    &--right { margin-left: auto; }
 }
 
 .ops-divider {
@@ -300,12 +290,11 @@ html, body {
     margin: 0 4px;
 }
 
-/* ── Loading overlay ────────────────────────────────────────────────── */
-
+// ── Loading overlay ───────────────────────────────────────────────────────
 .loading-overlay {
     position: absolute;
     inset: 0;
-    background: var(--mud-palette-overlay-light, rgba(255,255,255,0.75));
+    background: var(--mud-palette-overlay-light, rgba(255, 255, 255, 0.75));
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -314,17 +303,18 @@ html, body {
     backdrop-filter: blur(2px);
 }
 
-
-/* ── Scrollbars ─────────────────────────────────────────────────────── */
-
+// ── Scrollbars ────────────────────────────────────────────────────────────
 ::-webkit-scrollbar { width: 6px; height: 6px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: $scrollbar-thumb; border-radius: 3px; }
-::-webkit-scrollbar-thumb:hover { background: $scrollbar-thumb-hover; }
 
+::-webkit-scrollbar-thumb {
+    background: $scrollbar-thumb;
+    border-radius: 3px;
 
-/* ── App-bar navigation ─────────────────────────────────────────────── */
+    &:hover { background: $scrollbar-thumb-hover; }
+}
 
+// ── App-bar navigation ────────────────────────────────────────────────────
 .studio-nav {
     display: flex;
     align-items: center;
@@ -346,39 +336,38 @@ html, body {
     transition: background 0.15s, color 0.15s;
     font-family: inherit;
     line-height: 1.4;
+
+    &:hover {
+        background: rgba(255, 255, 255, 0.12);
+        color: #fff;
+    }
+
+    &--active {
+        background: rgba(255, 255, 255, 0.22);
+        color: #fff;
+        box-shadow: inset 0 -2px 0 #fff;
+    }
+
+    &--disabled {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 14px;
+        border-radius: 8px;
+        color: rgba(255, 255, 255, 0.38);
+        font-size: 0.85rem;
+        font-weight: 500;
+        cursor: not-allowed;
+    }
+
+    &-icon { opacity: 0.9; }
+
+    &-soon {
+        font-size: 0.6rem;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        background: rgba(255, 255, 255, 0.15);
+        padding: 1px 5px;
+        border-radius: 6px;
+    }
 }
-
-.nav-tab:hover {
-    background: rgba(255, 255, 255, 0.12);
-    color: #fff;
-}
-
-.nav-tab--active {
-    background: rgba(255, 255, 255, 0.22);
-    color: #fff;
-    box-shadow: inset 0 -2px 0 #fff;
-}
-
-.nav-tab--disabled {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 5px 14px;
-    border-radius: 8px;
-    color: rgba(255, 255, 255, 0.38);
-    font-size: 0.85rem;
-    font-weight: 500;
-    cursor: not-allowed;
-}
-
-.nav-tab-icon { opacity: 0.9; }
-
-.nav-tab-soon {
-    font-size: 0.6rem;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    background: rgba(255, 255, 255, 0.15);
-    padding: 1px 5px;
-    border-radius: 6px;
-}
-
