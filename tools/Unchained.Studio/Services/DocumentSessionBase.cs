@@ -15,25 +15,31 @@ namespace Unchained.Studio.Services;
 ///   - <see cref="RefreshAsync"/> — canonicalise by serialising + reloading
 ///   - <see cref="MarkDirty"/> — flags dirty, rebuilds tree, raises Refreshed
 /// </summary>
-public abstract class DocumentSessionBase<TDocument> : IAsyncDisposable
+public abstract class DocumentSessionBase<TDocument, TProcessor> : IAsyncDisposable
     where TDocument : class
+    where TProcessor : class
 {
     private bool _disposed;
 
     protected DocumentSessionBase(
         string fileName,
         byte[] bytes,
-        TDocument document)
+        TDocument document,
+        TProcessor processor)
     {
         FileName = fileName;
         CurrentBytes = bytes;
         FileSizeBytes = bytes.LongLength;
         Document = document;
+        Processor = processor;
         Tree = BuildTree(document, fileName);
     }
 
     /// <summary>The parsed document model.</summary>
     public TDocument Document { get; protected set; }
+
+    /// <summary>The processor that loads and serialises this document type.</summary>
+    public TProcessor Processor { get; }
 
     public string FileName { get; }
     public long FileSizeBytes { get; protected set; }

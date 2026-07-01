@@ -152,6 +152,16 @@ public sealed class XlsxEditorViewModel(SessionStateService session, IStudioDial
         NotifyChanged();
     }
 
+    internal void UnmergeSelection()
+    {
+        var sheet = sheetFn();
+        if (sheet is null) return;
+
+        sheet.UnmergeCells(_selection);
+        session.Xlsx!.MarkDirty();
+        NotifyChanged();
+    }
+
     // ── Sheet management ──────────────────────────────────────────────────────
 
     internal void SelectSheet(int number)

@@ -9,23 +9,21 @@ namespace Unchained.Studio.Services;
 ///     tree, the raw bytes, and the active sheet. Mirrors <see cref="PptxSessionState" />.
 /// </summary>
 /// <remarks>
-///     Edits mutate the live <see cref="SpreadsheetDocument" /> in place; <see cref="DocumentSessionBase{TDocument}.MarkDirty" />
-///     flags that the in-memory model has diverged from <see cref="DocumentSessionBase{TDocument}.CurrentBytes" />. Call
-///     <see cref="DocumentSessionBase{TDocument}.RefreshAsync" /> to re-serialize + reload (canonicalising the model and rebuilding
+///     Edits mutate the live <see cref="SpreadsheetDocument" /> in place; <see cref="DocumentSessionBase{TDocument,TProcessor}.MarkDirty" />
+///     flags that the in-memory model has diverged from <see cref="DocumentSessionBase{TDocument,TProcessor}.CurrentBytes" />. Call
+///     <see cref="DocumentSessionBase{TDocument,TProcessor}.RefreshAsync" /> to re-serialize + reload (canonicalising the model and rebuilding
 ///     the tree), or download directly from the live document via <see cref="SerializeAsync" />.
 /// </remarks>
-public sealed class XlsxSessionState : DocumentSessionBase<SpreadsheetDocument>
+public sealed class XlsxSessionState : DocumentSessionBase<SpreadsheetDocument, SpreadsheetProcessor>
 {
     private XlsxSessionState(
         SpreadsheetProcessor processor,
         SpreadsheetDocument document,
         byte[] bytes,
         string fileName
-    ) : base(fileName, bytes, document) =>
-        Processor = processor;
-
-    /// <summary>Strongly-typed processor for use by components that need it.</summary>
-    public SpreadsheetProcessor Processor { get; }
+    ) : base(fileName, bytes, document, processor)
+    {
+    }
 
     /// <summary>The 1-based index of the active sheet tab.</summary>
     public int CurrentSheet { get; set; } = 1;

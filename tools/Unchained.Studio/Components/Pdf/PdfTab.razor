@@ -351,7 +351,7 @@
             // Optimize via SaveOptions
             using var ms = new MemoryStream();
             var options = new SaveOptions(OptimizeSize: true);
-            await Session.Pdf!.DocumentProcessor.SaveAsync(Session.Pdf.Document, ms, options);
+            await Session.Pdf!.Processor.SaveAsync(Session.Pdf.Document, ms, options);
             var old = Session.Pdf.CurrentBytes.Length;
             await ReloadAsync(ms.ToArray(), Session.Pdf.FileName);
             var @new = Session.Pdf.CurrentBytes.Length;
@@ -372,9 +372,9 @@
         {
             using var _ = _busyScope.Begin("Repairing…");
 
-            var repaired = await Session.Pdf!.DocumentProcessor.RepairAsync(Session.Pdf.CurrentBytes);
+            var repaired = await Session.Pdf!.Processor.RepairAsync(Session.Pdf.CurrentBytes);
             using var ms = new MemoryStream();
-            await Session.Pdf!.DocumentProcessor.SaveAsync(repaired, ms);
+            await Session.Pdf!.Processor.SaveAsync(repaired, ms);
             await repaired.DisposeAsync();
             await ReloadAsync(ms.ToArray(), Session.Pdf.FileName);
             Feedback.Info("Repair complete.");
@@ -395,7 +395,7 @@
             using var _ = _busyScope.Begin("Linearizing…");
 
             using var ms = new MemoryStream();
-            await Session.Pdf!.DocumentProcessor.SaveAsync(
+            await Session.Pdf!.Processor.SaveAsync(
                 Session.Pdf.Document,
                 ms,
                 SaveOptions.WebOptimized
@@ -418,7 +418,7 @@
         {
             using var _ = _busyScope.Begin("Validating PDF/A…");
 
-            var result = await Session.Pdf!.DocumentProcessor.ValidatePdfAAsync(Session.Pdf.CurrentBytes);
+            var result = await Session.Pdf!.Processor.ValidatePdfAAsync(Session.Pdf.CurrentBytes);
             var msg = result.IsConformant
                 ? $"✅ PDF/A-1b conformant ({result.Violations.Count} violations)"
                 : $"❌ Not conformant — {result.Violations.Count} violation(s): {result.Violations.FirstOrDefault()?.Description}";
@@ -439,7 +439,7 @@
         {
             using var _ = _busyScope.Begin("Validating PDF/UA…");
 
-            var result = await Session.Pdf!.DocumentProcessor.ValidatePdfUAAsync(Session.Pdf.CurrentBytes);
+            var result = await Session.Pdf!.Processor.ValidatePdfUAAsync(Session.Pdf.CurrentBytes);
             var msg = result.IsConformant
                 ? "✅ PDF/UA conformant"
                 : $"❌ Not conformant — {result.Violations.Count} violation(s): {result.Violations.FirstOrDefault()?.Description}";
@@ -497,7 +497,7 @@
             foreach (var s in streams) await s.DisposeAsync();
 
             using var ms = new MemoryStream();
-            await Session.Pdf!.DocumentProcessor.SaveAsync(merged, ms);
+            await Session.Pdf!.Processor.SaveAsync(merged, ms);
             await merged.DisposeAsync();
 
             await ReloadAsync(ms.ToArray(), Session.Pdf.FileName);
@@ -530,7 +530,7 @@
             for (var i = 0; i < parts.Count; i++)
             {
                 using var ms = new MemoryStream();
-                await Session.Pdf!.DocumentProcessor.SaveAsync(parts[i], ms);
+                await Session.Pdf!.Processor.SaveAsync(parts[i], ms);
                 zipEntries.Add(($"{baseName}_part{i + 1}_p{ranges[i].Start}-{ranges[i].End}.pdf", ms.ToArray()));
                 await parts[i].DisposeAsync();
             }
@@ -582,7 +582,7 @@
             using var _ = _busyScope.Begin("Encrypting…");
 
             using var ms = new MemoryStream();
-            await Session.Pdf!.DocumentProcessor.ChangePasswordsAsync(
+            await Session.Pdf!.Processor.ChangePasswordsAsync(
                 Session.Pdf.Document,
                 enc.UserPassword,
                 enc.OwnerPassword,

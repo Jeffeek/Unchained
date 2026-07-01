@@ -28,4 +28,12 @@ public sealed record SvgSaveOptions
     ///     Default: <see langword="true" />.
     /// </summary>
     public bool EmbedImages { get; init; } = true;
+
+    /// <summary>
+    ///     When <see langword="true" />, each top-level shape's group element is annotated with a
+    ///     <c>data-shape-index</c> attribute (its 0-based index within the slide) so interactive
+    ///     consumers (e.g. an editor) can hit-test shapes by their painted geometry.
+    ///     Default: <see langword="false" />.
+    /// </summary>
+    public bool AnnotateShapes { get; init; }
 }

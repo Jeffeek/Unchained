@@ -1258,10 +1258,16 @@ html, body {
     flex-shrink: 0;
 }
 
-.playboard-image {
+.playboard-svg {
     display: block;
     box-shadow: 0 4px 24px rgba(0,0,0,0.15);
     background: white;
+}
+
+.playboard-svg svg {
+    display: block;
+    width: 100%;
+    height: 100%;
 }
 
 .playboard-overlay {
@@ -1276,6 +1282,7 @@ html, body {
     cursor: move;
     border: 1px solid transparent;
     transition: border-color 0.1s;
+    pointer-events: auto;
 }
 
 .playboard-shape:hover {
@@ -1313,6 +1320,16 @@ html, body {
 .playboard-handle--bottom { cursor: ns-resize; }
 .playboard-handle--bottomleft { cursor: nesw-resize; }
 .playboard-handle--left { cursor: ew-resize; }
+
+/* Full-viewport layer shown only while dragging/resizing a shape, so pointer-move events
+   are captured even outside the slide and never fire when idle. */
+.playboard-capture {
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    cursor: grabbing;
+    touch-action: none;
+}
 
 .playboard-rendering {
     display: flex;

@@ -44,6 +44,35 @@ window.unchainedStudio = {
         }
     },
 
+    // ── PPTX slide shape picker ──────────────────────────────────────────────
+    // Delegated pointerdown on the slide host. Because the event fires on the actual
+    // painted SVG element, event.target.closest('[data-shape-index]') is a geometry-
+    // accurate hit-test (transparent gaps fall through to the background → index -1).
+    // Presses on the Blazor selection overlay are ignored so it can handle drag/resize.
+
+    attachShapePicker(host, dotNetRef) {
+        if (!host) return;
+        this.detachShapePicker(host);
+
+        const handler = (e) => {
+            if (e.button !== 0) return;
+            if (e.target.closest('.playboard-overlay')) return;
+            const g = e.target.closest('[data-shape-index]');
+            const index = g ? parseInt(g.getAttribute('data-shape-index'), 10) : -1;
+            dotNetRef.invokeMethodAsync('SelectShapeByIndex', index);
+        };
+
+        host.__shapePicker = handler;
+        host.addEventListener('pointerdown', handler);
+    },
+
+    detachShapePicker(host) {
+        if (host && host.__shapePicker) {
+            host.removeEventListener('pointerdown', host.__shapePicker);
+            host.__shapePicker = null;
+        }
+    },
+
     // ── Local storage (settings persistence) ─────────────────────────────────
 
     getLocalStorage(key) {

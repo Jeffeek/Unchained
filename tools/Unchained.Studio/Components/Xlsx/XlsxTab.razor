@@ -109,7 +109,8 @@
                             <MudIconButton Icon="@Icons.Material.Outlined.BorderAll" OnClick="QuickBorderAll"/>
                             @if (sheet is not null && sheet.GetUsedRange() is { } ur && ur.Cells().Any())
                             {
-                                <MudIconButton Icon="@Icons.Material.Outlined.MergeType" OnClick="MergeSelection"/>
+                                <MudIconButton Icon="@Icons.Material.Outlined.MergeType" OnClick="MergeSelection" title="Merge selected cells"/>
+                                <MudIconButton Icon="@Icons.Material.Outlined.CallSplit" OnClick="UnmergeSelection" title="Unmerge selected cells"/>
                             }
                         </MudButtonGroup>
                         <MudIconButton Icon="@Icons.Material.Outlined.FormatPaint" Size="Size.Small" OnClick="OpenFormatDialog"
@@ -348,6 +349,7 @@
     private void QuickAlign(Action<CellAlignment> mutate) => ViewModel.QuickAlign(mutate);
     private void QuickBorderAll() => ViewModel.QuickBorderAll();
     private void MergeSelection() => ViewModel.MergeSelection();
+    private void UnmergeSelection() => ViewModel.UnmergeSelection();
 
     private void OpenFormatDialog() => _ = ViewModel.OpenFormatDialog();
 

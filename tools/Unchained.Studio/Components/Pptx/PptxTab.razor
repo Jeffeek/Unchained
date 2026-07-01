@@ -2,6 +2,7 @@
 @using System.Text
 @using Unchained.Pptx.Rendering.Engine
 @using Unchained.Pptx.Rendering.Models
+@using Unchained.Pptx.Slides
 @using Unchained.Studio.Infrastructure
 @inject SessionStateService Session
 @inject FileExportService Exporter
@@ -212,36 +213,60 @@
         }
     }
 
-    private void OnNodeSelected(TreeNode? node) =>
-        _selectedProperties = node is null
-            ? null
-            : PptxPropertyAdapter.Build(node);
+    private void OnNodeSelected(TreeNode? node)
+    {
+        _selectedProperties = node is null ? null : PptxPropertyAdapter.Build(node);
 
-    private async Task RefreshTree()
+        // Selecting a slide in the tree navigates the playboard to that slide.
+        if (node is not { NodeType: TreeNodeType.Slide, Payload: Slide slide } || Session.Pptx is null)
+            return;
+
+        var slides = Session.Pptx.Document.Slides;
+        for (var i = 0; i < slides.Count; i++)
+        {
+            if (!ReferenceEquals(slides[i], slide)) continue;
+            NavigateToSlide(i + 1);
+            break;
+        }
+    }
+
+    // Rebuild the tree from the live model only — no serialize+reload round-trip, which would
+    // push the model through the lossy SDK writer and degrade the document.
+    private void RefreshTree() => Session.Pptx?.RebuildTree();
+
+    // Unedited download returns the original bytes verbatim — a perfect round-trip with zero
+    // fidelity loss. Only when the model has actually been edited do we re-serialize (SDK in-place
+    // save, which preserves unmodelled parts but re-emits modelled content).
+    private async Task DownloadDocument()
     {
         if (Session.Pptx is null)
             return;
 
         try
         {
-            using var _ = _busyScope.Begin("Refreshing…");
+            byte[] bytes;
+            if (Session.Pptx.IsDirty)
+            {
+                using var ms = new MemoryStream();
+                await Session.Pptx.Processor.SaveAsync(Session.Pptx.Document, ms, PptxSessionState.SaveWithEngine);
+                bytes = ms.ToArray();
+            }
+            else
+            {
+                bytes = Session.Pptx.CurrentBytes;
+            }
 
-            await Session.Pptx.RefreshAsync();
-        }
-        catch (Exception ex)
-        {
-            Feedback.Error($"Refresh failed: {ex.Message}");
-        }
-    }
-
-    private Task DownloadDocument() =>
-        Session.Pptx is null
-            ? Task.CompletedTask
-            : Exporter.TriggerDownloadAsync(
-                Session.Pptx.CurrentBytes,
+            await Exporter.TriggerDownloadAsync(
+                bytes,
                 Session.Pptx.FileName,
                 "application/vnd.openxmlformats-officedocument.presentationml.presentation"
             );
+        }
+        catch (Exception ex)
+        {
+            Feedback.Error($"Download failed: {ex.Message}");
+        }
+    }
 
     private void ExtractText()
     {
@@ -339,7 +364,7 @@
             return;
 
         await Dialogs.ShowVoidAsync<PptxExportDialog>("Export Presentation",
-            p => { p[nameof(PptxExportDialog.Processor)] = Session.Pptx!.DocumentProcessor; p[nameof(PptxExportDialog.Document)] = Session.Pptx.Document; p[nameof(PptxExportDialog.FileName)] = Session.Pptx.FileName; });
+            p => { p[nameof(PptxExportDialog.Processor)] = Session.Pptx!.Processor; p[nameof(PptxExportDialog.Document)] = Session.Pptx.Document; p[nameof(PptxExportDialog.FileName)] = Session.Pptx.FileName; });
     }
 
     private async Task OpenFindReplaceDialog()
@@ -379,19 +404,13 @@
         _extractedText = null;
     }
 
-    private async Task OnPlayboardDirty()
+    // In-place edit: rebuild the tree and flag dirty WITHOUT reloading the document, so the
+    // selected shape (and the rest of the model) keep their identity across edits. The download
+    // serializes the live document, so changes are still saved.
+    private Task OnPlayboardDirty()
     {
-        if (Session.Pptx is null) return;
-
-        try
-        {
-            await Session.Pptx.RefreshAsync();
-        }
-        catch (Exception ex)
-        {
-            // Refresh failure is non-fatal; tree will still update via Refreshed event.
-            Feedback.Error($"Refresh failed: {ex.Message}");
-        }
+        Session.Pptx?.MarkDirty();
+        return Task.CompletedTask;
     }
 
 }

@@ -52,8 +52,8 @@ internal static class PptxToSvgWriter
         WriteBackground(sb, slide, w, h, colorScheme);
 
         // Shapes
-        foreach (var shape in slide.Shapes)
-            WriteShape(sb, shape, options, colorScheme);
+        for (var i = 0; i < slide.Shapes.Count; i++)
+            WriteShape(sb, slide.Shapes[i], options, colorScheme, i);
 
         sb.AppendLine("</svg>");
         return Encoding.UTF8.GetBytes(sb.ToString());
@@ -101,7 +101,8 @@ internal static class PptxToSvgWriter
         StringBuilder sb,
         Shape shape,
         SvgSaveOptions options,
-        ColorScheme? colorScheme
+        ColorScheme? colorScheme,
+        int index
     )
     {
         var x = shape.X.Value * EmuToPt;
@@ -128,7 +129,8 @@ internal static class PptxToSvgWriter
             strokeAttr = $"stroke=\"{ToSvgColor(shape.Line.Fill.Solid.Color.Resolve(colorScheme))}\" stroke-width=\"{lw:F2}\"";
         }
 
-        sb.AppendLine($"<g transform=\"translate({x:F4},{y:F4})\">");
+        var idAttr = options.AnnotateShapes ? $" data-shape-index=\"{index}\"" : string.Empty;
+        sb.AppendLine($"<g transform=\"translate({x:F4},{y:F4})\"{idAttr}>");
 
         // Shape background
         sb.AppendLine($"<rect x=\"0\" y=\"0\" width=\"{w:F4}\" height=\"{h:F4}\" {fillAttr} {strokeAttr}/>");

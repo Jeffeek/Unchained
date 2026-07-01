@@ -5,22 +5,16 @@ using Unchained.Studio.Studio.Pdf;
 
 namespace Unchained.Studio.Services;
 
-public sealed class PdfSessionState : DocumentSessionBase<IPdfDocument>
+public sealed class PdfSessionState : DocumentSessionBase<IPdfDocument, DocumentProcessor>
 {
-    private readonly DocumentProcessor _processor;
-
     private PdfSessionState(
         DocumentProcessor processor,
         IPdfDocument document,
         byte[] bytes,
         string fileName
-    ) : base(fileName, bytes, document)
+    ) : base(fileName, bytes, document, processor)
     {
-        _processor = processor;
     }
-
-    /// <summary>Strongly-typed processor for use by components that need it.</summary>
-    public DocumentProcessor DocumentProcessor => _processor;
 
     public int CurrentPage { get; set; } = 1;
 
@@ -58,7 +52,7 @@ public sealed class PdfSessionState : DocumentSessionBase<IPdfDocument>
     protected override async Task<byte[]> SerializeAsync(CancellationToken ct = default)
     {
         using var ms = new MemoryStream();
-        await _processor.SaveAsync(Document, ms, ct: ct).ConfigureAwait(false);
+        await Processor.SaveAsync(Document, ms, ct: ct).ConfigureAwait(false);
         return ms.ToArray();
     }
 
@@ -68,7 +62,7 @@ public sealed class PdfSessionState : DocumentSessionBase<IPdfDocument>
     protected override async Task<IPdfDocument> ReloadAsync(byte[] bytes, CancellationToken ct = default)
     {
         using var stream = new MemoryStream(bytes);
-        return await _processor.LoadAsync(stream, ct).ConfigureAwait(false);
+        return await Processor.LoadAsync(stream, ct).ConfigureAwait(false);
     }
 
     protected override ValueTask Dispose() => Document.DisposeAsync();
