@@ -8,7 +8,8 @@ namespace Unchained.Pdf.Engine.PageResources;
 ///     page-resource readers (<see cref="PageFontResolver" />, <see cref="PageImageExtractor" />,
 ///     <see cref="PageColorSpaceResolver" />, <see cref="PageShadingResolver" /> and others).
 ///     Each method takes the owning <see cref="PdfDocumentCore" /> explicitly so the readers
-///     can stay stateless.
+///     can stay stateless. Also used by XmpDocumentHelper, MetadataMutator, PdfAValidator,
+///     PdfUAValidator, FormFiller, and PdfDocumentAdapter for resolving indirect references.
 /// </summary>
 internal static class PdfResolve
 {
@@ -18,6 +19,13 @@ internal static class PdfResolve
         {
             PdfDictionary d => d,
             PdfIndirectReference r => core.ResolveIndirect(r.ObjectNumber).Value as PdfDictionary,
+            _ => null
+        };
+
+        internal PdfStream? ResolveStream(PdfObject? obj) => obj switch
+        {
+            PdfStream s => s,
+            PdfIndirectReference r => core.ResolveIndirect(r.ObjectNumber).Value as PdfStream,
             _ => null
         };
 
@@ -31,6 +39,44 @@ internal static class PdfResolve
                 PdfDictionary d => d,
                 _ => null
             };
+
+        /// <summary>Resolves the /Annots entry to a <see cref="PdfArray" /> (direct or via indirect ref).</summary>
+        internal PdfArray? ResolveAnnots(PdfDictionary pageDict)
+        {
+            var annotsObj = pageDict[PdfName.Annots];
+            return annotsObj switch
+            {
+                PdfArray a => a,
+                PdfIndirectReference r => core.ResolveIndirect(r.ObjectNumber).Value as PdfArray,
+                _ => null
+            };
+        }
+
+        /// <summary>
+        ///     Enumerates Form XObject resource dictionaries from a <c>/Resources</c> dict's <c>/XObject</c>.
+        ///     Skips already-seen indirect references (cycle detection) and non-Form entries.
+        ///     Shared by <see cref="PageColorSpaceResolver" />, <see cref="PageShadingResolver" />.
+        /// </summary>
+        internal IEnumerable<PdfDictionary?> GetFormXObjectResources(
+            PdfDictionary? resources,
+            ISet<int> seen
+        )
+        {
+            var xObjDict = ResolveDict(core, resources?[PdfName.XObject]);
+            if (xObjDict is null) yield break;
+
+            foreach (var (_, value) in xObjDict.Entries)
+            {
+                if (value is PdfIndirectReference r && !seen.Add(r.ObjectNumber))
+                    continue;
+
+                var stream = ResolveStream(core, value);
+                if (stream?.Dictionary.GetName(PdfName.Subtype.Value) != "Form")
+                    continue;
+
+                yield return ResolveDict(core, stream.Dictionary[PdfName.Resources]);
+            }
+        }
     }
 
     extension(PdfObject? obj)

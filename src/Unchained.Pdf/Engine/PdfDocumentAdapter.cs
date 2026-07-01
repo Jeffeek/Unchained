@@ -183,12 +183,7 @@ internal sealed class PdfDocumentAdapter : IPdfDocument
     public string? GetXmpMetadata()
     {
         var metaRef = Core.Catalog[PdfName.Metadata];
-        var stream = metaRef switch
-        {
-            PdfStream s => s,
-            PdfIndirectReference r => Core.ResolveIndirect(r.ObjectNumber).Value as PdfStream,
-            _ => null
-        };
+        var stream = Core.ResolveStream(metaRef);
         if (stream is null) return null;
 
         var decoded = StreamFilters.Decode(stream);
@@ -388,29 +383,18 @@ internal sealed class PdfDocumentAdapter : IPdfDocument
 
     private void CollectNameTree(PdfDictionary node, ICollection<NamedDestination> result)
     {
-        // Leaf node: /Names array of (string, dest) pairs
-        if (node.Get<PdfArray>(PdfName.Names) is { } names)
+        MutationHelper.CollectTree(node, Core, result, PdfName.Names.Value, (_, arr, i, _) =>
         {
-            for (var i = 0; i + 1 < names.Count; i += 2)
-            {
-                var key = names[i] is PdfString ks
-                    ? Encoding.Latin1.GetString(ks.Bytes.Span)
-                    : (names[i] as PdfName)?.Value ?? string.Empty;
-                var dest = names[i + 1] is PdfIndirectReference nr
-                    ? Core.ResolveIndirect(nr.ObjectNumber).Value
-                    : names[i + 1];
-                var pageNum = ResolveDestPageFromObject(dest);
-                if (pageNum > 0 && key.Length > 0)
-                    result.Add(new NamedDestination(key, pageNum));
-            }
-        }
-
-        // Intermediate node: /Kids array of child nodes
-        if (node.Get<PdfArray>(PdfName.Kids) is not { } kids)
-            return;
-
-        foreach (var childDict in kids.Elements.Select(kid => Core.ResolveDict(kid)).Where(static x => x != null))
-            CollectNameTree(childDict!, result);
+            var key = arr[i] is PdfString ks
+                ? Encoding.Latin1.GetString(ks.Bytes.Span)
+                : (arr[i] as PdfName)?.Value ?? string.Empty;
+            if (key.Length == 0) return null;
+            var dest = arr[i + 1] is PdfIndirectReference nr
+                ? Core.ResolveIndirect(nr.ObjectNumber).Value
+                : arr[i + 1];
+            var pageNum = ResolveDestPageFromObject(dest);
+            return pageNum > 0 ? new NamedDestination(key, pageNum) : null;
+        });
     }
 
     private IReadOnlyList<Bookmark> ReadOutlineLevel(PdfDictionary node)

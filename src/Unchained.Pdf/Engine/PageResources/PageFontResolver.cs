@@ -14,42 +14,55 @@ namespace Unchained.Pdf.Engine.PageResources;
 /// </summary>
 internal static class PageFontResolver
 {
+    private static void ForEachFontEntry(
+        PdfDictionary page,
+        PdfDocumentCore core,
+        Action<string, PdfObject?, PdfDictionary?> action
+    )
+    {
+        var resources = core.ResolveDict(page[PdfName.Resources]);
+        var fontDict = core.ResolveDict(resources?[PdfName.Font]);
+        if (fontDict is null) return;
+
+        foreach (var (key, value) in fontDict.Entries)
+            action(key, value, core.ResolveDict(value));
+    }
+
+    private static Dictionary<TKey, TValue> CollectFontEntries<TKey, TValue>(
+        PdfDictionary page,
+        PdfDocumentCore core,
+        Func<string, PdfObject?, PdfDictionary?, (TKey Key, TValue Value, bool Include)> selector
+    ) where TKey : notnull
+    {
+        var result = new Dictionary<TKey, TValue>();
+        ForEachFontEntry(page, core, (key, value, fontEntry) =>
+        {
+            var (k, v, include) = selector(key, value, fontEntry);
+            if (include) result[k] = v;
+        });
+        return result;
+    }
+
     // Walks the page /Resources /Font dictionary and maps each resource name (e.g. "F1")
     // to the actual base font name (e.g. "Helvetica") for AFM width lookup.
     internal static Dictionary<string, string> ResolveFontNames(PdfDictionary page, PdfDocumentCore core)
     {
-        var result = new Dictionary<string, string>();
-        var resources = core.ResolveDict(page[PdfName.Resources]);
-        var fontDict = core.ResolveDict(resources?[PdfName.Font]);
-        if (fontDict is null)
-            return result;
-
-        foreach (var (key, value) in fontDict.Entries)
+        return CollectFontEntries(page, core, (key, _, fontEntry) =>
         {
-            var fontEntry = core.ResolveDict(value);
             var baseFontName = fontEntry?.GetName(PdfName.BaseFont.Value);
-            if (baseFontName is not null)
-                result[key] = baseFontName;
-        }
-
-        return result;
+            return (key, baseFontName!, baseFontName is not null);
+        });
     }
 
     internal static IReadOnlyDictionary<string, byte[]?> GetEmbeddedFontBytes(PdfDictionary page, PdfDocumentCore core)
     {
         var result = new Dictionary<string, byte[]?>();
-        var resources = core.ResolveDict(page[PdfName.Resources]);
-        var fontDict = core.ResolveDict(resources?[PdfName.Font]);
-        if (fontDict is null)
-            return result;
-
-        foreach (var (key, value) in fontDict.Entries)
+        ForEachFontEntry(page, core, (key, _, fontEntry) =>
         {
-            var fontEntry = core.ResolveDict(value);
             if (fontEntry is null)
             {
                 result[key] = null;
-                continue;
+                return;
             }
 
             // For composite fonts (/Subtype /Type0) the embedded font program lives in
@@ -75,7 +88,7 @@ internal static class PageFontResolver
             if (descriptor is null)
             {
                 result[key] = null;
-                continue;
+                return;
             }
 
             // Try /FontFile2 (TrueType), /FontFile3 (OpenType/CFF), /FontFile (Type1) in order.
@@ -86,34 +99,25 @@ internal static class PageFontResolver
             if (streamRef is null)
             {
                 result[key] = null;
-                continue;
+                return;
             }
 
-            var fontStream = streamRef is PdfIndirectReference r
-                ? core.ResolveIndirect(r.ObjectNumber).Value as PdfStream
-                : streamRef as PdfStream;
+            var fontStream = core.ResolveStream(streamRef);
 
             result[key] = fontStream is not null
                 ? StreamFilters.Decode(fontStream).ToArray()
                 : null;
-        }
-
+        });
         return result;
     }
 
     internal static IReadOnlyDictionary<string, CompositeFontInfo> GetCompositeFonts(PdfDictionary page, PdfDocumentCore core)
     {
         var result = new Dictionary<string, CompositeFontInfo>();
-        var resources = core.ResolveDict(page[PdfName.Resources]);
-        var fontDict = core.ResolveDict(resources?[PdfName.Font]);
-        if (fontDict is null)
-            return result;
-
-        foreach (var (key, value) in fontDict.Entries)
+        ForEachFontEntry(page, core, (key, _, fontEntry) =>
         {
-            var fontEntry = core.ResolveDict(value);
             if (fontEntry is null || fontEntry.GetName(PdfName.Subtype.Value) != "Type0")
-                continue;
+                return;
 
             // /Encoding may be a name (e.g. /Identity-H) or a CMap stream. We only
             // fast-path the Identity CMaps where each 2-byte code equals the CID.
@@ -130,7 +134,7 @@ internal static class PageFontResolver
                 _ => null
             };
             if (cidFont is null)
-                continue;
+                return;
 
             // /CIDToGIDMap: /Identity (or absent) => CID == GID; otherwise a stream of
             // 2-byte big-endian GIDs indexed by CID.
@@ -164,7 +168,7 @@ internal static class PageFontResolver
                 dw,
                 widths
             );
-        }
+        });
 
         return result;
     }
@@ -172,20 +176,13 @@ internal static class PageFontResolver
     internal static IReadOnlyDictionary<string, IReadOnlyDictionary<uint, string>> GetToUnicodeMaps(PdfDictionary page, PdfDocumentCore core)
     {
         var result = new Dictionary<string, IReadOnlyDictionary<uint, string>>();
-        var resources = core.ResolveDict(page[PdfName.Resources]);
-        var fontDict = core.ResolveDict(resources?[PdfName.Font]);
-        if (fontDict is null) return result;
-
-        foreach (var (key, value) in fontDict.Entries)
+        ForEachFontEntry(page, core, (key, _, fontEntry) =>
         {
-            var fontEntry = core.ResolveDict(value);
-            if (fontEntry is null) continue;
+            if (fontEntry is null) return;
 
             var tuRef = fontEntry[PdfName.ToUnicode];
-            var tuStream = tuRef is PdfIndirectReference r
-                ? core.ResolveIndirect(r.ObjectNumber).Value as PdfStream
-                : tuRef as PdfStream;
-            if (tuStream is null) continue;
+            var tuStream = core.ResolveStream(tuRef);
+            if (tuStream is null) return;
 
             try
             {
@@ -196,7 +193,7 @@ internal static class PageFontResolver
             {
                 /* malformed CMap — skip */
             }
-        }
+        });
 
         return result;
     }
@@ -204,15 +201,10 @@ internal static class PageFontResolver
     internal static IReadOnlyDictionary<string, Type3FontInfo> GetType3Fonts(PdfDictionary page, PdfDocumentCore core)
     {
         var result = new Dictionary<string, Type3FontInfo>();
-        var resources = core.ResolveDict(page[PdfName.Resources]);
-        var fontDict = core.ResolveDict(resources?[PdfName.Font]);
-        if (fontDict is null) return result;
-
-        foreach (var (resName, fontObj) in fontDict.Entries)
+        ForEachFontEntry(page, core, (resName, _, font) =>
         {
-            var font = core.ResolveDict(fontObj);
-            if (font is null) continue;
-            if (font.GetName("Subtype") != "Type3") continue;
+            if (font is null) return;
+            if (font.GetName("Subtype") != "Type3") return;
 
             // /FontMatrix: glyph space → text space transform.
             var fm = font[PdfName.FontMatrix] is PdfArray { Count: >= 6 } fmArr
@@ -318,7 +310,7 @@ internal static class PageFontResolver
                 Widths = widths,
                 FirstChar = firstChar
             };
-        }
+        });
 
         return result;
     }

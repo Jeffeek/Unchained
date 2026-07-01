@@ -872,14 +872,6 @@ internal sealed class RasterBuffer(int width, int height)
         }
     }
 
-    private static byte[] BuildCoverageGamma(double gamma)
-    {
-        var t = new byte[256];
-        for (var i = 0; i < 256; i++)
-            t[i] = (byte)Math.Clamp((int)Math.Round(255.0 * Math.Pow(i / 255.0, gamma)), 0, 255);
-        return t;
-    }
-
     internal void BlitGrayBitmap(
         int destX,
         int destY,

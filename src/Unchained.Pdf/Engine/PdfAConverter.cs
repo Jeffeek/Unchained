@@ -4,6 +4,7 @@ using System.Xml.Linq;
 using Unchained.Drawing.Primitives.Extensions;
 using Unchained.Pdf.Core;
 using Unchained.Pdf.Document;
+using Unchained.Pdf.Engine.PageResources;
 using Unchained.Pdf.Models;
 using Unchained.Pdf.Writing;
 using SaveOptions = System.Xml.Linq.SaveOptions;
@@ -27,8 +28,7 @@ internal static class PdfAConverter
         if (core.IsEncrypted)
             throw new InvalidOperationException("Cannot convert an encrypted PDF to PDF/A. Decrypt first.");
 
-        var objects = core.CollectObjects().ToList();
-        var maxObj = objects.Count > 0 ? objects.Max(static o => o.ObjectNumber) : 0;
+        var (objects, maxObj) = MutationHelper.CollectWithMax(core);
 
         // Track modifications to the catalog entries
         var catalogObjNum = (core.Trailer[PdfName.Root] as PdfIndirectReference)?.ObjectNumber ?? 0;
@@ -131,13 +131,7 @@ internal static class PdfAConverter
         for (var page = 1; page <= core.PageCount; page++)
         {
             var pageDict = core.GetPage(page);
-            var annotsObj = pageDict[PdfName.Annots];
-            var annots = annotsObj switch
-            {
-                PdfArray a => a,
-                PdfIndirectReference r => core.ResolveIndirect(r.ObjectNumber).Value as PdfArray,
-                _ => null
-            };
+            var annots = core.ResolveAnnots(pageDict);
             if (annots is null) continue;
 
             foreach (var idx in annots.Elements

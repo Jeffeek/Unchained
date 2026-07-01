@@ -162,12 +162,7 @@ internal static class PdfUAValidator
     private static bool HasXmpTitle(PdfDocumentCore core)
     {
         var metaObj = core.Catalog[PdfName.Metadata];
-        var stream = metaObj switch
-        {
-            PdfStream s => s,
-            PdfIndirectReference r => core.ResolveIndirect(r.ObjectNumber).Value as PdfStream,
-            _ => null
-        };
+        var stream = core.ResolveStream(metaObj);
         if (stream is null) return false;
 
         try
@@ -285,13 +280,7 @@ internal static class PdfUAValidator
         for (var page = 1; page <= core.PageCount; page++)
         {
             var pageDict = core.GetPage(page);
-            var annotsObj = pageDict[PdfName.Annots];
-            var annots = annotsObj switch
-            {
-                PdfArray a => a,
-                PdfIndirectReference r => core.ResolveIndirect(r.ObjectNumber).Value as PdfArray,
-                _ => null
-            };
+            var annots = core.ResolveAnnots(pageDict);
             if (annots is null) continue;
 
             foreach (var _ in from elem in annots.Elements
@@ -439,12 +428,7 @@ internal static class PdfUAValidator
 
             foreach (var contentRef in contentStreams)
             {
-                var streamObj = contentRef switch
-                {
-                    PdfStream s => s,
-                    PdfIndirectReference r => core.ResolveIndirect(r.ObjectNumber).Value as PdfStream,
-                    _ => null
-                };
+                var streamObj = core.ResolveStream(contentRef);
                 if (streamObj is null) continue;
 
                 try
@@ -483,13 +467,7 @@ internal static class PdfUAValidator
         for (var page = 1; page <= core.PageCount; page++)
         {
             var pageDict = core.GetPage(page);
-            var annotsObj = pageDict[PdfName.Annots];
-            var annots = annotsObj switch
-            {
-                PdfArray a => a,
-                PdfIndirectReference r => core.ResolveIndirect(r.ObjectNumber).Value as PdfArray,
-                _ => null
-            };
+            var annots = core.ResolveAnnots(pageDict);
             if (annots is null) continue;
 
             foreach (var elem in annots.Elements)
@@ -561,12 +539,7 @@ internal static class PdfUAValidator
     private static void CheckXmpMetadata(PdfDocumentCore core, ICollection<PdfUAViolation> v)
     {
         var metaObj = core.Catalog[PdfName.Metadata];
-        var stream = metaObj switch
-        {
-            PdfStream s => s,
-            PdfIndirectReference r => core.ResolveIndirect(r.ObjectNumber).Value as PdfStream,
-            _ => null
-        };
+        var stream = core.ResolveStream(metaObj);
 
         if (stream is null)
         {

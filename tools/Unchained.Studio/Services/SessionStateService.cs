@@ -22,9 +22,16 @@ public sealed class SessionStateService(
 
     public async ValueTask DisposeAsync()
     {
-        await ClosePdfAsync().ConfigureAwait(false);
-        await ClosePptxAsync().ConfigureAwait(false);
-        await CloseXlsxAsync().ConfigureAwait(false);
+        await CloseSessionAsync(ref _pdf).ConfigureAwait(false);
+        await CloseSessionAsync(ref _pptx).ConfigureAwait(false);
+        await CloseSessionAsync(ref _xlsx).ConfigureAwait(false);
+    }
+
+    private static Task CloseSessionAsync<T>(ref T? state) where T : IAsyncDisposable
+    {
+        var old = Interlocked.Exchange(ref state, default!);
+        if (old is not null) return old.DisposeAsync().AsTask();
+        return Task.CompletedTask;
     }
 
     public async Task LoadPdfAsync(
@@ -74,12 +81,7 @@ public sealed class SessionStateService(
         }
     }
 
-    public async Task ClosePdfAsync()
-    {
-        var old = Interlocked.Exchange(ref _pdf, null);
-        if (old is not null)
-            await old.DisposeAsync().ConfigureAwait(false);
-    }
+    public Task ClosePdfAsync() => CloseSessionAsync(ref _pdf);
 
     public async Task LoadPptxAsync(
         byte[] bytes,
@@ -103,12 +105,7 @@ public sealed class SessionStateService(
         }
     }
 
-    public async Task ClosePptxAsync()
-    {
-        var old = Interlocked.Exchange(ref _pptx, null);
-        if (old is not null)
-            await old.DisposeAsync().ConfigureAwait(false);
-    }
+    public Task ClosePptxAsync() => CloseSessionAsync(ref _pptx);
 
     public async Task LoadXlsxAsync(
         byte[] bytes,
@@ -168,10 +165,5 @@ public sealed class SessionStateService(
             await old.DisposeAsync().ConfigureAwait(false);
     }
 
-    public async Task CloseXlsxAsync()
-    {
-        var old = Interlocked.Exchange(ref _xlsx, null);
-        if (old is not null)
-            await old.DisposeAsync().ConfigureAwait(false);
-    }
+    public Task CloseXlsxAsync() => CloseSessionAsync(ref _xlsx);
 }

@@ -134,6 +134,16 @@ internal static partial class FormulaFunctions
         return Str(fn(s, n));
     }
 
+    // ── Sorted-range helper ──────────────────────────────────────────────────────
+
+    private static bool TrySortedRange(IReadOnlyList<FormulaValue> values, int rangeIndex, out List<double> sorted)
+    {
+        sorted = values[rangeIndex].Flatten().Where(IsNumber).Select(FormulaEvaluator.ToNumber).OrderBy(static x => x).ToList();
+        if (sorted.Count == 0)
+            return false;
+        return true;
+    }
+
     // ── Statistics helpers ──────────────────────────────────────────────────────
 
     private static FormulaValue Median(IEnumerable<FormulaValue> values)
@@ -202,8 +212,7 @@ internal static partial class FormulaFunctions
 
     private static FormulaValue Percentile(IReadOnlyList<FormulaValue> values)
     {
-        var arr = values[0].Flatten().Where(IsNumber).Select(FormulaEvaluator.ToNumber).OrderBy(static x => x).ToList();
-        if (arr.Count == 0) return FormulaValue.FromError(CellError.Number);
+        if (!TrySortedRange(values, 0, out var arr)) return FormulaValue.FromError(CellError.Number);
 
         var p = Num(values, 1);
         var rank = p * (arr.Count - 1);
@@ -250,8 +259,7 @@ internal static partial class FormulaFunctions
 
     private static FormulaValue PercentRank(IReadOnlyList<FormulaValue> values)
     {
-        var arr = values[0].Flatten().Where(IsNumber).Select(FormulaEvaluator.ToNumber).OrderBy(static x => x).ToList();
-        if (arr.Count == 0) return FormulaValue.FromError(CellError.Number);
+        if (!TrySortedRange(values, 0, out var arr)) return FormulaValue.FromError(CellError.Number);
 
         var x = Num(values, 1);
         var below = arr.Count(e => e < x);
@@ -263,8 +271,7 @@ internal static partial class FormulaFunctions
 
     private static FormulaValue Quartile(IReadOnlyList<FormulaValue> values)
     {
-        var arr = values[0].Flatten().Where(IsNumber).Select(FormulaEvaluator.ToNumber).OrderBy(static x => x).ToList();
-        if (arr.Count == 0) return FormulaValue.FromError(CellError.Number);
+        if (!TrySortedRange(values, 0, out var arr)) return FormulaValue.FromError(CellError.Number);
 
         var q = Num(values, 1);
         if (q is < 0 or > 4) return FormulaValue.FromError(CellError.Number);

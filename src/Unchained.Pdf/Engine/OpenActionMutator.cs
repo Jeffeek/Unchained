@@ -21,15 +21,6 @@ internal static class OpenActionMutator
             );
         }
 
-        var existing = adapter.Core.CollectObjects().ToList();
-        var catalogRef = adapter.Core.Trailer[PdfName.Root] as PdfIndirectReference ?? throw new PdfException("Trailer missing /Root.");
-        var catalogIdx = existing.FindIndex(o => o.ObjectNumber == catalogRef.ObjectNumber);
-        if (catalogIdx < 0)
-            throw new PdfException("Catalog object not found.");
-
-        var catalogDict = existing[catalogIdx].Value as PdfDictionary ?? throw new PdfException("Catalog is not a dictionary.");
-
-        // Build a GoTo action pointing at the target page.
         var pageRef = FindPageRef(adapter.Core, pageNumber);
         var dest = new PdfArray(
             [
@@ -49,25 +40,14 @@ internal static class OpenActionMutator
             }
         );
 
-        var newEntries = new Dictionary<string, PdfObject>(catalogDict.Entries)
+        MutationHelper.ApplyCatalogMutation(adapter, entries =>
         {
-            [PdfName.OpenAction.Value] = action
-        };
-        existing[catalogIdx] = new PdfIndirectObject(catalogRef.ObjectNumber, 0, new PdfDictionary(newEntries));
-
-        MutationHelper.SerializeAndReplace(adapter, existing);
+            entries[PdfName.OpenAction.Value] = action;
+        });
     }
 
     internal static void SetOpenActionFromModel(PdfDocumentAdapter adapter, PdfOpenAction action)
     {
-        var existing = adapter.Core.CollectObjects().ToList();
-        var catalogRef = adapter.Core.Trailer[PdfName.Root] as PdfIndirectReference ?? throw new PdfException("Trailer missing /Root.");
-        var catalogIdx = existing.FindIndex(o => o.ObjectNumber == catalogRef.ObjectNumber);
-        if (catalogIdx < 0)
-            throw new PdfException("Catalog object not found.");
-
-        var catalogDict = existing[catalogIdx].Value as PdfDictionary ?? throw new PdfException("Catalog is not a dictionary.");
-
         PdfObject openAction = action switch
         {
             PdfOpenAction.GoToAction g => BuildGoToAction(adapter.Core, g.PageNumber),
@@ -76,16 +56,10 @@ internal static class OpenActionMutator
             _ => throw new ArgumentException($"Unknown PdfOpenAction type: {action.GetType().Name}")
         };
 
-        var newEntries = new Dictionary<string, PdfObject>(catalogDict.Entries)
+        MutationHelper.ApplyCatalogMutation(adapter, entries =>
         {
-            [PdfName.OpenAction.Value] = openAction
-        };
-        existing[catalogIdx] = new PdfIndirectObject(
-            catalogRef.ObjectNumber,
-            0,
-            new PdfDictionary(newEntries)
-        );
-        MutationHelper.SerializeAndReplace(adapter, existing);
+            entries[PdfName.OpenAction.Value] = openAction;
+        });
     }
 
     private static PdfDictionary BuildGoToAction(PdfDocumentCore core, int pageNumber)

@@ -87,30 +87,16 @@ public sealed class EmbeddedFileEditor : IEmbeddedFileEditor
         ICollection<EmbeddedFile> result
     )
     {
-        // Leaf node: /Names array of (string-key, filespec-dict) pairs.
-        if (node.Get<PdfArray>(PdfName.Names) is { } namesArr)
+        MutationHelper.CollectTree(node, core, result, PdfName.Names.Value, (_, arr, i, _) =>
         {
-            for (var i = 0; i + 1 < namesArr.Count; i += 2)
-            {
-                var key = namesArr[i] is PdfString ks
-                    ? Encoding.Latin1.GetString(ks.Bytes.Span)
-                    : (namesArr[i] as PdfName)?.Value ?? string.Empty;
-
-                var fileSpec = core.ResolveDict(namesArr[i + 1]);
-
-                if (fileSpec is null || key.Length == 0) continue;
-
-                var ef = BuildEmbeddedFile(key, fileSpec, core);
-                if (ef is not null) result.Add(ef);
-            }
-        }
-
-        // Intermediate node: /Kids array.
-        if (node.Get<PdfArray>(PdfName.Kids) is not { } kids)
-            return;
-
-        foreach (var childDict in kids.Elements.Select(core.ResolveDict).Where(static x => x != null))
-            CollectNameTree(childDict!, core, result);
+            var key = arr[i] is PdfString ks
+                ? Encoding.Latin1.GetString(ks.Bytes.Span)
+                : (arr[i] as PdfName)?.Value ?? string.Empty;
+            if (key.Length == 0) return null;
+            var fileSpec = core.ResolveDict(arr[i + 1]);
+            if (fileSpec is null) return null;
+            return BuildEmbeddedFile(key, fileSpec, core);
+        });
     }
 
     private static EmbeddedFile? BuildEmbeddedFile(
@@ -151,8 +137,7 @@ public sealed class EmbeddedFileEditor : IEmbeddedFileEditor
 
     private static void AddEmbeddedFile(PdfDocumentAdapter adapter, EmbeddedFile file)
     {
-        var existing = adapter.Core.CollectObjects().ToList();
-        var maxObj = existing.Count > 0 ? existing.Max(static o => o.ObjectNumber) : 0;
+        var (existing, maxObj) = MutationHelper.CollectWithMax(adapter);
         var builder = new ObjectGraphBuilder(maxObj + 1);
 
         // Compress file data with FlateDecode.
@@ -208,11 +193,7 @@ public sealed class EmbeddedFileEditor : IEmbeddedFileEditor
         var fileSpecRef = builder.Add(new PdfDictionary(fileSpecEntries)).ToReference();
 
         // Update /Names /EmbeddedFiles name tree.
-        var catalogRef = adapter.Core.Trailer[PdfName.Root] as PdfIndirectReference ?? throw new PdfException("Trailer missing /Root.");
-        var catalogIdx = existing.FindIndex(o => o.ObjectNumber == catalogRef.ObjectNumber);
-        if (catalogIdx < 0) throw new PdfException("Catalog not found.");
-
-        var catalogDict = existing[catalogIdx].Value as PdfDictionary ?? throw new PdfException("Catalog is not a dictionary.");
+        var (catalogIdx, catalogDict) = MutationHelper.GetCatalogDict(adapter, existing);
         var catalogEntries = new Dictionary<string, PdfObject>(catalogDict.Entries);
 
         // Get or create /Names dict.
@@ -268,7 +249,7 @@ public sealed class EmbeddedFileEditor : IEmbeddedFileEditor
         var newNamesRef = builder.Add(new PdfDictionary(namesDict)).ToReference();
         catalogEntries[PdfName.Names.Value] = newNamesRef;
 
-        existing[catalogIdx] = new PdfIndirectObject(catalogRef.ObjectNumber, 0, new PdfDictionary(catalogEntries));
+        existing[catalogIdx] = new PdfIndirectObject(existing[catalogIdx].ObjectNumber, 0, new PdfDictionary(catalogEntries));
 
         var allObjects = existing.Concat(builder.Objects).ToList();
         MutationHelper.SerializeAndReplace(adapter, allObjects);
@@ -277,11 +258,8 @@ public sealed class EmbeddedFileEditor : IEmbeddedFileEditor
     private static void RemoveEmbeddedFile(PdfDocumentAdapter adapter, string name)
     {
         var existing = adapter.Core.CollectObjects().ToList();
-        var catalogRef = adapter.Core.Trailer[PdfName.Root] as PdfIndirectReference ?? throw new PdfException("Trailer missing /Root.");
-        var catalogIdx = existing.FindIndex(o => o.ObjectNumber == catalogRef.ObjectNumber);
-        if (catalogIdx < 0) return;
-
-        if (existing[catalogIdx].Value is not PdfDictionary catalogDict) return;
+        var (found, catalogIdx, catalogDict) = MutationHelper.TryGetCatalogDict(adapter, existing);
+        if (!found) return;
 
         var namesObj = catalogDict[PdfName.Names];
         var namesDict = adapter.Core.ResolveDict(namesObj);
@@ -327,7 +305,7 @@ public sealed class EmbeddedFileEditor : IEmbeddedFileEditor
         {
             [PdfName.Names.Value] = newNamesRef
         };
-        existing[catalogIdx] = new PdfIndirectObject(catalogRef.ObjectNumber, 0, new PdfDictionary(catalogEntries));
+        existing[catalogIdx] = new PdfIndirectObject(existing[catalogIdx].ObjectNumber, 0, new PdfDictionary(catalogEntries));
 
         var allObjects = existing.Concat(builder.Objects).ToList();
         MutationHelper.SerializeAndReplace(adapter, allObjects);
@@ -335,37 +313,32 @@ public sealed class EmbeddedFileEditor : IEmbeddedFileEditor
 
     private static void SetPortfolioMode(PdfDocumentAdapter adapter, bool enable)
     {
-        var existing = adapter.Core.CollectObjects().ToList();
-        var catalogRef = adapter.Core.Trailer[PdfName.Root] as PdfIndirectReference ?? throw new PdfException("Trailer missing /Root.");
-        var catalogIdx = existing.FindIndex(o => o.ObjectNumber == catalogRef.ObjectNumber);
-        if (catalogIdx < 0) return;
-
-        if (existing[catalogIdx].Value is not PdfDictionary catalogDict) return;
-
-        var entries = new Dictionary<string, PdfObject>(catalogDict.Entries);
-
         if (enable)
         {
-            if (entries.ContainsKey("Collection")) return; // already enabled
-
-            entries["Collection"] = new PdfDictionary(
-                new Dictionary<string, PdfObject>
-                {
-                    ["Type"] = PdfName.Collection,
-                    ["Sort"] = new PdfDictionary(
-                        new Dictionary<string, PdfObject>
-                        {
-                            ["S"] = PdfName.ModDate,
-                            ["A"] = PdfBoolean.True
-                        }
-                    )
-                }
-            );
+            MutationHelper.TryApplyCatalogMutation(adapter, entries =>
+            {
+                if (entries.ContainsKey("Collection")) return; // already enabled
+                entries["Collection"] = new PdfDictionary(
+                    new Dictionary<string, PdfObject>
+                    {
+                        ["Type"] = PdfName.Collection,
+                        ["Sort"] = new PdfDictionary(
+                            new Dictionary<string, PdfObject>
+                            {
+                                ["S"] = PdfName.ModDate,
+                                ["A"] = PdfBoolean.True
+                            }
+                        )
+                    }
+                );
+            });
         }
         else
-            entries.Remove("Collection");
-
-        existing[catalogIdx] = new PdfIndirectObject(catalogRef.ObjectNumber, 0, new PdfDictionary(entries));
-        MutationHelper.SerializeAndReplace(adapter, existing);
+        {
+            MutationHelper.TryApplyCatalogMutation(adapter, entries =>
+            {
+                entries.Remove("Collection");
+            });
+        }
     }
 }

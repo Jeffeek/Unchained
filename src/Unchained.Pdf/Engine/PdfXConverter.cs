@@ -24,8 +24,7 @@ internal static class PdfXConverter
         if (core.IsEncrypted)
             throw new InvalidOperationException("Cannot convert an encrypted PDF to PDF/X. Decrypt first.");
 
-        var objects = core.CollectObjects().ToList();
-        var maxObj = objects.Count > 0 ? objects.Max(static o => o.ObjectNumber) : 0;
+        var (objects, maxObj) = MutationHelper.CollectWithMax(core);
 
         var catalogObjNum = (core.Trailer[PdfName.Root] as PdfIndirectReference)?.ObjectNumber ?? 0;
         var catalogIdx = objects.FindIndex(o => o.ObjectNumber == catalogObjNum);

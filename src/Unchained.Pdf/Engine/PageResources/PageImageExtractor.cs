@@ -24,9 +24,7 @@ internal static class PageImageExtractor
 
         foreach (var (key, value) in xObjDict.Entries)
         {
-            var stream = value is PdfIndirectReference r
-                ? core.ResolveIndirect(r.ObjectNumber).Value as PdfStream
-                : value as PdfStream;
+            var stream = core.ResolveStream(value);
 
             if (stream is null) continue;
             if (stream.Dictionary.GetName(PdfName.Subtype.Value) != "Image") continue;

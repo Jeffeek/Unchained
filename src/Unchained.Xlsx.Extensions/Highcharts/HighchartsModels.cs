@@ -22,73 +22,40 @@ public static class HighchartsJsonExtensions
         var node = JsonNode.Parse(json)!;
 
         // Merge additional properties from root
-        if (options.AdditionalProperties is { Count: > 0 })
-        {
-            foreach (var (key, value) in options.AdditionalProperties)
-            {
-                if (node[key] is null)
-                {
-                    node[key] = value switch
-                    {
-                        JsonArray ja => ja,
-                        JsonObject jo => jo,
-                        JsonNode jn => jn,
-                        string s => JsonValue.Create(s),
-                        int i => JsonValue.Create(i),
-                        double d => JsonValue.Create(d),
-                        bool b => JsonValue.Create(b),
-                        _ => JsonValue.Create(JsonSerializer.Serialize(value, JsonOptions))
-                    };
-                }
-            }
-        }
+        MergeAdditionalProperties(node, options.AdditionalProperties, JsonOptions);
 
         // Merge additional properties from chart
-        if (options.Chart.AdditionalProperties is { Count: > 0 })
-        {
-            var chartNode = node["chart"]!;
-            foreach (var (key, value) in options.Chart.AdditionalProperties)
-            {
-                if (chartNode[key] is null)
-                {
-                    chartNode[key] = value switch
-                    {
-                        JsonArray ja => ja,
-                        JsonObject jo => jo,
-                        JsonNode jn => jn,
-                        string s => JsonValue.Create(s),
-                        int i => JsonValue.Create(i),
-                        double d => JsonValue.Create(d),
-                        bool b => JsonValue.Create(b),
-                        _ => JsonValue.Create(JsonSerializer.Serialize(value, JsonOptions))
-                    };
-                }
-            }
-        }
+        MergeAdditionalProperties(node["chart"]!, options.Chart.AdditionalProperties, JsonOptions);
 
         // Merge additional properties from title
-        if (options.Title.AdditionalProperties is { Count: > 0 })
-        {
-            var titleNode = node["title"]!;
-            foreach (var (key, value) in options.Title.AdditionalProperties)
-            {
-                if (titleNode[key] is null)
-                {
-                    titleNode[key] = value switch
-                    {
-                        JsonArray ja => ja,
-                        JsonObject jo => jo,
-                        JsonNode jn => jn,
-                        string s => JsonValue.Create(s),
-                        int i => JsonValue.Create(i),
-                        double d => JsonValue.Create(d),
-                        bool b => JsonValue.Create(b),
-                        _ => JsonValue.Create(JsonSerializer.Serialize(value, JsonOptions))
-                    };
-                }
-            }
-        }
+        MergeAdditionalProperties(node["title"]!, options.Title.AdditionalProperties, JsonOptions);
 
         return node.ToJsonString(JsonOptions);
+    }
+
+    static void MergeAdditionalProperties(
+        JsonNode target,
+        IDictionary<string, object?>? additional,
+        JsonSerializerOptions opts
+    )
+    {
+        if (additional is null || additional.Count == 0) return;
+
+        foreach (var (key, value) in additional)
+        {
+            if (target[key] is not null) continue;
+
+            target[key] = value switch
+            {
+                JsonArray ja => ja,
+                JsonObject jo => jo,
+                JsonNode jn => jn,
+                string s => JsonValue.Create(s),
+                int i => JsonValue.Create(i),
+                double d => JsonValue.Create(d),
+                bool b => JsonValue.Create(b),
+                _ => JsonValue.Create(JsonSerializer.Serialize(value, opts))
+            };
+        }
     }
 }

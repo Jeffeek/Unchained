@@ -40,6 +40,11 @@ internal static class PdfConstants
     /// <summary>Second byte of the UTF-16 big-endian byte-order mark.</summary>
     internal const byte Utf16BeBomByte1 = 0xFF;
 
+    // ── Resource resolution limits ────────────────────────────────────────────
+
+    /// <summary>Maximum depth when recursing into nested Form XObjects — prevents infinite loops on malformed documents.</summary>
+    internal const int MaxFormXObjectDepth = 10;
+
     // ── Printable ASCII range ────────────────────────────────────────────────
 
     /// <summary>First printable ASCII character (space, 0x20).</summary>

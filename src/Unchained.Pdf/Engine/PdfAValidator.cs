@@ -281,13 +281,7 @@ internal static class PdfAValidator
         for (var page = 1; page <= core.PageCount; page++)
         {
             var pageDict = core.GetPage(page);
-            var annotsObj = pageDict[PdfName.Annots];
-            var annots = annotsObj switch
-            {
-                PdfArray a => a,
-                PdfIndirectReference r => core.ResolveIndirect(r.ObjectNumber).Value as PdfArray,
-                _ => null
-            };
+            var annots = core.ResolveAnnots(pageDict);
 
             if (annots is null)
                 continue;
@@ -368,12 +362,7 @@ internal static class PdfAValidator
     private static void CheckXmpMetadata(PdfDocumentCore core, PdfAProfile profile, ICollection<PdfAViolation> v)
     {
         var metaObj = core.Catalog[PdfName.Metadata];
-        var metaStream = metaObj switch
-        {
-            PdfStream s => s,
-            PdfIndirectReference r => core.ResolveIndirect(r.ObjectNumber).Value as PdfStream,
-            _ => null
-        };
+        var metaStream = core.ResolveStream(metaObj);
 
         if (metaStream is null)
         {

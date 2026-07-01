@@ -25,9 +25,7 @@ public sealed class XmpMetadataEditor : IXmpMetadataEditor
     private static void SetXmp(IPdfDocument document, string xmpXml)
     {
         var adapter = MutationHelper.Cast(nameof(document), document);
-        var existing = adapter.Core.CollectObjects();
-        var maxObjNum = existing.Count > 0 ? existing.Max(static o => o.ObjectNumber) : 0;
-        var builder = new ObjectGraphBuilder(maxObjNum + 1);
+        var (existing, builder) = MutationHelper.CollectWithBuilder(adapter);
 
         var xmpBytes = xmpXml.ToUtf8Span();
         var metaStream = builder.Add(
@@ -44,19 +42,11 @@ public sealed class XmpMetadataEditor : IXmpMetadataEditor
             )
         );
 
-        var catalogObj = existing.First(static o =>
-            o.Value is PdfDictionary d && d.IsCatalog()
-        );
-        var catEntries = new Dictionary<string, PdfObject>(((PdfDictionary)catalogObj.Value).Entries)
+        var finalObjects = MutationHelper.ModifyCatalog(adapter, existing, catEntries =>
         {
-            [PdfName.Metadata.Value] = metaStream.ToReference()
-        };
-        var rebuiltCatalog = new PdfIndirectObject(catalogObj.ObjectNumber, catalogObj.Generation, new PdfDictionary(catEntries));
-
-        var finalObjects = existing
-            .Select(o => o.ObjectNumber == catalogObj.ObjectNumber ? rebuiltCatalog : o)
-            .Concat(builder.Objects)
-            .ToList();
+            catEntries[PdfName.Metadata.Value] = metaStream.ToReference();
+        });
+        finalObjects.AddRange(builder.Objects);
 
         MutationHelper.SerializeAndReplace(adapter, finalObjects);
     }
@@ -66,14 +56,10 @@ public sealed class XmpMetadataEditor : IXmpMetadataEditor
         var adapter = MutationHelper.Cast(nameof(document), document);
         var existing = adapter.Core.CollectObjects();
 
-        var catalogObj = existing.First(static o => o.Value is PdfDictionary d && d.IsCatalog());
-        var catEntries = new Dictionary<string, PdfObject>(((PdfDictionary)catalogObj.Value).Entries);
-        catEntries.Remove(PdfName.Metadata.Value);
-
-        var rebuiltCatalog = new PdfIndirectObject(catalogObj.ObjectNumber, catalogObj.Generation, new PdfDictionary(catEntries));
-        var finalObjects = existing
-            .Select(o => o.ObjectNumber == catalogObj.ObjectNumber ? rebuiltCatalog : o)
-            .ToList();
+        var finalObjects = MutationHelper.ModifyCatalog(adapter, existing, catEntries =>
+        {
+            catEntries.Remove(PdfName.Metadata.Value);
+        });
 
         MutationHelper.SerializeAndReplace(adapter, finalObjects);
     }

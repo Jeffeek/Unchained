@@ -13,8 +13,6 @@ namespace Unchained.Pdf.Engine.PageResources;
 /// </summary>
 internal static class PageColorSpaceResolver
 {
-    private const int MaxFormXObjectDepth = 10;
-
     internal static IReadOnlyDictionary<string, ColorSpaceInfo> GetColorSpaces(PdfDictionary page, PdfDocumentCore core)
     {
         var result = new Dictionary<string, ColorSpaceInfo>();
@@ -34,7 +32,7 @@ internal static class PageColorSpaceResolver
         ISet<int> seen
     )
     {
-        if (resources is null || depth > MaxFormXObjectDepth)
+        if (resources is null || depth > PdfConstants.MaxFormXObjectDepth)
             return;
 
         var csDict = core.ResolveDict(resources[PdfName.ColorSpace]);
@@ -54,22 +52,8 @@ internal static class PageColorSpaceResolver
         }
 
         // Recurse into form XObjects.
-        var xObjDict = core.ResolveDict(resources[PdfName.XObject]);
-        if (xObjDict is null) return;
-
-        foreach (var (_, xObj) in xObjDict.Entries)
-        {
-            if (xObj is PdfIndirectReference xr && !seen.Add(xr.ObjectNumber))
-                continue;
-
-            var stream = xObj is PdfIndirectReference xrr
-                ? core.ResolveIndirect(xrr.ObjectNumber).Value as PdfStream
-                : xObj as PdfStream;
-            if (stream?.Dictionary.GetName(PdfName.Subtype.Value) != "Form")
-                continue;
-
-            CollectColorSpaces(core, core.ResolveDict(stream.Dictionary[PdfName.Resources]), result, depth + 1, seen);
-        }
+        foreach (var formResources in core.GetFormXObjectResources(resources, seen))
+            CollectColorSpaces(core, formResources, result, depth + 1, seen);
     }
 
     private static ColorSpaceInfo? BuildColorSpaceInfo(PdfDocumentCore core, PdfObject? csObj)

@@ -41,6 +41,12 @@ internal sealed partial class PageRenderer
         return mag > RenderingConstants.Epsilon ? mag : 1.0;
     }
 
+    private void ApplyHorizontalAdvance(double advance)
+    {
+        _gs.TextMatrix[4] += advance * _gs.Ctm[0];
+        _gs.TextMatrix[5] += advance * _gs.Ctm[2];
+    }
+
     private void ShowString(ReadOnlySpan<byte> bytes)
     {
         // Text rendering mode 3 = invisible; do not draw.
@@ -197,10 +203,7 @@ internal sealed partial class PageRenderer
             var advance = ((glyphPositions[i].XAdvance / (double)TextShapingConstants.HarfBuzzFixed / scale) + _gs.CharSpace)
                           * (_gs.HorizontalScale / RenderingConstants.HorizontalScalePercent);
             // Transform advance through CTM to account for page/local rotation.
-            var advX = advance * _gs.Ctm[0];
-            var advY = advance * _gs.Ctm[2];
-            _gs.TextMatrix[4] += advX;
-            _gs.TextMatrix[5] += advY;
+            ApplyHorizontalAdvance(advance);
         }
     }
 
@@ -255,10 +258,7 @@ internal sealed partial class PageRenderer
             var advance = (advancePts + _gs.CharSpace + (code == 32 ? _gs.WordSpace : 0))
                           * (_gs.HorizontalScale / RenderingConstants.HorizontalScalePercent);
             // Transform advance through CTM to account for page/local rotation.
-            var advX = advance * _gs.Ctm[0];
-            var advY = advance * _gs.Ctm[2];
-            _gs.TextMatrix[4] += advX;
-            _gs.TextMatrix[5] += advY;
+            ApplyHorizontalAdvance(advance);
         }
     }
 
@@ -315,10 +315,7 @@ internal sealed partial class PageRenderer
             var advance = ((wGlyph / RenderingConstants.CidEmUnits * _gs.FontSize) + _gs.CharSpace)
                           * (_gs.HorizontalScale / RenderingConstants.HorizontalScalePercent);
             // Transform advance through CTM to account for page/local rotation.
-            var advX = advance * _gs.Ctm[0];
-            var advY = advance * _gs.Ctm[2];
-            _gs.TextMatrix[4] += advX;
-            _gs.TextMatrix[5] += advY;
+            ApplyHorizontalAdvance(advance);
         }
     }
 
@@ -429,10 +426,7 @@ internal sealed partial class PageRenderer
         var advance = ((wGlyph * fm[0] * _gs.FontSize) + _gs.CharSpace)
                       * (_gs.HorizontalScale / RenderingConstants.HorizontalScalePercent);
         // Transform advance through CTM to account for page/local rotation.
-        var advX = advance * _gs.Ctm[0];
-        var advY = advance * _gs.Ctm[2];
-        _gs.TextMatrix[4] += advX;
-        _gs.TextMatrix[5] += advY;
+        ApplyHorizontalAdvance(advance);
     }
 
     // Adds the glyph outline as a clip path contribution (text rendering modes 4–7).

@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using Unchained.Drawing.Primitives.Extensions;
 using Unchained.Pdf.Core;
 using Unchained.Pdf.Document;
+using Unchained.Pdf.Engine.PageResources;
 using Unchained.Pdf.Models;
 using Unchained.Pdf.Parsing.Filters;
 
@@ -18,8 +19,7 @@ internal static class MetadataMutator
 {
     internal static void SetMetadata(PdfDocumentAdapter adapter, DocumentMetadata metadata)
     {
-        var existing = adapter.Core.CollectObjects().ToList();
-        var maxObj = existing.Count > 0 ? existing.Max(static o => o.ObjectNumber) : 0;
+        var (existing, maxObj) = MutationHelper.CollectWithMax(adapter);
 
         // Build the /Info dictionary — merge with existing entries if present.
         var infoEntries = new Dictionary<string, PdfObject>();
@@ -51,7 +51,7 @@ internal static class MetadataMutator
                 )
                 .ToList();
 
-            var rootRef = adapter.Core.Trailer[PdfName.Root] as PdfIndirectReference ?? throw new PdfException("Trailer missing /Root.");
+            var rootRef = MutationHelper.GetCatalogRef(adapter);
             var trailer = new PdfDictionary(
                 new Dictionary<string, PdfObject>
                 {
@@ -73,7 +73,7 @@ internal static class MetadataMutator
                 .Append(new PdfIndirectObject(infoObjNum, 0, infoDict))
                 .ToList();
 
-            var rootRef = adapter.Core.Trailer[PdfName.Root] as PdfIndirectReference ?? throw new PdfException("Trailer missing /Root.");
+            var rootRef = MutationHelper.GetCatalogRef(adapter);
             var trailer = new PdfDictionary(
                 new Dictionary<string, PdfObject>
                 {
@@ -113,13 +113,8 @@ internal static class MetadataMutator
     )
     {
         var existing = adapter.Core.CollectObjects().ToList();
-        var catalogRef = adapter.Core.Trailer[PdfName.Root] as PdfIndirectReference ?? throw new PdfException("Trailer missing /Root.");
-        var catalogIdx = existing.FindIndex(o => o.ObjectNumber == catalogRef.ObjectNumber);
-        if (catalogIdx < 0)
-            return;
-
-        if (existing[catalogIdx].Value is not PdfDictionary catalogDict)
-            return;
+        var (found, catalogIdx, catalogDict) = MutationHelper.TryGetCatalogDict(adapter, existing);
+        if (!found) return;
 
         // Remove the compliance marker from the catalog.
         var entries = new Dictionary<string, PdfObject>(catalogDict.Entries);
@@ -128,13 +123,7 @@ internal static class MetadataMutator
         // Strip the compliance namespace's properties from XMP if present.
         if (entries.TryGetValue("Metadata", out var metaObj))
         {
-            var metaStream = metaObj switch
-            {
-                PdfStream s => s,
-                PdfIndirectReference r =>
-                    adapter.Core.ResolveIndirect(r.ObjectNumber).Value as PdfStream,
-                _ => null
-            };
+            var metaStream = adapter.Core.ResolveStream(metaObj);
             if (metaStream is not null)
             {
                 var xmp = StreamFilters.Decode(metaStream).Span.FromUtf8Span();
@@ -160,7 +149,7 @@ internal static class MetadataMutator
             }
         }
 
-        existing[catalogIdx] = new PdfIndirectObject(catalogRef.ObjectNumber, 0, new PdfDictionary(entries));
+        existing[catalogIdx] = new PdfIndirectObject(existing[catalogIdx].ObjectNumber, 0, new PdfDictionary(entries));
         MutationHelper.SerializeAndReplace(adapter, existing);
     }
 

@@ -18,7 +18,7 @@ internal static class FontMutator
         IReadOnlyDictionary<string, byte[]> fontMap
     )
     {
-        var existing = adapter.Core.CollectObjects().ToList();
+        var (existing, _) = MutationHelper.CollectWithMax(adapter);
         var changed = false;
 
         for (var i = 0; i < existing.Count; i++)
@@ -75,11 +75,10 @@ internal static class FontMutator
         byte[] newFontBytes
     )
     {
-        var existing = adapter.Core.CollectObjects().ToList();
+        var (existing, maxObj) = MutationHelper.CollectWithMax(adapter);
         var metrics = TrueTypeMetrics.Read(newFontBytes) ?? TrueTypeMetrics.HelveticaFallback;
         var changed = false;
         var normalised = NormalizeBaseFont(fontName);
-        var maxObj = existing.Max(static o => o.ObjectNumber);
 
         for (var i = 0; i < existing.Count; i++)
         {
