@@ -264,9 +264,9 @@ internal static class OdpParser
 
     private static string ExtensionToMime(string ext) => ext.ToLowerInvariant() switch
     {
-        ".png" => "image/png",
-        ".jpg" or ".jpeg" => "image/jpeg",
-        ".gif" => "image/gif",
+        ".png" => MimeTypes.Png,
+        ".jpg" or ".jpeg" => MimeTypes.Jpeg,
+        ".gif" => MimeTypes.Gif,
         ".bmp" => "image/bmp",
         ".tif" or ".tiff" => "image/tiff",
         _ => "application/octet-stream"

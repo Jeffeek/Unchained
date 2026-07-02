@@ -128,7 +128,7 @@ public sealed class PresentationProcessor : IDisposable
     {
         var slideSize = size ?? SlideSize.Widescreen;
 
-        var master = new MasterSlide { Name = "Office Theme", Theme = new PptxTheme() };
+        var master = new MasterSlide { Name = MasterSlide.DefaultName, Theme = new PptxTheme() };
         var layout = new SlideLayout
         {
             Name = "Blank", LayoutType = LayoutType.Blank,

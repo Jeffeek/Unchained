@@ -169,7 +169,7 @@ internal static class OpenXmlPresentationParser
     {
         var master = new MasterSlide
         {
-            Name = "Office Theme",
+            Name = MasterSlide.DefaultName,
             PartUri = masterPart.Uri.ToString()
         };
 
@@ -267,7 +267,7 @@ internal static class OpenXmlPresentationParser
 
     private static SlideLayout SynthesizeFallback(MasterSlideCollection masters)
     {
-        var master = new MasterSlide { Name = "Office Theme" };
+        var master = new MasterSlide { Name = MasterSlide.DefaultName };
         var layout = new SlideLayout
         {
             Name = "Blank",

@@ -8,9 +8,9 @@ public static class ImageExtensions
     /// <summary>Returns the file extension for <paramref name="contentType" /> (e.g. ".png").</summary>
     public static string Extension(string contentType) => contentType switch
     {
-        "image/png" => ".png",
-        "image/jpeg" or "image/jpg" => ".jpeg",
-        "image/gif" => ".gif",
+        MimeTypes.Png => ".png",
+        MimeTypes.Jpeg or "image/jpg" => ".jpeg",
+        MimeTypes.Gif => ".gif",
         "image/bmp" => ".bmp",
         "image/tiff" => ".tiff",
         "image/svg+xml" => ".svg",
