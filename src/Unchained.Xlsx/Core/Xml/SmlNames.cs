@@ -13,6 +13,19 @@ internal static class SmlNames
 {
     private const string Sml = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
     private const string Xdr = "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing";
+
+    /// <summary>XDR element name: <c>xdr:spPr</c> — shape properties.</summary>
+    public const string XdrSpPr = "spPr";
+
+    /// <summary>XDR element name: <c>xdr:cNvPr</c> — nonvisual properties.</summary>
+    public const string XdrCnVPr = "cNvPr";
+
+    /// <summary>XDR element name: <c>xdr:cNvPicPr</c> — nonvisual picture properties.</summary>
+    public const string XdrCnVPicPr = "cNvPicPr";
+
+    /// <summary>XDR element name: <c>xdr:nvGraphicFramePr</c> — nonvisual graphic frame properties.</summary>
+    public const string XdrNvGraphicFramePr = "nvGraphicFramePr";
+
     private const string Chart = OoxmlNamespaces.Chart;
     private const string Rel = OoxmlNamespaces.OfficeDocument;
 

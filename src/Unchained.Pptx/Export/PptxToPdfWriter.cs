@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Text;
 using Unchained.Drawing.Primitives;
+using Unchained.Drawing.Primitives.Extensions;
 using Unchained.Drawing.Primitives.Fonts;
 using Unchained.Ooxml;
 using Unchained.Ooxml.Drawing;
@@ -251,7 +252,7 @@ internal static class PptxToPdfWriter
 
             // xref table
             var xrefOffset = _buf.Length;
-            WriteLn("xref");
+            WriteLn(KeywordsConstants.KeywordXref);
             WriteLn($"0 {_nextObjNum}");
             WriteLn("0000000000 65535 f ");
             foreach (var off in _offsets)

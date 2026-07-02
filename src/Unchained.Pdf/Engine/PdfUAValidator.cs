@@ -559,7 +559,7 @@ internal static class PdfUAValidator
         }
 
         // Must contain pdfuaid:part = 1.
-        if (!xmp.Contains("pdfuaid", StringComparison.OrdinalIgnoreCase))
+        if (!xmp.Contains(PdfConstants.PdfAIdentifier, StringComparison.OrdinalIgnoreCase))
             v.Add(E("7.17", "XMP metadata is missing required pdfuaid namespace declaration and pdfuaid:part property."));
         else if (!xmp.Contains(">1<", StringComparison.Ordinal) &&
                  !xmp.Contains(">1 <", StringComparison.Ordinal) &&

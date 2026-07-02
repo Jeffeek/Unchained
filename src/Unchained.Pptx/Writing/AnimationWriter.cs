@@ -36,7 +36,7 @@ internal static class AnimationWriter
         var nextId = new IdCounter();
 
         var rootCtn = new XElement(
-            Pml + "cTn",
+            PmlNames.AnimationContainer,
             new XAttribute("id", nextId.Next()),
             new XAttribute("dur", AnimationStrings.RepeatIndefinite),
             new XAttribute("restart", "whenNotActive"),
@@ -62,7 +62,7 @@ internal static class AnimationWriter
     private static XElement WriteMainSeq(AnimationSequence sequence, IdCounter ids)
     {
         var seqCtn = new XElement(
-            Pml + "cTn",
+            PmlNames.AnimationContainer,
             new XAttribute("id", ids.Next()),
             new XAttribute("dur", AnimationStrings.RepeatIndefinite),
             new XAttribute("nodeType", "mainSeq")
@@ -116,7 +116,7 @@ internal static class AnimationWriter
     )
     {
         var outerCtn = new XElement(
-            Pml + "cTn",
+            PmlNames.AnimationContainer,
             new XAttribute("id", ids.Next()),
             new XAttribute("fill", AnimationStrings.FillHold)
         );
@@ -170,7 +170,7 @@ internal static class AnimationWriter
         };
 
         var ctn = new XElement(
-            Pml + "cTn",
+            PmlNames.AnimationContainer,
             new XAttribute("id", ids.Next()),
             new XAttribute("presetID", (int)effect.Preset),
             new XAttribute("presetClass", presetClass),
@@ -250,7 +250,7 @@ internal static class AnimationWriter
         var setBhvr = new XElement(
             Pml + "cBhvr",
             new XElement(
-                Pml + "cTn",
+                PmlNames.AnimationContainer,
                 new XAttribute("id", ids.Next()),
                 new XAttribute("dur", "1"),
                 new XAttribute("fill", AnimationStrings.FillHold)
@@ -286,7 +286,7 @@ internal static class AnimationWriter
         var bhvr = new XElement(
             Pml + "cBhvr",
             new XElement(
-                Pml + "cTn",
+                PmlNames.AnimationContainer,
                 new XAttribute("id", ids.Next()),
                 new XAttribute("dur", durMs)
             ),
@@ -326,7 +326,7 @@ internal static class AnimationWriter
     private static XElement WriteInteractiveSeq(InteractiveSequence interactive, IdCounter ids)
     {
         var seqCtn = new XElement(
-            Pml + "cTn",
+            PmlNames.AnimationContainer,
             new XAttribute("id", ids.Next()),
             new XAttribute("dur", AnimationStrings.RepeatIndefinite),
             new XAttribute("nodeType", "interactiveSeq")

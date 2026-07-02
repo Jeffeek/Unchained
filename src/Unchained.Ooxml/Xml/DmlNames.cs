@@ -211,17 +211,26 @@ internal static class DmlNames
     /// <summary><c>&lt;a:schemeClr&gt;</c> — theme colour slot reference.</summary>
     public static readonly XName SchemeColor = Dml + "schemeClr";
 
+    /// <summary>Scheme color value: placeholder color.</summary>
+    public const string SchemeColorPhClr = "phClr";
+
     /// <summary><c>&lt;a:prstClr&gt;</c> — preset (named) colour.</summary>
     public static readonly XName PresetColor = Dml + "prstClr";
 
     /// <summary><c>&lt;a:sysClr&gt;</c> — system colour.</summary>
     public static readonly XName SystemColor = Dml + "sysClr";
 
+    /// <summary><c>&lt;a:spPr&gt;</c> — shape properties.</summary>
+    public static readonly XName ShapeProperties = Dml + "spPr";
+
     /// <summary><c>&lt;a:lumMod&gt;</c> — luminance modifier.</summary>
     public static readonly XName LuminanceModifier = Dml + "lumMod";
 
     /// <summary><c>&lt;a:lumOff&gt;</c> — luminance offset.</summary>
     public static readonly XName LuminanceOffset = Dml + "lumOff";
+
+    /// <summary><c>&lt;a:extLst&gt;</c> — extended content (future-proofing container).</summary>
+    public static readonly XName Extended = Dml + "extLst";
 
     /// <summary><c>&lt;a:alpha&gt;</c> — alpha (opacity) transform.</summary>
     public static readonly XName Alpha = Dml + "alpha";

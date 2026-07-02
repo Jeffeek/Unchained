@@ -135,4 +135,9 @@ internal static class PdfConstants
 
     /// <summary>Last printable ASCII character (tilde ~, 0x7E).</summary>
     internal const byte PrintableAsciiMax = 0x7E;
+
+    // ── PDF/A compliance ─────────────────────────────────────────────────────
+
+    /// <summary>PDF/A-1b conformance marker in XMP metadata.</summary>
+    internal const string PdfAIdentifier = "pdfuaid";
 }

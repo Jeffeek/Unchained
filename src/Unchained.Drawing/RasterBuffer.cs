@@ -2,6 +2,28 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace Unchained.Drawing;
 
+/// <summary>Blend mode string constants for Porter-Duff composition operations.</summary>
+internal static class BlendModes
+{
+    internal const string Normal     = "Normal";
+    internal const string Multiply   = "Multiply";
+    internal const string Screen     = "Screen";
+    internal const string Overlay    = "Overlay";
+    internal const string Darken     = "Darken";
+    internal const string Lighten    = "Lighten";
+    internal const string ColorDodge = "ColorDodge";
+    internal const string ColorBurn  = "ColorBurn";
+    internal const string HardLight  = "HardLight";
+    internal const string SoftLight  = "SoftLight";
+    internal const string Difference = "Difference";
+    internal const string Exclusion  = "Exclusion";
+    internal const string Hue        = "Hue";
+    internal const string Saturation = "Saturation";
+    internal const string Color      = "Color";
+    internal const string Luminosity = "Luminosity";
+    internal const string Compatible = "Compatible";
+}
+
 /// <summary>
 ///     ARGB (4 bytes per pixel, row-major) pixel buffer used as the render target.
 ///     The byte layout per pixel is: [R, G, B, A] at indices [4*i, 4*i+1, 4*i+2, 4*i+3].
@@ -182,7 +204,7 @@ internal sealed class RasterBuffer(int width, int height)
         byte g,
         byte b,
         byte a,
-        string blendMode = "Normal"
+        string blendMode = BlendModes.Normal
     )
     {
         if ((uint)x >= (uint)Width || (uint)y >= (uint)Height)
@@ -191,7 +213,7 @@ internal sealed class RasterBuffer(int width, int height)
             return;
 
         var i = ((y * Width) + x) * 4;
-        if (blendMode is "Normal" or "Compatible")
+        if (blendMode is BlendModes.Normal or BlendModes.Compatible)
         {
             if (a == 255)
             {
@@ -254,7 +276,7 @@ internal sealed class RasterBuffer(int width, int height)
     {
         switch (mode)
         {
-            case "Multiply":
+            case BlendModes.Multiply:
             {
                 var mr = (byte)(br * sr / 255);
                 var mg = (byte)(bg * sg / 255);
@@ -273,7 +295,7 @@ internal sealed class RasterBuffer(int width, int height)
                 );
                 break;
             }
-            case "Screen":
+            case BlendModes.Screen:
             {
                 var mr = (byte)(br + sr - (br * sr / 255));
                 var mg = (byte)(bg + sg - (bg * sg / 255));
@@ -292,7 +314,7 @@ internal sealed class RasterBuffer(int width, int height)
                 );
                 break;
             }
-            case "Overlay":
+            case BlendModes.Overlay:
             {
                 var mr = HardLightChannel(sr, br);
                 var mg = HardLightChannel(sg, bg);
@@ -311,7 +333,7 @@ internal sealed class RasterBuffer(int width, int height)
                 );
                 break;
             }
-            case "Darken":
+            case BlendModes.Darken:
             {
                 var mr = Math.Min(br, sr);
                 var mg = Math.Min(bg, sg);
@@ -330,7 +352,7 @@ internal sealed class RasterBuffer(int width, int height)
                 );
                 break;
             }
-            case "Lighten":
+            case BlendModes.Lighten:
             {
                 var mr = Math.Max(br, sr);
                 var mg = Math.Max(bg, sg);
@@ -349,7 +371,7 @@ internal sealed class RasterBuffer(int width, int height)
                 );
                 break;
             }
-            case "ColorDodge":
+            case BlendModes.ColorDodge:
             {
                 var mr = ColorDodgeChannel(br, sr);
                 var mg = ColorDodgeChannel(bg, sg);
@@ -368,7 +390,7 @@ internal sealed class RasterBuffer(int width, int height)
                 );
                 break;
             }
-            case "ColorBurn":
+            case BlendModes.ColorBurn:
             {
                 var mr = ColorBurnChannel(br, sr);
                 var mg = ColorBurnChannel(bg, sg);
@@ -387,7 +409,7 @@ internal sealed class RasterBuffer(int width, int height)
                 );
                 break;
             }
-            case "HardLight":
+            case BlendModes.HardLight:
             {
                 var mr = HardLightChannel(br, sr);
                 var mg = HardLightChannel(bg, sg);
@@ -406,7 +428,7 @@ internal sealed class RasterBuffer(int width, int height)
                 );
                 break;
             }
-            case "SoftLight":
+            case BlendModes.SoftLight:
             {
                 var mr = SoftLightChannel(br, sr);
                 var mg = SoftLightChannel(bg, sg);
@@ -425,7 +447,7 @@ internal sealed class RasterBuffer(int width, int height)
                 );
                 break;
             }
-            case "Difference":
+            case BlendModes.Difference:
             {
                 var mr = (byte)Math.Abs(br - sr);
                 var mg = (byte)Math.Abs(bg - sg);
@@ -444,7 +466,7 @@ internal sealed class RasterBuffer(int width, int height)
                 );
                 break;
             }
-            case "Exclusion":
+            case BlendModes.Exclusion:
             {
                 var mr = (byte)(br + sr - (2 * br * sr / 255));
                 var mg = (byte)(bg + sg - (2 * bg * sg / 255));
@@ -463,7 +485,7 @@ internal sealed class RasterBuffer(int width, int height)
                 );
                 break;
             }
-            case "Hue":
+            case BlendModes.Hue:
             {
                 RgbToHsl(
                     br,
@@ -503,7 +525,7 @@ internal sealed class RasterBuffer(int width, int height)
                 );
                 break;
             }
-            case "Saturation":
+            case BlendModes.Saturation:
             {
                 RgbToHsl(
                     br,
@@ -543,7 +565,7 @@ internal sealed class RasterBuffer(int width, int height)
                 );
                 break;
             }
-            case "Color":
+            case BlendModes.Color:
             {
                 RgbToHsl(
                     br,
@@ -583,7 +605,7 @@ internal sealed class RasterBuffer(int width, int height)
                 );
                 break;
             }
-            case "Luminosity":
+            case BlendModes.Luminosity:
             {
                 RgbToHsl(
                     br,
@@ -762,7 +784,7 @@ internal sealed class RasterBuffer(int width, int height)
         byte g,
         byte b,
         byte a = 255,
-        string blendMode = "Normal"
+        string blendMode = BlendModes.Normal
     )
     {
         var x1 = Math.Max(0, x);
@@ -794,7 +816,7 @@ internal sealed class RasterBuffer(int width, int height)
         byte g,
         byte b,
         byte a = 255,
-        string blendMode = "Normal"
+        string blendMode = BlendModes.Normal
     )
     {
         if ((uint)y >= (uint)Height)
@@ -828,7 +850,7 @@ internal sealed class RasterBuffer(int width, int height)
         byte b,
         int thicknessPx = 1,
         byte a = 255,
-        string blendMode = "Normal"
+        string blendMode = BlendModes.Normal
     )
     {
         var dx = Math.Abs(x1 - x0);
@@ -883,7 +905,7 @@ internal sealed class RasterBuffer(int width, int height)
         byte r,
         byte g,
         byte b,
-        string blendMode = "Normal"
+        string blendMode = BlendModes.Normal
     )
     {
         for (var row = 0; row < glyphHeight; row++)
@@ -950,7 +972,7 @@ internal sealed class RasterBuffer(int width, int height)
         byte g,
         byte b,
         byte a,
-        string blendMode = "Normal"
+        string blendMode = BlendModes.Normal
     ) =>
         SetPixel(
             x,
@@ -1003,7 +1025,7 @@ internal sealed class RasterBuffer(int width, int height)
         byte grn,
         byte blu,
         byte a = 255,
-        string blendMode = "Normal"
+        string blendMode = BlendModes.Normal
     )
     {
         var r2 = r * r;
@@ -1038,7 +1060,7 @@ internal sealed class RasterBuffer(int width, int height)
         byte g,
         byte b,
         byte a = 255,
-        string blendMode = "Normal"
+        string blendMode = BlendModes.Normal
     )
     {
         var pts = new (double X, double Y)[] { (x0, y0), (x1, y1), (x2, y2) };

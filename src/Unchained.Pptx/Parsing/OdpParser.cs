@@ -267,8 +267,8 @@ internal static class OdpParser
         ".png" => MimeTypes.Png,
         ".jpg" or ".jpeg" => MimeTypes.Jpeg,
         ".gif" => MimeTypes.Gif,
-        ".bmp" => "image/bmp",
-        ".tif" or ".tiff" => "image/tiff",
-        _ => "application/octet-stream"
+        ".bmp" => MimeTypes.Bmp,
+        ".tif" or ".tiff" => MimeTypes.Tiff,
+        _ => MimeTypes.OctetStream
     };
 }

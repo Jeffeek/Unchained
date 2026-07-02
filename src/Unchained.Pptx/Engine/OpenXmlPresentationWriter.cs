@@ -3,8 +3,10 @@ using DocumentFormat.OpenXml.Packaging;
 using Unchained.Ooxml.Drawing;
 using Unchained.Ooxml.Engine;
 using Unchained.Ooxml.Media;
+using Unchained.Ooxml.Xml;
 using Unchained.Pptx.Animations;
 using Unchained.Pptx.Core;
+using Unchained.Pptx.Core.Xml;
 using Unchained.Pptx.Shapes;
 using Unchained.Pptx.Slides;
 using Unchained.Pptx.Writing;
@@ -273,7 +275,7 @@ internal static class OpenXmlPresentationWriter
     private static uint ShapeIdOf(XElement shapeElement)
     {
         var nv = shapeElement.Elements().FirstOrDefault(static e => e.Name.LocalName.StartsWith("nv", StringComparison.Ordinal));
-        var idValue = nv?.Element(PresentationNs + "cNvPr")?.Attribute("id")?.Value;
+        var idValue = nv?.Element(PresentationNs + PmlNames.CommonNonVisualProperties.LocalName)?.Attribute("id")?.Value;
         return uint.TryParse(idValue, out var id) ? id : 0u;
     }
 
@@ -337,7 +339,7 @@ internal static class OpenXmlPresentationWriter
     private static void PatchNonVisual(SlidePart part, XElement shapeElement, Shape model)
     {
         var nv = shapeElement.Elements().FirstOrDefault(static e => e.Name.LocalName.StartsWith("nv", StringComparison.Ordinal));
-        var cNvPr = nv?.Element(PresentationNs + "cNvPr");
+        var cNvPr = nv?.Element(PresentationNs + PmlNames.CommonNonVisualProperties.LocalName);
         if (cNvPr is null)
             return;
 
@@ -369,7 +371,7 @@ internal static class OpenXmlPresentationWriter
         {
             hlink = new XElement(DrawingNs + "hlinkClick");
             // hlinkClick precedes any extLst in cNvPr's child order.
-            var extLst = cNvPr.Element(DrawingNs + "extLst");
+            var extLst = cNvPr.Element(DrawingNs + DmlNames.Extended.LocalName);
             if (extLst is not null)
                 extLst.AddBeforeSelf(hlink);
             else
@@ -393,7 +395,7 @@ internal static class OpenXmlPresentationWriter
     // Adds/removes the Office 2017 "decorative" extension in cNvPr's extLst.
     private static void PatchDecorative(XElement cNvPr, Shape model)
     {
-        var extLst = cNvPr.Element(DrawingNs + "extLst");
+        var extLst = cNvPr.Element(DrawingNs + DmlNames.Extended.LocalName);
         var decorativeExt = extLst?.Elements(DrawingNs + "ext")
             .FirstOrDefault(static e => (string?)e.Attribute("uri") == DecorativeExtensionUri);
 

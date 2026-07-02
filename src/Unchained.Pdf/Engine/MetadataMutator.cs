@@ -98,7 +98,7 @@ internal static class MetadataMutator
         RemoveComplianceMarkers(adapter, "OutputIntents", "pdfaid");
 
     internal static void RemovePdfUaCompliance(PdfDocumentAdapter adapter) =>
-        RemoveComplianceMarkers(adapter, PdfName.MarkInfo.Value, "pdfuaid");
+        RemoveComplianceMarkers(adapter, PdfName.MarkInfo.Value, PdfConstants.PdfAIdentifier);
 
     /// <summary>
     ///     Removes a compliance marker from the catalog and strips the corresponding XMP

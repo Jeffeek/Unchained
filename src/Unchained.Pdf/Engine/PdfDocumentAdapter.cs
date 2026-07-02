@@ -100,7 +100,7 @@ internal sealed class PdfDocumentAdapter : IPdfDocument
         get
         {
             var xmp = GetXmpMetadata();
-            return xmp is not null && xmp.Contains("pdfuaid", StringComparison.OrdinalIgnoreCase);
+            return xmp is not null && xmp.Contains(PdfConstants.PdfAIdentifier, StringComparison.OrdinalIgnoreCase);
         }
     }
 

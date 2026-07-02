@@ -9,13 +9,13 @@ public static class ImageExtensions
     public static string Extension(string contentType) => contentType switch
     {
         MimeTypes.Png => ".png",
-        MimeTypes.Jpeg or "image/jpg" => ".jpeg",
+        MimeTypes.Jpeg or MimeTypes.Jpg => ".jpeg",
         MimeTypes.Gif => ".gif",
-        "image/bmp" => ".bmp",
-        "image/tiff" => ".tiff",
-        "image/svg+xml" => ".svg",
-        "image/x-emf" or "image/emf" => ".emf",
-        "image/x-wmf" or "image/wmf" => ".wmf",
+        MimeTypes.Bmp => ".bmp",
+        MimeTypes.Tiff => ".tiff",
+        MimeTypes.Svg => ".svg",
+        MimeTypes.Emf or "image/x-emf" => ".emf",
+        MimeTypes.Wmf or "image/x-wmf" => ".wmf",
         _ => ".bin"
     };
 }
