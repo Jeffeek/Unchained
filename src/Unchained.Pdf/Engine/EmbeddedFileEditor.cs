@@ -152,7 +152,7 @@ public sealed class EmbeddedFileEditor : IEmbeddedFileEditor
         // Build the embedded file stream.
         var efStreamEntries = new Dictionary<string, PdfObject>
         {
-            ["Type"] = PdfName.EmbeddedFile,
+            [PdfName.Type.Value] = PdfName.EmbeddedFile,
             [PdfName.Filter.Value] = PdfName.FlateDecode,
             [PdfName.Length.Value] = new PdfInteger(compressed.Length),
             ["Params"] = new PdfDictionary(
@@ -163,7 +163,7 @@ public sealed class EmbeddedFileEditor : IEmbeddedFileEditor
             )
         };
         if (file.MimeType is not null)
-            efStreamEntries["Subtype"] = PdfName.Get(file.MimeType.Replace("/", "#2F"));
+            efStreamEntries[PdfName.Subtype.Value] = PdfName.Get(file.MimeType.Replace("/", "#2F"));
 
         var efStreamRef = builder.Add(
                 new PdfStream(new PdfDictionary(efStreamEntries), compressed)
@@ -173,8 +173,8 @@ public sealed class EmbeddedFileEditor : IEmbeddedFileEditor
         // Build the file specification dictionary.
         var fileSpecEntries = new Dictionary<string, PdfObject>
         {
-            ["Type"] = PdfName.Filespec,
-            ["F"] = PdfString.FromLatin1(file.FileName),
+            [PdfName.Type.Value] = PdfName.Filespec,
+            [PdfName.F.Value] = PdfString.FromLatin1(file.FileName),
             ["UF"] = new PdfString(
                 new[] { PdfConstants.Utf16BeBomByte0, PdfConstants.Utf16BeBomByte1 }
                     .Concat(Encoding.BigEndianUnicode.GetBytes(file.FileName))
@@ -183,7 +183,7 @@ public sealed class EmbeddedFileEditor : IEmbeddedFileEditor
             ["EF"] = new PdfDictionary(
                 new Dictionary<string, PdfObject>
                 {
-                    ["F"] = efStreamRef
+                    [PdfName.F.Value] = efStreamRef
                 }
             )
         };
@@ -318,15 +318,15 @@ public sealed class EmbeddedFileEditor : IEmbeddedFileEditor
             MutationHelper.TryApplyCatalogMutation(adapter, entries =>
             {
                 if (entries.ContainsKey("Collection")) return; // already enabled
-                entries["Collection"] = new PdfDictionary(
+                entries[PdfName.Collection.Value] = new PdfDictionary(
                     new Dictionary<string, PdfObject>
                     {
                         ["Type"] = PdfName.Collection,
                         ["Sort"] = new PdfDictionary(
                             new Dictionary<string, PdfObject>
                             {
-                                ["S"] = PdfName.ModDate,
-                                ["A"] = PdfBoolean.True
+                                [PdfName.S.Value] = PdfName.ModDate,
+                                [PdfName.A.Value] = PdfBoolean.True
                             }
                         )
                     }

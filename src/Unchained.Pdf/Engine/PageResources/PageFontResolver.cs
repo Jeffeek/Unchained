@@ -121,7 +121,7 @@ internal static class PageFontResolver
 
             // /Encoding may be a name (e.g. /Identity-H) or a CMap stream. We only
             // fast-path the Identity CMaps where each 2-byte code equals the CID.
-            var encName = (fontEntry["Encoding"] as PdfName)?.Value;
+            var encName = (fontEntry[PdfName.Encoding.Value] as PdfName)?.Value;
             var identityEncoding = encName is "Identity-H" or "Identity-V";
 
             var descendants = fontEntry[PdfName.DescendantFonts];
@@ -138,7 +138,7 @@ internal static class PageFontResolver
 
             // /CIDToGIDMap: /Identity (or absent) => CID == GID; otherwise a stream of
             // 2-byte big-endian GIDs indexed by CID.
-            var c2GObj = cidFont["CIDToGIDMap"];
+            var c2GObj = cidFont[PdfName.CIDToGIDMap.Value];
             if (c2GObj is PdfIndirectReference cr)
                 c2GObj = core.ResolveIndirect(cr.ObjectNumber).Value;
             var identityCidToGid = c2GObj is null || (c2GObj as PdfName)?.Value == "Identity";
@@ -204,7 +204,7 @@ internal static class PageFontResolver
         ForEachFontEntry(page, core, (resName, _, font) =>
         {
             if (font is null) return;
-            if (font.GetName("Subtype") != "Type3") return;
+            if (font.GetName(PdfName.Subtype.Value) != "Type3") return;
 
             // /FontMatrix: glyph space → text space transform.
             var fm = font[PdfName.FontMatrix] is PdfArray { Count: >= 6 } fmArr

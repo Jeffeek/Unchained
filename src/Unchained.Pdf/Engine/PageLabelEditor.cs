@@ -104,7 +104,7 @@ public sealed class PageLabelEditor : IPageLabelEditor
 
         MutationHelper.ApplyCatalogMutation(adapter, entries =>
         {
-            entries["PageLabels"] = pageLabelsDict;
+            entries[PdfName.PageLabels.Value] = pageLabelsDict;
         });
     }
 
@@ -122,7 +122,7 @@ public sealed class PageLabelEditor : IPageLabelEditor
     {
         var entries = new Dictionary<string, PdfObject>();
         var styleStr = StyleToString(range.Style);
-        if (styleStr is not null) entries["S"] = PdfName.Get(styleStr);
+        if (styleStr is not null) entries[PdfName.S.Value] = PdfName.Get(styleStr);
         if (!string.IsNullOrEmpty(range.Prefix)) entries["P"] = PdfString.FromLatin1(range.Prefix);
         if (range.FirstLabelNumber != 1) entries["St"] = new PdfInteger(range.FirstLabelNumber);
 

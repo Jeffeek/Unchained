@@ -69,7 +69,7 @@ internal static class PageTransparencyResolver
             var formStream = formRef is PdfIndirectReference fRef
                 ? core.ResolveIndirect(fRef.ObjectNumber).Value as PdfStream
                 : formRef as PdfStream;
-            if (formStream?.Dictionary.GetName(PdfName.Subtype.Value) != "Form") continue;
+            if (formStream?.Dictionary.GetName(PdfName.Subtype.Value) != PdfConstants.XObjectForm) continue;
 
             var bbox = formStream.GetFormBBox();
             var matrix = formStream.GetFormMatrix();

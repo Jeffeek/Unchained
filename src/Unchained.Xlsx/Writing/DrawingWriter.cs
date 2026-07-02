@@ -117,7 +117,7 @@ internal static class DrawingWriter
                 ),
                 new XElement(
                     A + "prstGeom",
-                    new XAttribute("prst", "rect"),
+                    new XAttribute(DmlNames.AttributePreset, "rect"),
                     new XElement(A + "avLst")
                 )
             )

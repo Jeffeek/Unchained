@@ -71,7 +71,7 @@ internal static class PdfResolve
                     continue;
 
                 var stream = ResolveStream(core, value);
-                if (stream?.Dictionary.GetName(PdfName.Subtype.Value) != "Form")
+                if (stream?.Dictionary.GetName(PdfName.Subtype.Value) != PdfConstants.XObjectForm)
                     continue;
 
                 yield return ResolveDict(core, stream.Dictionary[PdfName.Resources]);
@@ -146,7 +146,7 @@ internal static class PdfResolve
     {
         internal string? ReadColorSpace(PdfDictionary dict)
         {
-            var csObj = dict["ColorSpace"];
+            var csObj = dict[PdfName.ColorSpace.Value];
 
             switch (csObj)
             {
@@ -164,16 +164,16 @@ internal static class PdfResolve
 
             switch (kind)
             {
-                case "ICCBased" when arr.Count >= 2:
+                case PdfConstants.IccBased when arr.Count >= 2:
                 {
                     // The ICC stream's /N entry gives the number of color channels.
                     var iccStream = arr[1] is PdfIndirectReference iccRef
                         ? core.ResolveIndirect(iccRef.ObjectNumber).Value as PdfStream
                         : arr[1] as PdfStream;
                     var n = (int)(iccStream?.Dictionary.Get<PdfInteger>(PdfName.N)?.Value ?? 0);
-                    return n switch { 1 => "DeviceGray", 3 => "DeviceRGB", 4 => "DeviceCMYK", _ => null };
+                    return n switch { 1 => PdfConstants.DeviceGray, 3 => PdfConstants.DeviceRgb, 4 => PdfConstants.DeviceCmyk, _ => null };
                 }
-                case "Indexed" when arr.Count >= 2:
+                case PdfConstants.Indexed when arr.Count >= 2:
                     return (arr[1] as PdfName)?.Value; // return base space
             }
 
@@ -194,18 +194,18 @@ internal static class PdfResolve
                     var kind = (arr[0] as PdfName)?.Value;
                     switch (kind)
                     {
-                        case "ICCBased" when arr.Count >= 2:
+                        case PdfConstants.IccBased when arr.Count >= 2:
                         {
                             var iccStream = arr[1] is PdfIndirectReference iccRef
                                 ? core.ResolveIndirect(iccRef.ObjectNumber).Value as PdfStream
                                 : arr[1] as PdfStream;
                             var nn = (int)(iccStream?.Dictionary.Get<PdfInteger>(PdfName.N)?.Value ?? 0);
-                            return nn switch { 1 => "DeviceGray", 3 => "DeviceRGB", 4 => "DeviceCMYK", _ => null };
+                            return nn switch { 1 => PdfConstants.DeviceGray, 3 => PdfConstants.DeviceRgb, 4 => PdfConstants.DeviceCmyk, _ => null };
                         }
-                        case "CalRGB" or "Lab":
-                            return "DeviceRGB";
-                        case "CalGray":
-                            return "DeviceGray";
+                        case PdfConstants.CalRgb or PdfConstants.Lab:
+                            return PdfConstants.DeviceRgb;
+                        case PdfConstants.CalGray:
+                            return PdfConstants.DeviceGray;
                     }
 
                     break;

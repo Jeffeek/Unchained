@@ -56,10 +56,10 @@ internal sealed class PdfPageAdapter(PdfDictionary page, int pageNumber, PdfDocu
     public int PageNumber { get; } = pageNumber;
 
     /// <inheritdoc />
-    public double CropOriginX => GetArrayBoxValue("CropBox", 0) ?? GetArrayBoxValue("MediaBox", 0) ?? 0;
+    public double CropOriginX => GetArrayBoxValue("CropBox", 0) ?? GetArrayBoxValue(PdfName.MediaBox.Value, 0) ?? 0;
 
     /// <inheritdoc />
-    public double CropOriginY => GetArrayBoxValue("CropBox", 1) ?? GetArrayBoxValue("MediaBox", 1) ?? 0;
+    public double CropOriginY => GetArrayBoxValue("CropBox", 1) ?? GetArrayBoxValue(PdfName.MediaBox.Value, 1) ?? 0;
 
     /// <inheritdoc />
     // CropBox (if present) defines the visible area; fall back to MediaBox.
@@ -206,7 +206,7 @@ internal sealed class PdfPageAdapter(PdfDictionary page, int pageNumber, PdfDocu
     // otherwise from /MediaBox. Both follow [llx lly urx ury] order.
     private double GetBoxValue(int index) =>
         GetArrayBoxValue("CropBox", index) ??
-        GetArrayBoxValue("MediaBox", index) ??
+        GetArrayBoxValue(PdfName.MediaBox.Value, index) ??
         0;
 
     private double? GetArrayBoxValue(string name, int index)

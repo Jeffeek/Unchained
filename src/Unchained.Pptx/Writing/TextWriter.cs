@@ -84,7 +84,7 @@ internal static class TextWriter
             bodyPr.Add(
                 new XElement(
                     DmlNames.Dml + "prstTxWarp",
-                    new XAttribute("prst", warp.Preset),
+                    new XAttribute(DmlNames.AttributePreset, warp.Preset),
                     new XElement(DmlNames.Dml + "avLst")
                 )
             );

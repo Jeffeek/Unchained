@@ -55,20 +55,20 @@ public sealed class FormFiller : IFormFiller
                     // viewers show the correct state. ISO 32000-1 §12.7.4.2.3.
                 {
                     var stateName = ResolveButtonState(fieldDict, newValue, adapter.Core);
-                    entries["V"] = PdfName.Get(stateName);
-                    entries["AS"] = PdfName.Get(stateName);
+                    entries[PdfName.V.Value] = PdfName.Get(stateName);
+                    entries[PdfName.AS.Value] = PdfName.Get(stateName);
                 }
                 break;
 
                 case "Ch":
                     // Choice fields (combo/list): /V is a text string (or array for multi-
                     // select; single value handled here). §12.7.4.4.
-                    entries["V"] = PdfString.FromLatin1(newValue);
+                    entries[PdfName.V.Value] = PdfString.FromLatin1(newValue);
                 break;
 
                 default:
                     // Tx (text) and anything else: plain text string value.
-                    entries["V"] = PdfString.FromLatin1(newValue);
+                    entries[PdfName.V.Value] = PdfString.FromLatin1(newValue);
                 break;
             }
 
@@ -228,7 +228,7 @@ public sealed class FormFiller : IFormFiller
             if (current.GetName("FT") is { } ft)
                 return ft;
 
-            current = core.ResolveDict(current["Parent"]);
+            current = core.ResolveDict(current[PdfName.Parent.Value]);
         }
 
         return null;

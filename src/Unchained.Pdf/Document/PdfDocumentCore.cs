@@ -105,7 +105,7 @@ internal sealed class PdfDocumentCore : IDisposable
     ///     if the document does not carry one.
     /// </summary>
     public PdfDictionary? Info =>
-        Trailer["Info"] is PdfIndirectReference infoRef
+        Trailer[PdfName.Info.Value] is PdfIndirectReference infoRef
             ? Resolve<PdfDictionary>(infoRef, "Info must be a dictionary.")
             : null;
 
@@ -117,7 +117,7 @@ internal sealed class PdfDocumentCore : IDisposable
     {
         get
         {
-            var pages = Resolve<PdfDictionary>(GetRefFromDict(Catalog, "Pages"), "Pages must be a dictionary.");
+            var pages = Resolve<PdfDictionary>(GetRefFromDict(Catalog, PdfName.Pages.Value), "Pages must be a dictionary.");
             return (int)(pages.Get<PdfInteger>(PdfName.Count)?.Value ?? 0);
         }
     }
@@ -230,7 +230,7 @@ internal sealed class PdfDocumentCore : IDisposable
             try
             {
                 var obj = tempCore.ResolveIndirect(objNum);
-                if (obj.Value is not PdfDictionary d || d.GetName("Type") != "Catalog")
+                if (obj.Value is not PdfDictionary d || d.GetName(PdfName.Type.Value) != "Catalog")
                     continue;
 
                 catalogRef = new PdfIndirectReference(objNum, 0);
@@ -507,7 +507,7 @@ internal sealed class PdfDocumentCore : IDisposable
         if (pageNumber < 1 || pageNumber > PageCount)
             throw new ArgumentOutOfRangeException(nameof(pageNumber), pageNumber, $"Page number must be between 1 and {PageCount}.");
 
-        var pagesRef = GetRefFromDict(Catalog, "Pages");
+        var pagesRef = GetRefFromDict(Catalog, PdfName.Pages.Value);
 
         return FindPageInTree(pagesRef, pageNumber, ref pageNumber);
     }
@@ -515,9 +515,9 @@ internal sealed class PdfDocumentCore : IDisposable
     private PdfDictionary FindPageInTree(PdfIndirectReference nodeRef, int target, ref int remaining)
     {
         var node = Resolve<PdfDictionary>(nodeRef, "Page tree node must be a dictionary.");
-        var type = node.GetName("Type");
+        var type = node.GetName(PdfName.Type.Value);
 
-        if (type == "Page")
+        if (type == PdfName.Page.Value)
         {
             remaining--;
             return remaining == 0
@@ -533,9 +533,9 @@ internal sealed class PdfDocumentCore : IDisposable
                 throw new PdfException("Kids entry is not an indirect reference.");
 
             var kidNode = Resolve<PdfDictionary>(kidRef, "Kid must be a dictionary.");
-            var kidType = kidNode.GetName("Type");
+            var kidType = kidNode.GetName(PdfName.Type.Value);
 
-            if (kidType == "Page")
+            if (kidType == PdfName.Page.Value)
             {
                 remaining--;
                 if (remaining == 0) return kidNode;

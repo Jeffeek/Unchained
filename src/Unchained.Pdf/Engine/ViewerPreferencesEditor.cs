@@ -45,17 +45,17 @@ public sealed class ViewerPreferencesEditor : IViewerPreferencesEditor
             {
                 var vpEntries = new Dictionary<string, PdfObject>();
                 if (prefs.HideToolbar)
-                    vpEntries["HideToolbar"] = PdfBoolean.True;
+                    vpEntries[PdfName.HideToolbar.Value] = PdfBoolean.True;
                 if (prefs.HideMenubar)
-                    vpEntries["HideMenubar"] = PdfBoolean.True;
+                    vpEntries[PdfName.HideMenubar.Value] = PdfBoolean.True;
                 if (prefs.HideWindowUI)
-                    vpEntries["HideWindowUI"] = PdfBoolean.True;
+                    vpEntries[PdfName.HideWindowUI.Value] = PdfBoolean.True;
                 if (prefs.FitWindow)
-                    vpEntries["FitWindow"] = PdfBoolean.True;
+                    vpEntries[PdfName.FitWindow.Value] = PdfBoolean.True;
                 if (prefs.CenterWindow)
-                    vpEntries["CenterWindow"] = PdfBoolean.True;
+                    vpEntries[PdfName.CenterWindow.Value] = PdfBoolean.True;
                 if (prefs.DisplayDocTitle)
-                    vpEntries["DisplayDocTitle"] = PdfBoolean.True;
+                    vpEntries[PdfName.DisplayDocTitle.Value] = PdfBoolean.True;
                 if (prefs.Direction == ReadingDirection.RightToLeft)
                     vpEntries["Direction"] = PdfName.R2L;
                 if (prefs.Duplex != DuplexMode.None)

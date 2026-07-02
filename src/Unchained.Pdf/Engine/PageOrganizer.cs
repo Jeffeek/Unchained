@@ -18,7 +18,7 @@ namespace Unchained.Pdf.Engine;
 /// </summary>
 public sealed class PageOrganizer : IPageOrganizer
 {
-    private static readonly string[] InheritableKeys = ["MediaBox", "CropBox", "Resources", "Rotate"];
+    private static readonly string[] InheritableKeys = [PdfName.MediaBox.Value, "CropBox", "Resources", "Rotate"];
 
     /// <inheritdoc />
     public Task RotatePagesAsync(
@@ -87,7 +87,7 @@ public sealed class PageOrganizer : IPageOrganizer
                 var next = Normalize(relative ? current + degrees : degrees);
                 var entries = new Dictionary<string, PdfObject>(dict.Entries)
                 {
-                    ["Rotate"] = new PdfInteger(next)
+                    [PdfName.Rotate.Value] = new PdfInteger(next)
                 };
                 dict = new PdfDictionary(entries);
             }
@@ -406,7 +406,7 @@ public sealed class PageOrganizer : IPageOrganizer
         if (core.ResolveIndirect(nodeRef.ObjectNumber).Value is not PdfDictionary node) return;
 
         var type = node.GetName(PdfName.Type.Value);
-        if (type == "Page")
+        if (type == PdfName.Page.Value)
         {
             leaves.Add(nodeRef.ObjectNumber);
             return;
@@ -505,7 +505,7 @@ public sealed class PageOrganizer : IPageOrganizer
     }
 
     private static bool IsStructural(PdfIndirectObject obj) =>
-        obj.Value is PdfDictionary d && d.GetName(PdfName.Type.Value) is "Catalog" or "Pages";
+        obj.Value is PdfDictionary d && (d.GetName(PdfName.Type.Value) == PdfName.Catalog.Value || d.GetName(PdfName.Type.Value) == PdfName.Pages.Value);
 
     private static PdfIndirectObject CopyStreamData(PdfIndirectObject obj) =>
         obj.Value is not PdfStream stream

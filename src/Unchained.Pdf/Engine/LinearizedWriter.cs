@@ -376,8 +376,8 @@ internal static class LinearizedWriter
         var hintDict = new PdfDictionary(
             new Dictionary<string, PdfObject>
             {
-                ["Length"] = new PdfInteger(hintStreamBytes.Length),
-                ["Filter"] = PdfName.FlateDecode,
+                [PdfName.Length.Value] = new PdfInteger(hintStreamBytes.Length),
+                [PdfName.Filter.Value] = PdfName.FlateDecode,
                 ["S"] = new PdfInteger(0)
             }
         );

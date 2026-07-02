@@ -72,7 +72,7 @@ internal static class PageContentReader
             var xObj = xObjDict[PdfName.Get(xName.Value)];
             var xStream = core.ResolveStream(xObj);
 
-            if (xStream?.Dictionary.GetName(PdfName.Subtype.Value) != "Form")
+            if (xStream?.Dictionary.GetName(PdfName.Subtype.Value) != PdfConstants.XObjectForm)
             {
                 result.Add(op); // image XObject or unresolved — leave Do intact
                 budget--;

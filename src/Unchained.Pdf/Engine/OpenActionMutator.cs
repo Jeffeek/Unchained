@@ -34,9 +34,9 @@ internal static class OpenActionMutator
         var action = new PdfDictionary(
             new Dictionary<string, PdfObject>
             {
-                ["Type"] = PdfName.Action,
-                ["S"] = PdfName.GoTo,
-                ["D"] = dest
+                [PdfName.Type.Value] = PdfName.Action,
+                [PdfName.S.Value] = PdfName.GoTo,
+                [PdfName.D.Value] = dest
             }
         );
 
@@ -83,9 +83,9 @@ internal static class OpenActionMutator
         return new PdfDictionary(
             new Dictionary<string, PdfObject>
             {
-                ["Type"] = PdfName.Action,
-                ["S"] = PdfName.GoTo,
-                ["D"] = dest
+                [PdfName.Type.Value] = PdfName.Action,
+                [PdfName.S.Value] = PdfName.GoTo,
+                [PdfName.D.Value] = dest
             }
         );
     }
@@ -94,9 +94,9 @@ internal static class OpenActionMutator
         new(
             new Dictionary<string, PdfObject>
             {
-                ["Type"] = PdfName.Action,
-                ["S"] = PdfName.URI,
-                ["URI"] = PdfString.FromLatin1(uri)
+                [PdfName.Type.Value] = PdfName.Action,
+                [PdfName.S.Value] = PdfName.URI,
+                [PdfName.URI.Value] = PdfString.FromLatin1(uri)
             }
         );
 
@@ -104,9 +104,9 @@ internal static class OpenActionMutator
         new(
             new Dictionary<string, PdfObject>
             {
-                ["Type"] = PdfName.Action,
-                ["S"] = PdfName.Named,
-                ["N"] = PdfName.Get(name)
+                [PdfName.Type.Value] = PdfName.Action,
+                [PdfName.S.Value] = PdfName.Named,
+                [PdfName.N.Value] = PdfName.Get(name)
             }
         );
 

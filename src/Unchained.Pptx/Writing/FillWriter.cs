@@ -86,7 +86,7 @@ internal static class FillWriter
     {
         var pattFill = new XElement(
             DmlNames.PatternFill,
-            new XAttribute("prst", LineStyles.PatternPresetToString(pattern.Preset))
+            new XAttribute(DmlNames.AttributePreset, LineStyles.PatternPresetToString(pattern.Preset))
         );
 
         var fg = new XElement(DmlNames.SolidFill);

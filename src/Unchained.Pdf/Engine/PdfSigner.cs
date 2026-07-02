@@ -185,8 +185,8 @@ internal static class PdfSigner
         var catalogEntries = new Dictionary<string, PdfObject>(catalogDict.Entries);
 
         // Build or update /AcroForm
-        var acroForm = BuildOrUpdateAcroForm(catalogEntries.GetValueOrDefault("AcroForm"), sigFieldRef, core);
-        catalogEntries["AcroForm"] = acroForm;
+        var acroForm = BuildOrUpdateAcroForm(catalogEntries.GetValueOrDefault(PdfName.AcroForm.Value), sigFieldRef, core);
+        catalogEntries[PdfName.AcroForm.Value] = acroForm;
 
         objects[idx] = new PdfIndirectObject(catalogRef.ObjectNumber, 0, new PdfDictionary(catalogEntries));
     }

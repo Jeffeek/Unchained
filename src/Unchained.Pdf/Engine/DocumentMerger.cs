@@ -192,7 +192,7 @@ public sealed class DocumentMerger : IDocumentMerger
     // ── Helpers ───────────────────────────────────────────────────────────────
 
     private static bool IsStructural(PdfIndirectObject obj) =>
-        obj.Value is PdfDictionary d && d.GetName(PdfName.Type.Value) is "Catalog" or "Pages";
+        obj.Value is PdfDictionary d && (d.GetName(PdfName.Type.Value) == PdfName.Catalog.Value || d.GetName(PdfName.Type.Value) == PdfName.Pages.Value);
 
     private static bool IsPageLeaf(PdfIndirectObject obj) =>
         obj.Value is PdfDictionary d && d.IsPage();

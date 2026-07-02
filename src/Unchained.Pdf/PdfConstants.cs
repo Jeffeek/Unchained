@@ -45,6 +45,49 @@ internal static class PdfConstants
     /// <summary>Maximum depth when recursing into nested Form XObjects — prevents infinite loops on malformed documents.</summary>
     internal const int MaxFormXObjectDepth = 10;
 
+    // ── Device color spaces (ISO 32000-1 §8.6.2) ────────────────────────────
+
+    /// <summary>Device gray color space name.</summary>
+    internal const string DeviceGray = "DeviceGray";
+
+    /// <summary>Device RGB color space name.</summary>
+    internal const string DeviceRgb = "DeviceRGB";
+
+    /// <summary>Device CMYK color space name.</summary>
+    internal const string DeviceCmyk = "DeviceCMYK";
+
+    /// <summary>Calibrated gray color space name.</summary>
+    internal const string CalGray = "CalGray";
+
+    /// <summary>Calibrated RGB color space name.</summary>
+    internal const string CalRgb = "CalRGB";
+
+    /// <summary>ICC-based color space name.</summary>
+    internal const string IccBased = "ICCBased";
+
+    /// <summary>Separation color space name.</summary>
+    internal const string Separation = "Separation";
+
+    /// <summary>DeviceN color space name.</summary>
+    internal const string DeviceN = "DeviceN";
+
+    /// <summary>Indexed color space name.</summary>
+    internal const string Indexed = "Indexed";
+
+    /// <summary>Lab color space name.</summary>
+    internal const string Lab = "Lab";
+
+    /// <summary>Form XObject subtype value.</summary>
+    internal const string XObjectForm = "Form";
+
+    // ── Standard 14 fonts (ISO 32000-1 §9.6.2) ──────────────────────────────
+
+    /// <summary>Helvetica (sans-serif) Standard 14 font name.</summary>
+    internal const string FontHelvetica = "Helvetica";
+
+    /// <summary>Helvetica-Bold Standard 14 font name.</summary>
+    internal const string FontHelveticaBold = "Helvetica-Bold";
+
     // ── Printable ASCII range ────────────────────────────────────────────────
 
     /// <summary>First printable ASCII character (space, 0x20).</summary>

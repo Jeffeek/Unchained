@@ -168,7 +168,7 @@ internal static class PageShadingResolver
 
         var domain = dict["Domain"].ReadFloatArray() ?? [0, 1];
         var (extStart, extEnd) = ReadExtend(dict["Extend"]);
-        var cs = core.ReadColorSpace(dict) ?? "DeviceRGB";
+        var cs = core.ReadColorSpace(dict) ?? PdfConstants.DeviceRgb;
 
         var fn = PdfFunction.Build(dict["Function"], core);
 
@@ -191,7 +191,7 @@ internal static class PageShadingResolver
     {
         return (cs, c.Count) switch
         {
-            ("DeviceCMYK", >= 4) => CmykToBytes(c[0], c[1], c[2], c[3]),
+            (PdfConstants.DeviceCmyk, >= 4) => CmykToBytes(c[0], c[1], c[2], c[3]),
             (_, >= 3) => (B255(c[0]), B255(c[1]), B255(c[2])),
             (_, 1) => (B255(c[0]), B255(c[0]), B255(c[0])),
             _ => (128, 128, 128)

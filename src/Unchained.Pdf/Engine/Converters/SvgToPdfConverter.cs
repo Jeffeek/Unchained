@@ -84,7 +84,7 @@ internal static class SvgToPdfConverter
             w.MarkedContentEnd();
 
         var acc = new PdfPageAccumulator();
-        var fontRef = acc.AddFont("Helvetica");
+        var fontRef = acc.AddFont(PdfConstants.FontHelvetica);
         var fontMap = new Dictionary<string, PdfIndirectReference> { ["F1"] = fontRef };
 
         if (taggedItems is not null)

@@ -447,7 +447,7 @@ public sealed class TableGenerator : ITableGenerator
         catalogEntries[PdfName.ViewerPreferences.Value] = new PdfDictionary(
             new Dictionary<string, PdfObject>
             {
-                ["DisplayDocTitle"] = PdfBoolean.True
+                [PdfName.DisplayDocTitle.Value] = PdfBoolean.True
             }
         );
 

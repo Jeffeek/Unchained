@@ -31,7 +31,7 @@ internal static class MetadataMutator
                 infoEntries[key] = value;
         }
 
-        if (ToStr(metadata.Title) is { } title) infoEntries["Title"] = title;
+        if (ToStr(metadata.Title) is { } title) infoEntries[PdfName.Title.Value] = title;
         if (ToStr(metadata.Author) is { } author) infoEntries["Author"] = author;
         if (ToStr(metadata.Subject) is { } subject) infoEntries["Subject"] = subject;
         if (ToStr(metadata.Keywords) is { } keywords) infoEntries["Keywords"] = keywords;
@@ -132,7 +132,7 @@ internal static class MetadataMutator
                 var newStreamDict = new PdfDictionary(
                     new Dictionary<string, PdfObject>(metaStream.Dictionary.Entries)
                     {
-                        ["Length"] = new PdfInteger(cleanedBytes.Length)
+                        [PdfName.Length.Value] = new PdfInteger(cleanedBytes.Length)
                     }
                 );
                 var newStream = new PdfStream(newStreamDict, cleanedBytes.ToArray());
@@ -145,7 +145,7 @@ internal static class MetadataMutator
                         existing[metaIdx] = new PdfIndirectObject(metaRef.ObjectNumber, 0, newStream);
                 }
                 else
-                    entries["Metadata"] = newStream;
+                    entries[PdfName.Metadata.Value] = newStream;
             }
         }
 

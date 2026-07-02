@@ -46,13 +46,13 @@ internal static class PdfAConverter
         var metaDict = new PdfDictionary(
             new Dictionary<string, PdfObject>
             {
-                ["Type"] = PdfName.Metadata,
-                ["Subtype"] = PdfName.XML,
-                ["Length"] = new PdfInteger(xmpBytes.Length)
+                [PdfName.Type.Value] = PdfName.Metadata,
+                [PdfName.Subtype.Value] = PdfName.XML,
+                [PdfName.Length.Value] = new PdfInteger(xmpBytes.Length)
             }
         );
         objects.Add(new PdfIndirectObject(metaObjNum, 0, new PdfStream(metaDict, xmpBytes.ToArray())));
-        catalogEntries["Metadata"] = new PdfIndirectReference(metaObjNum, 0);
+        catalogEntries[PdfName.Metadata.Value] = new PdfIndirectReference(metaObjNum, 0);
 
         // ── 2. Remove /AA from catalog (prohibited additional actions) ─────────
         catalogEntries.Remove("AA");
@@ -142,11 +142,11 @@ internal static class PdfAConverter
                 if (objects[idx].Value is not PdfDictionary annot)
                     continue;
 
-                var subtype = annot.GetName("Subtype") ?? string.Empty;
-                if (subtype == "Widget")
+                var subtype = annot.GetName(PdfName.Subtype.Value) ?? string.Empty;
+                if (subtype == PdfName.Widget.Value)
                     continue; // Widget flags differ
 
-                var flags = (int)(annot.Get<PdfInteger>("F")?.Value ?? 0);
+                var flags = (int)(annot.Get<PdfInteger>(PdfName.F.Value)?.Value ?? 0);
                 if ((flags & 4) != 0)
                     continue; // Print bit already set
 

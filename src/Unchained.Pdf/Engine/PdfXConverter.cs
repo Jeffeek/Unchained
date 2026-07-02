@@ -61,7 +61,7 @@ internal static class PdfXConverter
             }
         );
         objects.Add(new PdfIndirectObject(metaObjNum, 0, new PdfStream(metaDict, xmpBytes.ToArray())));
-        catalogEntries["Metadata"] = new PdfIndirectReference(metaObjNum, 0);
+        catalogEntries[PdfName.Metadata.Value] = new PdfIndirectReference(metaObjNum, 0);
 
         // ── 3. Info dict needs GTS_PDFXVersion + a Title (PDF/X requires both) ──
         var infoRef = core.Trailer[PdfName.Info] as PdfIndirectReference;
@@ -71,8 +71,8 @@ internal static class PdfXConverter
             infoEntries = new Dictionary<string, PdfObject>(existingInfo.Entries);
 
         infoEntries["GTS_PDFXVersion"] = PdfString.FromLatin1(VersionString(profile));
-        if (!infoEntries.ContainsKey("Title"))
-            infoEntries["Title"] = PdfString.FromLatin1("Untitled");
+        if (!infoEntries.ContainsKey(PdfName.Title.Value))
+            infoEntries[PdfName.Title.Value] = PdfString.FromLatin1("Untitled");
 
         var infoIdx = objects.FindIndex(o => o.ObjectNumber == infoObjNum);
         if (infoIdx >= 0)

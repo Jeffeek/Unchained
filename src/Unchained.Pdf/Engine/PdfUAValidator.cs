@@ -286,7 +286,7 @@ internal static class PdfUAValidator
             foreach (var _ in from elem in annots.Elements
                               select core.ResolveDict(elem)
                               into dict
-                              where dict?.GetName("Subtype") == "Widget"
+                              where dict?.GetName(PdfName.Subtype.Value) == PdfName.Widget.Value
                               where dict[PdfName.TU] is null
                               select dict)
                 v.Add(W("7.7", $"Widget annotation on page {page} is missing /TU (tooltip / accessible name).", pageNumber: page));
@@ -475,7 +475,7 @@ internal static class PdfUAValidator
                 var dict = core.ResolveDict(elem);
                 if (dict is null) continue;
 
-                var subtype = dict.GetName("Subtype") ?? string.Empty;
+                var subtype = dict.GetName(PdfName.Subtype.Value) ?? string.Empty;
 
                 // All annotations except /Popup must have a /Contents or /TU entry (accessible name).
                 if (subtype is not ("Popup" or "Link"))
