@@ -3,6 +3,7 @@ using Unchained.Ooxml;
 using Unchained.Ooxml.Xml;
 using Unchained.Pptx.Animations;
 using Unchained.Pptx.Core.Xml;
+using Unchained.Pptx.Writing;
 
 namespace Unchained.Pptx.Parsing;
 
@@ -67,7 +68,7 @@ internal static class AnimationParser
             var groupChildren = groupCtn?.Element(pml + "childTnLst");
             if (groupChildren == null) continue;
 
-            // Determine if this is an OnClick group (has delay="indefinite" condition)
+            // Determine if this is an OnClick group (has delay=RepeatIndefinite condition)
             var isOnClick = IsClickGroup(groupCtn!, pml);
 
             // Each inner <p:par> is one effect
@@ -148,7 +149,7 @@ internal static class AnimationParser
         if (ctn.GetAttrBool("autoRev") is true)
             effect.Timing.AutoReverse = true;
         var repeat = ctn.GetAttr("repeatCount");
-        if (repeat == "indefinite")
+        if (repeat == AnimationStrings.RepeatIndefinite)
             effect.Timing.RepeatCount = -1;
         else if (repeat != null && int.TryParse(repeat, out var rc) && rc > 0)
             effect.Timing.RepeatCount = rc / 1000;
@@ -169,7 +170,7 @@ internal static class AnimationParser
     private static bool IsClickGroup(XContainer groupCtn, XNamespace pml)
     {
         var cond = groupCtn.Element(pml + "stCondLst")?.Element(pml + "cond");
-        return cond?.GetAttr(PmlNames.AttributeDelay) == "indefinite";
+        return cond?.GetAttr(PmlNames.AttributeDelay) == AnimationStrings.RepeatIndefinite;
     }
 
     private static EffectTrigger GetTrigger(XElement? ctn)

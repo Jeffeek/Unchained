@@ -131,12 +131,12 @@ public static class ChartXmlWriter
         var el = new XElement(CmlNames.BarChart);
         var (dir, grouping) = model.Type switch
         {
-            ChartType.BarClustered => ("bar", "clustered"),
-            ChartType.BarStacked => ("bar", "stacked"),
-            ChartType.BarFullStacked => ("bar", "percentStacked"),
-            ChartType.ColumnStacked => ("col", "stacked"),
-            ChartType.ColumnFullStacked => ("col", "percentStacked"),
-            _ => ("col", "clustered")
+            ChartType.BarClustered => (CmlNames.BarDirBar, CmlNames.GroupingClustered),
+            ChartType.BarStacked => (CmlNames.BarDirBar, CmlNames.GroupingStacked),
+            ChartType.BarFullStacked => (CmlNames.BarDirBar, CmlNames.GroupingPercentStacked),
+            ChartType.ColumnStacked => (CmlNames.BarDirColumn, CmlNames.GroupingStacked),
+            ChartType.ColumnFullStacked => (CmlNames.BarDirColumn, CmlNames.GroupingPercentStacked),
+            _ => (CmlNames.BarDirColumn, CmlNames.GroupingClustered)
         };
 
         el.Add(new XElement(CmlNames.BarDirection, new XAttribute(DmlNames.AttributeValue, dir)));
@@ -153,9 +153,9 @@ public static class ChartXmlWriter
         var el = new XElement(CmlNames.LineChart);
         var grouping = model.Type switch
         {
-            ChartType.LineStacked or ChartType.LineWithMarkersStacked => "stacked",
-            ChartType.LineFullStacked or ChartType.LineWithMarkersFullStacked => "percentStacked",
-            _ => "standard"
+            ChartType.LineStacked or ChartType.LineWithMarkersStacked => CmlNames.GroupingStacked,
+            ChartType.LineFullStacked or ChartType.LineWithMarkersFullStacked => CmlNames.GroupingPercentStacked,
+            _ => CmlNames.GroupingStandard
         };
         el.Add(new XElement(CmlNames.Grouping, new XAttribute(DmlNames.AttributeValue, grouping)));
         el.Add(new XElement(CmlNames.VaryColors, new XAttribute(DmlNames.AttributeValue, "0")));
@@ -192,9 +192,9 @@ public static class ChartXmlWriter
         var el = new XElement(CmlNames.AreaChart);
         var grouping = model.Type switch
         {
-            ChartType.AreaStacked => "stacked",
-            ChartType.AreaFullStacked => "percentStacked",
-            _ => "standard"
+            ChartType.AreaStacked => CmlNames.GroupingStacked,
+            ChartType.AreaFullStacked => CmlNames.GroupingPercentStacked,
+            _ => CmlNames.GroupingStandard
         };
         el.Add(new XElement(CmlNames.Grouping, new XAttribute(DmlNames.AttributeValue, grouping)));
         el.Add(new XElement(CmlNames.VaryColors, new XAttribute(DmlNames.AttributeValue, "0")));
@@ -209,11 +209,11 @@ public static class ChartXmlWriter
         var el = new XElement(CmlNames.ScatterChart);
         var style = model.Type switch
         {
-            ChartType.ScatterWithStraightLines => "line",
-            ChartType.ScatterWithStraightLinesAndMarkers => "lineMarker",
-            ChartType.ScatterWithSmoothLines => "smooth",
-            ChartType.ScatterWithSmoothLinesAndMarkers => "smoothMarker",
-            _ => "marker"
+            ChartType.ScatterWithStraightLines => CmlNames.ScatterStyleLine,
+            ChartType.ScatterWithStraightLinesAndMarkers => CmlNames.ScatterStyleLineMarker,
+            ChartType.ScatterWithSmoothLines => CmlNames.ScatterStyleSmooth,
+            ChartType.ScatterWithSmoothLinesAndMarkers => CmlNames.ScatterStyleSmoothMarker,
+            _ => CmlNames.ScatterStyleMarker
         };
         el.Add(new XElement(CmlNames.ScatterStyle, new XAttribute(DmlNames.AttributeValue, style)));
         el.Add(new XElement(CmlNames.VaryColors, new XAttribute(DmlNames.AttributeValue, "0")));
@@ -228,9 +228,9 @@ public static class ChartXmlWriter
         var el = new XElement(CmlNames.RadarChart);
         var style = model.Type switch
         {
-            ChartType.RadarWithMarkers => "marker",
-            ChartType.RadarFilled => "filled",
-            _ => "standard"
+            ChartType.RadarWithMarkers => CmlNames.RadarStyleMarker,
+            ChartType.RadarFilled => CmlNames.RadarStyleFilled,
+            _ => CmlNames.GroupingStandard
         };
         el.Add(new XElement(CmlNames.RadarStyle, new XAttribute(DmlNames.AttributeValue, style)));
         el.Add(new XElement(CmlNames.VaryColors, new XAttribute(DmlNames.AttributeValue, "0")));
@@ -279,7 +279,7 @@ public static class ChartXmlWriter
         }
 
         if (includeMarker)
-            ser.Add(new XElement(CmlNames.Marker, new XElement(CmlNames.MarkerSymbol, new XAttribute(DmlNames.AttributeValue, "circle"))));
+            ser.Add(new XElement(CmlNames.Marker, new XElement(CmlNames.MarkerSymbol, new XAttribute(DmlNames.AttributeValue, CmlNames.MarkerSymbolCircle))));
 
         if (series.DataLabels is { } dl)
             ser.Add(WriteDataLabels(dl));
@@ -386,7 +386,7 @@ public static class ChartXmlWriter
 
     private static XElement WriteCategoryAxis(ChartType type, ChartAxis axis)
     {
-        var catPos = type is ChartType.BarClustered or ChartType.BarStacked or ChartType.BarFullStacked ? "l" : "b";
+        var catPos = type is ChartType.BarClustered or ChartType.BarStacked or ChartType.BarFullStacked ? CmlNames.AxisPositionLeft : CmlNames.AxisPositionBottom;
         var ax = new XElement(CmlNames.CategoryAxis);
         ax.Add(new XElement(CmlNames.AxisId, new XAttribute(DmlNames.AttributeValue, CategoryAxisId)));
         ax.Add(WriteScaling(axis));
@@ -403,7 +403,7 @@ public static class ChartXmlWriter
 
     private static XElement WriteValueAxis(ChartType type, ChartAxis axis)
     {
-        var valPos = type is ChartType.BarClustered or ChartType.BarStacked or ChartType.BarFullStacked ? "b" : "l";
+        var valPos = type is ChartType.BarClustered or ChartType.BarStacked or ChartType.BarFullStacked ? CmlNames.AxisPositionBottom : CmlNames.AxisPositionLeft;
         var ax = new XElement(CmlNames.ValueAxis);
         ax.Add(new XElement(CmlNames.AxisId, new XAttribute(DmlNames.AttributeValue, ValueAxisId)));
         ax.Add(WriteScaling(axis));
@@ -428,7 +428,7 @@ public static class ChartXmlWriter
             CmlNames.Scaling,
             new XElement(
                 CmlNames.Orientation,
-                new XAttribute(DmlNames.AttributeValue, "minMax")
+                new XAttribute(DmlNames.AttributeValue, CmlNames.OrientationMinMax)
             )
         );
         if (axis.Maximum is { } max)

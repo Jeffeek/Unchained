@@ -38,7 +38,7 @@ internal static class AnimationWriter
         var rootCtn = new XElement(
             Pml + "cTn",
             new XAttribute("id", nextId.Next()),
-            new XAttribute("dur", "indefinite"),
+            new XAttribute("dur", AnimationStrings.RepeatIndefinite),
             new XAttribute("restart", "whenNotActive"),
             new XAttribute("nodeType", "tmRoot")
         );
@@ -64,7 +64,7 @@ internal static class AnimationWriter
         var seqCtn = new XElement(
             Pml + "cTn",
             new XAttribute("id", ids.Next()),
-            new XAttribute("dur", "indefinite"),
+            new XAttribute("dur", AnimationStrings.RepeatIndefinite),
             new XAttribute("nodeType", "mainSeq")
         );
         var seqChildren = new XElement(Pml + "childTnLst");
@@ -121,7 +121,7 @@ internal static class AnimationWriter
             new XAttribute("fill", AnimationStrings.FillHold)
         );
 
-        // OnClick group has delay="indefinite"
+        // OnClick group has delay=RepeatIndefinite
         outerCtn.Add(
             new XElement(
                 Pml + "stCondLst",
@@ -193,7 +193,7 @@ internal static class AnimationWriter
             ctn.SetAttributeValue(
                 "repeatCount",
                 effect.Timing.RepeatCount < 0
-                    ? "indefinite"
+                    ? AnimationStrings.RepeatIndefinite
                     : (effect.Timing.RepeatCount * 1000).ToString(CultureInfo.InvariantCulture)
             );
         }
@@ -328,7 +328,7 @@ internal static class AnimationWriter
         var seqCtn = new XElement(
             Pml + "cTn",
             new XAttribute("id", ids.Next()),
-            new XAttribute("dur", "indefinite"),
+            new XAttribute("dur", AnimationStrings.RepeatIndefinite),
             new XAttribute("nodeType", "interactiveSeq")
         );
         var seqChildren = new XElement(Pml + "childTnLst");
