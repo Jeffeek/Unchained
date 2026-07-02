@@ -313,7 +313,7 @@ internal static class Standard14Widths
     private static short[] Lookup(string fontName) => fontName switch
     {
         "Courier" or "Courier-Bold" or "Courier-Oblique" or "Courier-BoldOblique" => CourierW,
-        "Helvetica" => HelveticaW,
+        PdfConstants.FontHelvetica => HelveticaW,
         "Helvetica-Bold" => HelveticaBoldW,
         "Helvetica-Oblique" => HelveticaW,         // same metrics as regular
         "Helvetica-BoldOblique" => HelveticaBoldW, // same metrics as bold

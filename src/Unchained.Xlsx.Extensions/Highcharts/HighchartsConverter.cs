@@ -66,50 +66,50 @@ public class HighchartsConverter : IHighchartsConverter
         type switch
         {
             // Column charts
-            ChartType.ColumnClustered => "column",
-            ChartType.ColumnStacked => "column",
-            ChartType.ColumnFullStacked => "column",
+            ChartType.ColumnClustered => HighchartsStrings.ChartColumn,
+            ChartType.ColumnStacked => HighchartsStrings.ChartColumn,
+            ChartType.ColumnFullStacked => HighchartsStrings.ChartColumn,
 
             // Bar charts (horizontal)
-            ChartType.BarClustered => "bar",
-            ChartType.BarStacked => "bar",
-            ChartType.BarFullStacked => "bar",
+            ChartType.BarClustered => HighchartsStrings.ChartBar,
+            ChartType.BarStacked => HighchartsStrings.ChartBar,
+            ChartType.BarFullStacked => HighchartsStrings.ChartBar,
 
             // Line charts
-            ChartType.Line => "line",
-            ChartType.LineStacked => "line",
-            ChartType.LineFullStacked => "line",
-            ChartType.LineWithMarkers => "line",
-            ChartType.LineWithMarkersStacked => "line",
-            ChartType.LineWithMarkersFullStacked => "line",
+            ChartType.Line => HighchartsStrings.ChartLine,
+            ChartType.LineStacked => HighchartsStrings.ChartLine,
+            ChartType.LineFullStacked => HighchartsStrings.ChartLine,
+            ChartType.LineWithMarkers => HighchartsStrings.ChartLine,
+            ChartType.LineWithMarkersStacked => HighchartsStrings.ChartLine,
+            ChartType.LineWithMarkersFullStacked => HighchartsStrings.ChartLine,
 
             // Pie / Doughnut
-            ChartType.Pie => "pie",
-            ChartType.PieExploded => "pie",
-            ChartType.Doughnut => "doughnut",
-            ChartType.DoughnutExploded => "doughnut",
+            ChartType.Pie => HighchartsStrings.ChartPie,
+            ChartType.PieExploded => HighchartsStrings.ChartPie,
+            ChartType.Doughnut => HighchartsStrings.ChartDoughnut,
+            ChartType.DoughnutExploded => HighchartsStrings.ChartDoughnut,
 
             // Area charts
-            ChartType.Area => "area",
-            ChartType.AreaStacked => "area",
-            ChartType.AreaFullStacked => "area",
+            ChartType.Area => HighchartsStrings.ChartArea,
+            ChartType.AreaStacked => HighchartsStrings.ChartArea,
+            ChartType.AreaFullStacked => HighchartsStrings.ChartArea,
 
             // Scatter
-            ChartType.ScatterWithMarkersOnly => "scatter",
-            ChartType.ScatterWithStraightLines => "scatter",
-            ChartType.ScatterWithSmoothLines => "scatter",
-            ChartType.ScatterWithStraightLinesAndMarkers => "scatter",
-            ChartType.ScatterWithSmoothLinesAndMarkers => "scatter",
+            ChartType.ScatterWithMarkersOnly => HighchartsStrings.ChartScatter,
+            ChartType.ScatterWithStraightLines => HighchartsStrings.ChartScatter,
+            ChartType.ScatterWithSmoothLines => HighchartsStrings.ChartScatter,
+            ChartType.ScatterWithStraightLinesAndMarkers => HighchartsStrings.ChartScatter,
+            ChartType.ScatterWithSmoothLinesAndMarkers => HighchartsStrings.ChartScatter,
 
             // Bubble
-            ChartType.Bubble => "bubble",
+            ChartType.Bubble => HighchartsStrings.ChartBubble,
 
             // Radar (rendered as polar line in Highcharts)
-            ChartType.Radar => "line",
-            ChartType.RadarWithMarkers => "line",
-            ChartType.RadarFilled => "line",
+            ChartType.Radar => HighchartsStrings.ChartRadar,
+            ChartType.RadarWithMarkers => HighchartsStrings.ChartRadar,
+            ChartType.RadarFilled => HighchartsStrings.ChartRadar,
 
-            _ => "line"
+            _ => HighchartsStrings.ChartLine
         };
 
     /// <summary>Extracts a solid fill colour from a series.</summary>

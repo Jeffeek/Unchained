@@ -118,7 +118,7 @@ internal static class AnimationWriter
         var outerCtn = new XElement(
             Pml + "cTn",
             new XAttribute("id", ids.Next()),
-            new XAttribute("fill", "hold")
+            new XAttribute("fill", AnimationStrings.FillHold)
         );
 
         // OnClick group has delay="indefinite"
@@ -175,7 +175,7 @@ internal static class AnimationWriter
             new XAttribute("presetID", (int)effect.Preset),
             new XAttribute("presetClass", presetClass),
             new XAttribute("presetSubtype", "0"),
-            new XAttribute("fill", "hold"),
+            new XAttribute("fill", AnimationStrings.FillHold),
             new XAttribute("grpId", grpId),
             new XAttribute("nodeType", nodeType),
             new XAttribute("dur", durMs)
@@ -253,7 +253,7 @@ internal static class AnimationWriter
                 Pml + "cTn",
                 new XAttribute("id", ids.Next()),
                 new XAttribute("dur", "1"),
-                new XAttribute("fill", "hold")
+                new XAttribute("fill", AnimationStrings.FillHold)
             ),
             new XElement(
                 Pml + "tgtEl",

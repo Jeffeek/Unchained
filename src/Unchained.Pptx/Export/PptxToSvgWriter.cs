@@ -185,9 +185,9 @@ internal static class PptxToSvgWriter
 
             var anchor = para.Alignment switch
             {
-                TextAlignment.Center => "middle",
-                TextAlignment.Right => "end",
-                _ => "start"
+                TextAlignment.Center => SvgTextAnchor.Middle,
+                TextAlignment.Right => SvgTextAnchor.End,
+                _ => SvgTextAnchor.Start
             };
 
             var textX = para.Alignment switch
