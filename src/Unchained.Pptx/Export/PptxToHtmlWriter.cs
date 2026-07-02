@@ -202,10 +202,10 @@ internal static class PptxToHtmlWriter
         {
             var align = para.Alignment switch
             {
-                TextAlignment.Center => "center",
-                TextAlignment.Right => "right",
-                TextAlignment.Justify => "justify",
-                _ => "left"
+                TextAlignment.Center => HtmlTextAlign.Center,
+                TextAlignment.Right => HtmlTextAlign.Right,
+                TextAlignment.Justify => HtmlTextAlign.Justify,
+                _ => HtmlTextAlign.Left
             };
             sb.Append($"<p class=\"para\" style=\"text-align:{align}\">");
 
