@@ -14,8 +14,8 @@ public static class ImageExtensions
         MimeTypes.Bmp => ".bmp",
         MimeTypes.Tiff => ".tiff",
         MimeTypes.Svg => ".svg",
-        MimeTypes.Emf or "image/x-emf" => ".emf",
-        MimeTypes.Wmf or "image/x-wmf" => ".wmf",
+        MimeTypes.Emf or MimeTypes.EmfLegacy => ".emf",
+        MimeTypes.Wmf or MimeTypes.WmfLegacy => ".wmf",
         _ => ".bin"
     };
 }

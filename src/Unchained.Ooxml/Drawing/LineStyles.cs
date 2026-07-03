@@ -5,6 +5,12 @@ namespace Unchained.Ooxml.Drawing;
 /// </summary>
 internal static class LineStyles
 {
+    /// <summary>OOXML direction value: horizontal.</summary>
+    public const string DirHorz = "horz";
+
+    /// <summary>OOXML direction value: vertical.</summary>
+    public const string DirVert = "vert";
+
     /// <summary>Default line dash style (solid). Used as fallback in ParseDashStyle and default in XAttribute.</summary>
     public const string DashSolid = "solid";
 

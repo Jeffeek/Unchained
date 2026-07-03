@@ -27,9 +27,7 @@ internal static class NotesWriter
 
         var pml = PmlNames.Pml;
         var dml = DmlNames.Dml;
-        var r = XNamespace.Get(
-            "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
-        );
+        var r = XNamespace.Get(OoxmlNamespaces.OfficeDocument);
 
         var notesEl = new XElement(
             PmlNames.Notes,

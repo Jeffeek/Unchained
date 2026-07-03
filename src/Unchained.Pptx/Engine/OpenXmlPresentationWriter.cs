@@ -34,7 +34,7 @@ internal static class OpenXmlPresentationWriter
 {
     private static readonly XNamespace DrawingNs = "http://schemas.openxmlformats.org/drawingml/2006/main";
     private static readonly XNamespace PresentationNs = "http://schemas.openxmlformats.org/presentationml/2006/main";
-    private static readonly XNamespace RelationshipsNs = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    private static readonly XNamespace RelationshipsNs = OoxmlNamespaces.OfficeDocument;
     private static readonly XNamespace DecorativeNs = "http://schemas.microsoft.com/office/drawing/2017/decorative";
     private const string DecorativeExtensionUri = "{C183D7F6-B498-43B3-948B-1728B52AA6E4}";
 

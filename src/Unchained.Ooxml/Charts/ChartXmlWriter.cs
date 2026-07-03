@@ -33,7 +33,7 @@ public static class ChartXmlWriter
     {
         var c = CmlNames.Cml;
         var a = DmlNames.Dml;
-        var r = XNamespace.Get("http://schemas.openxmlformats.org/officeDocument/2006/relationships");
+        var r = XNamespace.Get(OoxmlNamespaces.OfficeDocument);
 
         var chartSpace = new XElement(
             CmlNames.ChartSpace,
