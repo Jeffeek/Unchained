@@ -381,21 +381,26 @@ internal sealed class PdfDocumentAdapter : IPdfDocument
         _ => PageMode.Default
     };
 
-    private void CollectNameTree(PdfDictionary node, ICollection<NamedDestination> result)
-    {
-        MutationHelper.CollectTree(node, Core, result, PdfName.Names.Value, (_, arr, i, _) =>
-        {
-            var key = arr[i] is PdfString ks
-                ? Encoding.Latin1.GetString(ks.Bytes.Span)
-                : (arr[i] as PdfName)?.Value ?? string.Empty;
-            if (key.Length == 0) return null;
-            var dest = arr[i + 1] is PdfIndirectReference nr
-                ? Core.ResolveIndirect(nr.ObjectNumber).Value
-                : arr[i + 1];
-            var pageNum = ResolveDestPageFromObject(dest);
-            return pageNum > 0 ? new NamedDestination(key, pageNum) : null;
-        });
-    }
+    private void CollectNameTree(PdfDictionary node, ICollection<NamedDestination> result) =>
+        MutationHelper.CollectTree(
+            node,
+            Core,
+            result,
+            PdfName.Names.Value,
+            (_, arr, i, _) =>
+            {
+                var key = arr[i] is PdfString ks
+                    ? Encoding.Latin1.GetString(ks.Bytes.Span)
+                    : (arr[i] as PdfName)?.Value ?? string.Empty;
+                if (key.Length == 0) return null;
+
+                var dest = arr[i + 1] is PdfIndirectReference nr
+                    ? Core.ResolveIndirect(nr.ObjectNumber).Value
+                    : arr[i + 1];
+                var pageNum = ResolveDestPageFromObject(dest);
+                return pageNum > 0 ? new NamedDestination(key, pageNum) : null;
+            }
+        );
 
     private IReadOnlyList<Bookmark> ReadOutlineLevel(PdfDictionary node)
     {

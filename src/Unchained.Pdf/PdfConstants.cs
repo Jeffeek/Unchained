@@ -5,21 +5,6 @@ namespace Unchained.Pdf;
 /// <summary>PDF specification constants (ISO 32000-1).</summary>
 internal static class PdfConstants
 {
-    // ── Glyph space (ISO 32000-1 §9.2.4) ────────────────────────────────────
-
-    /// <summary>
-    ///     PDF glyph-space units per em: one em = 1000 glyph units.
-    ///     All glyph advance widths and bounding-box values are expressed in this unit.
-    ///     Divide by this value to convert to text-space units.
-    /// </summary>
-    internal const double GlyphSpaceUnitsPerEm = 1000.0;
-
-    /// <summary>
-    ///     Horizontal scale (Tz operator) is a percentage; divide by this to obtain a ratio.
-    ///     Default Tz = 100 → ratio = 1.0 (ISO 32000-1 §9.3.4).
-    /// </summary>
-    internal const double HorizontalScaleDivisor = 100.0;
-
     // ── Cross-reference table (ISO 32000-1 §7.5.4) ──────────────────────────
 
     /// <summary>
@@ -89,42 +74,6 @@ internal static class PdfConstants
 
     /// <summary>Helvetica-Bold Standard 14 font name.</summary>
     internal const string FontHelveticaBold = "Helvetica-Bold";
-
-    /// <summary>Helvetica-BoldOblique Standard 14 font name.</summary>
-    internal const string FontHelveticaBoldOblique = "Helvetica-BoldOblique";
-
-    /// <summary>Helvetica-Oblique Standard 14 font name.</summary>
-    internal const string FontHelveticaOblique = "Helvetica-Oblique";
-
-    /// <summary>Times-Roman Standard 14 font name.</summary>
-    internal const string FontTimesRoman = "Times-Roman";
-
-    /// <summary>Times-Bold Standard 14 font name.</summary>
-    internal const string FontTimesBold = "Times-Bold";
-
-    /// <summary>Times-Italic Standard 14 font name.</summary>
-    internal const string FontTimesItalic = "Times-Italic";
-
-    /// <summary>Times-BoldItalic Standard 14 font name.</summary>
-    internal const string FontTimesBoldItalic = "Times-BoldItalic";
-
-    /// <summary>Courier Standard 14 font name.</summary>
-    internal const string FontCourier = "Courier";
-
-    /// <summary>Courier-Bold Standard 14 font name.</summary>
-    internal const string FontCourierBold = "Courier-Bold";
-
-    /// <summary>Courier-Oblique Standard 14 font name.</summary>
-    internal const string FontCourierOblique = "Courier-Oblique";
-
-    /// <summary>Courier-BoldOblique Standard 14 font name.</summary>
-    internal const string FontCourierBoldOblique = "Courier-BoldOblique";
-
-    /// <summary>Symbol Standard 14 font name.</summary>
-    internal const string FontSymbol = "Symbol";
-
-    /// <summary>ZapfDingbats Standard 14 font name.</summary>
-    internal const string FontZapfDingbats = "ZapfDingbats";
 
     // ── Printable ASCII range ────────────────────────────────────────────────
 

@@ -403,15 +403,6 @@ public sealed class PdfName : PdfObject, IEquatable<PdfName>
     /// <summary>The <c>/ColorSpace</c> name (colour space resource or entry).</summary>
     public static readonly PdfName ColorSpace = Get("ColorSpace");
 
-    /// <summary>The <c>/DeviceGray</c> name (single-component grayscale device colour space).</summary>
-    public static readonly PdfName DeviceGray = Get("DeviceGray");
-
-    /// <summary>The <c>/DeviceRGB</c> name (three-component additive device colour space).</summary>
-    public static readonly PdfName DeviceRGB = Get("DeviceRGB");
-
-    /// <summary>The <c>/DeviceCMYK</c> name (four-component subtractive device colour space).</summary>
-    public static readonly PdfName DeviceCMYK = Get("DeviceCMYK");
-
     /// <summary>The <c>/XObject</c> name (external object — form or image — resource category).</summary>
     public static readonly PdfName XObject = Get("XObject");
 

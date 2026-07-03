@@ -1,9 +1,10 @@
 using Shouldly;
 using Unchained.Pdf.Models;
+using Unchained.Pdf.Rendering.Tests.Helpers;
 using Unchained.Pdf.Tests.Helpers;
 using Xunit;
 
-namespace Unchained.Pdf.Tests.IntegrationTests;
+namespace Unchained.Pdf.Rendering.Tests.IntegrationTests;
 
 /// <summary>
 ///     Renders pages whose content streams exercise the path-painting, image-blitting, and

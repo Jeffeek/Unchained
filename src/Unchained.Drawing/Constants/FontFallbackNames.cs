@@ -65,14 +65,8 @@ public static class FontFallbackNames
     /// <summary>Fallback font name for Arial-BoldItalic (maps to DejaVu Sans Bold Oblique).</summary>
     public const string FallbackArialBoldItalic = "Arial-BoldItalic";
 
-    /// <summary>Fallback font name for Times (maps to DejaVu Serif).</summary>
-    public const string FallbackTimes = "Times";
-
     /// <summary>Fallback font name for Times-Italic (maps to DejaVu Serif Regular).</summary>
     public const string FallbackTimesItalic = "Times-Italic";
-
-    /// <summary>Fallback font name for Times-Bold (maps to DejaVu Serif Bold).</summary>
-    public const string FallbackTimesBold = "Times-Bold";
 
     /// <summary>Fallback font name for Times-BoldItalic (maps to DejaVu Serif Bold Italic).</summary>
     public const string FallbackTimesBoldItalic = "Times-BoldItalic";

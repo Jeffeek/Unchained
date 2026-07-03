@@ -441,7 +441,7 @@ internal static class ShapeWriter
         parent.Add(xfrm);
     }
 
-    private static void WriteXfrmOffsetExtents(XElement xfrm, Shape shape)
+    private static void WriteXfrmOffsetExtents(XContainer xfrm, Shape shape)
     {
         xfrm.Add(
             new XElement(

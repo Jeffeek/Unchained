@@ -2,7 +2,7 @@ using Unchained.Ooxml.Charts;
 using Unchained.Xlsx.Drawings;
 using Unchained.Xlsx.Extensions.Highcharts.Models;
 
-namespace Unchained.Xlsx.Extensions.Highcharts;
+namespace Unchained.Xlsx.Extensions.Highcharts.Parsers;
 
 /// <summary>Maps <c>options.Legend</c>.</summary>
 internal sealed class LegendParser : IChartSectionParser

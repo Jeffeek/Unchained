@@ -139,9 +139,7 @@ internal static partial class FormulaFunctions
     private static bool TrySortedRange(IReadOnlyList<FormulaValue> values, int rangeIndex, out List<double> sorted)
     {
         sorted = values[rangeIndex].Flatten().Where(IsNumber).Select(FormulaEvaluator.ToNumber).OrderBy(static x => x).ToList();
-        if (sorted.Count == 0)
-            return false;
-        return true;
+        return sorted.Count != 0;
     }
 
     // ── Statistics helpers ──────────────────────────────────────────────────────
@@ -224,10 +222,7 @@ internal static partial class FormulaFunctions
     private static FormulaValue GeoMean(IEnumerable<FormulaValue> values)
     {
         var nums = Nums(values).ToList();
-        if (nums.Count == 0 || nums.Any(static x => x <= 0))
-            return FormulaValue.FromError(CellError.Number);
-
-        return Number(Math.Exp(nums.Average(static x => Math.Log(x))));
+        return nums.Count == 0 || nums.Any(static x => x <= 0) ? FormulaValue.FromError(CellError.Number) : Number(Math.Exp(nums.Average(static x => Math.Log(x))));
     }
 
     private static FormulaValue HarMean(IEnumerable<FormulaValue> values)
@@ -235,8 +230,8 @@ internal static partial class FormulaFunctions
         var nums = Nums(values).ToList();
         if (nums.Count == 0) return FormulaValue.FromError(CellError.Number);
 
-        var recip = nums.Sum(static x => 1.0 / x);
-        return recip == 0 ? FormulaValue.FromError(CellError.DivisionByZero) : Number(nums.Count / recip);
+        var sum = nums.Sum(static x => 1.0 / x);
+        return sum == 0 ? FormulaValue.FromError(CellError.DivisionByZero) : Number(nums.Count / sum);
     }
 
     private static FormulaValue AveDev(IEnumerable<FormulaValue> values)

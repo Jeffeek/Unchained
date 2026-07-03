@@ -1,4 +1,3 @@
-using Unchained.Ooxml.Drawing;
 using Unchained.Xlsx.Drawings;
 using Unchained.Xlsx.Extensions.Highcharts;
 
@@ -13,12 +12,9 @@ public static class Extensions
     /// <summary>
     ///     Converts the chart drawing and returns the JSON string directly.
     /// </summary>
-    public static string ToHighchartsJson(
-        this ChartDrawing chart,
-        ColorScheme? colorScheme = null
-    )
+    public static string ToHighchartsJson(this ChartDrawing chart)
     {
-        var converter = new HighchartsConverter(colorScheme);
+        var converter = new HighchartsConverter();
         return converter.Convert(chart).ToJson();
     }
 }

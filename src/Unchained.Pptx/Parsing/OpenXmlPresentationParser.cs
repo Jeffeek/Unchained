@@ -563,14 +563,15 @@ internal static class OpenXmlPresentationParser
 
     private const string DecorativeExtensionUri = "{C183D7F6-B498-43B3-948B-1728B52AA6E4}";
 
-    private static bool HasDecorativeExtension(DocumentFormat.OpenXml.OpenXmlElement nv)
+    private static bool HasDecorativeExtension(OpenXmlElement nv)
     {
         XNamespace a = "http://schemas.openxmlformats.org/drawingml/2006/main";
         return XElement.Parse(nv.OuterXml)
-            .Element(a + "extLst")?
-            .Elements(a + "ext")
+            .Element(a + "extLst")
+            ?.Elements(a + "ext")
             .Any(static e => (string?)e.Attribute("uri") == DecorativeExtensionUri
-                             && e.Descendants().Any(static d => d.Name.LocalName == "decorative")) ?? false;
+                             && e.Descendants().Any(static d => d.Name.LocalName == "decorative")
+            ) ?? false;
     }
 
     // Reads a shape's click hyperlink, resolving the relationship id to its external URL.
@@ -594,7 +595,7 @@ internal static class OpenXmlPresentationParser
 
     // Bridges the SDK shape-properties DOM to the shared EffectParser (which reads DrawingML XML),
     // so a shape's effects (shadow/glow/reflection/…) round-trip through the SDK engine faithfully.
-    private static void ReadEffects(DocumentFormat.OpenXml.OpenXmlElement? shapeProperties, Shape shape)
+    private static void ReadEffects(OpenXmlElement? shapeProperties, Shape shape)
     {
         if (shapeProperties is null) return;
 

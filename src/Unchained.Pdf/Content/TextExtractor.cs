@@ -25,7 +25,8 @@ internal static class TextExtractor
     internal static IReadOnlyList<TextSpan> Extract(
         IEnumerable<ContentOperator> operators,
         IReadOnlyDictionary<string, string> fontNameMap,
-        IReadOnlyDictionary<string, IReadOnlyDictionary<uint, string>>? toUnicodeMaps = null)
+        IReadOnlyDictionary<string, IReadOnlyDictionary<uint, string>>? toUnicodeMaps = null
+    )
     {
         var spans = new List<TextSpan>();
 
@@ -335,8 +336,7 @@ internal static class TextExtractor
                             ref tmE,
                             ref tmF,
                             ctm,
-                            spans,
-                            toUnicodeMaps?.GetValueOrDefault(fontResourceName)
+                            spans
                         );
                     }
 
@@ -433,12 +433,12 @@ internal static class TextExtractor
                     span = span[1..];
                 }
             }
+
             text = sb.ToString();
         }
         else
-        {
             text = Encoding.Latin1.GetString(bytes);
-        }
+
         // Text origin (tmE, tmF) is in user space; map through the CTM to device space so
         // translated / rotated / scaled coordinate systems position text correctly.
         var startX = (tmE * ctm[0]) + (tmF * ctm[2]) + ctm[4];
@@ -483,8 +483,7 @@ internal static class TextExtractor
         ref double tmE,
         ref double tmF,
         IReadOnlyList<double> ctm,
-        ICollection<TextSpan> spans,
-        IReadOnlyDictionary<uint, string>? toUnicodeMap = null
+        ICollection<TextSpan> spans
     )
     {
         foreach (var elem in arr.Elements)

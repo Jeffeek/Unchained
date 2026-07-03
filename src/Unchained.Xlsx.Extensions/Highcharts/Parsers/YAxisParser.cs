@@ -2,7 +2,7 @@ using Unchained.Ooxml.Charts;
 using Unchained.Xlsx.Drawings;
 using Unchained.Xlsx.Extensions.Highcharts.Models;
 
-namespace Unchained.Xlsx.Extensions.Highcharts;
+namespace Unchained.Xlsx.Extensions.Highcharts.Parsers;
 
 /// <summary>Maps <c>options.YAxis</c> including dual-axis detection.</summary>
 internal sealed class YAxisParser : IChartSectionParser
@@ -59,13 +59,15 @@ internal sealed class YAxisParser : IChartSectionParser
 
         if (hasSecondary)
         {
-            options.YAxis.Add(new YAxisConfig
-            {
-                Index = 1,
-                Opposite = true,
-                Labels = new LabelConfig(),
-                Scrollbar = null
-            });
+            options.YAxis.Add(
+                new YAxisConfig
+                {
+                    Index = 1,
+                    Opposite = true,
+                    Labels = new LabelConfig(),
+                    Scrollbar = null
+                }
+            );
         }
     }
 }

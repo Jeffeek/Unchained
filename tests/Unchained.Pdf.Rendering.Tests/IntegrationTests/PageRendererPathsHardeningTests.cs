@@ -1,10 +1,11 @@
 using System.Text;
 using Shouldly;
 using Unchained.Pdf.Models;
+using Unchained.Pdf.Rendering.Tests.Helpers;
 using Unchained.Pdf.Tests.Helpers;
 using Xunit;
 
-namespace Unchained.Pdf.Tests.IntegrationTests;
+namespace Unchained.Pdf.Rendering.Tests.IntegrationTests;
 
 /// <summary>
 ///     Hardening branch coverage for <c>PageRenderer.Paths.cs</c>: bevel and miter line joins

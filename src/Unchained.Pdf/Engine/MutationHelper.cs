@@ -1,6 +1,7 @@
 using Unchained.Pdf.Core;
 using Unchained.Pdf.Document;
 using Unchained.Pdf.Engine.PageResources;
+using Unchained.Pdf.Models;
 
 namespace Unchained.Pdf.Engine;
 
@@ -39,8 +40,7 @@ internal static class MutationHelper
         if (catalogIdx < 0)
             throw new PdfException("Catalog not found.");
 
-        var catalogDict = existing[catalogIdx].Value as PdfDictionary
-            ?? throw new PdfException("Catalog is not a dictionary.");
+        var catalogDict = existing[catalogIdx].Value as PdfDictionary ?? throw new PdfException("Catalog is not a dictionary.");
         return (catalogIdx, catalogDict);
     }
 
@@ -51,10 +51,8 @@ internal static class MutationHelper
     {
         var catalogRef = GetCatalogRef(adapter);
         var catalogIdx = existing.FindIndex(o => o.ObjectNumber == catalogRef.ObjectNumber);
-        if (catalogIdx < 0) return (false, -1, null!);
-
-        var catalogDict = existing[catalogIdx].Value as PdfDictionary;
-        if (catalogDict is null) return (false, -1, null!);
+        if (catalogIdx < 0 || existing[catalogIdx].Value is not PdfDictionary catalogDict)
+            return (false, -1, null!);
 
         return (true, catalogIdx, catalogDict);
     }
@@ -147,7 +145,7 @@ internal static class MutationHelper
     /// <param name="result">The collection to add extracted results to.</param>
     /// <param name="leafKey">The name of the leaf array (<c>PdfName.Names</c> or <c>PdfName.Nums</c>).</param>
     /// <param name="extract">
-    ///     Callback invoked for each key–value pair. <paramref name="leafArray"/> holds the owning array
+    ///     Callback invoked for each key–value pair. leafArray holds the owning array
     ///     so the callback can resolve the value element at <c>i+1</c>. Returns <c>true</c> to add the
     ///     extracted value to <paramref name="result" />, <c>false</c> to skip.
     /// </param>

@@ -109,7 +109,7 @@ internal static class TrueTypeMetrics
             {
                 case "OS/2": os2Off = offset; break;
                 case "hhea": hheaOff = offset; break;
-                case TrueTypeMetrics.TableHead: headOff = offset; break;
+                case TableHead: headOff = offset; break;
             }
         }
 

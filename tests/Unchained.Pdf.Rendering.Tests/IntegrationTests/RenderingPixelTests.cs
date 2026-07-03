@@ -1,10 +1,11 @@
 using System.Text;
 using Shouldly;
 using Unchained.Pdf.Models;
+using Unchained.Pdf.Rendering.Tests.Helpers;
 using Unchained.Pdf.Tests.Helpers;
 using Xunit;
 
-namespace Unchained.Pdf.Tests.IntegrationTests;
+namespace Unchained.Pdf.Rendering.Tests.IntegrationTests;
 
 /// <summary>
 ///     Pixel-level rendering tests that verify actual content appears in the rendered PNG.

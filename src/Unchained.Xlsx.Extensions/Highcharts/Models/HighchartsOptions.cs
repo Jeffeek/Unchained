@@ -1,6 +1,6 @@
-using Unchained.Xlsx.Extensions.Highcharts.Models;
+using System.Text.Json;
 
-namespace Unchained.Xlsx.Extensions.Highcharts;
+namespace Unchained.Xlsx.Extensions.Highcharts.Models;
 
 /// <summary>
 ///     Root-level Highcharts configuration object. Serialises to camelCase JSON

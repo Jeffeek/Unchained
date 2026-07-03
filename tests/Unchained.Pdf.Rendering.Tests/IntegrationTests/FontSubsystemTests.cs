@@ -5,10 +5,11 @@ using Unchained.Drawing.Primitives.Fonts;
 using Unchained.Drawing.Text;
 using Unchained.Pdf.Engine;
 using Unchained.Pdf.Models;
+using Unchained.Pdf.Rendering.Tests.Helpers;
 using Unchained.Pdf.Tests.Helpers;
 using Xunit;
 
-namespace Unchained.Pdf.Tests.IntegrationTests;
+namespace Unchained.Pdf.Rendering.Tests.IntegrationTests;
 
 /// <summary>
 ///     Tests for M6: embedded font extraction, proportional table column widths,

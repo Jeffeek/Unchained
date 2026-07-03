@@ -22,7 +22,9 @@ internal static partial class FormulaFunctions
 
     private static FormulaValue SumIf(IReadOnlyList<FormulaNode> args, FormulaEvaluator ev)
     {
-        if (!TryParseIfArgs(args, ev, out var range, out var criterion)) return FormulaValue.FromError(CellError.Value);
+        if (!TryParseIfArgs(args, ev, out var range, out var criterion))
+            return FormulaValue.FromError(CellError.Value);
+
         var sumRange = args.Count >= 3 ? ev.Evaluate(args[2]).Flatten().ToList() : range;
 
         var total = 0.0;
@@ -54,12 +56,10 @@ internal static partial class FormulaFunctions
         return count == 0 ? FormulaValue.FromError(CellError.DivisionByZero) : Number(total / count);
     }
 
-    private static FormulaValue CountIf(IReadOnlyList<FormulaNode> args, FormulaEvaluator ev)
-    {
-        if (!TryParseIfArgs(args, ev, out var range, out var criterion)) return FormulaValue.FromError(CellError.Value);
-
-        return Number(range.Count(v => MatchesCriterion(v, criterion)));
-    }
+    private static FormulaValue CountIf(IReadOnlyList<FormulaNode> args, FormulaEvaluator ev) =>
+        !TryParseIfArgs(args, ev, out var range, out var criterion)
+            ? FormulaValue.FromError(CellError.Value)
+            : Number(range.Count(v => MatchesCriterion(v, criterion)));
 
     private static FormulaValue ConditionalSumIfs(IReadOnlyList<FormulaNode> args, FormulaEvaluator ev, bool average)
     {

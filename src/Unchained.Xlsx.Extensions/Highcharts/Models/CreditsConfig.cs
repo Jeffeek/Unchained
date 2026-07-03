@@ -19,5 +19,5 @@ public class CreditsConfig
     public object? Style { get; set; }
 
     /// <summary>Whether to render as HTML.</summary>
-    public bool? UseHTML { get; set; }
+    public bool? UseHtml { get; set; }
 }

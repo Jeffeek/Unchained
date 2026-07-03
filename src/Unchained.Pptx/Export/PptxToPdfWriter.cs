@@ -1,7 +1,6 @@
 using System.Collections;
 using System.Text;
 using Unchained.Drawing.Primitives;
-using Unchained.Drawing.Primitives.Extensions;
 using Unchained.Drawing.Primitives.Fonts;
 using Unchained.Ooxml;
 using Unchained.Ooxml.Drawing;

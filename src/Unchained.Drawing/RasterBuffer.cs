@@ -5,21 +5,21 @@ namespace Unchained.Drawing;
 /// <summary>Blend mode string constants for Porter-Duff composition operations.</summary>
 internal static class BlendModes
 {
-    internal const string Normal     = "Normal";
-    internal const string Multiply   = "Multiply";
-    internal const string Screen     = "Screen";
-    internal const string Overlay    = "Overlay";
-    internal const string Darken     = "Darken";
-    internal const string Lighten    = "Lighten";
+    internal const string Normal = "Normal";
+    internal const string Multiply = "Multiply";
+    internal const string Screen = "Screen";
+    internal const string Overlay = "Overlay";
+    internal const string Darken = "Darken";
+    internal const string Lighten = "Lighten";
     internal const string ColorDodge = "ColorDodge";
-    internal const string ColorBurn  = "ColorBurn";
-    internal const string HardLight  = "HardLight";
-    internal const string SoftLight  = "SoftLight";
+    internal const string ColorBurn = "ColorBurn";
+    internal const string HardLight = "HardLight";
+    internal const string SoftLight = "SoftLight";
     internal const string Difference = "Difference";
-    internal const string Exclusion  = "Exclusion";
-    internal const string Hue        = "Hue";
+    internal const string Exclusion = "Exclusion";
+    internal const string Hue = "Hue";
     internal const string Saturation = "Saturation";
-    internal const string Color      = "Color";
+    internal const string Color = "Color";
     internal const string Luminosity = "Luminosity";
     internal const string Compatible = "Compatible";
 }

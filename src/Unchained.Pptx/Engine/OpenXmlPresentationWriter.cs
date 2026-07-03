@@ -1,4 +1,5 @@
 using System.Xml.Linq;
+using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using Unchained.Ooxml.Drawing;
 using Unchained.Ooxml.Engine;
@@ -64,11 +65,11 @@ internal static class OpenXmlPresentationWriter
 
         // A presentation with no slide id list has no slides to reconcile (e.g. a template with only
         // masters/layouts) — leave it untouched.
-        if (presPart.Presentation?.SlideIdList is { } slideIdList)
-        {
-            ReconcileSlides(presPart, slideIdList, document.Slides);
-            presPart.Presentation.Save();
-        }
+        if (presPart.Presentation?.SlideIdList is not { } slideIdList)
+            return engine.Save();
+
+        ReconcileSlides(presPart, slideIdList, document.Slides);
+        presPart.Presentation.Save();
 
         return engine.Save();
     }
@@ -76,7 +77,7 @@ internal static class OpenXmlPresentationWriter
     // Matches model slides to the package's slide parts by slide id: a kept slide is patched in
     // place, a removed slide's part is deleted, an added slide gets a new part (reusing an existing
     // layout). The SlideIdList is then rebuilt in model order — giving add/delete/reorder.
-    private static void ReconcileSlides(PresentationPart presPart, P.SlideIdList slideIdList, SlideCollection modelSlides)
+    private static void ReconcileSlides(OpenXmlPartContainer presPart, OpenXmlElement slideIdList, SlideCollection modelSlides)
     {
         var existing = new Dictionary<uint, (SlidePart Part, P.SlideId SlideId)>();
         foreach (var slideId in slideIdList.Elements<P.SlideId>())
@@ -105,11 +106,13 @@ internal static class OpenXmlPresentationWriter
             }
 
             var newPart = CreateSlidePart(presPart, templateLayout, modelSlide);
-            ordered.Add(new P.SlideId
-            {
-                Id = modelSlide.SlideId != 0 ? modelSlide.SlideId : NextSlideId(existing.Keys, ordered),
-                RelationshipId = presPart.GetIdOfPart(newPart)
-            });
+            ordered.Add(
+                new P.SlideId
+                {
+                    Id = modelSlide.SlideId != 0 ? modelSlide.SlideId : NextSlideId(existing.Keys, ordered),
+                    RelationshipId = presPart.GetIdOfPart(newPart)
+                }
+            );
         }
 
         foreach (var (id, entry) in existing)
@@ -126,15 +129,12 @@ internal static class OpenXmlPresentationWriter
 
     private static uint NextSlideId(IEnumerable<uint> existingIds, IEnumerable<P.SlideId> pending)
     {
-        var max = 255u; // OOXML minimum usable slide id is 256
-        foreach (var id in existingIds)
-            max = Math.Max(max, id);
-        foreach (var slideId in pending)
-            max = Math.Max(max, slideId.Id?.Value ?? 0);
+        var max = existingIds.Aggregate(255u, Math.Max); // OOXML minimum usable slide id is 256
+        max = pending.Aggregate(max, static (current, slideId) => Math.Max(current, slideId.Id?.Value ?? 0));
         return max + 1;
     }
 
-    private static SlidePart CreateSlidePart(PresentationPart presPart, SlideLayoutPart? layout, Slide modelSlide)
+    private static SlidePart CreateSlidePart(OpenXmlPartContainer presPart, SlideLayoutPart? layout, Slide modelSlide)
     {
         var slidePart = presPart.AddNewPart<SlidePart>();
         if (layout is not null)
@@ -168,7 +168,7 @@ internal static class OpenXmlPresentationWriter
 
     // Writes the transition only when the model carries one (TransitionWriter returns null otherwise),
     // so a slide whose transition wasn't edited keeps its original element verbatim.
-    private static void PatchTransition(XElement slideXml, SlideTransition transition)
+    private static void PatchTransition(XContainer slideXml, SlideTransition transition)
     {
         var generated = TransitionWriter.Write(transition);
         if (generated is null)
@@ -191,7 +191,7 @@ internal static class OpenXmlPresentationWriter
 
     // Writes an explicit slide background only when the model carries a fill, so slides that inherit
     // their background from the layout/master are left untouched.
-    private static void PatchBackground(XElement slideXml, SlideBackground background)
+    private static void PatchBackground(XContainer slideXml, SlideBackground background)
     {
         if (background.Fill.Type == FillType.None)
             return;
@@ -215,7 +215,7 @@ internal static class OpenXmlPresentationWriter
     // Matches live shape elements to model shapes by id: kept shapes are patched in place, removed
     // ones are dropped, added ones are generated. The result is re-inserted in model order after the
     // tree's own non-visual/group-props header.
-    private static void ReconcileShapes(SlidePart part, XElement spTree, ShapeCollection modelShapes)
+    private static void ReconcileShapes(SlidePart part, XContainer spTree, ShapeCollection modelShapes)
     {
         var existing = spTree.Elements().Where(IsShapeElement).ToList();
 
@@ -243,12 +243,13 @@ internal static class OpenXmlPresentationWriter
             if (model is PictureShape { Image: { } image } && !HasImagePart(part, image.RelationshipId))
                 EnsureImagePart(part, image);
 
-            if (ShapeWriter.Write(model) is { } generated)
-            {
-                if (model is PictureShape)
-                    NormalizeBlipEmbed(generated);
-                ordered.Add(generated);
-            }
+            if (ShapeWriter.Write(model) is not { } generated)
+                continue;
+
+            if (model is PictureShape)
+                NormalizeBlipEmbed(generated);
+
+            ordered.Add(generated);
         }
 
         foreach (var element in existing)
@@ -263,23 +264,21 @@ internal static class OpenXmlPresentationWriter
                 anchor = element;
             }
             else
-            {
                 spTree.Add(element);
-            }
         }
     }
 
     private static bool IsShapeElement(XElement element) =>
         element.Name.LocalName is "sp" or "pic" or "graphicFrame" or "grpSp" or "cxnSp";
 
-    private static uint ShapeIdOf(XElement shapeElement)
+    private static uint ShapeIdOf(XContainer shapeElement)
     {
         var nv = shapeElement.Elements().FirstOrDefault(static e => e.Name.LocalName.StartsWith("nv", StringComparison.Ordinal));
         var idValue = nv?.Element(PresentationNs + PmlNames.CommonNonVisualProperties.LocalName)?.Attribute("id")?.Value;
         return uint.TryParse(idValue, out var id) ? id : 0u;
     }
 
-    private static void PatchShape(SlidePart part, XElement element, Shape model)
+    private static void PatchShape(OpenXmlPartContainer part, XElement element, Shape model)
     {
         PatchNonVisual(part, element, model);
 
@@ -336,7 +335,7 @@ internal static class OpenXmlPresentationWriter
 
     // Name, alt-text (descr), alt-title, hidden, hyperlink, and the decorative flag all live on the
     // shape's cNvPr.
-    private static void PatchNonVisual(SlidePart part, XElement shapeElement, Shape model)
+    private static void PatchNonVisual(OpenXmlPartContainer part, XContainer shapeElement, Shape model)
     {
         var nv = shapeElement.Elements().FirstOrDefault(static e => e.Name.LocalName.StartsWith("nv", StringComparison.Ordinal));
         var cNvPr = nv?.Element(PresentationNs + PmlNames.CommonNonVisualProperties.LocalName);
@@ -353,7 +352,7 @@ internal static class OpenXmlPresentationWriter
     }
 
     // Sets/clears the click hyperlink, adding an external OPC relationship for the URL when needed.
-    private static void PatchHyperlink(SlidePart part, XElement cNvPr, Shape model)
+    private static void PatchHyperlink(OpenXmlPartContainer part, XContainer cNvPr, Shape model)
     {
         var existing = cNvPr.Element(DrawingNs + "hlinkClick");
         var url = model.ClickAction?.Url;
@@ -381,7 +380,7 @@ internal static class OpenXmlPresentationWriter
         hlink.SetAttributeValue(RelationshipsNs + "id", relationshipId);
     }
 
-    private static string EnsureHyperlinkRelationship(SlidePart part, HyperlinkAction action, string url)
+    private static string EnsureHyperlinkRelationship(OpenXmlPartContainer part, HyperlinkAction action, string url)
     {
         if (!string.IsNullOrEmpty(action.RelationshipId)
             && part.HyperlinkRelationships.Any(r => r.Id == action.RelationshipId))
@@ -393,7 +392,7 @@ internal static class OpenXmlPresentationWriter
     }
 
     // Adds/removes the Office 2017 "decorative" extension in cNvPr's extLst.
-    private static void PatchDecorative(XElement cNvPr, Shape model)
+    private static void PatchDecorative(XContainer cNvPr, Shape model)
     {
         var extLst = cNvPr.Element(DrawingNs + DmlNames.Extended.LocalName);
         var decorativeExt = extLst?.Elements(DrawingNs + "ext")
@@ -426,7 +425,7 @@ internal static class OpenXmlPresentationWriter
             extLst.Remove();
     }
 
-    private static bool HasImagePart(SlidePart part, string relationshipId) =>
+    private static bool HasImagePart(OpenXmlPartContainer part, string relationshipId) =>
         !string.IsNullOrEmpty(relationshipId)
         && part.Parts.Any(p => p.RelationshipId == relationshipId && p.OpenXmlPart is ImagePart);
 
@@ -440,7 +439,7 @@ internal static class OpenXmlPresentationWriter
 
     // ShapeWriter emits the blip relationship as r:id, but a DrawingML <a:blip> references its image
     // through r:embed — rewrite it so the added picture resolves in the SDK package (and PowerPoint).
-    private static void NormalizeBlipEmbed(XElement pictureElement)
+    private static void NormalizeBlipEmbed(XContainer pictureElement)
     {
         var blip = pictureElement.Element(PresentationNs + "blipFill")?.Element(DrawingNs + "blip");
         var idAttribute = blip?.Attribute(RelationshipsNs + "id");
@@ -453,7 +452,7 @@ internal static class OpenXmlPresentationWriter
 
     // Sets the shape's offset/extents (and, for an a:xfrm, rotation/flips) from the model. A group's
     // child offsets (chOff/chExt) are left untouched.
-    private static void PatchTransform(XElement container, XName transformName, Shape model)
+    private static void PatchTransform(XContainer container, XName transformName, Shape model)
     {
         var transform = container.Element(transformName);
         if (transform is null)
@@ -465,7 +464,7 @@ internal static class OpenXmlPresentationWriter
         // Rotation and flips live on the a:xfrm only — a graphicFrame's p:xfrm has no such attributes.
         if (transformName == DrawingNs + "xfrm")
         {
-            transform.SetAttributeValue("rot", model.RotationDegrees != 0 ? (int)Math.Round(model.RotationDegrees * 60000) : (int?)null);
+            transform.SetAttributeValue("rot", model.RotationDegrees != 0 ? (int)Math.Round(model.RotationDegrees * 60000) : null);
             transform.SetAttributeValue("flipH", model.FlipHorizontal ? "1" : null);
             transform.SetAttributeValue("flipV", model.FlipVertical ? "1" : null);
         }
@@ -495,7 +494,7 @@ internal static class OpenXmlPresentationWriter
     // when a shape has none it inherits from the theme, so a fill is inserted only when the model
     // actually carries one — leaving genuine inheritance untouched. Picture/group fills reference
     // package relationships, so their original element is preserved in place.
-    private static void PatchFill(XElement spPr, FillFormat fill)
+    private static void PatchFill(XContainer spPr, FillFormat fill)
     {
         if (fill.Type is FillType.Picture or FillType.Group)
             return;
@@ -517,7 +516,7 @@ internal static class OpenXmlPresentationWriter
 
     // Writes the model's outline. An existing outline is replaced; when a shape has none it inherits,
     // so an outline is inserted only when the model carries an explicit one.
-    private static void PatchLine(XElement spPr, LineFormat line)
+    private static void PatchLine(XContainer spPr, LineFormat line)
     {
         var existing = spPr.Element(DrawingNs + "ln");
         if (existing is null && !HasExplicitLine(line))
@@ -538,7 +537,7 @@ internal static class OpenXmlPresentationWriter
         line.Fill.Type != FillType.None || line.WidthPoints.HasValue;
 
     // Fill follows the geometry (and precedes the outline) in the spPr schema order.
-    private static void InsertFill(XElement spPr, XElement fill)
+    private static void InsertFill(XContainer spPr, XElement fill)
     {
         var anchor = spPr.Element(DrawingNs + "prstGeom")
                      ?? spPr.Element(DrawingNs + "custGeom")
@@ -550,7 +549,7 @@ internal static class OpenXmlPresentationWriter
     }
 
     // Outline follows the fill (or the geometry) in the spPr schema order.
-    private static void InsertLine(XElement spPr, XElement line)
+    private static void InsertLine(XContainer spPr, XElement line)
     {
         var anchor = spPr.Elements().LastOrDefault(static e => FillElementNames.Contains(e.Name))
                      ?? spPr.Element(DrawingNs + "prstGeom")
@@ -564,7 +563,7 @@ internal static class OpenXmlPresentationWriter
 
     // Effects are read into the model on the SDK load path, so re-emitting is faithful: replace or
     // insert when the model has effects, remove when it has none.
-    private static void PatchEffects(XElement spPr, EffectFormat effects)
+    private static void PatchEffects(XContainer spPr, EffectFormat effects)
     {
         var generated = EffectWriter.Write(effects);
         var existing = spPr.Element(DrawingNs + "effectLst");
@@ -594,7 +593,7 @@ internal static class OpenXmlPresentationWriter
     }
 
     // Replaces an existing text body with the model's — never adds one to a shape that has none.
-    private static void PatchTextBody(XElement shapeElement, AutoShape model)
+    private static void PatchTextBody(XContainer shapeElement, AutoShape model)
     {
         var existing = shapeElement.Element(PresentationNs + "txBody");
         existing?.ReplaceWith(Writing.TextWriter.WriteAsShape(model.TextFrame));

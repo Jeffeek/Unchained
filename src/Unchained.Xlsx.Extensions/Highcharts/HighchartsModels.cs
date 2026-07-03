@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using Unchained.Xlsx.Extensions.Highcharts.Models;
 
 namespace Unchained.Xlsx.Extensions.Highcharts;
 
@@ -33,9 +34,9 @@ public static class HighchartsJsonExtensions
         return node.ToJsonString(JsonOptions);
     }
 
-    static void MergeAdditionalProperties(
+    private static void MergeAdditionalProperties(
         JsonNode target,
-        IDictionary<string, object?>? additional,
+        IDictionary<string, object>? additional,
         JsonSerializerOptions opts
     )
     {

@@ -2,6 +2,7 @@ using Unchained.Ooxml.Charts;
 using Unchained.Ooxml.Drawing;
 using Unchained.Xlsx.Drawings;
 using Unchained.Xlsx.Extensions.Highcharts.Models;
+using Unchained.Xlsx.Extensions.Highcharts.Parsers;
 
 namespace Unchained.Xlsx.Extensions.Highcharts;
 
@@ -12,20 +13,10 @@ namespace Unchained.Xlsx.Extensions.Highcharts;
 /// </summary>
 public class HighchartsConverter : IHighchartsConverter
 {
-    internal readonly ColorScheme? _colorScheme;
     private readonly ChartSectionRegistry _registry = new();
 
-    /// <summary>
-    ///     Creates a converter with the given theme colour scheme (optional).
-    ///     When <paramref name="colorScheme"/> is <see langword="null"/> only
-    ///     explicitly-set RGB colours on series fills are emitted; theme colours
-    ///     are silently skipped.
-    /// </summary>
-    public HighchartsConverter(ColorScheme? colorScheme = null)
+    public HighchartsConverter()
     {
-        _colorScheme = colorScheme;
-
-        // Register built-in parsers in priority order.
         RegisterParser(new ChartConfigParser());
         RegisterParser(new TitleParser());
         RegisterParser(new XAxisParser());
@@ -67,6 +58,7 @@ public class HighchartsConverter : IHighchartsConverter
         {
             // Column charts
             ChartType.ColumnClustered => HighchartsStrings.ChartColumn,
+            // ReSharper disable DuplicatedSwitchExpressionArms
             ChartType.ColumnStacked => HighchartsStrings.ChartColumn,
             ChartType.ColumnFullStacked => HighchartsStrings.ChartColumn,
 
@@ -110,6 +102,7 @@ public class HighchartsConverter : IHighchartsConverter
             ChartType.RadarFilled => HighchartsStrings.ChartRadar,
 
             _ => HighchartsStrings.ChartLine
+            // ReSharper restore DuplicatedSwitchExpressionArms
         };
 
     /// <summary>Extracts a solid fill colour from a series.</summary>
@@ -134,5 +127,5 @@ public class HighchartsConverter : IHighchartsConverter
     ///     Detects whether the chart has a secondary axis by inspecting series data labels.
     /// </summary>
     internal static bool DetectSecondaryAxis(ChartModel model) =>
-        model.Data.Series.Any(s => s.DataLabels?.Position == "secondary");
+        model.Data.Series.Any(static s => s.DataLabels?.Position == "secondary");
 }

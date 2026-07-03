@@ -2,15 +2,14 @@ using Unchained.Ooxml.Charts;
 using Unchained.Xlsx.Drawings;
 using Unchained.Xlsx.Extensions.Highcharts.Models;
 
-namespace Unchained.Xlsx.Extensions.Highcharts;
+namespace Unchained.Xlsx.Extensions.Highcharts.Parsers;
 
 /// <summary>Maps <c>options.Chart</c>.</summary>
 internal sealed class ChartConfigParser : IChartSectionParser
 {
     public int Priority => 0;
 
-    public void Configure(HighchartsConverter converter, ChartModel model, ChartDrawing chartDrawing, HighchartsOptions options)
-    {
+    public void Configure(HighchartsConverter converter, ChartModel model, ChartDrawing chartDrawing, HighchartsOptions options) =>
         options.Chart = new ChartConfig
         {
             Type = HighchartsConverter.MapChartType(model.Type),
@@ -26,5 +25,4 @@ internal sealed class ChartConfigParser : IChartSectionParser
             BorderWidth = null,
             Style = null
         };
-    }
 }

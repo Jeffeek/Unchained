@@ -6,7 +6,7 @@ using Unchained.Pdf.Models;
 using Unchained.Pdf.Rendering.Rendering;
 using Xunit;
 
-namespace Unchained.Pdf.Tests.UnitTests.Rendering;
+namespace Unchained.Pdf.Rendering.Tests.UnitTests.Rendering;
 
 /// <summary>
 ///     Direct operator-dispatch branch coverage for <c>PageRenderer.cs</c>. Constructs the internal

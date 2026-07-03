@@ -2,7 +2,7 @@ using Unchained.Ooxml.Charts;
 using Unchained.Xlsx.Drawings;
 using Unchained.Xlsx.Extensions.Highcharts.Models;
 
-namespace Unchained.Xlsx.Extensions.Highcharts;
+namespace Unchained.Xlsx.Extensions.Highcharts.Parsers;
 
 /// <summary>Maps <c>options.XAxis</c> including datetime detection and gridlines.</summary>
 internal sealed class XAxisParser : IChartSectionParser
@@ -12,10 +12,10 @@ internal sealed class XAxisParser : IChartSectionParser
     public void Configure(HighchartsConverter converter, ChartModel model, ChartDrawing chartDrawing, HighchartsOptions options)
     {
         var hasCategories = model.Data.Categories.Count > 0;
-        var isDatetime = model.CategoryAxis.NumberFormat is not null
-            && (model.CategoryAxis.NumberFormat.Contains("yyyy")
-                || model.CategoryAxis.NumberFormat.Contains("mm/dd")
-                || model.CategoryAxis.NumberFormat.Contains("dd/mm"));
+        var isDatetime = model.CategoryAxis.NumberFormat is not null &&
+                         (model.CategoryAxis.NumberFormat.Contains("yyyy")
+                          || model.CategoryAxis.NumberFormat.Contains("mm/dd")
+                          || model.CategoryAxis.NumberFormat.Contains("dd/mm"));
 
         options.XAxis = new AxisConfig
         {

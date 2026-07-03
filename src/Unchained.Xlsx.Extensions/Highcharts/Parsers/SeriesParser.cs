@@ -2,7 +2,7 @@ using Unchained.Ooxml.Charts;
 using Unchained.Xlsx.Drawings;
 using Unchained.Xlsx.Extensions.Highcharts.Models;
 
-namespace Unchained.Xlsx.Extensions.Highcharts;
+namespace Unchained.Xlsx.Extensions.Highcharts.Parsers;
 
 /// <summary>Maps <c>options.Series</c> including gradients, data points, and dual-axis routing.</summary>
 internal sealed class SeriesParser : IChartSectionParser
@@ -25,7 +25,7 @@ internal sealed class SeriesParser : IChartSectionParser
 
             // Build data points
             var isBubble = model.Type == ChartType.Bubble;
-            var isScatter = model.Type >= ChartType.ScatterWithMarkersOnly && model.Type <= ChartType.ScatterWithSmoothLinesAndMarkers;
+            var isScatter = model.Type is >= ChartType.ScatterWithMarkersOnly and <= ChartType.ScatterWithSmoothLinesAndMarkers;
 
             for (var i = 0; i < series.Values.Count; i++)
             {
@@ -40,7 +40,7 @@ internal sealed class SeriesParser : IChartSectionParser
                 // Bubble/scatter: build DataPoint with X and Size
                 if (isBubble || isScatter)
                 {
-                    var dp = new DataPoint { Y = value, X = isBubble ? null : (i < series.XValues.Count ? series.XValues[i] : (double?)null) };
+                    var dp = new DataPoint { Y = value, X = isBubble ? null : (i < series.XValues.Count ? series.XValues[i] : null) };
 
                     // Bubble size from XValues index 2+ or a dedicated Size property if available
                     if (isBubble && series.XValues.Count > i)

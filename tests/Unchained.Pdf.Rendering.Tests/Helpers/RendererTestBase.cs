@@ -1,8 +1,9 @@
 using Unchained.Drawing.Text;
 using Unchained.Pdf.Rendering.Engine;
+using Unchained.Pdf.Tests.Helpers;
 using Xunit;
 
-namespace Unchained.Pdf.Tests.Helpers;
+namespace Unchained.Pdf.Rendering.Tests.Helpers;
 
 /// <summary>
 ///     Base for integration tests that exercise <see cref="PdfRenderer" />.

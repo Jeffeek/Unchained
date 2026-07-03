@@ -3,11 +3,12 @@ using HarfBuzzSharp;
 using Shouldly;
 using Unchained.Pdf.Core;
 using Unchained.Pdf.Models;
+using Unchained.Pdf.Rendering.Tests.Helpers;
 using Unchained.Pdf.Tests.Helpers;
 using Xunit;
 using Buffer = HarfBuzzSharp.Buffer;
 
-namespace Unchained.Pdf.Tests.IntegrationTests;
+namespace Unchained.Pdf.Rendering.Tests.IntegrationTests;
 
 /// <summary>
 ///     Diagnostic tests that pinpoint exactly WHICH step in the text rendering pipeline fails.

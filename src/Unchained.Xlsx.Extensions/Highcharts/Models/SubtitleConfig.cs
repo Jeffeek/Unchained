@@ -19,7 +19,7 @@ public class SubtitleConfig
     public object? Style { get; set; }
 
     /// <summary>Whether to render as HTML.</summary>
-    public bool? UseHTML { get; set; }
+    public bool? UseHtml { get; set; }
 
     /// <summary>Whether the subtitle floats.</summary>
     public bool? Floating { get; set; }

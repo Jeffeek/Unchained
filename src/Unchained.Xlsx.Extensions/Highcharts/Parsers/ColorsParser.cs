@@ -2,15 +2,14 @@ using Unchained.Ooxml.Charts;
 using Unchained.Xlsx.Drawings;
 using Unchained.Xlsx.Extensions.Highcharts.Models;
 
-namespace Unchained.Xlsx.Extensions.Highcharts;
+namespace Unchained.Xlsx.Extensions.Highcharts.Parsers;
 
 /// <summary>Maps <c>options.Colors</c> — the global series color palette.</summary>
 internal sealed class ColorsParser : IChartSectionParser
 {
     public int Priority => 100;
 
-    public void Configure(HighchartsConverter converter, ChartModel model, ChartDrawing chartDrawing, HighchartsOptions options)
-    {
+    public void Configure(HighchartsConverter converter, ChartModel model, ChartDrawing chartDrawing, HighchartsOptions options) =>
         // Default palette if no explicit colors are set.
         options.Colors =
         [
@@ -19,5 +18,4 @@ internal sealed class ColorsParser : IChartSectionParser
             "#D5DBE6", "#6C81A8", "#8193B5", "#96A5C1", "#ABB7CE",
             "#EAEDF2", "#2b384e", "#85514c", "#d7b0de", "#ef7dbf", "#523585"
         ];
-    }
 }

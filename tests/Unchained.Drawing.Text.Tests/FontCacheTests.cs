@@ -1,4 +1,5 @@
 using Shouldly;
+using Unchained.Drawing.Constants;
 using Xunit;
 
 namespace Unchained.Drawing.Text.Tests;
@@ -38,7 +39,7 @@ public sealed class FontCacheTests
         InlineData("Helvetica"),
         InlineData("Arial"),
         InlineData("Calibri"),
-        InlineData("Times-Bold"),
+        InlineData(FontFallbackNames.TimesBold),
         InlineData("Times-BoldItalic"),
         InlineData("Times-Roman"),
         InlineData("Times-Italic"),

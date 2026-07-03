@@ -3,7 +3,7 @@ using Unchained.Pdf.Models;
 using Unchained.Pdf.Rendering.Rendering;
 using Xunit;
 
-namespace Unchained.Pdf.Tests.UnitTests.Rendering;
+namespace Unchained.Pdf.Rendering.Tests.UnitTests.Rendering;
 
 /// <summary>
 ///     Unit tests for <see cref="ShadingMath" /> — the pure, state-free gradient mathematics

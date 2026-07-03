@@ -19,6 +19,7 @@ public class ChartConfig
 
     /// <summary>Spacing between the chart and the plot area (top, bottom, left, right).</summary>
     public double? SpacingTop { get; set; }
+
     public double? SpacingBottom { get; set; }
     public double? SpacingLeft { get; set; }
     public double? SpacingRight { get; set; }
