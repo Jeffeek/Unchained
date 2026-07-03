@@ -82,51 +82,49 @@ internal static class PdfConstants
     /// <summary>Form XObject subtype value.</summary>
     internal const string XObjectForm = "Form";
 
-    // ── Standard 14 fonts (ISO 32000-1 §9.6.2) — delegated to shared constant ──
-    // Font names are defined in Unchained.Drawing.Constants.FontFallbackNames.
-    // PdfConstants exposes them for backwards compatibility with callers using PdfConstants.Font*.
+    // ── Standard 14 fonts (ISO 32000-1 §9.6.2) ────────────────────────────────
 
     /// <summary>Helvetica (sans-serif) Standard 14 font name.</summary>
-    internal const string FontHelvetica = FontFallbackNames.Helvetica;
+    internal const string FontHelvetica = "Helvetica";
 
     /// <summary>Helvetica-Bold Standard 14 font name.</summary>
-    internal const string FontHelveticaBold = FontFallbackNames.HelveticaBold;
+    internal const string FontHelveticaBold = "Helvetica-Bold";
 
     /// <summary>Helvetica-BoldOblique Standard 14 font name.</summary>
-    internal const string FontHelveticaBoldOblique = FontFallbackNames.HelveticaBoldOblique;
+    internal const string FontHelveticaBoldOblique = "Helvetica-BoldOblique";
 
     /// <summary>Helvetica-Oblique Standard 14 font name.</summary>
-    internal const string FontHelveticaOblique = FontFallbackNames.HelveticaOblique;
+    internal const string FontHelveticaOblique = "Helvetica-Oblique";
 
     /// <summary>Times-Roman Standard 14 font name.</summary>
-    internal const string FontTimesRoman = FontFallbackNames.TimesRoman;
+    internal const string FontTimesRoman = "Times-Roman";
 
     /// <summary>Times-Bold Standard 14 font name.</summary>
-    internal const string FontTimesBold = FontFallbackNames.TimesBold;
+    internal const string FontTimesBold = "Times-Bold";
 
     /// <summary>Times-Italic Standard 14 font name.</summary>
-    internal const string FontTimesItalic = FontFallbackNames.TimesItalic;
+    internal const string FontTimesItalic = "Times-Italic";
 
     /// <summary>Times-BoldItalic Standard 14 font name.</summary>
-    internal const string FontTimesBoldItalic = FontFallbackNames.TimesBoldItalic;
+    internal const string FontTimesBoldItalic = "Times-BoldItalic";
 
     /// <summary>Courier Standard 14 font name.</summary>
-    internal const string FontCourier = FontFallbackNames.Courier;
+    internal const string FontCourier = "Courier";
 
     /// <summary>Courier-Bold Standard 14 font name.</summary>
-    internal const string FontCourierBold = FontFallbackNames.CourierBold;
+    internal const string FontCourierBold = "Courier-Bold";
 
     /// <summary>Courier-Oblique Standard 14 font name.</summary>
-    internal const string FontCourierOblique = FontFallbackNames.CourierOblique;
+    internal const string FontCourierOblique = "Courier-Oblique";
 
     /// <summary>Courier-BoldOblique Standard 14 font name.</summary>
-    internal const string FontCourierBoldOblique = FontFallbackNames.CourierBoldOblique;
+    internal const string FontCourierBoldOblique = "Courier-BoldOblique";
 
     /// <summary>Symbol Standard 14 font name.</summary>
-    internal const string FontSymbol = FontFallbackNames.Symbol;
+    internal const string FontSymbol = "Symbol";
 
     /// <summary>ZapfDingbats Standard 14 font name.</summary>
-    internal const string FontZapfDingbats = FontFallbackNames.ZapfDingbats;
+    internal const string FontZapfDingbats = "ZapfDingbats";
 
     // ── Printable ASCII range ────────────────────────────────────────────────
 

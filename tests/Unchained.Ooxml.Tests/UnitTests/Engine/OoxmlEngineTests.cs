@@ -5,6 +5,7 @@ using DocumentFormat.OpenXml.Wordprocessing;
 using Shouldly;
 using Unchained.Ooxml.Engine;
 using Unchained.Ooxml.Opc;
+using Unchained.Ooxml.Xml;
 using Xunit;
 
 namespace Unchained.Ooxml.Tests.UnitTests.Engine;
@@ -51,7 +52,7 @@ public sealed class OoxmlEngineTests
         // A structurally valid OPC package whose only part is not a presentation/document/workbook
         // main part → DetectFormat falls through to the "could not determine format" throw.
         var package = OpcPackage.CreateEmpty();
-        package.AddOrReplacePart("/custom/part.xml", "application/xml", "<root/>"u8.ToArray());
+        package.AddOrReplacePart("/custom/part.xml", OoxmlContentTypes.ApplicationXml, "<root/>"u8.ToArray());
         var bytes = package.Save();
 
         Should.Throw<OoXmlException>(() => OoxmlEngine.Open(bytes, false));
