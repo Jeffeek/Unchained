@@ -2,7 +2,7 @@ using System.IO.Compression;
 using System.Text;
 using Unchained.Pdf.Models;
 
-namespace Unchained.Pdf.Tests.Helpers;
+namespace Unchained.Pdf.Tests.Shared;
 
 /// <summary>
 ///     Produces minimal but spec-compliant PDF byte arrays for use as test fixtures.

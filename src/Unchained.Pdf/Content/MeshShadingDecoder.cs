@@ -392,7 +392,8 @@ internal static class MeshShadingDecoder
         : null;
 
     // ── Vertex / point / colour readers ─────────────────────────────────────────
-    private readonly record struct Vertex(double X,
+    private readonly record struct Vertex(
+        double X,
         double Y,
         byte R,
         byte G,

@@ -64,6 +64,7 @@ public class FormulaFunctionLibraryTests
         Num("=LARGE(A1:A5,1)", Fill).ShouldBe(50);
         Num("=LARGE(A1:A5,2)", Fill).ShouldBe(40);
         Num("=SMALL(A1:A5,1)", Fill).ShouldBe(10);
+        return;
 
         static void Fill(Worksheet s)
         {
@@ -128,6 +129,7 @@ public class FormulaFunctionLibraryTests
         Num("=MATCH(\"Y\",A1:A3,0)", Fill).ShouldBe(2);
         Num("=INDEX(B1:B3,2)", Fill).ShouldBe(200.0);
         Num("=INDEX(B1:B3,MATCH(\"Z\",A1:A3,0))", Fill).ShouldBe(300.0);
+        return;
 
         static void Fill(Worksheet s)
         {
@@ -150,6 +152,7 @@ public class FormulaFunctionLibraryTests
         Num("=COUNTIFS(B1:B4,\"B\")", Fill).ShouldBe(2);
         Num("=AVERAGEIF(A1:A4,\">15\")", Fill).ShouldBe(30); // (20+30+40)/3
         Num("=SUMPRODUCT(A1:A4,A1:A4)", Fill).ShouldBe(100 + 400 + 900 + 1600);
+        return;
 
         static void Fill(Worksheet s)
         {

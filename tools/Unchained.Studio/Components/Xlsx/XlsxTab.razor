@@ -1,14 +1,8 @@
 @page "/xlsx"
-@using System.Collections.Generic
-@using System.Globalization
-@using System.Text
-@using Unchained.Ooxml.Charts
 @using Unchained.Studio.Features.Xlsx
 @using Unchained.Studio.Infrastructure
-@using Unchained.Xlsx.Abstractions
 @using Unchained.Xlsx.Cell
 @using Unchained.Xlsx.Drawings
-@using Unchained.Xlsx.Engine
 @using Unchained.Xlsx.Models
 @using Unchained.Xlsx.Models.Cell
 @using Unchained.Xlsx.Models.Sheets
@@ -94,19 +88,19 @@
                 {
                     <div class="format-toolbar">
                         <MudButtonGroup>
-                            <MudIconButton Icon="@Icons.Material.Outlined.FormatBold" OnClick="() => QuickFont(f => f.Bold = !f.Bold)"/>
-                            <MudIconButton Icon="@Icons.Material.Outlined.FormatItalic" OnClick="() => QuickFont(f => f.Italic = !f.Italic)"/>
-                            <MudIconButton Icon="@Icons.Material.Outlined.FormatUnderlined" OnClick="() => QuickFont(f => f.Underline = f.Underline != FontUnderline.Single ? FontUnderline.None : FontUnderline.Single)"/>
+                            <MudIconButton Icon="@Icons.Material.Outlined.FormatBold" OnClick="() => QuickFont(static f => f.Bold = !f.Bold)"/>
+                            <MudIconButton Icon="@Icons.Material.Outlined.FormatItalic" OnClick="() => QuickFont(static f => f.Italic = !f.Italic)"/>
+                            <MudIconButton Icon="@Icons.Material.Outlined.FormatUnderlined" OnClick="() => QuickFont(static f => f.Underline = f.Underline != FontUnderline.Single ? FontUnderline.None : FontUnderline.Single)"/>
                         </MudButtonGroup>
                         <MudButtonGroup>
-                            <MudIconButton Icon="@Icons.Material.Outlined.FormatAlignLeft" OnClick="() => QuickAlign(a => a.Horizontal = HorizontalAlignment.Left)"/>
-                            <MudIconButton Icon="@Icons.Material.Outlined.FormatAlignCenter" OnClick="() => QuickAlign(a => a.Horizontal = HorizontalAlignment.Center)"/>
-                            <MudIconButton Icon="@Icons.Material.Outlined.FormatAlignRight" OnClick="() => QuickAlign(a => a.Horizontal = HorizontalAlignment.Right)"/>
+                            <MudIconButton Icon="@Icons.Material.Outlined.FormatAlignLeft" OnClick="() => QuickAlign(static a => a.Horizontal = HorizontalAlignment.Left)"/>
+                            <MudIconButton Icon="@Icons.Material.Outlined.FormatAlignCenter" OnClick="() => QuickAlign(static a => a.Horizontal = HorizontalAlignment.Center)"/>
+                            <MudIconButton Icon="@Icons.Material.Outlined.FormatAlignRight" OnClick="() => QuickAlign(static a => a.Horizontal = HorizontalAlignment.Right)"/>
                         </MudButtonGroup>
                         <MudButtonGroup>
-                            <MudIconButton Icon="@Icons.Material.Outlined.WrapText" OnClick="() => QuickAlign(a => a.WrapText = !a.WrapText)"/>
+                            <MudIconButton Icon="@Icons.Material.Outlined.WrapText" OnClick="() => QuickAlign(static a => a.WrapText = !a.WrapText)"/>
                             <MudIconButton Icon="@Icons.Material.Outlined.BorderAll" OnClick="QuickBorderAll"/>
-                            @if (sheet is not null && sheet.GetUsedRange() is { } ur && ur.Cells().Any())
+                            @if (sheet.GetUsedRange() is { } ur && ur.Cells().Any())
                             {
                                 <MudIconButton Icon="@Icons.Material.Outlined.MergeType" OnClick="MergeSelection" title="Merge selected cells"/>
                                 <MudIconButton Icon="@Icons.Material.Outlined.CallSplit" OnClick="UnmergeSelection" title="Unmerge selected cells"/>
@@ -129,7 +123,7 @@
                             <div class="text-panel-toolbar">
                                 <MudText Typo="Typo.subtitle2">Extracted Text</MudText>
                                 <MudSpacer/>
-                                <MudIconButton Icon="@Icons.Material.Outlined.Download" Size="Size.Small" OnClick="DownloadText"/>
+                                <MudIconButton Icon="@Icons.Material.Outlined.Download" Size="Size.Small" OnClick="@DownloadText"/>
                                 <MudIconButton Icon="@Icons.Material.Outlined.Close" Size="Size.Small" OnClick="() => ViewModel.ShowTextPanel = false"/>
                             </div>
                             <textarea class="text-content" readonly>@ViewModel.ExtractedText</textarea>
@@ -137,7 +131,7 @@
                     }
 
                     <SheetGrid @key="@($"{state.CurrentSheet}-{_gridVersion}")"
-                               @ref="_grid"
+                               @ref="@_grid"
                                Sheet="sheet"
                                CellSelected="OnCellSelected"
                                SelectionChanged="OnSelectionChanged"
@@ -162,7 +156,7 @@
                     <MudMenuItem Icon="@Icons.Material.Outlined.ArrowUpward" OnClick="() => MoveSheet(-1)">Move left</MudMenuItem>
                     <MudMenuItem Icon="@Icons.Material.Outlined.ArrowDownward" OnClick="() => MoveSheet(1)">Move right</MudMenuItem>
                     <MudMenuItem Icon="@Icons.Material.Outlined.VisibilityOff" OnClick="ToggleHidden">@(sheet?.State == SheetState.Visible ? "Hide" : "Show")</MudMenuItem>
-                    <MudMenuItem Icon="@Icons.Material.Outlined.DriveFileRenameOutline" OnClick="async () => await RenameSheet(sheet!)">Rename…</MudMenuItem>
+                    <MudMenuItem Icon="@Icons.Material.Outlined.DriveFileRenameOutline" OnClick=" () => RenameSheet(sheet!)">Rename…</MudMenuItem>
                     <MudMenuItem Icon="@Icons.Material.Outlined.GridView" OnClick="OpenSheetSettings">View &amp; layout…</MudMenuItem>
                     <MudMenuItem Icon="@Icons.Material.Outlined.Print" OnClick="OpenPageSetup">Page setup…</MudMenuItem>
                 </MudMenu>
@@ -226,6 +220,7 @@
     private PropertyBag? _selectedProperties;
     private int _gridVersion;
     private FormulaBar? _formulaBar;
+    @* ReSharper disable once NotAccessedField.Local *@
     private SheetGrid? _grid;
 
     protected override void OnInitialized() => ViewModel.Changed += OnViewModelChanged;
@@ -238,7 +233,7 @@
 
     private void OnViewModelChanged() => InvokeAsync(StateHasChanged);
 
-    private Worksheet? Sheet => Session.Xlsx is null ? null : Session.Xlsx.Document.Sheets[Session.Xlsx.CurrentSheet - 1];
+    private Worksheet? Sheet => Session.Xlsx?.Document.Sheets[Session.Xlsx.CurrentSheet - 1];
 
     private void AttachSession()
     {
@@ -331,6 +326,7 @@
     private async Task RefreshTree()
     {
         if (Session.Xlsx is null) return;
+
         try
         {
             await Session.Xlsx.RefreshAsync();
@@ -356,33 +352,34 @@
 
     private void SelectSheet(int number) => ViewModel.SelectSheet(number);
     private void AddSheet() => ViewModel.AddSheet();
-    private async Task DeleteSheet(Worksheet sheet) => await ViewModel.DeleteSheet(sheet);
-    private async Task RenameSheet(Worksheet sheet) => await ViewModel.RenameSheet(sheet);
+    private Task DeleteSheet(Worksheet sheet) => ViewModel.DeleteSheet(sheet);
+    private Task RenameSheet(Worksheet sheet) => ViewModel.RenameSheet(sheet);
     private void MoveSheet(int delta) => ViewModel.MoveSheet(delta);
     private void ToggleHidden() => ViewModel.ToggleHidden();
 
     // ── Dialog launchers ────────────────────────────────────────────────────
 
-    private async Task OpenRowColumnDialog() => await ViewModel.OpenRowColumnDialog();
-    private async Task OpenTablesDialog() => await ViewModel.OpenTablesDialog();
-    private async Task OpenNamedRangesDialog() => await ViewModel.OpenNamedRangesDialog();
-    private async Task OpenDataValidationDialog() => await ViewModel.OpenDataValidationDialog();
-    private async Task OpenInsertImage() => await ViewModel.OpenInsertImage();
-    private async Task OpenInsertChart() => await ViewModel.OpenInsertChart();
-    private async Task OpenGenerateData() => await ViewModel.OpenGenerateData();
-    private async Task OpenChartEditor(ChartDrawing chart) => await ViewModel.OpenChartEditor(chart);
-    private async Task OpenSheetSettings() => await ViewModel.OpenSheetSettings();
-    private async Task OpenPageSetup() => await ViewModel.OpenPageSetup();
-    private async Task OpenProtectionDialog() => await ViewModel.OpenProtectionDialog();
-    private async Task OpenPasteImport() => await ViewModel.OpenPasteImport();
-    private async Task OpenMetadataDialog() => await ViewModel.OpenMetadataDialog();
-    private async Task OpenCsvExport() => await ViewModel.OpenCsvExport();
-    private async Task OpenSaveDialog() => await ViewModel.OpenSaveDialog();
+    private Task OpenRowColumnDialog() => ViewModel.OpenRowColumnDialog();
+    private Task OpenTablesDialog() => ViewModel.OpenTablesDialog();
+    private Task OpenNamedRangesDialog() => ViewModel.OpenNamedRangesDialog();
+    private Task OpenDataValidationDialog() => ViewModel.OpenDataValidationDialog();
+    private Task OpenInsertImage() => ViewModel.OpenInsertImage();
+    private Task OpenInsertChart() => ViewModel.OpenInsertChart();
+    private Task OpenGenerateData() => ViewModel.OpenGenerateData();
+    private Task OpenChartEditor(ChartDrawing chart) => ViewModel.OpenChartEditor(chart);
+    private Task OpenSheetSettings() => ViewModel.OpenSheetSettings();
+    private Task OpenPageSetup() => ViewModel.OpenPageSetup();
+    private Task OpenProtectionDialog() => ViewModel.OpenProtectionDialog();
+    private Task OpenPasteImport() => ViewModel.OpenPasteImport();
+    private Task OpenMetadataDialog() => ViewModel.OpenMetadataDialog();
+    private Task OpenCsvExport() => ViewModel.OpenCsvExport();
+    private Task OpenSaveDialog() => ViewModel.OpenSaveDialog();
 
     // ── Document operations ─────────────────────────────────────────────────
 
     private void ExtractText() => ViewModel.ExtractText();
     private void DownloadText() => ViewModel.DownloadText(Exporter);
+
     private async Task CloseDocument()
     {
         DetachSession();
@@ -390,4 +387,5 @@
         _selectedProperties = null;
         ViewModel.ShowTextPanel = false;
     }
+
 }

@@ -104,7 +104,7 @@ public sealed class FormulaBarTests : MudTestContext
 
         // Verify internal state (the component's OnParametersSet would normally
         // sync this to the input on the next parameter change cycle).
-        var textField = cut.Instance.GetType().GetField("_text", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        var textField = cut.Instance.GetType().GetField("_text", BindingFlags.NonPublic | BindingFlags.Instance);
         textField.ShouldNotBeNull();
         textField.GetValue(cut.Instance).ShouldBe("=SUM(A$C$2");
     }

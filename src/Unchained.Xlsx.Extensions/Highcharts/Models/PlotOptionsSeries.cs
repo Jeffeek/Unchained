@@ -1,6 +1,6 @@
 namespace Unchained.Xlsx.Extensions.Highcharts.Models;
 
-/// <summary>Per-series defaults within <see cref="PlotOptions"/>.</summary>
+/// <summary>Per-series defaults within <see cref="PlotOptions" />.</summary>
 public class PlotOptionsSeries
 {
     /// <summary>

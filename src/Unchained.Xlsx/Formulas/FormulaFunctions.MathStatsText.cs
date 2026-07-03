@@ -107,8 +107,13 @@ internal static partial class FormulaFunctions
         var factor = Math.Pow(10, digits);
         var scaled = x * factor;
         var rounded = up
-            ? (x >= 0 ? Math.Ceiling(scaled) : Math.Floor(scaled))
-            : (x >= 0 ? Math.Floor(scaled) : Math.Ceiling(scaled));
+            ? x >= 0
+                ? Math.Ceiling(scaled)
+                : Math.Floor(scaled)
+            : x >= 0
+                ? Math.Floor(scaled)
+                : Math.Ceiling(scaled);
+
         return Number(rounded / factor);
     }
 

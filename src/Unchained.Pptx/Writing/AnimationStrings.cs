@@ -1,6 +1,9 @@
 namespace Unchained.Pptx.Writing;
 
-/// <summary>OOXML animation string values used by <see cref="AnimationWriter"/> and <see cref="Parsing.AnimationParser"/>.</summary>
+/// <summary>
+///     OOXML animation string values used by <see cref="AnimationWriter" /> and
+///     <see cref="Parsing.AnimationParser" />.
+/// </summary>
 internal static class AnimationStrings
 {
     /// <summary>

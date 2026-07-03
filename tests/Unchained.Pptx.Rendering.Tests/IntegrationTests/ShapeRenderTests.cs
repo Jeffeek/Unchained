@@ -4,11 +4,12 @@ using Unchained.Ooxml.Drawing;
 using Unchained.Pptx.Models.Shapes;
 using Unchained.Pptx.Rendering.Engine;
 using Unchained.Pptx.Rendering.Models;
+using Unchained.Pptx.Rendering.Tests.Helpers;
 using Unchained.Pptx.Shapes;
-using Unchained.Pptx.Tests.Helpers;
+using Unchained.Pptx.Tests.Shared;
 using Xunit;
 
-namespace Unchained.Pptx.Tests.IntegrationTests;
+namespace Unchained.Pptx.Rendering.Tests.IntegrationTests;
 
 // Verifies the rasterizer now draws groups and tables (previously only AutoShape + Picture).
 public sealed class ShapeRenderTests : PptxTestBase

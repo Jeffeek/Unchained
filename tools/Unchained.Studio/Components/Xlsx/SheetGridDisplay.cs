@@ -11,8 +11,8 @@ using Unchained.Xlsx.Worksheets;
 namespace Unchained.Studio.Components.Xlsx;
 
 /// <summary>
-/// Renders display values and CSS for the cell grid.
-/// Pure logic — no internal state mutations.
+///     Renders display values and CSS for the cell grid.
+///     Pure logic — no internal state mutations.
 /// </summary>
 internal static class SheetGridDisplay
 {
@@ -72,7 +72,8 @@ internal static class SheetGridDisplay
 
         if (font.Color is { } fc) sb.Append("color:").Append(XlsxColor.ToHex(fc)).Append(';');
         // SizePoints differs from the 11pt default → scale the cell font.
-        if (Math.Abs(font.SizePoints - 11.0) > 0.01) sb.Append("font-size:").Append((font.SizePoints / 11.0 * 0.8).ToString("0.##", CultureInfo.InvariantCulture)).Append("rem;");
+        if (Math.Abs(font.SizePoints - 11.0) > 0.01)
+            sb.Append("font-size:").Append((font.SizePoints / 11.0 * 0.8).ToString("0.##", CultureInfo.InvariantCulture)).Append("rem;");
 
         if (fill is { PatternType: not FillPattern.None, ForegroundColor: { } bg })
             sb.Append("background-color:").Append(XlsxColor.ToHex(bg)).Append(';');
@@ -203,18 +204,16 @@ internal static class SheetGridDisplay
     public static (double Width, double Height) DrawingSize(Worksheet sheet, WorksheetDrawing drawing)
     {
         var anchor = drawing.Anchor;
-        if (anchor.AnchorType == DrawingAnchorType.TwoCell)
-        {
-            var (left, top) = CellOrigin(sheet, anchor.From.Row, anchor.From.Column);
-            left += anchor.FromOffsetX.Value / EmusPerPixel;
-            top += anchor.FromOffsetY.Value / EmusPerPixel;
-            var (toLeft, toTop) = CellOrigin(sheet, anchor.To.Row, anchor.To.Column);
-            toLeft += anchor.ToOffsetX.Value / EmusPerPixel;
-            toTop += anchor.ToOffsetY.Value / EmusPerPixel;
-            return (Math.Max(20, toLeft - left), Math.Max(20, toTop - top));
-        }
+        if (anchor.AnchorType != DrawingAnchorType.TwoCell)
+            return (anchor.Width.Value / EmusPerPixel, anchor.Height.Value / EmusPerPixel);
 
-        return (anchor.Width.Value / EmusPerPixel, anchor.Height.Value / EmusPerPixel);
+        var (left, top) = CellOrigin(sheet, anchor.From.Row, anchor.From.Column);
+        left += anchor.FromOffsetX.Value / EmusPerPixel;
+        top += anchor.FromOffsetY.Value / EmusPerPixel;
+        var (toLeft, toTop) = CellOrigin(sheet, anchor.To.Row, anchor.To.Column);
+        toLeft += anchor.ToOffsetX.Value / EmusPerPixel;
+        toTop += anchor.ToOffsetY.Value / EmusPerPixel;
+        return (Math.Max(20, toLeft - left), Math.Max(20, toTop - top));
     }
 
     public static string DrawingClass(ChartDrawing chart, bool isSelected) =>

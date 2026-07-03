@@ -1,5 +1,3 @@
-using Unchained.Drawing.Text;
-
 namespace Unchained.Drawing.Text.Tests;
 
 /// <summary>

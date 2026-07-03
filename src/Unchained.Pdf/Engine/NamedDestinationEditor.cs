@@ -45,39 +45,43 @@ public sealed class NamedDestinationEditor : INamedDestinationEditor
         );
         var catDict = (PdfDictionary)catalogObj.Value;
 
-        var finalObjects = MutationHelper.ModifyCatalog(adapter, existing, catEntries =>
-        {
-            // Read existing /Names /Dests flat name list, then add/remove our entry.
-            var existingDests = ReadFlatDests(catDict, adapter.Core);
-            if (pageNumber <= 0)
-                existingDests.Remove(name);
-            else if (pageRef is not null)
-                existingDests[name] = new PdfArray([pageRef, PdfName.Fit]);
-
-            // Rebuild /Names /Dests as a flat name dict (simple structure).
-            var namesEntries = new Dictionary<string, PdfObject>();
-            if (existingDests.Count > 0)
+        var finalObjects = MutationHelper.ModifyCatalog(
+            adapter,
+            existing,
+            catEntries =>
             {
-                var namesList = new List<PdfObject>();
-                foreach (var (k, v) in existingDests.OrderBy(static kvp => kvp.Key, StringComparer.Ordinal))
+                // Read existing /Names /Dests flat name list, then add/remove our entry.
+                var existingDests = ReadFlatDests(catDict, adapter.Core);
+                if (pageNumber <= 0)
+                    existingDests.Remove(name);
+                else if (pageRef is not null)
+                    existingDests[name] = new PdfArray([pageRef, PdfName.Fit]);
+
+                // Rebuild /Names /Dests as a flat name dict (simple structure).
+                var namesEntries = new Dictionary<string, PdfObject>();
+                if (existingDests.Count > 0)
                 {
-                    namesList.Add(PdfString.FromLatin1(k));
-                    namesList.Add(v);
+                    var namesList = new List<PdfObject>();
+                    foreach (var (k, v) in existingDests.OrderBy(static kvp => kvp.Key, StringComparer.Ordinal))
+                    {
+                        namesList.Add(PdfString.FromLatin1(k));
+                        namesList.Add(v);
+                    }
+
+                    namesEntries[PdfName.Dests.Value] = new PdfDictionary(
+                        new Dictionary<string, PdfObject>
+                        {
+                            [PdfName.Names.Value] = new PdfArray(namesList.ToArray())
+                        }
+                    );
                 }
 
-                namesEntries[PdfName.Dests.Value] = new PdfDictionary(
-                    new Dictionary<string, PdfObject>
-                    {
-                        [PdfName.Names.Value] = new PdfArray(namesList.ToArray())
-                    }
-                );
+                if (namesEntries.Count > 0)
+                    catEntries[PdfName.Names.Value] = new PdfDictionary(namesEntries);
+                else
+                    catEntries.Remove(PdfName.Names.Value);
             }
-
-            if (namesEntries.Count > 0)
-                catEntries[PdfName.Names.Value] = new PdfDictionary(namesEntries);
-            else
-                catEntries.Remove(PdfName.Names.Value);
-        });
+        );
 
         MutationHelper.SerializeAndReplace(adapter, finalObjects);
     }

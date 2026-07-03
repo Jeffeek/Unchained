@@ -4,8 +4,8 @@ namespace Unchained.Xlsx.Extensions.Highcharts.Models;
 
 /// <summary>
 ///     Root-level Highcharts configuration object. Serialises to camelCase JSON
-///     via <see cref="JsonSerializerOptions"/> with <see cref="JsonNamingPolicy.CamelCase"/>
-///     and <see cref="JsonSerializerOptions.IgnoreNullValues"/>.
+///     via <see cref="JsonSerializerOptions" /> with <see cref="JsonNamingPolicy.CamelCase" />
+///     and <see cref="JsonSerializerOptions.IgnoreNullValues" />.
 /// </summary>
 public class HighchartsOptions
 {

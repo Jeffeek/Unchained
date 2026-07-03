@@ -14,8 +14,6 @@ internal static partial class FormulaShifter
 {
     public enum Axis { Row, Column }
 
-    private sealed record ParsedCellRef(bool ColAbsolute, int Column, bool RowAbsolute, int Row);
-
     // Matches an optional sheet qualifier we must skip over, then a cell reference with optional
     // $ markers. We deliberately avoid matching references preceded by '!' handling here and instead
     // shift every bare A1 token; cross-sheet shifting is out of scope for v0.1.0.
@@ -184,4 +182,6 @@ internal static partial class FormulaShifter
 
         return result.ToString();
     }
+
+    private sealed record ParsedCellRef(bool ColAbsolute, int Column, bool RowAbsolute, int Row);
 }

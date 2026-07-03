@@ -4,7 +4,7 @@ using Shouldly;
 using Unchained.Pdf.Core;
 using Unchained.Pdf.Models;
 using Unchained.Pdf.Rendering.Tests.Helpers;
-using Unchained.Pdf.Tests.Helpers;
+using Unchained.Pdf.Tests.Shared;
 using Xunit;
 using Buffer = HarfBuzzSharp.Buffer;
 

@@ -1,7 +1,7 @@
 using Bunit;
+using MudBlazor;
 using Unchained.Ooxml.Charts;
 using Unchained.Ooxml.Drawing;
-using MudBlazor;
 using Unchained.Studio.Components.Xlsx;
 using OoxmlChartType = Unchained.Ooxml.Charts.ChartType;
 
@@ -20,7 +20,7 @@ public sealed class ChartViewTests : MudTestContext
     [Fact]
     public void Render_BarChart_ChartReceivesCorrectData()
     {
-        var cut = Render<ChartView>(pb => pb.Add(static c => c.Model, Bar(OoxmlChartType.ColumnClustered)));
+        var cut = Render<ChartView>(static pb => pb.Add(static c => c.Model, Bar(OoxmlChartType.ColumnClustered)));
 
         var mudChart = cut.FindComponent<MudChart<double>>();
         var series = mudChart.Instance.ChartSeries;
@@ -32,7 +32,7 @@ public sealed class ChartViewTests : MudTestContext
     [Fact]
     public void Render_EmptySeries_NoCrash()
     {
-        var cut = Render<ChartView>(pb => pb.Add(static c => c.Model, new ChartModel { Type = OoxmlChartType.ColumnClustered, HasTitle = false }));
+        var cut = Render<ChartView>(static pb => pb.Add(static c => c.Model, new ChartModel { Type = OoxmlChartType.ColumnClustered, HasTitle = false }));
 
         cut.Markup.ShouldNotContain("preview unavailable");
     }

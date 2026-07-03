@@ -102,13 +102,14 @@ public class DrawingTests
         using var document = XlsxFixtures.WithSheets("Data");
         var sheet = document.Sheets[0];
         for (var r = 1; r <= 6; r++)
-            sheet.SetValue(r, 1, (double)r);
+            sheet.SetValue(r, 1, r);
 
         var chart = sheet.AddChart(
-            ChartType.Line,
-            CellRange.FromA1("A1:A6"),
-            DrawingAnchor.OneCell(CellReference.FromA1("D1"))
-        ).Chart;
+                ChartType.Line,
+                CellRange.FromA1("A1:A6"),
+                DrawingAnchor.OneCell(CellReference.FromA1("D1"))
+            )
+            .Chart;
 
         // No category column → no categories; the single column is plotted directly.
         chart.Data.Categories.ShouldBeEmpty();
@@ -127,10 +128,11 @@ public class DrawingTests
         sheet.SetValue(3, 1, 20.0);
 
         var chart = sheet.AddChart(
-            ChartType.ColumnClustered,
-            CellRange.FromA1("A1:A3"),
-            DrawingAnchor.OneCell(CellReference.FromA1("D1"))
-        ).Chart;
+                ChartType.ColumnClustered,
+                CellRange.FromA1("A1:A3"),
+                DrawingAnchor.OneCell(CellReference.FromA1("D1"))
+            )
+            .Chart;
 
         chart.Data.Series.Count.ShouldBe(1);
         chart.Data.Series[0].Name.ShouldBe("Revenue");
@@ -148,10 +150,11 @@ public class DrawingTests
         sheet.SetValue(2, 2, 200.0);
 
         var chart = sheet.AddChart(
-            ChartType.ColumnClustered,
-            CellRange.FromA1("A1:B2"),
-            DrawingAnchor.OneCell(CellReference.FromA1("D1"))
-        ).Chart;
+                ChartType.ColumnClustered,
+                CellRange.FromA1("A1:B2"),
+                DrawingAnchor.OneCell(CellReference.FromA1("D1"))
+            )
+            .Chart;
 
         // First series cell (B1) is numeric → treated as data, not a header.
         chart.Data.Categories.ShouldBe(["Jan", "Feb"]);

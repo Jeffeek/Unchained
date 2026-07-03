@@ -1,3 +1,7 @@
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+@inject PresentationProcessor Processor
+@inject IJSRuntime JS
 @using System.Text
 @using Unchained.Ooxml
 @using Unchained.Pptx.Engine
@@ -5,10 +9,6 @@
 @using Unchained.Pptx.Models.Shapes
 @using Unchained.Pptx.Shapes
 @using Unchained.Pptx.Slides
-@inject IDialogService Dialogs
-@inject ISnackbar Snackbar
-@inject PresentationProcessor Processor
-@inject IJSRuntime JS
 @implements IAsyncDisposable
 
 <div class="playboard-container">
@@ -88,7 +88,8 @@
                                     <div class="@($"playboard-handle playboard-handle--{handle.Kind.ToString().ToLower()}")"
                                          style="@HandleStyle(handle, sel)"
                                          @onpointerdown="e => OnHandlePointerDown(handle, e)"
-                                         @onpointerdown:stopPropagation="true"></div>
+                                         @onpointerdown:stopPropagation="true">
+                                    </div>
                                 }
                             </div>
                         }
@@ -103,7 +104,8 @@
                 <div class="playboard-capture"
                      @onpointermove="OnPointerMove"
                      @onpointerup="OnPointerUp"
-                     @onpointerleave="OnPointerUp"></div>
+                     @onpointerleave="OnPointerUp">
+                </div>
             }
         </div>
 
@@ -240,7 +242,10 @@
         {
             // ReSharper disable once EmptyGeneralCatchClause
             try { await JS.InvokeVoidAsync("unchainedStudio.detachShapePicker", _pickerHost); }
-            catch { /* circuit already torn down — nothing to detach */ }
+            catch
+            {
+                /* circuit already torn down — nothing to detach */
+            }
         }
 
         _selfRef?.Dispose();
@@ -327,7 +332,7 @@
     private const double DragThresholdPx = 3.0;
 
     // Primary-button press on a shape selects it and arms a potential move-drag.
-    private void OnShapePointerDown(Shape shape, PointerEventArgs e)
+    private void OnShapePointerDown(Shape shape, MouseEventArgs e)
     {
         if (e.Button != 0) return;
 
@@ -344,7 +349,7 @@
     // capture layer is shown immediately — that way dragging a handle outward, away from the
     // shape body, is still tracked. (pointerdown:stopPropagation in markup keeps this from also
     // arming a move-drag on the shape body.)
-    private void OnHandlePointerDown(ResizeHandle handle, PointerEventArgs e)
+    private void OnHandlePointerDown(ResizeHandle handle, MouseEventArgs e)
     {
         if (SelectedShape is null || e.Button != 0) return;
 
@@ -386,12 +391,10 @@
         var dx = Emu.FromPixels(dxPx, 96);
         var dy = Emu.FromPixels(dyPx, 96);
 
-        if (State.IsDragging && State.DragOrigPos is { } origin)
+        // ReSharper disable once ConvertIfStatementToSwitchStatement
+        if (State is { IsDragging: true, DragOrigPos: { } origin })
             (SelectedShape.X, SelectedShape.Y) = (origin.OriginalX + dx, origin.OriginalY + dy);
-        else if (State.IsResizing
-                 && State.ActiveHandle is { } handle
-                 && State.DragOrigPos is { } pos
-                 && State.DragOrigSize is { } size)
+        else if (State is { IsResizing: true, ActiveHandle: { } handle, DragOrigPos: { } pos, DragOrigSize: { } size })
             ApplyResize(handle.Kind, pos, size, dx, dy);
 
         StateHasChanged();
@@ -428,7 +431,8 @@
         (Emu OriginalX, Emu OriginalY) pos,
         (Emu OrigWidth, Emu OrigHeight) size,
         Emu dx,
-        Emu dy)
+        Emu dy
+    )
     {
         if (SelectedShape is null) return;
 
@@ -638,7 +642,6 @@
         {
             { nameof(TransitionsDialog.Slide), Slide },
             { nameof(TransitionsDialog.OnChanged), (Action)State.InvokeDirty } // dialog's OnChanged is an Action
-
         };
         return Dialogs.ShowAsync<TransitionsDialog>("Slide Transitions", parameters, Small());
     }

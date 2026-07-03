@@ -3,7 +3,7 @@ using Unchained.Ooxml;
 using Unchained.Ooxml.Drawing;
 using Unchained.Pptx.Models.Shapes;
 using Unchained.Pptx.Shapes;
-using Unchained.Pptx.Tests.Helpers;
+using Unchained.Pptx.Tests.Shared;
 using Xunit;
 
 namespace Unchained.Pptx.Tests.IntegrationTests;
@@ -53,7 +53,7 @@ public sealed class ShapeEffectsTests : PptxTestBase
         s.Effects.OuterShadow.ShouldNotBeNull();
         s.Effects.OuterShadow.BlurRadius.Value.ShouldBe(Emu.FromPoints(4).Value);
         s.Effects.OuterShadow.Distance.Value.ShouldBe(Emu.FromPoints(3).Value);
-        s.Effects.OuterShadow.DirectionDegrees.ShouldBe(45, tolerance: 0.1);
+        s.Effects.OuterShadow.DirectionDegrees.ShouldBe(45, 0.1);
     }
 
     [Fact]
@@ -78,7 +78,7 @@ public sealed class ShapeEffectsTests : PptxTestBase
         s.Effects.Glow.ShouldNotBeNull();
         s.Effects.Glow.Radius.Value.ShouldBe(Emu.FromPoints(6).Value);
         s.Effects.Reflection.ShouldNotBeNull();
-        s.Effects.Reflection.StartOpacityPercent.ShouldBe(60, tolerance: 0.1);
+        s.Effects.Reflection.StartOpacityPercent.ShouldBe(60, 0.1);
         s.Effects.SoftEdge.ShouldNotBeNull();
         s.Effects.SoftEdge.Radius.Value.ShouldBe(Emu.FromPoints(5).Value);
     }

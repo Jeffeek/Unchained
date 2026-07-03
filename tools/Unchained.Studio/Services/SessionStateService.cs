@@ -16,9 +16,9 @@ public sealed class SessionStateService(
     private PptxSessionState? _pptx;
     private XlsxSessionState? _xlsx;
 
-    public PdfSessionState? Pdf => _pdf;
-    public PptxSessionState? Pptx => _pptx;
-    public XlsxSessionState? Xlsx => _xlsx;
+    internal PdfSessionState? Pdf => _pdf;
+    internal PptxSessionState? Pptx => _pptx;
+    internal XlsxSessionState? Xlsx => _xlsx;
 
     public async ValueTask DisposeAsync()
     {
@@ -27,14 +27,14 @@ public sealed class SessionStateService(
         await CloseSessionAsync(ref _xlsx).ConfigureAwait(false);
     }
 
-    private static Task CloseSessionAsync<T>(ref T? state) where T : IAsyncDisposable
+    private static Task CloseSessionAsync<T>(ref T? state)
+        where T : IAsyncDisposable
     {
         var old = Interlocked.Exchange(ref state, default!);
-        if (old is not null) return old.DisposeAsync().AsTask();
-        return Task.CompletedTask;
+        return old is not null ? old.DisposeAsync().AsTask() : Task.CompletedTask;
     }
 
-    public async Task LoadPdfAsync(
+    internal async Task LoadPdfAsync(
         byte[] bytes,
         string fileName,
         CancellationToken ct = default

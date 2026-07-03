@@ -1,7 +1,7 @@
 using Unchained.Pptx.Core;
 using Unchained.Pptx.Engine;
 
-namespace Unchained.Pptx.Tests.Helpers;
+namespace Unchained.Pptx.Tests.Shared;
 
 /// <summary>
 ///     In-memory PPTX builders — no files required for unit or most integration tests.

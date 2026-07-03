@@ -1,11 +1,10 @@
-using System;
 using Unchained.Studio.Studio.Xlsx;
 using Unchained.Xlsx.Engine;
 
 namespace Unchained.Studio.Tests.Helpers;
 
 /// <summary>
-///     Verifies that the hand-authored <see cref="FormulaCatalog"/> stays in sync
+///     Verifies that the hand-authored <see cref="FormulaCatalog" /> stays in sync
 ///     with the in-engine evaluator. If a function is added to <c>FormulaFunctions</c>
 ///     but forgotten in the catalog, this test will fail.
 /// </summary>
@@ -18,11 +17,10 @@ public sealed class FormulaCatalogSyncTests
         var doc = processor.CreateBlank("Sheet1");
         var sheet = doc.Sheets[0];
 
-        foreach (var fn in FormulaCatalog.All)
+        foreach (var formula in from fn in FormulaCatalog.All
+                                let args = ExtractArgCount(fn.Signature)
+                                select $"={fn.Name}(1{(args > 0 ? $",{string.Join(",", Enumerable.Repeat(1, args))}" : "")})")
         {
-            var args = ExtractArgCount(fn.Signature);
-            var formula = $"={fn.Name}(1{(args > 0 ? $",{string.Join(",", Enumerable.Repeat(1, args))}" : "")})";
-
             try
             {
                 var result = SpreadsheetDocument.EvaluateFormula(sheet, formula);
@@ -46,8 +44,8 @@ public sealed class FormulaCatalogSyncTests
         var paren = signature.IndexOf('(');
         var close = signature.LastIndexOf(')');
         if (paren < 0 || close < 0) return 0;
+
         var body = signature.Substring(paren + 1, close - paren - 1);
-        if (string.IsNullOrWhiteSpace(body)) return 0;
-        return body.Split(',').Length;
+        return string.IsNullOrWhiteSpace(body) ? 0 : body.Split(',').Length;
     }
 }

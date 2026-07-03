@@ -6,7 +6,7 @@ using Unchained.Pptx.Models.Shapes;
 using Unchained.Pptx.Parsing;
 using Unchained.Pptx.Shapes;
 using Unchained.Pptx.Slides;
-using Unchained.Pptx.Tests.Helpers;
+using Unchained.Pptx.Tests.Shared;
 using Unchained.Pptx.Writing;
 using Xunit;
 

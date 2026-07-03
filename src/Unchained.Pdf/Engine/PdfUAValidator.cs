@@ -426,11 +426,8 @@ internal static class PdfUAValidator
             var pageHasMarkedContent = false;
             var pageHasContent = false;
 
-            foreach (var contentRef in contentStreams)
+            foreach (var streamObj in contentStreams.Select(core.ResolveStream).OfType<PdfStream>())
             {
-                var streamObj = core.ResolveStream(contentRef);
-                if (streamObj is null) continue;
-
                 try
                 {
                     var decoded = StreamFilters.Decode(streamObj);

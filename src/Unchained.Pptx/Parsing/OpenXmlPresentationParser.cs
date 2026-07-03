@@ -38,6 +38,8 @@ namespace Unchained.Pptx.Parsing;
 /// </remarks>
 internal static class OpenXmlPresentationParser
 {
+    private const string DecorativeExtensionUri = "{C183D7F6-B498-43B3-948B-1728B52AA6E4}";
+
     public static ParsedPresentation Parse(byte[] data)
     {
         ArgumentNullException.ThrowIfNull(data);
@@ -560,8 +562,6 @@ internal static class OpenXmlPresentationParser
         shape.IsHidden = nv.Hidden?.Value ?? false;
         shape.IsDecorative = HasDecorativeExtension(nv);
     }
-
-    private const string DecorativeExtensionUri = "{C183D7F6-B498-43B3-948B-1728B52AA6E4}";
 
     private static bool HasDecorativeExtension(OpenXmlElement nv)
     {

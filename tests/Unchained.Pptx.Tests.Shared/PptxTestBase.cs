@@ -1,6 +1,6 @@
 using Unchained.Pptx.Engine;
 
-namespace Unchained.Pptx.Tests.Helpers;
+namespace Unchained.Pptx.Tests.Shared;
 
 /// <summary>Base class for all Unchained.Pptx tests. Provides a shared processor instance.</summary>
 public abstract class PptxTestBase : IDisposable

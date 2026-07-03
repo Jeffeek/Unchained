@@ -3,17 +3,15 @@ using Unchained.Studio.Models;
 namespace Unchained.Studio.Services;
 
 /// <summary>
-/// Base class for document session state.
-/// Eliminates the duplicated save→reload→rebuild-tree→raise-Refreshed cycle across Pdf/Pptx/Xlsx.
-///
-/// Subclasses implement:
-///   - <see cref="BuildTree"/> — tree construction for the document type
-///   - <see cref="Dispose"/> — document disposal (usually just DisposeAsync)
-///
-/// The base class owns:
-///   - <see cref="Document"/> / <see cref="CurrentBytes"/> / <see cref="Tree"/> lifecycle
-///   - <see cref="RefreshAsync"/> — canonicalise by serialising + reloading
-///   - <see cref="MarkDirty"/> — flags dirty, rebuilds tree, raises Refreshed
+///     Base class for document session state.
+///     Eliminates the duplicated save→reload→rebuild-tree→raise-Refreshed cycle across Pdf/Pptx/Xlsx.
+///     Subclasses implement:
+///     - <see cref="BuildTree" /> — tree construction for the document type
+///     - <see cref="Dispose" /> — document disposal (usually just DisposeAsync)
+///     The base class owns:
+///     - <see cref="Document" /> / <see cref="CurrentBytes" /> / <see cref="Tree" /> lifecycle
+///     - <see cref="RefreshAsync" /> — canonicalise by serialising + reloading
+///     - <see cref="MarkDirty" /> — flags dirty, rebuilds tree, raises Refreshed
 /// </summary>
 public abstract class DocumentSessionBase<TDocument, TProcessor> : IAsyncDisposable
     where TDocument : class
@@ -25,7 +23,8 @@ public abstract class DocumentSessionBase<TDocument, TProcessor> : IAsyncDisposa
         string fileName,
         byte[] bytes,
         TDocument document,
-        TProcessor processor)
+        TProcessor processor
+    )
     {
         FileName = fileName;
         CurrentBytes = bytes;
@@ -50,6 +49,15 @@ public abstract class DocumentSessionBase<TDocument, TProcessor> : IAsyncDisposa
 
     public bool IsDirty { get; protected set; }
 
+    public virtual ValueTask DisposeAsync()
+    {
+        if (_disposed)
+            return ValueTask.CompletedTask;
+
+        _disposed = true;
+        return Dispose();
+    }
+
     /// <summary>
     ///     Raised after <see cref="RefreshAsync" />, <see cref="MarkDirty" />,
     ///     or <see cref="RebuildTree" /> completes so the UI can re-render.
@@ -58,14 +66,6 @@ public abstract class DocumentSessionBase<TDocument, TProcessor> : IAsyncDisposa
 
     /// <summary>Raises the Refreshed event.</summary>
     protected virtual void RaiseRefreshed() => Refreshed?.Invoke();
-
-    public virtual ValueTask DisposeAsync()
-    {
-        if (_disposed)
-            return ValueTask.CompletedTask;
-        _disposed = true;
-        return Dispose();
-    }
 
     /// <summary>Serialise the live document to bytes without reloading.</summary>
     protected abstract Task<byte[]> SerializeAsync(CancellationToken ct = default);
@@ -115,9 +115,7 @@ public abstract class DocumentSessionBase<TDocument, TProcessor> : IAsyncDisposa
     ///     Called inside <see cref="RefreshAsync" /> after the document is reloaded but before the
     ///     tree is rebuilt, so subclasses can reconcile derived state (e.g. clamp an active-sheet index).
     /// </summary>
-    protected virtual void OnReloaded()
-    {
-    }
+    protected virtual void OnReloaded() { }
 
     /// <summary>Constructs the navigable tree for the current document.</summary>
     protected abstract TreeNode BuildTree(TDocument document, string fileName);

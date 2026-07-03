@@ -1,8 +1,8 @@
 using System.Xml.Linq;
 using Unchained.Ooxml.Xml;
 using Unchained.Pptx.Animations;
-using Unchained.Pptx.Writing;
 using Unchained.Pptx.Core.Xml;
+using Unchained.Pptx.Writing;
 
 namespace Unchained.Pptx.Parsing;
 

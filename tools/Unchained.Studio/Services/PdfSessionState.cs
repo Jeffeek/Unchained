@@ -12,9 +12,7 @@ public sealed class PdfSessionState : DocumentSessionBase<IPdfDocument, Document
         IPdfDocument document,
         byte[] bytes,
         string fileName
-    ) : base(fileName, bytes, document, processor)
-    {
-    }
+    ) : base(fileName, bytes, document, processor) { }
 
     public int CurrentPage { get; set; } = 1;
 

@@ -7,32 +7,33 @@ using Unchained.Xlsx.Models.Drawings;
 namespace Unchained.Studio.Components.Xlsx;
 
 /// <summary>
-/// Drawing overlay: selection, drag, resize, context-menu.
-/// Holds internal drawing state; exposes callbacks for side effects.
+///     Drawing overlay: selection, drag, resize, context-menu.
+///     Holds internal drawing state; exposes callbacks for side effects.
 /// </summary>
 public sealed partial class SheetGrid
 {
     private const double EmusPerPixel = 9525.0; // 914400 EMU per inch / 96 dpi
+    private object? _contextMenuTarget;         // null = grid, ChartDrawing = chart
+    private bool _contextMenuVisible;
 
-    // Drawing selection + drag/resize.
-    private WorksheetDrawing? _selectedDrawing;
+    // Context menu.
+    private double _contextMenuX;
+    private double _contextMenuY;
     private WorksheetDrawing? _dragChart;
-    private double _dragStartX;
-    private double _dragStartY;
     private Emu _dragOffsetX = Emu.Zero;
     private Emu _dragOffsetY = Emu.Zero;
+    private double _dragStartX;
+    private double _dragStartY;
     private WorksheetDrawing? _resizeChart;
     private DrawingResizeDir _resizeDirection;
     private double _resizeStartX;
     private double _resizeStartY;
 
-    // Context menu.
-    private double _contextMenuX;
-    private double _contextMenuY;
-    private bool _contextMenuVisible;
-    private object? _contextMenuTarget; // null = grid, ChartDrawing = chart
+    // Drawing selection + drag/resize.
+    private WorksheetDrawing? _selectedDrawing;
 
-    private enum DrawingResizeDir { TopLeft, TopRight, BottomLeft, BottomRight }
+    private bool HasChartMenu => _contextMenuTarget is ChartDrawing;
+    private bool HasImageMenu => _contextMenuTarget is PictureDrawing;
 
     private void DeselectDrawing() => _selectedDrawing = null;
 
@@ -87,8 +88,8 @@ public sealed partial class SheetGrid
             var deltaY = e.ClientY - _dragStartY;
 
             // Total offset in pixels from the anchor cell's top-left corner.
-            var totalX = _dragOffsetX.Value / EmusPerPixel + deltaX;
-            var totalY = _dragOffsetY.Value / EmusPerPixel + deltaY;
+            var totalX = (_dragOffsetX.Value / EmusPerPixel) + deltaX;
+            var totalY = (_dragOffsetY.Value / EmusPerPixel) + deltaY;
 
             // Walk columns to find the anchor cell.
             var col = anchor.From.Column;
@@ -96,7 +97,12 @@ public sealed partial class SheetGrid
             for (var c = anchor.From.Column; c <= Math.Max(col, Sheet.Columns.Count); c++)
             {
                 var cw = SheetGridDisplay.ColumnWidthPx(Sheet, c);
-                if (totalX < running + cw) { col = c; break; }
+                if (totalX < running + cw)
+                {
+                    col = c;
+                    break;
+                }
+
                 running += cw;
             }
 
@@ -106,7 +112,12 @@ public sealed partial class SheetGrid
             for (var r = anchor.From.Row; r <= Math.Max(row, Sheet.Rows.Count); r++)
             {
                 var rh = SheetGridDisplay.RowHeightPx(Sheet, r);
-                if (totalY < running + rh) { row = r; break; }
+                if (totalY < running + rh)
+                {
+                    row = r;
+                    break;
+                }
+
                 running += rh;
             }
 
@@ -124,28 +135,28 @@ public sealed partial class SheetGrid
             return;
 
         var anchor = _resizeChart.Anchor;
-        var minW = 100.0;
-        var minH = 60.0;
+        const double minW = 100.0;
+        const double minH = 60.0;
 
-        if (anchor.AnchorType == DrawingAnchorType.OneCell)
+        if (anchor.AnchorType != DrawingAnchorType.OneCell) return;
+
+        var w = (anchor.Width.Value / EmusPerPixel) +
+                (_resizeDirection is DrawingResizeDir.TopLeft or DrawingResizeDir.BottomLeft ? -deltaX : deltaX);
+        var h = (anchor.Height.Value / EmusPerPixel) +
+                (_resizeDirection is DrawingResizeDir.TopLeft or DrawingResizeDir.TopRight ? -deltaY : deltaY);
+
+        if (w >= minW)
         {
-            var w = anchor.Width.Value / EmusPerPixel + (_resizeDirection == DrawingResizeDir.TopLeft || _resizeDirection == DrawingResizeDir.BottomLeft ? -deltaX : deltaX);
-            var h = anchor.Height.Value / EmusPerPixel + (_resizeDirection == DrawingResizeDir.TopLeft || _resizeDirection == DrawingResizeDir.TopRight ? -deltaY : deltaY);
-
-            if (w >= minW)
-            {
-                anchor.Width = Emu.FromPixels(w, 96);
-                if (_resizeDirection == DrawingResizeDir.TopLeft || _resizeDirection == DrawingResizeDir.BottomLeft)
-                    anchor.FromOffsetX = Emu.FromPixels(deltaX, 96);
-            }
-
-            if (h >= minH)
-            {
-                anchor.Height = Emu.FromPixels(h, 96);
-                if (_resizeDirection == DrawingResizeDir.TopLeft || _resizeDirection == DrawingResizeDir.TopRight)
-                    anchor.FromOffsetY = Emu.FromPixels(deltaY, 96);
-            }
+            anchor.Width = Emu.FromPixels(w, 96);
+            if (_resizeDirection is DrawingResizeDir.TopLeft or DrawingResizeDir.BottomLeft)
+                anchor.FromOffsetX = Emu.FromPixels(deltaX, 96);
         }
+
+        if (!(h >= minH)) return;
+
+        anchor.Height = Emu.FromPixels(h, 96);
+        if (_resizeDirection is DrawingResizeDir.TopLeft or DrawingResizeDir.TopRight)
+            anchor.FromOffsetY = Emu.FromPixels(deltaY, 96);
     }
 
     private void StartResizeDrawing(WorksheetDrawing drawing, MouseEventArgs e, DrawingResizeDir direction)
@@ -191,9 +202,6 @@ public sealed partial class SheetGrid
 
     private void CloseContextMenu() => _contextMenuVisible = false;
 
-    private bool HasChartMenu => _contextMenuTarget is ChartDrawing;
-    private bool HasImageMenu => _contextMenuTarget is PictureDrawing;
-
     // ── Drawing click on empty area ────────────────────────────────────────────
 
     private void OnScrollAreaClick()
@@ -202,5 +210,5 @@ public sealed partial class SheetGrid
         CloseContextMenu();
     }
 
-    private Task OnChartClick(ChartDrawing chart) => ChartSelected.InvokeAsync(chart);
+    private enum DrawingResizeDir { TopLeft, TopRight, BottomLeft, BottomRight }
 }

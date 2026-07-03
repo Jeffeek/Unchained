@@ -1,28 +1,26 @@
 using Microsoft.AspNetCore.Components.Web;
-using Unchained.Xlsx.Worksheets;
 
 namespace Unchained.Studio.Components.Xlsx;
 
 /// <summary>
-/// Column/row resize for SheetGrid.
-/// Holds internal resize state; exposes callbacks for side effects.
+///     Column/row resize for SheetGrid.
+///     Holds internal resize state; exposes callbacks for side effects.
 /// </summary>
 public sealed partial class SheetGrid
 {
+    private const double PixelsPerChar = 7.0;
+    private const double PixelsPerPoint = 96.0 / 72.0;
     // Resize drag state.
     private int _resizeCol = -1;
     private int _resizeRow = -1;
     private double _resizeStartClient;
     private double _resizeStartSize;
 
-    private const double PixelsPerChar = 7.0;
-    private const double PixelsPerPoint = 96.0 / 72.0;
-
     // ── Column / row resize ──────────────────────────────────────────────────
 
     /// <summary>
-    /// Applies an in-progress column or row header resize from the grid's mousemove.
-    /// Returns <see langword="true" /> if a resize was active and handled.
+    ///     Applies an in-progress column or row header resize from the grid's mousemove.
+    ///     Returns <see langword="true" /> if a resize was active and handled.
     /// </summary>
     private bool TryApplyAxisResize(MouseEventArgs e)
     {
@@ -34,15 +32,12 @@ public sealed partial class SheetGrid
             return true;
         }
 
-        if (_resizeRow != -1)
-        {
-            var deltaPoints = (e.ClientY - _resizeStartClient) / PixelsPerPoint;
-            var newHeight = Math.Max(1, _resizeStartSize + deltaPoints);
-            Sheet.SetRowHeight(_resizeRow, Math.Round(newHeight, 1));
-            return true;
-        }
+        if (_resizeRow == -1) return false;
 
-        return false;
+        var deltaPoints = (e.ClientY - _resizeStartClient) / PixelsPerPoint;
+        var newHeight = Math.Max(1, _resizeStartSize + deltaPoints);
+        Sheet.SetRowHeight(_resizeRow, Math.Round(newHeight, 1));
+        return true;
     }
 
     private void StartColResize(int col, MouseEventArgs e)

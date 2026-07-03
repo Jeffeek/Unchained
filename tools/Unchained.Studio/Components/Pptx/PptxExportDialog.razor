@@ -232,9 +232,7 @@
         var options = new SvgSaveOptions { IncludeHiddenSlides = _includeHidden };
         var slides = await Processor.ExportAsSvgAsync(Document, options);
 
-        var entries = new List<(string Path, byte[] Data)>();
-        for (var i = 0; i < slides.Length; i++)
-            entries.Add(($"{BaseName}-slide{i + 1}.svg", slides[i]));
+        var entries = slides.Select((t, i) => ($"{BaseName}-slide{i + 1}.svg", t)).ToList();
 
         var zip = ZipBuilder.Build(entries);
         await Exporter.TriggerDownloadAsync(zip, $"{BaseName}-svg.zip", "application/zip");

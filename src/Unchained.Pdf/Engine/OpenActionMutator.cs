@@ -40,10 +40,13 @@ internal static class OpenActionMutator
             }
         );
 
-        MutationHelper.ApplyCatalogMutation(adapter, entries =>
-        {
-            entries[PdfName.OpenAction.Value] = action;
-        });
+        MutationHelper.ApplyCatalogMutation(
+            adapter,
+            entries =>
+            {
+                entries[PdfName.OpenAction.Value] = action;
+            }
+        );
     }
 
     internal static void SetOpenActionFromModel(PdfDocumentAdapter adapter, PdfOpenAction action)
@@ -56,10 +59,13 @@ internal static class OpenActionMutator
             _ => throw new ArgumentException($"Unknown PdfOpenAction type: {action.GetType().Name}")
         };
 
-        MutationHelper.ApplyCatalogMutation(adapter, entries =>
-        {
-            entries[PdfName.OpenAction.Value] = openAction;
-        });
+        MutationHelper.ApplyCatalogMutation(
+            adapter,
+            entries =>
+            {
+                entries[PdfName.OpenAction.Value] = openAction;
+            }
+        );
     }
 
     private static PdfDictionary BuildGoToAction(PdfDocumentCore core, int pageNumber)

@@ -6,10 +6,11 @@ using Unchained.Ooxml.Media;
 using Unchained.Pptx.Media;
 using Unchained.Pptx.Rendering.Engine;
 using Unchained.Pptx.Rendering.Models;
-using Unchained.Pptx.Tests.Helpers;
+using Unchained.Pptx.Rendering.Tests.Helpers;
+using Unchained.Pptx.Tests.Shared;
 using Xunit;
 
-namespace Unchained.Pptx.Tests.IntegrationTests;
+namespace Unchained.Pptx.Rendering.Tests.IntegrationTests;
 
 /// <summary>
 ///     Verifies that glyph bitmaps actually blit to the raster (the Windows-x64 SharpFont
@@ -17,19 +18,24 @@ namespace Unchained.Pptx.Tests.IntegrationTests;
 /// </summary>
 public sealed class GlyphRenderTests : PptxTestBase
 {
-    private static readonly MediaStore _testFontStore = CreateTestFontStore();
+    private static readonly MediaStore TestFontStore = CreateTestFontStore();
 
     private static MediaStore CreateTestFontStore()
     {
         var store = new MediaStore();
         var fontBytes = LoadTestFont();
         if (fontBytes.Length > 0)
-            store.AddFont(new EmbeddedFont
-            {
-                Typeface = "Arial",
-                Style = EmbeddedFontStyle.Regular,
-                Data = fontBytes
-            });
+        {
+            store.AddFont(
+                new EmbeddedFont
+                {
+                    Typeface = "Arial",
+                    Style = EmbeddedFontStyle.Regular,
+                    Data = fontBytes
+                }
+            );
+        }
+
         return store;
     }
 
@@ -58,7 +64,7 @@ public sealed class GlyphRenderTests : PptxTestBase
                 doc.Slides[0],
                 doc.SlideSize,
                 new RenderOptions { WidthPx = 640, HeightPx = 360 },
-                _testFontStore
+                TestFontStore
             );
 
             var darkPixels = CountDarkPixels(image.Data.ToArray(), 640, 360);

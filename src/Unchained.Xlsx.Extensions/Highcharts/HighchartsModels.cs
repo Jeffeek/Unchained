@@ -6,7 +6,7 @@ using Unchained.Xlsx.Extensions.Highcharts.Models;
 namespace Unchained.Xlsx.Extensions.Highcharts;
 
 /// <summary>
-///     Convenience extension for serialising <see cref="HighchartsOptions"/> to JSON.
+///     Convenience extension for serialising <see cref="HighchartsOptions" /> to JSON.
 /// </summary>
 public static class HighchartsJsonExtensions
 {

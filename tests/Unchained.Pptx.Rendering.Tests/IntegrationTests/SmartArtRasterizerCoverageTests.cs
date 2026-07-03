@@ -4,10 +4,10 @@ using Unchained.Pptx.Engine;
 using Unchained.Pptx.Rendering.Engine;
 using Unchained.Pptx.Rendering.Models;
 using Unchained.Pptx.Shapes;
-using Unchained.Pptx.Tests.Helpers;
+using Unchained.Pptx.Tests.Shared;
 using Xunit;
 
-namespace Unchained.Pptx.Tests.IntegrationTests;
+namespace Unchained.Pptx.Rendering.Tests.IntegrationTests;
 
 /// <summary>
 ///     Targeted branch coverage for <see cref="SlideRasterizer" />'s SmartArt layout dispatch and

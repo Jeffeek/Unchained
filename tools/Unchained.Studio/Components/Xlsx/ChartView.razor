@@ -86,7 +86,7 @@ else
             _pieLabels = _categories.Length > 0 ? _categories : Enumerable.Range(1, _pieData.Length).Select(static n => n.ToString()).ToArray();
 
             // Pie/donut need explicit pixel dimensions (Chart.js can't compute center/radius from percentages).
-            if (ChartSize.Width > 0 && ChartSize.Height > 0)
+            if (ChartSize is (> 0, > 0))
             {
                 _pieWidth = $"{ChartSize.Width:0}px";
                 _pieHeight = $"{ChartSize.Height:0}px";
@@ -106,11 +106,10 @@ else
             .ToList();
 
         // Cartesian charts need x-axis labels; auto-number them when the range had no category column.
-        if (_categories.Length == 0)
-        {
-            var pointCount = Model.Data.Series.Count > 0 ? Model.Data.Series.Max(static s => s.Values.Count) : 0;
-            _categories = Enumerable.Range(1, pointCount).Select(static n => n.ToString()).ToArray();
-        }
+        if (_categories.Length != 0) return;
+
+        var pointCount = Model.Data.Series.Count > 0 ? Model.Data.Series.Max(static s => s.Values.Count) : 0;
+        _categories = Enumerable.Range(1, pointCount).Select(static n => n.ToString()).ToArray();
     }
 
     private string[] BuildPalette()
@@ -123,9 +122,11 @@ else
         }
 
         // Pie/donut slices are coloured per category, not per series.
-        return _kind is not (MudChartType.Pie or MudChartType.Donut) || _categories.Length <= 1 ? palette : Enumerable.Range(0, _categories.Length)
-            .Select(static i => "#" + DefaultPalette[i % DefaultPalette.Length])
-            .ToArray();
+        return _kind is not (MudChartType.Pie or MudChartType.Donut) || _categories.Length <= 1
+            ? palette
+            : Enumerable.Range(0, _categories.Length)
+                .Select(static i => "#" + DefaultPalette[i % DefaultPalette.Length])
+                .ToArray();
     }
 
     private static string? SeriesHex(ChartSeries series) =>

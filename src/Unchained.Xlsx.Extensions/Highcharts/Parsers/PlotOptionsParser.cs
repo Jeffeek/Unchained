@@ -61,7 +61,8 @@ internal sealed class PlotOptionsParser : IChartSectionParser
                     States = baseOptions.States, DataLabels = baseOptions.DataLabels
                 }
                 : null,
-            Line = model.Type is ChartType.Line or ChartType.LineStacked or ChartType.LineFullStacked or ChartType.LineWithMarkers or ChartType.LineWithMarkersStacked or ChartType.LineWithMarkersFullStacked
+            Line = model.Type is ChartType.Line or ChartType.LineStacked or ChartType.LineFullStacked or ChartType.LineWithMarkers or ChartType.LineWithMarkersStacked
+                or ChartType.LineWithMarkersFullStacked
                 ? new PlotOptionsLine
                 {
                     Stacking = stacking,
@@ -90,7 +91,8 @@ internal sealed class PlotOptionsParser : IChartSectionParser
                     DataLabels = baseOptions.DataLabels
                 }
                 : null,
-            Scatter = model.Type is ChartType.ScatterWithMarkersOnly or ChartType.ScatterWithStraightLines or ChartType.ScatterWithSmoothLines or ChartType.ScatterWithStraightLinesAndMarkers or ChartType.ScatterWithSmoothLinesAndMarkers
+            Scatter = model.Type is ChartType.ScatterWithMarkersOnly or ChartType.ScatterWithStraightLines or ChartType.ScatterWithSmoothLines
+                or ChartType.ScatterWithStraightLinesAndMarkers or ChartType.ScatterWithSmoothLinesAndMarkers
                 ? new PlotOptionsScatter
                 {
                     Cursor = "pointer",

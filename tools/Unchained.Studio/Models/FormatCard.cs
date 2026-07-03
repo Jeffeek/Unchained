@@ -7,4 +7,3 @@ public sealed record FormatCard(
     bool Enabled,
     string Route
 );
-

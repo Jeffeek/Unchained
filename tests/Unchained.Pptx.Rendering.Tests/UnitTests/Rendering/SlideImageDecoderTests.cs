@@ -6,7 +6,7 @@ using Unchained.Ooxml.Media;
 using Unchained.Pptx.Rendering.Engine.Rasterizers;
 using Xunit;
 
-namespace Unchained.Pptx.Tests.UnitTests.Rendering;
+namespace Unchained.Pptx.Rendering.Tests.UnitTests.Rendering;
 
 /// <summary>
 ///     Branch coverage for <see cref="SlideImageDecoder.TryDecodeImageToRgb" /> across every format

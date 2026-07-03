@@ -1,5 +1,3 @@
-using Unchained.Drawing.Constants;
-
 namespace Unchained.Pdf;
 
 /// <summary>PDF specification constants (ISO 32000-1).</summary>

@@ -15,7 +15,7 @@ public class SeriesConfig
     /// <summary>Explicit RGB colour as <c>#RRGGBB</c>. Null = let the frontend theme decide.</summary>
     public string? Color { get; set; }
 
-    /// <summary>Data points (simple scalar values). <see langword="null"/> entries represent missing data.</summary>
+    /// <summary>Data points (simple scalar values). <see langword="null" /> entries represent missing data.</summary>
     public List<double?> Data { get; set; } = new();
 
     /// <summary>Advanced data points with per-point properties (colour, sliced, etc.).</summary>

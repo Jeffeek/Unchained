@@ -1,11 +1,6 @@
-@using Unchained.Ooxml.Charts
-@using Unchained.Ooxml.Drawing
 @using Unchained.Xlsx.Drawings
-@using Unchained.Xlsx.Worksheets
 @using Unchained.Xlsx.Extensions.Highcharts
 @using Unchained.Xlsx.Extensions.Highcharts.Models
-@using ChartType = Unchained.Ooxml.Charts.ChartType
-
 @inject IJSRuntime Js
 
 <MudDialog Style="min-width:640px; max-width:900px;">
@@ -17,7 +12,7 @@
     </TitleContent>
 
     <DialogContent>
-        @if (ChartDrawing is null || ChartDrawing.Chart.Data.Series.Count == 0)
+        @if (ChartDrawing.Chart.Data.Series.Count == 0)
         {
             <MudText Typo="Typo.caption" Color="Color.Warning" Class="pa-2">No data to visualize.</MudText>
         }
@@ -32,7 +27,7 @@
                         Copy JSON
                     </MudButton>
                 </div>
-                <div class="hc-dialog-chart" id="hc-chart-container" @ref="ChartContainerRef"></div>
+                <div class="hc-dialog-chart" id="hc-chart-container" @ref="@_chartContainerRef"></div>
             </div>
         }
 
@@ -47,7 +42,9 @@
     </DialogActions>
 </MudDialog>
 
+
 @code {
+
     [CascadingParameter]
     IMudDialogInstance MudDialog { get; set; } = null!;
 
@@ -57,24 +54,24 @@
     private HighchartsOptions _options = null!;
     private string _json = string.Empty;
     private string _baseType = string.Empty;
-    private ElementReference ChartContainerRef;
+    @* ReSharper disable once NotAccessedField.Local *@
+    private ElementReference _chartContainerRef;
     private bool _mounted;
     private string? _copyFeedback;
 
-    protected override async Task OnAfterRenderAsync(bool firstRender)
+    protected override Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender && !_mounted)
-        {
-            _mounted = true;
-            await RenderChartAsync();
-        }
+        if (!firstRender || _mounted) return Task.CompletedTask;
+
+        _mounted = true;
+        return RenderChartAsync();
     }
 
     protected override void OnInitialized()
     {
         var converter = new HighchartsConverter();
         _options = converter.Convert(ChartDrawing);
-        _baseType = _options.Chart.Type ?? "line";
+        _baseType = _options.Chart.Type;
         _json = _options.ToJson();
     }
 

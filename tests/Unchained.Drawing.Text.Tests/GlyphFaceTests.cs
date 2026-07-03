@@ -1,6 +1,4 @@
 using Shouldly;
-using Unchained.Drawing;
-using Unchained.Drawing.Text;
 using Unchained.Drawing.Text.Extensions;
 using Xunit;
 

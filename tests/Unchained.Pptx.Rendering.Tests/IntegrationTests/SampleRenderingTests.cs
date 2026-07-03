@@ -6,10 +6,10 @@ using Unchained.Pptx.Rendering.Engine;
 using Unchained.Pptx.Rendering.Models;
 using Unchained.Pptx.Shapes;
 using Unchained.Pptx.Slides;
-using Unchained.Pptx.Tests.Helpers;
+using Unchained.Pptx.Tests.Shared;
 using Xunit;
 
-namespace Unchained.Pptx.Tests.IntegrationTests;
+namespace Unchained.Pptx.Rendering.Tests.IntegrationTests;
 
 /// <summary>
 ///     Regression guard against "blank slide" rendering. For each real python-pptx sample, this

@@ -1,9 +1,9 @@
 using System.Runtime.InteropServices;
 using FreeTypeSharp;
 using HarfBuzzSharp;
+using Unchained.Drawing.Constants;
 using Buffer = HarfBuzzSharp.Buffer;
 using Face = HarfBuzzSharp.Face;
-using Unchained.Drawing.Constants;
 
 namespace Unchained.Drawing.Text;
 

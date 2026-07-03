@@ -1,32 +1,27 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
-using Unchained.Ooxml;
-using Unchained.Xlsx;
-using Unchained.Xlsx.Cell;
-using Unchained.Xlsx.Models;
 using Unchained.Xlsx.Models.Cell;
-using Unchained.Xlsx.Worksheets;
 
 namespace Unchained.Studio.Components.Xlsx;
 
 /// <summary>
-/// Selection, navigation, and cell editing for SheetGrid.
-/// Holds internal drag/edit state; exposes callbacks for side effects.
+///     Selection, navigation, and cell editing for SheetGrid.
+///     Holds internal drag/edit state; exposes callbacks for side effects.
 /// </summary>
 public sealed partial class SheetGrid
 {
+    private int _activeCol = 1;
+    private int _activeRow = 1;
+    private int _anchorCol = 1;
     // Selection: anchor (where selection started) + active (cursor). The rectangle between them is selected.
     private int _anchorRow = 1;
-    private int _anchorCol = 1;
-    private int _activeRow = 1;
-    private int _activeCol = 1;
     private bool _dragging;
+    private int _editCol = -1;
+    private ElementReference _editInput;
 
     private int _editRow = -1;
-    private int _editCol = -1;
     private string _editValue = string.Empty;
-    private ElementReference _editInput;
     private bool _focusPending;
 
     public CellRange Selection =>

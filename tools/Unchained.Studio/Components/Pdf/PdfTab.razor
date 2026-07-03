@@ -1,12 +1,12 @@
 @page "/pdf"
-@using System.Text
-@using Unchained.Pdf.Engine
-@using Unchained.Pdf.Models
-@using Unchained.Studio.Infrastructure
 @inject SessionStateService Session
 @inject FileExportService Exporter
 @inject IUserFeedback Feedback
 @inject IStudioDialogs Dialogs
+@using System.Text
+@using Unchained.Pdf.Engine
+@using Unchained.Pdf.Models
+@using Unchained.Studio.Infrastructure
 @implements IDisposable
 
 <div class="studio-tab">
@@ -199,18 +199,17 @@
 
     private BusyScope _busyScope = null!;
 
-    protected override void OnInitialized()
-    {
+    protected override void OnInitialized() =>
         // Wire BusyScope to local state so Begin()/Dispose() work transparently.
         _busyScope = new BusyScope(msg =>
-        {
-            _busyMessage = msg ?? string.Empty;
-            _busy = msg is not null;
-            // Explicit StateHasChanged so the overlay appears/disappears immediately
-            // without waiting for Blazor's automatic coalesced re-render.
-            StateHasChanged();
-        });
-    }
+            {
+                _busyMessage = msg ?? string.Empty;
+                _busy = msg is not null;
+                // Explicit StateHasChanged so the overlay appears/disappears immediately
+                // without waiting for Blazor's automatic coalesced re-render.
+                StateHasChanged();
+            }
+        );
 
     protected override void OnAfterRender(bool firstRender)
     {
@@ -470,10 +469,7 @@
         }
     }
 
-    private async Task OpenBatchDialog()
-    {
-        await Dialogs.ShowVoidAsync<BatchExportDialog>("Batch Comparison Export", fullWidth: false);
-    }
+    private Task OpenBatchDialog() => Dialogs.ShowVoidAsync<BatchExportDialog>("Batch Comparison Export", fullWidth: false);
 
     private async Task OpenMergeDialog()
     {
@@ -513,8 +509,10 @@
         if (Session.Pdf is null)
             return;
 
-        var ranges = await Dialogs.ShowAsync<SplitDialog, IReadOnlyList<(int Start, int End)>>("Split Document",
-            p => p[nameof(SplitDialog.PageCount)] = Session.Pdf!.Document.PageCount);
+        var ranges = await Dialogs.ShowAsync<SplitDialog, IReadOnlyList<(int Start, int End)>>(
+            "Split Document",
+            p => p[nameof(SplitDialog.PageCount)] = Session.Pdf!.Document.PageCount
+        );
         if (ranges is null)
             return;
 
@@ -548,8 +546,10 @@
         if (Session.Pdf is null)
             return;
 
-        var pages = await Dialogs.ShowAsync<RemovePagesDialog, List<int>>("Remove Pages",
-            p => p[nameof(RemovePagesDialog.PageCount)] = Session.Pdf!.Document.PageCount);
+        var pages = await Dialogs.ShowAsync<RemovePagesDialog, List<int>>(
+            "Remove Pages",
+            p => p[nameof(RemovePagesDialog.PageCount)] = Session.Pdf!.Document.PageCount
+        );
         if (pages is null || pages.Count == 0)
             return;
 
@@ -613,8 +613,10 @@
         if (Session.Pdf is null)
             return;
 
-        var wm = await Dialogs.ShowAsync<WatermarkDialog, WatermarkResult>("Add Watermark",
-            p => p[nameof(WatermarkDialog.CurrentPage)] = Session.Pdf.CurrentPage);
+        var wm = await Dialogs.ShowAsync<WatermarkDialog, WatermarkResult>(
+            "Add Watermark",
+            p => p[nameof(WatermarkDialog.CurrentPage)] = Session.Pdf.CurrentPage
+        );
         if (wm is null)
             return;
 

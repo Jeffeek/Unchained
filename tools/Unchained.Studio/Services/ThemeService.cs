@@ -117,7 +117,7 @@ public sealed class ThemeService(IJSRuntime js)
         {
             Default = new DefaultTypography
             {
-                FontFamily = new[] { "Roboto Mono", "Consolas", "monospace" },
+                FontFamily = ["Roboto Mono", "Consolas", "monospace"],
                 FontSize = "0.82rem",
                 FontWeight = "400",
                 LetterSpacing = "normal",
@@ -125,49 +125,49 @@ public sealed class ThemeService(IJSRuntime js)
             },
             H1 = new H1Typography
             {
-                FontFamily = new[] { "Roboto Mono", "Consolas", "monospace" },
+                FontFamily = ["Roboto Mono", "Consolas", "monospace"],
                 FontSize = "1.5rem",
                 FontWeight = "600",
                 LetterSpacing = "0.02em"
             },
             H2 = new H2Typography
             {
-                FontFamily = new[] { "Roboto Mono", "Consolas", "monospace" },
+                FontFamily = ["Roboto Mono", "Consolas", "monospace"],
                 FontSize = "1.25rem",
                 FontWeight = "600",
                 LetterSpacing = "0.02em"
             },
             H3 = new H3Typography
             {
-                FontFamily = new[] { "Roboto Mono", "Consolas", "monospace" },
+                FontFamily = ["Roboto Mono", "Consolas", "monospace"],
                 FontSize = "1.1rem",
                 FontWeight = "600",
                 LetterSpacing = "0.02em"
             },
             H4 = new H4Typography
             {
-                FontFamily = new[] { "Roboto Mono", "Consolas", "monospace" },
+                FontFamily = ["Roboto Mono", "Consolas", "monospace"],
                 FontSize = "1rem",
                 FontWeight = "600",
                 LetterSpacing = "0.02em"
             },
             H5 = new H5Typography
             {
-                FontFamily = new[] { "Roboto Mono", "Consolas", "monospace" },
+                FontFamily = ["Roboto Mono", "Consolas", "monospace"],
                 FontSize = "0.92rem",
                 FontWeight = "600",
                 LetterSpacing = "0.02em"
             },
             H6 = new H6Typography
             {
-                FontFamily = new[] { "Roboto Mono", "Consolas", "monospace" },
+                FontFamily = ["Roboto Mono", "Consolas", "monospace"],
                 FontSize = "0.85rem",
                 FontWeight = "600",
                 LetterSpacing = "0.02em"
             },
             Button = new ButtonTypography
             {
-                FontFamily = new[] { "Roboto Mono", "Consolas", "monospace" },
+                FontFamily = ["Roboto Mono", "Consolas", "monospace"],
                 FontSize = "0.78rem",
                 FontWeight = "500",
                 LetterSpacing = "0.02em",
@@ -175,42 +175,42 @@ public sealed class ThemeService(IJSRuntime js)
             },
             Subtitle1 = new Subtitle1Typography
             {
-                FontFamily = new[] { "Roboto Mono", "Consolas", "monospace" },
+                FontFamily = ["Roboto Mono", "Consolas", "monospace"],
                 FontSize = "0.85rem",
                 FontWeight = "400",
                 LetterSpacing = "0.01em"
             },
             Subtitle2 = new Subtitle2Typography
             {
-                FontFamily = new[] { "Roboto Mono", "Consolas", "monospace" },
+                FontFamily = ["Roboto Mono", "Consolas", "monospace"],
                 FontSize = "0.8rem",
                 FontWeight = "500",
                 LetterSpacing = "0.02em"
             },
             Body1 = new Body1Typography
             {
-                FontFamily = new[] { "Roboto Mono", "Consolas", "monospace" },
+                FontFamily = ["Roboto Mono", "Consolas", "monospace"],
                 FontSize = "0.82rem",
                 FontWeight = "400",
                 LetterSpacing = "normal"
             },
             Body2 = new Body2Typography
             {
-                FontFamily = new[] { "Roboto Mono", "Consolas", "monospace" },
+                FontFamily = ["Roboto Mono", "Consolas", "monospace"],
                 FontSize = "0.78rem",
                 FontWeight = "400",
                 LetterSpacing = "normal"
             },
             Caption = new CaptionTypography
             {
-                FontFamily = new[] { "Roboto Mono", "Consolas", "monospace" },
+                FontFamily = ["Roboto Mono", "Consolas", "monospace"],
                 FontSize = "0.7rem",
                 FontWeight = "400",
                 LetterSpacing = "0.03em"
             },
             Overline = new OverlineTypography
             {
-                FontFamily = new[] { "Roboto Mono", "Consolas", "monospace" },
+                FontFamily = ["Roboto Mono", "Consolas", "monospace"],
                 FontSize = "0.68rem",
                 FontWeight = "600",
                 LetterSpacing = "0.1em",

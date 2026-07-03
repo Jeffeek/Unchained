@@ -39,42 +39,44 @@ public sealed class ViewerPreferencesEditor : IViewerPreferencesEditor
         var adapter = MutationHelper.Cast(nameof(document), document);
         var existing = adapter.Core.CollectObjects();
 
-        var finalObjects = MutationHelper.ModifyCatalog(adapter, existing, catEntries =>
-        {
-            if (prefs is not null)
+        var finalObjects = MutationHelper.ModifyCatalog(
+            adapter,
+            existing,
+            catEntries =>
             {
-                var vpEntries = new Dictionary<string, PdfObject>();
-                if (prefs.HideToolbar)
-                    vpEntries[PdfName.HideToolbar.Value] = PdfBoolean.True;
-                if (prefs.HideMenubar)
-                    vpEntries[PdfName.HideMenubar.Value] = PdfBoolean.True;
-                if (prefs.HideWindowUI)
-                    vpEntries[PdfName.HideWindowUI.Value] = PdfBoolean.True;
-                if (prefs.FitWindow)
-                    vpEntries[PdfName.FitWindow.Value] = PdfBoolean.True;
-                if (prefs.CenterWindow)
-                    vpEntries[PdfName.CenterWindow.Value] = PdfBoolean.True;
-                if (prefs.DisplayDocTitle)
-                    vpEntries[PdfName.DisplayDocTitle.Value] = PdfBoolean.True;
-                if (prefs.Direction == ReadingDirection.RightToLeft)
-                    vpEntries["Direction"] = PdfName.R2L;
-                if (prefs.Duplex != DuplexMode.None)
-                    vpEntries["Duplex"] = PdfName.Get(prefs.Duplex.ToString());
-                if (prefs.NonFullScreenPageMode != PageMode.Default && prefs.NonFullScreenPageMode != PageMode.UseNone)
-                    vpEntries["NonFullScreenPageMode"] = PdfName.Get(prefs.NonFullScreenPageMode.ToString());
+                if (prefs is not null)
+                {
+                    var vpEntries = new Dictionary<string, PdfObject>();
+                    if (prefs.HideToolbar)
+                        vpEntries[PdfName.HideToolbar.Value] = PdfBoolean.True;
+                    if (prefs.HideMenubar)
+                        vpEntries[PdfName.HideMenubar.Value] = PdfBoolean.True;
+                    if (prefs.HideWindowUI)
+                        vpEntries[PdfName.HideWindowUI.Value] = PdfBoolean.True;
+                    if (prefs.FitWindow)
+                        vpEntries[PdfName.FitWindow.Value] = PdfBoolean.True;
+                    if (prefs.CenterWindow)
+                        vpEntries[PdfName.CenterWindow.Value] = PdfBoolean.True;
+                    if (prefs.DisplayDocTitle)
+                        vpEntries[PdfName.DisplayDocTitle.Value] = PdfBoolean.True;
+                    if (prefs.Direction == ReadingDirection.RightToLeft)
+                        vpEntries["Direction"] = PdfName.R2L;
+                    if (prefs.Duplex != DuplexMode.None)
+                        vpEntries["Duplex"] = PdfName.Get(prefs.Duplex.ToString());
+                    if (prefs.NonFullScreenPageMode != PageMode.Default && prefs.NonFullScreenPageMode != PageMode.UseNone)
+                        vpEntries["NonFullScreenPageMode"] = PdfName.Get(prefs.NonFullScreenPageMode.ToString());
 
-                catEntries[PdfName.ViewerPreferences.Value] = new PdfDictionary(vpEntries);
+                    catEntries[PdfName.ViewerPreferences.Value] = new PdfDictionary(vpEntries);
+                }
+
+                if (layout.HasValue && layout.Value != PageLayout.Default)
+                    catEntries[PdfName.PageLayout.Value] = PdfName.Get(layout.Value.ToString());
+
+                if (mode.HasValue && mode.Value != PageMode.Default)
+                    catEntries[PdfName.PageMode.Value] = PdfName.Get(mode.Value.ToString());
             }
-
-            if (layout.HasValue && layout.Value != PageLayout.Default)
-                catEntries[PdfName.PageLayout.Value] = PdfName.Get(layout.Value.ToString());
-
-            if (mode.HasValue && mode.Value != PageMode.Default)
-                catEntries[PdfName.PageMode.Value] = PdfName.Get(mode.Value.ToString());
-        });
+        );
 
         MutationHelper.SerializeAndReplace(adapter, finalObjects);
     }
-
 }
-

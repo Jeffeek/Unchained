@@ -689,6 +689,7 @@ public sealed class PdfName : PdfObject, IEquatable<PdfName>
     public static readonly PdfName Decode = Get("Decode");
 
     /// <summary>The <c>/CIDToGIDMap</c> name (CID-to-Glyph-ID mapping for a CID font).</summary>
+    // ReSharper disable once InconsistentNaming
     public static readonly PdfName CIDToGIDMap = Get("CIDToGIDMap");
 
     /// <summary>The <c>/R</c> name (encryption revision in the encryption dictionary).</summary>

@@ -54,6 +54,7 @@ public class FormulaFunctionLibraryExtraTests
     public void Quartile()
     {
         Num("=QUARTILE(A1:A5,2)", Fill).ShouldBe(3); // median
+        return;
 
         static void Fill(Worksheet s)
         {
@@ -66,6 +67,7 @@ public class FormulaFunctionLibraryExtraTests
     {
         Num("=MAXIFS(A1:A4,B1:B4,\"A\")", Fill).ShouldBe(20);
         Num("=MINIFS(A1:A4,B1:B4,\"B\")", Fill).ShouldBe(30);
+        return;
 
         static void Fill(Worksheet s)
         {

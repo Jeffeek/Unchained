@@ -1,15 +1,7 @@
-@using System.Globalization
-@using System.Text
-@using Unchained.Ooxml
 @using Unchained.Xlsx.Cell
 @using Unchained.Xlsx.Drawings
-@using Unchained.Xlsx.Models
 @using Unchained.Xlsx.Models.Cell
-@using Unchained.Xlsx.Models.Drawings
-@using Unchained.Xlsx.Styles
 @using Unchained.Xlsx.Worksheets
-@using HorizontalAlignment = Unchained.Xlsx.Models.HorizontalAlignment
-
 <div class="sheet-grid-wrapper">
     <div class="sheet-grid-toolbar">
         <MudText Typo="Typo.subtitle2" Class="mr-2">@Sheet.Name</MudText>
@@ -105,13 +97,17 @@
                         @if (isPicSelected)
                         {
                             <div class="sg-drawing-handle sg-drawing-handle--tl" @onmousedown="e => StartResizeDrawing(pic, e, DrawingResizeDir.TopLeft)"
-                                 @onmousedown:stopPropagation="true"></div>
+                                 @onmousedown:stopPropagation="true">
+                            </div>
                             <div class="sg-drawing-handle sg-drawing-handle--tr" @onmousedown="e => StartResizeDrawing(pic, e, DrawingResizeDir.TopRight)"
-                                 @onmousedown:stopPropagation="true"></div>
+                                 @onmousedown:stopPropagation="true">
+                            </div>
                             <div class="sg-drawing-handle sg-drawing-handle--bl" @onmousedown="e => StartResizeDrawing(pic, e, DrawingResizeDir.BottomLeft)"
-                                 @onmousedown:stopPropagation="true"></div>
+                                 @onmousedown:stopPropagation="true">
+                            </div>
                             <div class="sg-drawing-handle sg-drawing-handle--br" @onmousedown="e => StartResizeDrawing(pic, e, DrawingResizeDir.BottomRight)"
-                                 @onmousedown:stopPropagation="true"></div>
+                                 @onmousedown:stopPropagation="true">
+                            </div>
                             <div class="sg-drawing-edit">
                                 <MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" OnClick="() => DeleteDrawing(pic)"/>
                             </div>
@@ -131,13 +127,17 @@
                         @if (isSelected)
                         {
                             <div class="sg-drawing-handle sg-drawing-handle--tl" @onmousedown="e => StartResizeDrawing(chart, e, DrawingResizeDir.TopLeft)"
-                                 @onmousedown:stopPropagation="true"></div>
+                                 @onmousedown:stopPropagation="true">
+                            </div>
                             <div class="sg-drawing-handle sg-drawing-handle--tr" @onmousedown="e => StartResizeDrawing(chart, e, DrawingResizeDir.TopRight)"
-                                 @onmousedown:stopPropagation="true"></div>
+                                 @onmousedown:stopPropagation="true">
+                            </div>
                             <div class="sg-drawing-handle sg-drawing-handle--bl" @onmousedown="e => StartResizeDrawing(chart, e, DrawingResizeDir.BottomLeft)"
-                                 @onmousedown:stopPropagation="true"></div>
+                                 @onmousedown:stopPropagation="true">
+                            </div>
                             <div class="sg-drawing-handle sg-drawing-handle--br" @onmousedown="e => StartResizeDrawing(chart, e, DrawingResizeDir.BottomRight)"
-                                 @onmousedown:stopPropagation="true"></div>
+                                 @onmousedown:stopPropagation="true">
+                            </div>
                         }
                         <div class="sg-drawing-edit">
                             <MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" OnClick="() => DeleteDrawing(chart)"/>
@@ -173,17 +173,17 @@
             }
             else
             {
-                <div class="sg-context-menu-item" @onclick="() => CloseContextMenu()">
+                <div class="sg-context-menu-item" @onclick="CloseContextMenu">
                     <MudIcon Icon="@Icons.Material.Outlined.KeyboardArrowUp" Size="Size.Small"/><span>Insert row</span>
                 </div>
-                <div class="sg-context-menu-item" @onclick="() => CloseContextMenu()">
+                <div class="sg-context-menu-item" @onclick="CloseContextMenu">
                     <MudIcon Icon="@Icons.Material.Outlined.KeyboardArrowLeft" Size="Size.Small"/><span>Insert column</span>
                 </div>
                 <div class="sg-context-menu-separator"></div>
-                <div class="sg-context-menu-item" @onclick="() => CloseContextMenu()">
+                <div class="sg-context-menu-item" @onclick="CloseContextMenu">
                     <MudIcon Icon="@Icons.Material.Outlined.DeleteForever" Size="Size.Small"/><span>Delete row</span>
                 </div>
-                <div class="sg-context-menu-item" @onclick="() => CloseContextMenu()">
+                <div class="sg-context-menu-item" @onclick="CloseContextMenu">
                     <MudIcon Icon="@Icons.Material.Outlined.DeleteForever" Size="Size.Small"/><span>Delete column</span>
                 </div>
             }

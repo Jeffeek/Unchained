@@ -3,7 +3,7 @@ using MudBlazor;
 
 namespace Unchained.Studio.Infrastructure;
 
-/// <inheritdoc cref="IStudioDialogs"/>
+/// <inheritdoc cref="IStudioDialogs" />
 public sealed class StudioDialogs(IDialogService dialogService) : IStudioDialogs
 {
     public async Task<TResult?> ShowAsync<TDialog, TResult>(
@@ -11,7 +11,8 @@ public sealed class StudioDialogs(IDialogService dialogService) : IStudioDialogs
         Action<DialogParameters>? configure = null,
         MaxWidth maxWidth = MaxWidth.Small,
         bool fullWidth = true,
-        bool closeButton = true)
+        bool closeButton = true
+    )
         where TDialog : ComponentBase
     {
         var parameters = new DialogParameters();
@@ -22,7 +23,7 @@ public sealed class StudioDialogs(IDialogService dialogService) : IStudioDialogs
             CloseOnEscapeKey = true,
             MaxWidth = maxWidth,
             FullWidth = fullWidth,
-            CloseButton = closeButton,
+            CloseButton = closeButton
         };
 
         var dialog = await dialogService.ShowAsync<TDialog>(title, parameters, options);
@@ -35,7 +36,8 @@ public sealed class StudioDialogs(IDialogService dialogService) : IStudioDialogs
         Action<DialogParameters>? configure = null,
         MaxWidth maxWidth = MaxWidth.Small,
         bool fullWidth = true,
-        bool closeButton = true)
+        bool closeButton = true
+    )
         where TDialog : ComponentBase
     {
         var parameters = new DialogParameters();
@@ -46,7 +48,7 @@ public sealed class StudioDialogs(IDialogService dialogService) : IStudioDialogs
             CloseOnEscapeKey = true,
             MaxWidth = maxWidth,
             FullWidth = fullWidth,
-            CloseButton = closeButton,
+            CloseButton = closeButton
         };
 
         await dialogService.ShowAsync<TDialog>(title, parameters, options);
@@ -57,9 +59,17 @@ public sealed class StudioDialogs(IDialogService dialogService) : IStudioDialogs
         string message,
         string confirmText = "OK",
         string? cancelText = null,
-        bool closeOnEscapeKey = true)
+        bool closeOnEscapeKey = true
+    )
     {
         var options = new DialogOptions { CloseOnEscapeKey = closeOnEscapeKey };
-        return dialogService.ShowMessageBoxAsync(title, message, confirmText, cancelText, "", options);
+        return dialogService.ShowMessageBoxAsync(
+            title,
+            message,
+            confirmText,
+            cancelText,
+            "",
+            options
+        );
     }
 }

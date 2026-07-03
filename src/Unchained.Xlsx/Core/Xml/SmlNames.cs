@@ -71,6 +71,17 @@ internal static class SmlNames
     public const string AttributePromptTitle = "promptTitle";
     public const string AttributePrompt = "prompt";
 
+    // ── Shared attribute name strings (used with XAttribute) ───────────────────
+
+    /// <summary>XAttribute name for RGB colour values (e.g. <c>rgb="#FF0000"</c>).</summary>
+    public const string AttrRgb = "rgb";
+
+    /// <summary>XAttribute name for sheet protection toggle (e.g. <c>sheet="1"</c>).</summary>
+    public const string AttrSheet = "sheet";
+
+    /// <summary>XAttribute name for column/style index (e.g. <c>style="3"</c>).</summary>
+    public const string AttrStyle = "style";
+
     public static readonly XNamespace X = Sml;
     public static readonly XNamespace XDR = Xdr;
     public static readonly XNamespace CH = Chart;
@@ -161,17 +172,6 @@ internal static class SmlNames
     public static readonly XName Bottom = X + "bottom";
     public static readonly XName Diagonal = X + "diagonal";
     public static readonly XName Color = X + "color";
-
-    // ── Shared attribute name strings (used with XAttribute) ───────────────────
-
-    /// <summary>XAttribute name for RGB colour values (e.g. <c>rgb="#FF0000"</c>).</summary>
-    public const string AttrRgb = "rgb";
-
-    /// <summary>XAttribute name for sheet protection toggle (e.g. <c>sheet="1"</c>).</summary>
-    public const string AttrSheet = "sheet";
-
-    /// <summary>XAttribute name for column/style index (e.g. <c>style="3"</c>).</summary>
-    public const string AttrStyle = "style";
     public static readonly XName CellStyleXfs = X + "cellStyleXfs";
     public static readonly XName CellXfs = X + "cellXfs";
     public static readonly XName Xf = X + "xf";

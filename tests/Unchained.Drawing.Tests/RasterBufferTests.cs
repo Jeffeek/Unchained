@@ -299,7 +299,15 @@ public sealed class RasterBufferTests
         var buffer = new RasterBuffer(2, 2);
         buffer.Clear(200, 150, 100);
         // ReSharper disable BadListLineBreaks
-        buffer.SetPixel(0, 0, 100, 200, 50, 255, "Multiply");
+        buffer.SetPixel(
+            0,
+            0,
+            100,
+            200,
+            50,
+            255,
+            "Multiply"
+        );
         // ReSharper restore BadListLineBreaks
         // Multiply: (200*100/255, 150*200/255, 100*50/255) = (78, 117, 19).
         buffer.GetPixelRgb(0, 0).ShouldBe(((byte)78, (byte)117, (byte)19));
@@ -311,7 +319,15 @@ public sealed class RasterBufferTests
         var buffer = new RasterBuffer(2, 2);
         buffer.Clear(128, 128, 128);
         // ReSharper disable BadListLineBreaks
-        buffer.SetPixel(0, 0, 0, 0, 0, 255, "Multiply");
+        buffer.SetPixel(
+            0,
+            0,
+            0,
+            0,
+            0,
+            255,
+            "Multiply"
+        );
         // ReSharper restore BadListLineBreaks
         // Multiply by black → black.
         buffer.GetPixelRgb(0, 0).ShouldBe(((byte)0, (byte)0, (byte)0));
@@ -342,7 +358,15 @@ public sealed class RasterBufferTests
         var buffer = new RasterBuffer(2, 2);
         buffer.Clear(100, 100, 100);
         // ReSharper disable BadListLineBreaks
-        buffer.SetPixel(0, 0, 200, 150, 50, 255, "Screen");
+        buffer.SetPixel(
+            0,
+            0,
+            200,
+            150,
+            50,
+            255,
+            "Screen"
+        );
         // ReSharper restore BadListLineBreaks
         // Screen: (100+200-100*200/255, ...) = (222, 192, 131).
         buffer.GetPixelRgb(0, 0).ShouldBe(((byte)222, (byte)192, (byte)131));
@@ -354,7 +378,15 @@ public sealed class RasterBufferTests
         var buffer = new RasterBuffer(2, 2);
         buffer.Clear(100, 100, 100);
         // ReSharper disable BadListLineBreaks
-        buffer.SetPixel(0, 0, 255, 255, 255, 255, "Screen");
+        buffer.SetPixel(
+            0,
+            0,
+            255,
+            255,
+            255,
+            255,
+            "Screen"
+        );
         // ReSharper restore BadListLineBreaks
         // Screen with white → white.
         buffer.GetPixelRgb(0, 0).ShouldBe(((byte)255, (byte)255, (byte)255));
@@ -381,7 +413,15 @@ public sealed class RasterBufferTests
         var buffer = new RasterBuffer(2, 2);
         buffer.Clear(90, 140, 200);
         // ReSharper disable BadListLineBreaks
-        buffer.SetPixel(0, 0, 210, 60, 120, 255, mode);
+        buffer.SetPixel(
+            0,
+            0,
+            210,
+            60,
+            120,
+            255,
+            mode
+        );
         // ReSharper restore BadListLineBreaks
         // Every mode writes a defined colour that differs from the original.
         buffer.GetPixelRgb(0, 0).ShouldNotBe(((byte)90, (byte)140, (byte)200));
@@ -393,7 +433,15 @@ public sealed class RasterBufferTests
         var buffer = new RasterBuffer(2, 2);
         buffer.Clear(200, 100, 50);
         // ReSharper disable BadListLineBreaks
-        buffer.SetPixel(0, 0, 100, 200, 255, 255, "UnknownModeName");
+        buffer.SetPixel(
+            0,
+            0,
+            100,
+            200,
+            255,
+            255,
+            "UnknownModeName"
+        );
         // ReSharper restore BadListLineBreaks
         // Normal compositing: (200*255 + 100*255)/255 = 100, etc.
         buffer.GetPixelRgb(0, 0).ShouldBe(((byte)100, (byte)200, (byte)255));
@@ -458,7 +506,17 @@ public sealed class RasterBufferTests
         var buffer = new RasterBuffer(4, 4);
         buffer.Clear(200, 200, 200);
         // ReSharper disable BadListLineBreaks
-        buffer.FillRect(0, 0, 4, 4, 100, 100, 100, 255, "Multiply");
+        buffer.FillRect(
+            0,
+            0,
+            4,
+            4,
+            100,
+            100,
+            100,
+            255,
+            "Multiply"
+        );
         // ReSharper restore BadListLineBreaks
         // Multiply: (200*100/255, ...) ≈ (78, 78, 78).
         buffer.GetPixelRgb(1, 1).ShouldBe(((byte)78, (byte)78, (byte)78));

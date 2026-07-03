@@ -17,9 +17,9 @@ using Unchained.Xlsx.Worksheets;
 namespace Unchained.Studio.Features.Xlsx;
 
 /// <summary>
-/// View-model for the XLSX tab. Owns selection, formula bar, formatting, sheet management,
-/// dialog launchers, and document operations. Raises <see cref="Changed" /> whenever observable
-/// state changes so the tab can re-render.
+///     View-model for the XLSX tab. Owns selection, formula bar, formatting, sheet management,
+///     dialog launchers, and document operations. Raises <see cref="Changed" /> whenever observable
+///     state changes so the tab can re-render.
 /// </summary>
 public sealed class XlsxEditorViewModel(SessionStateService session, IStudioDialogs dialogs, IUserFeedback feedback, Func<Worksheet?> sheetFn)
 {
@@ -36,6 +36,11 @@ public sealed class XlsxEditorViewModel(SessionStateService session, IStudioDial
     public bool FormulaActive { get; private set; }
 
     public Cell? SelectedCell { get; private set; }
+
+    // ── Document operations ───────────────────────────────────────────────────
+
+    public string? ExtractedText { get; private set; }
+    public bool ShowTextPanel { get; set; }
 
     /// <summary>Raised whenever observable VM state changes so the host tab can re-render.</summary>
     public event Action? Changed;
@@ -195,7 +200,7 @@ public sealed class XlsxEditorViewModel(SessionStateService session, IStudioDial
             "Delete sheet",
             $"Delete '{sheet.Name}'? This cannot be undone.",
             "Delete",
-            cancelText: "Cancel"
+            "Cancel"
         );
         if (confirmed != true) return;
 
@@ -210,9 +215,11 @@ public sealed class XlsxEditorViewModel(SessionStateService session, IStudioDial
         var session1 = session.Xlsx;
         if (session1 is null) return;
 
-        var newName = await dialogs.ShowAsync<RenameSheetDialog, string>("Rename Sheet",
+        var newName = await dialogs.ShowAsync<RenameSheetDialog, string>(
+            "Rename Sheet",
             p => p[nameof(RenameSheetDialog.CurrentName)] = sheet.Name,
-            MaxWidth.ExtraSmall);
+            MaxWidth.ExtraSmall
+        );
         if (string.IsNullOrWhiteSpace(newName)) return;
 
         try
@@ -294,8 +301,16 @@ public sealed class XlsxEditorViewModel(SessionStateService session, IStudioDial
         var sheet = sheetFn();
         if (sheet is null) return Task.CompletedTask;
 
-        return dialogs.ShowVoidAsync<RowColumnDialog>("Rows & Columns",
-            p => { p[nameof(RowColumnDialog.Sheet)] = sheet; p[nameof(RowColumnDialog.InitialRow)] = _selection.TopLeft.Row; p[nameof(RowColumnDialog.InitialColumn)] = _selection.TopLeft.Column; p[nameof(RowColumnDialog.OnChanged)] = VoidCallback(MarkDirty); });
+        return dialogs.ShowVoidAsync<RowColumnDialog>(
+            "Rows & Columns",
+            p =>
+            {
+                p[nameof(RowColumnDialog.Sheet)] = sheet;
+                p[nameof(RowColumnDialog.InitialRow)] = _selection.TopLeft.Row;
+                p[nameof(RowColumnDialog.InitialColumn)] = _selection.TopLeft.Column;
+                p[nameof(RowColumnDialog.OnChanged)] = VoidCallback(MarkDirty);
+            }
+        );
     }
 
     public Task OpenTablesDialog()
@@ -303,8 +318,15 @@ public sealed class XlsxEditorViewModel(SessionStateService session, IStudioDial
         var sheet = sheetFn();
         if (sheet is null) return Task.CompletedTask;
 
-        return dialogs.ShowVoidAsync<TablesDialog>("Tables",
-            p => { p[nameof(TablesDialog.Sheet)] = sheet; p[nameof(TablesDialog.InitialRange)] = _selection.ToA1(); p[nameof(TablesDialog.OnChanged)] = VoidCallback(MarkDirty); });
+        return dialogs.ShowVoidAsync<TablesDialog>(
+            "Tables",
+            p =>
+            {
+                p[nameof(TablesDialog.Sheet)] = sheet;
+                p[nameof(TablesDialog.InitialRange)] = _selection.ToA1();
+                p[nameof(TablesDialog.OnChanged)] = VoidCallback(MarkDirty);
+            }
+        );
     }
 
     public Task OpenNamedRangesDialog()
@@ -312,8 +334,15 @@ public sealed class XlsxEditorViewModel(SessionStateService session, IStudioDial
         var sheet = sheetFn();
         if (sheet is null) return Task.CompletedTask;
 
-        return dialogs.ShowVoidAsync<NamedRangesDialog>("Named Ranges",
-            p => { p[nameof(NamedRangesDialog.Document)] = session.Xlsx!.Document; p[nameof(NamedRangesDialog.CurrentSheet)] = sheet; p[nameof(NamedRangesDialog.OnChanged)] = VoidCallback(MarkDirty); });
+        return dialogs.ShowVoidAsync<NamedRangesDialog>(
+            "Named Ranges",
+            p =>
+            {
+                p[nameof(NamedRangesDialog.Document)] = session.Xlsx!.Document;
+                p[nameof(NamedRangesDialog.CurrentSheet)] = sheet;
+                p[nameof(NamedRangesDialog.OnChanged)] = VoidCallback(MarkDirty);
+            }
+        );
     }
 
     public Task OpenDataValidationDialog()
@@ -321,8 +350,15 @@ public sealed class XlsxEditorViewModel(SessionStateService session, IStudioDial
         var sheet = sheetFn();
         if (sheet is null) return Task.CompletedTask;
 
-        return dialogs.ShowVoidAsync<DataValidationDialog>("Data Validation",
-            p => { p[nameof(DataValidationDialog.Sheet)] = sheet; p[nameof(DataValidationDialog.InitialRange)] = _selection.ToA1(); p[nameof(DataValidationDialog.OnChanged)] = VoidCallback(MarkDirty); });
+        return dialogs.ShowVoidAsync<DataValidationDialog>(
+            "Data Validation",
+            p =>
+            {
+                p[nameof(DataValidationDialog.Sheet)] = sheet;
+                p[nameof(DataValidationDialog.InitialRange)] = _selection.ToA1();
+                p[nameof(DataValidationDialog.OnChanged)] = VoidCallback(MarkDirty);
+            }
+        );
     }
 
     public Task OpenInsertImage()
@@ -330,8 +366,15 @@ public sealed class XlsxEditorViewModel(SessionStateService session, IStudioDial
         var sheet = sheetFn();
         if (sheet is null) return Task.CompletedTask;
 
-        return dialogs.ShowVoidAsync<InsertImageDialog>("Insert Image",
-            p => { p[nameof(InsertImageDialog.Sheet)] = sheet; p[nameof(InsertImageDialog.InitialAnchor)] = _selection.TopLeft.ToA1(); p[nameof(InsertImageDialog.OnInserted)] = VoidCallback(MarkDirtyAndInvalidate); });
+        return dialogs.ShowVoidAsync<InsertImageDialog>(
+            "Insert Image",
+            p =>
+            {
+                p[nameof(InsertImageDialog.Sheet)] = sheet;
+                p[nameof(InsertImageDialog.InitialAnchor)] = _selection.TopLeft.ToA1();
+                p[nameof(InsertImageDialog.OnInserted)] = VoidCallback(MarkDirtyAndInvalidate);
+            }
+        );
     }
 
     public Task OpenInsertChart()
@@ -339,8 +382,15 @@ public sealed class XlsxEditorViewModel(SessionStateService session, IStudioDial
         var sheet = sheetFn();
         if (sheet is null) return Task.CompletedTask;
 
-        return dialogs.ShowVoidAsync<InsertChartDialog>("Insert Chart",
-            p => { p[nameof(InsertChartDialog.Sheet)] = sheet; p[nameof(InsertChartDialog.InitialRange)] = _selection.ToA1(); p[nameof(InsertChartDialog.OnInserted)] = VoidCallback(MarkDirtyAndInvalidate); });
+        return dialogs.ShowVoidAsync<InsertChartDialog>(
+            "Insert Chart",
+            p =>
+            {
+                p[nameof(InsertChartDialog.Sheet)] = sheet;
+                p[nameof(InsertChartDialog.InitialRange)] = _selection.ToA1();
+                p[nameof(InsertChartDialog.OnInserted)] = VoidCallback(MarkDirtyAndInvalidate);
+            }
+        );
     }
 
     public Task OpenGenerateData()
@@ -348,8 +398,15 @@ public sealed class XlsxEditorViewModel(SessionStateService session, IStudioDial
         var sheet = sheetFn();
         if (sheet is null) return Task.CompletedTask;
 
-        return dialogs.ShowVoidAsync<GenerateDataDialog>("Generate Data",
-            p => { p[nameof(GenerateDataDialog.Sheet)] = sheet; p[nameof(GenerateDataDialog.Selection)] = _selection; p[nameof(GenerateDataDialog.OnGenerated)] = VoidCallback(MarkDirtyAndInvalidate); });
+        return dialogs.ShowVoidAsync<GenerateDataDialog>(
+            "Generate Data",
+            p =>
+            {
+                p[nameof(GenerateDataDialog.Sheet)] = sheet;
+                p[nameof(GenerateDataDialog.Selection)] = _selection;
+                p[nameof(GenerateDataDialog.OnGenerated)] = VoidCallback(MarkDirtyAndInvalidate);
+            }
+        );
     }
 
     public Task OpenChartEditor(ChartDrawing chart)
@@ -357,8 +414,15 @@ public sealed class XlsxEditorViewModel(SessionStateService session, IStudioDial
         var sheet = sheetFn();
         if (sheet is null) return Task.CompletedTask;
 
-        return dialogs.ShowVoidAsync<ChartEditDialog>("Edit Chart",
-            p => { p[nameof(ChartEditDialog.Sheet)] = sheet; p[nameof(ChartEditDialog.Chart)] = chart; p[nameof(ChartEditDialog.OnChanged)] = VoidCallback(MarkDirtyAndInvalidate); });
+        return dialogs.ShowVoidAsync<ChartEditDialog>(
+            "Edit Chart",
+            p =>
+            {
+                p[nameof(ChartEditDialog.Sheet)] = sheet;
+                p[nameof(ChartEditDialog.Chart)] = chart;
+                p[nameof(ChartEditDialog.OnChanged)] = VoidCallback(MarkDirtyAndInvalidate);
+            }
+        );
     }
 
     internal Task OpenSheetSettings()
@@ -468,11 +532,6 @@ public sealed class XlsxEditorViewModel(SessionStateService session, IStudioDial
                 }
             );
     }
-
-    // ── Document operations ───────────────────────────────────────────────────
-
-    public string? ExtractedText { get; private set; }
-    public bool ShowTextPanel { get; set; }
 
     internal void ExtractText()
     {

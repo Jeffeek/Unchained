@@ -125,6 +125,7 @@ public class FormulaFunctionCoverageTests
         Num("=COUNT(A1:A4)", Fill).ShouldBe(2); // number + boolean count as number
         Num("=COUNTA(A1:A4)", Fill).ShouldBe(3);
         Num("=COUNTBLANK(A1:A4)", Fill).ShouldBe(1);
+        return;
 
         static void Fill(Worksheet s)
         {
@@ -141,6 +142,7 @@ public class FormulaFunctionCoverageTests
         Num("=AVERAGEA(A1:A2)", Fill).ShouldBe(5);
         Num("=MINA(A1:A2)", Fill).ShouldBe(0);
         Num("=MAXA(A1:A2)", Fill).ShouldBe(10);
+        return;
 
         static void Fill(Worksheet s)
         {
@@ -165,6 +167,7 @@ public class FormulaFunctionCoverageTests
     {
         Num("=PERCENTILE(A1:A5,0.5)", Fill).ShouldBe(3);
         Num("=PERCENTRANK(A1:A5,3)", Fill).ShouldBe(0.625);
+        return;
 
         static void Fill(Worksheet s)
         {
@@ -177,6 +180,7 @@ public class FormulaFunctionCoverageTests
     {
         Num("=RANK(30,A1:A3)", Fill).ShouldBe(1);   // descending default
         Num("=RANK(30,A1:A3,1)", Fill).ShouldBe(3); // ascending
+        return;
 
         static void Fill(Worksheet s)
         {
@@ -192,6 +196,7 @@ public class FormulaFunctionCoverageTests
         // TRIMMEAN({1..10}, 0.2) removes 2 from each side → {3..8} → avg = 5.5
         Num("=TRIMMEAN(A1:A10,0.2)", Fill)!.Value.ShouldBe(5.5, 1e-9);
         Num("=SKEW(A1:A6)", Fill).ShouldNotBeNull();
+        return;
 
         static void Fill(Worksheet s)
         {
@@ -358,6 +363,7 @@ public class FormulaFunctionCoverageTests
     public void Match_DescendingType()
     {
         Num("=MATCH(20,A1:A3,-1)", Fill).ShouldBe(2);
+        return;
 
         static void Fill(Worksheet s)
         {

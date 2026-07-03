@@ -1,4 +1,4 @@
-namespace Unchained.Pdf.Tests.Helpers;
+namespace Unchained.Pdf.Tests.Shared;
 
 /// <summary>
 ///     Locates veraPDF test corpus files in <c>TestFiles/veraPDF/</c>.

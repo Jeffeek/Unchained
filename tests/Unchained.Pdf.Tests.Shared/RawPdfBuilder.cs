@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace Unchained.Pdf.Tests.Helpers;
+namespace Unchained.Pdf.Tests.Shared;
 
 /// <summary>
 ///     Assembles a syntactically valid PDF from a list of object bodies, computing the

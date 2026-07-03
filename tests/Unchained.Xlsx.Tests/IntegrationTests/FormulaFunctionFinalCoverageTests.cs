@@ -38,6 +38,7 @@ public class FormulaFunctionFinalCoverageTests
     public void RankAvg()
     {
         Num("=RANK.AVG(20,A1:A3)", Fill).ShouldBe(2);
+        return;
 
         static void Fill(Worksheet s)
         {
@@ -53,6 +54,7 @@ public class FormulaFunctionFinalCoverageTests
     public void Vlookup_Approximate_FindsLargestNotExceeding()
     {
         Eval("=VLOOKUP(15,A1:B3,2,TRUE)", Fill).ShouldBe("mid");
+        return;
 
         static void Fill(Worksheet s)
         {
@@ -69,6 +71,7 @@ public class FormulaFunctionFinalCoverageTests
     public void Hlookup_Approximate()
     {
         Eval("=HLOOKUP(15,A1:C2,2,TRUE)", Fill).ShouldBe("b");
+        return;
 
         static void Fill(Worksheet s)
         {
@@ -111,6 +114,7 @@ public class FormulaFunctionFinalCoverageTests
     public void Index_SingleRowArray_OneIndex()
     {
         Num("=INDEX(A1:C1,2)", Fill).ShouldBe(20);
+        return;
 
         static void Fill(Worksheet s)
         {
@@ -124,6 +128,7 @@ public class FormulaFunctionFinalCoverageTests
     public void Index_TwoDimensional_RowAndColumn()
     {
         Num("=INDEX(A1:B2,2,2)", Fill).ShouldBe(4);
+        return;
 
         static void Fill(Worksheet s)
         {
@@ -146,6 +151,7 @@ public class FormulaFunctionFinalCoverageTests
     public void Match_PositiveType_FindsLargestNotExceeding()
     {
         Num("=MATCH(7,A1:A3,1)", Fill).ShouldBe(2);
+        return;
 
         static void Fill(Worksheet s)
         {
@@ -187,6 +193,7 @@ public class FormulaFunctionFinalCoverageTests
         Num("=COUNTIF(A1:A3,\">apple\")", Fill).ShouldBe(2);  // text >
         Num("=COUNTIF(A1:A3,\"<>apple\")", Fill).ShouldBe(2); // text <>
         Num("=COUNTIF(A1:A3,\"apple\")", Fill).ShouldBe(1);   // equality
+        return;
 
         static void Fill(Worksheet s)
         {
@@ -200,6 +207,7 @@ public class FormulaFunctionFinalCoverageTests
     public void SumIf_NumericComparison()
     {
         Num("=SUMIF(A1:A4,\">=20\")", Fill).ShouldBe(90); // 20+30+40
+        return;
 
         static void Fill(Worksheet s)
         {

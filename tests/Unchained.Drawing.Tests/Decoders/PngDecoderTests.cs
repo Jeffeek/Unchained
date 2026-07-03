@@ -311,7 +311,14 @@ public sealed class PngDecoderTests
         // PNG decoder only supports 8-bit depth.
         byte[] pixels = [0, 1, 0, 1];
         // ReSharper disable once BadListLineBreaks
-        var png = BuildPng(4, 1, 0, 1, pixels, bitDepth: 1);
+        var png = BuildPng(
+            4,
+            1,
+            0,
+            1,
+            pixels,
+            bitDepth: 1
+        );
         PngDecoder.TryDecodeToRgb(png, out _, out _).ShouldBeNull();
     }
 
@@ -321,7 +328,14 @@ public sealed class PngDecoderTests
         // PNG decoder only supports 8-bit depth.
         byte[] pixels = [0, 15, 0, 15];
         // ReSharper disable once BadListLineBreaks
-        var png = BuildPng(4, 1, 0, 1, pixels, bitDepth: 4);
+        var png = BuildPng(
+            4,
+            1,
+            0,
+            1,
+            pixels,
+            bitDepth: 4
+        );
         PngDecoder.TryDecodeToRgb(png, out _, out _).ShouldBeNull();
     }
 
@@ -331,7 +345,14 @@ public sealed class PngDecoderTests
         // PNG decoder only supports 8-bit depth.
         byte[] pixels = [0, 1, 2, 3];
         // ReSharper disable once BadListLineBreaks
-        var png = BuildPng(4, 1, 0, 1, pixels, bitDepth: 2);
+        var png = BuildPng(
+            4,
+            1,
+            0,
+            1,
+            pixels,
+            bitDepth: 2
+        );
         PngDecoder.TryDecodeToRgb(png, out _, out _).ShouldBeNull();
     }
 

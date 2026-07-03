@@ -40,7 +40,7 @@ internal sealed class SeriesParser : IChartSectionParser
                 // Bubble/scatter: build DataPoint with X and Size
                 if (isBubble || isScatter)
                 {
-                    var dp = new DataPoint { Y = value, X = isBubble ? null : (i < series.XValues.Count ? series.XValues[i] : null) };
+                    var dp = new DataPoint { Y = value, X = isBubble ? null : i < series.XValues.Count ? series.XValues[i] : null };
 
                     // Bubble size from XValues index 2+ or a dedicated Size property if available
                     if (isBubble && series.XValues.Count > i)

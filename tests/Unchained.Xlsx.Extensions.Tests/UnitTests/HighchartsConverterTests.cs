@@ -9,7 +9,7 @@ using Xunit;
 namespace Unchained.Xlsx.Extensions.Tests.UnitTests;
 
 /// <summary>
-///     Tests for <see cref="HighchartsConverter"/> — baseline and V2.0 features
+///     Tests for <see cref="HighchartsConverter" /> — baseline and V2.0 features
 ///     (stacking, dual-axis, datetime, legend), plus V3 deep nesting.
 /// </summary>
 public class HighchartsConverterTests
@@ -21,9 +21,14 @@ public class HighchartsConverterTests
         List<(string name, List<double> values)> seriesData
     )
     {
-        var drawing = new ChartDrawing();
-        drawing.Chart.Type = type;
-        drawing.Chart.Title = title;
+        var drawing = new ChartDrawing
+        {
+            Chart =
+            {
+                Type = type,
+                Title = title
+            }
+        };
 
         foreach (var cat in categories)
             drawing.Chart.Data.Categories.Add(cat);
@@ -40,18 +45,12 @@ public class HighchartsConverterTests
 
     // ── V1 features ────────────────────────────────────────────────────────
 
-    [Theory]
-    [InlineData(ChartType.ColumnClustered, "column")]
-    [InlineData(ChartType.BarClustered, "bar")]
-    [InlineData(ChartType.LineWithMarkers, "line")]
-    [InlineData(ChartType.Pie, "pie")]
-    [InlineData(ChartType.Doughnut, "doughnut")]
-    [InlineData(ChartType.AreaStacked, "area")]
-    [InlineData(ChartType.ScatterWithMarkersOnly, "scatter")]
-    [InlineData(ChartType.Bubble, "bubble")]
+    [Theory, InlineData(ChartType.ColumnClustered, "column"), InlineData(ChartType.BarClustered, "bar"), InlineData(ChartType.LineWithMarkers, "line"),
+     InlineData(ChartType.Pie, "pie"), InlineData(ChartType.Doughnut, "doughnut"), InlineData(ChartType.AreaStacked, "area"),
+     InlineData(ChartType.ScatterWithMarkersOnly, "scatter"), InlineData(ChartType.Bubble, "bubble")]
     public void Convert_MapChartType_ChartDrawing(ChartType type, string expectedHighchartsType)
     {
-        var chart = BuildChart(type, "Sales Report", ["Jan", "Feb", "Mar"], [("Revenue", new List<double> { 100.0, 200.0, 150.0 })]);
+        var chart = BuildChart(type, "Sales Report", ["Jan", "Feb", "Mar"], [("Revenue", [100.0, 200.0, 150.0])]);
 
         var converter = new HighchartsConverter();
         var result = converter.Convert(chart);
@@ -62,7 +61,7 @@ public class HighchartsConverterTests
     [Fact]
     public void Convert_NullTitle_DefaultsToUntitledChart()
     {
-        var chart = BuildChart(ChartType.ColumnClustered, string.Empty, ["Q1", "Q2"], [("Product A", new List<double> { 50.0, 60.0 })]);
+        var chart = BuildChart(ChartType.ColumnClustered, string.Empty, ["Q1", "Q2"], [("Product A", [50.0, 60.0])]);
 
         var converter = new HighchartsConverter();
         var result = converter.Convert(chart);
@@ -99,7 +98,7 @@ public class HighchartsConverterTests
     [Fact]
     public void Convert_EmptyCategories_NoXAxisCategories()
     {
-        var chart = BuildChart(ChartType.Pie, "Distribution", [], [("Category", new List<double> { 50.0, 30.0, 20.0 })]);
+        var chart = BuildChart(ChartType.Pie, "Distribution", [], [("Category", [50.0, 30.0, 20.0])]);
 
         var converter = new HighchartsConverter();
         var result = converter.Convert(chart);
@@ -112,7 +111,7 @@ public class HighchartsConverterTests
     [Fact]
     public void Convert_ExplicitFillColor_ExtractsHexColor()
     {
-        var chart = BuildChart(ChartType.ColumnClustered, "Coloured Chart", ["A", "B"], [("Red Series", new List<double> { 1.0, 2.0 })]);
+        var chart = BuildChart(ChartType.ColumnClustered, "Coloured Chart", ["A", "B"], [("Red Series", [1.0, 2.0])]);
 
         chart.Chart.Data.Series[0].Fill = new()
         {
@@ -129,7 +128,7 @@ public class HighchartsConverterTests
     [Fact]
     public void Convert_NoExplicitFillColor_ColorIsNull()
     {
-        var chart = BuildChart(ChartType.Line, "Themed Chart", ["X", "Y"], [("Series", new List<double> { 1.0, 2.0 })]);
+        var chart = BuildChart(ChartType.Line, "Themed Chart", ["X", "Y"], [("Series", [1.0, 2.0])]);
         chart.Chart.Data.Series[0].Fill = null;
 
         var converter = new HighchartsConverter();
@@ -141,7 +140,7 @@ public class HighchartsConverterTests
     [Fact]
     public void Convert_NaNAndInfinityData_BecomesNullInDataArray()
     {
-        var chart = BuildChart(ChartType.Line, "Edge Cases", ["A", "B", "C"], [("Data", new List<double> { 1.0, double.NaN, double.PositiveInfinity })]);
+        var chart = BuildChart(ChartType.Line, "Edge Cases", ["A", "B", "C"], [("Data", [1.0, double.NaN, double.PositiveInfinity])]);
 
         var converter = new HighchartsConverter();
         var result = converter.Convert(chart);
@@ -154,7 +153,7 @@ public class HighchartsConverterTests
     [Fact]
     public void Convert_SerializesToJson_CamelCaseNoNulls()
     {
-        var chart = BuildChart(ChartType.ColumnClustered, "Test Chart", ["Jan", "Feb"], [("Sales", new List<double> { 10.0, 20.0 })]);
+        var chart = BuildChart(ChartType.ColumnClustered, "Test Chart", ["Jan", "Feb"], [("Sales", [10.0, 20.0])]);
 
         var converter = new HighchartsConverter();
         var result = converter.Convert(chart);
@@ -171,6 +170,77 @@ public class HighchartsConverterTests
         json.ShouldContain("\"color\"");
     }
 
+    #region YAxis Config
+
+    [Fact]
+    public void Convert_ConvertsYAxisTitle()
+    {
+        var chart = BuildChart(ChartType.ColumnClustered, "Y", ["A"], [("X", [1.0])]);
+        chart.Chart.ValueAxis.Title = "Revenue ($)";
+        chart.Chart.ValueAxis.Minimum = 0;
+        chart.Chart.ValueAxis.Maximum = 1000;
+
+        var converter = new HighchartsConverter();
+        var result = converter.Convert(chart);
+
+        result.YAxis[0].Title!.ShouldBe("Revenue ($)");
+        result.YAxis[0].Min.ShouldBe(0);
+        result.YAxis[0].Max.ShouldBe(1000);
+    }
+
+    #endregion
+
+    #region Drilldown
+
+    [Fact]
+    public void Convert_DrilldownParser_RegistersCorrectly()
+    {
+        var chart = BuildChart(ChartType.Line, "Test", ["A"], [("X", [1.0])]);
+
+        var converter = new HighchartsConverter();
+        var result = converter.Convert(chart);
+
+        // Drilldown is null when no drilldown data detected (no workbook reference)
+        result.Drilldown.ShouldBeNull();
+    }
+
+    #endregion
+
+    #region Annotations
+
+    [Fact]
+    public void Convert_AnnotationsParser_RegistersCorrectly()
+    {
+        var chart = BuildChart(ChartType.Line, "Test", ["A"], [("X", [1.0])]);
+
+        var converter = new HighchartsConverter();
+        var result = converter.Convert(chart);
+
+        // Annotations is null when no annotations present
+        result.Annotations.ShouldBeNull();
+    }
+
+    #endregion
+
+    #region Tooltip
+
+    [Fact]
+    public void Convert_Tooltip_CreatedWithDefaults()
+    {
+        var chart = BuildChart(ChartType.Line, "Test", ["A"], [("X", [1.0])]);
+
+        var converter = new HighchartsConverter();
+        var result = converter.Convert(chart);
+
+        result.Tooltip.ShouldNotBeNull();
+        result.Tooltip.Crosshairs.ShouldNotBeNull();
+        result.Tooltip.Crosshairs.Value.ShouldBe(true);
+        result.Tooltip.Snap.ShouldNotBeNull();
+        result.Tooltip.Snap.Value.ShouldBe(true);
+    }
+
+    #endregion
+
     // ── V2 features ────────────────────────────────────────────────────────
 
     #region Stacking
@@ -178,8 +248,12 @@ public class HighchartsConverterTests
     [Fact]
     public void Convert_ColumnStacked_ProducesNormalStacking()
     {
-        var chart = BuildChart(ChartType.ColumnStacked, "Stacked Sales", ["Jan", "Feb", "Mar"],
-            [("North", new List<double> { 100.0, 200.0, 150.0 }), ("South", new List<double> { 50.0, 80.0, 60.0 })]);
+        var chart = BuildChart(
+            ChartType.ColumnStacked,
+            "Stacked Sales",
+            ["Jan", "Feb", "Mar"],
+            [("North", [100.0, 200.0, 150.0]), ("South", [50.0, 80.0, 60.0])]
+        );
 
         var converter = new HighchartsConverter();
         var result = converter.Convert(chart);
@@ -191,8 +265,12 @@ public class HighchartsConverterTests
     [Fact]
     public void Convert_ColumnFullStacked_ProducesPercentStacking()
     {
-        var chart = BuildChart(ChartType.ColumnFullStacked, "Market Share", ["Q1", "Q2"],
-            [("A", new List<double> { 30.0, 40.0 }), ("B", new List<double> { 70.0, 60.0 })]);
+        var chart = BuildChart(
+            ChartType.ColumnFullStacked,
+            "Market Share",
+            ["Q1", "Q2"],
+            [("A", [30.0, 40.0]), ("B", [70.0, 60.0])]
+        );
 
         var converter = new HighchartsConverter();
         var result = converter.Convert(chart);
@@ -204,8 +282,12 @@ public class HighchartsConverterTests
     [Fact]
     public void Convert_BarStacked_ProducesBarWithNormalStacking()
     {
-        var chart = BuildChart(ChartType.BarStacked, "Horizontal Stacked", ["Jan", "Feb"],
-            [("X", new List<double> { 1.0, 2.0 }), ("Y", new List<double> { 3.0, 4.0 })]);
+        var chart = BuildChart(
+            ChartType.BarStacked,
+            "Horizontal Stacked",
+            ["Jan", "Feb"],
+            [("X", [1.0, 2.0]), ("Y", [3.0, 4.0])]
+        );
 
         var converter = new HighchartsConverter();
         var result = converter.Convert(chart);
@@ -217,8 +299,12 @@ public class HighchartsConverterTests
     [Fact]
     public void Convert_StackedJson_ProducesCorrectNestedKey()
     {
-        var chart = BuildChart(ChartType.LineStacked, "Stacked Line", ["A", "B"],
-            [("S1", new List<double> { 1.0, 2.0 })]);
+        var chart = BuildChart(
+            ChartType.LineStacked,
+            "Stacked Line",
+            ["A", "B"],
+            [("S1", [1.0, 2.0])]
+        );
 
         var converter = new HighchartsConverter();
         var result = converter.Convert(chart);
@@ -238,8 +324,12 @@ public class HighchartsConverterTests
     [Fact]
     public void Convert_SingleSeries_NoSecondaryAxis()
     {
-        var chart = BuildChart(ChartType.Line, "Single", ["A", "B"],
-            [("S1", new List<double> { 1.0, 2.0 })]);
+        var chart = BuildChart(
+            ChartType.Line,
+            "Single",
+            ["A", "B"],
+            [("S1", [1.0, 2.0])]
+        );
 
         var converter = new HighchartsConverter();
         var result = converter.Convert(chart);
@@ -252,8 +342,12 @@ public class HighchartsConverterTests
     [Fact]
     public void Convert_SecondarySeries_AddsSecondaryYAxis()
     {
-        var chart = BuildChart(ChartType.Line, "Mixed", ["A", "B"],
-            [("Primary", new List<double> { 1.0, 2.0 }), ("Secondary", new List<double> { 100.0, 200.0 })]);
+        var chart = BuildChart(
+            ChartType.Line,
+            "Mixed",
+            ["A", "B"],
+            [("Primary", [1.0, 2.0]), ("Secondary", [100.0, 200.0])]
+        );
 
         // Mark the second series as secondary
         chart.Chart.Data.Series[1].DataLabels = new() { Position = "secondary" };
@@ -273,13 +367,17 @@ public class HighchartsConverterTests
     [Fact]
     public void Convert_MultipleSeries_AllPrimary_ByDefault()
     {
-        var chart = BuildChart(ChartType.ColumnClustered, "Multi", ["A", "B"],
-            [("A1", new List<double> { 1.0 }), ("A2", new List<double> { 2.0 }), ("A3", new List<double> { 3.0 })]);
+        var chart = BuildChart(
+            ChartType.ColumnClustered,
+            "Multi",
+            ["A", "B"],
+            [("A1", [1.0]), ("A2", [2.0]), ("A3", [3.0])]
+        );
 
         var converter = new HighchartsConverter();
         var result = converter.Convert(chart);
 
-        result.Series.All(s => s.YAxis == 0).ShouldBeTrue();
+        result.Series.All(static s => s.YAxis == 0).ShouldBeTrue();
     }
 
     #endregion
@@ -289,7 +387,7 @@ public class HighchartsConverterTests
     [Fact]
     public void Convert_LegendBottom_DefaultConfig()
     {
-        var chart = BuildChart(ChartType.Pie, "Pie", [], [("Slice", new List<double> { 50.0 })]);
+        var chart = BuildChart(ChartType.Pie, "Pie", [], [("Slice", [50.0])]);
         chart.Chart.Legend.Position = ChartLegendPosition.Bottom;
 
         var converter = new HighchartsConverter();
@@ -304,12 +402,13 @@ public class HighchartsConverterTests
     [Fact]
     public void Convert_LegendLeft_VerticalLayout()
     {
-        var chart = BuildChart(ChartType.ColumnClustered, "Cols", ["A"], [("X", new List<double> { 1.0 })]);
+        var chart = BuildChart(ChartType.ColumnClustered, "Cols", ["A"], [("X", [1.0])]);
         chart.Chart.Legend.Position = ChartLegendPosition.Left;
 
         var converter = new HighchartsConverter();
         var result = converter.Convert(chart);
 
+        result.Legend.ShouldNotBeNull();
         result.Legend.LayoutAlign.ShouldBe("vertical");
         result.Legend.Align.ShouldBe("left");
         result.Legend.VerticalAlign.ShouldBe("middle");
@@ -318,12 +417,13 @@ public class HighchartsConverterTests
     [Fact]
     public void Convert_LegendRight_RightAligned()
     {
-        var chart = BuildChart(ChartType.Line, "Line", ["A"], [("X", new List<double> { 1.0 })]);
+        var chart = BuildChart(ChartType.Line, "Line", ["A"], [("X", [1.0])]);
         chart.Chart.Legend.Position = ChartLegendPosition.Right;
 
         var converter = new HighchartsConverter();
         var result = converter.Convert(chart);
 
+        result.Legend.ShouldNotBeNull();
         result.Legend.Align.ShouldBe("right");
         result.Legend.VerticalAlign.ShouldBe("middle");
     }
@@ -331,12 +431,13 @@ public class HighchartsConverterTests
     [Fact]
     public void Convert_LegendHidden_Disabled()
     {
-        var chart = BuildChart(ChartType.Pie, "No Legend", [], [("X", new List<double> { 1.0 })]);
+        var chart = BuildChart(ChartType.Pie, "No Legend", [], [("X", [1.0])]);
         chart.Chart.Legend.IsVisible = false;
 
         var converter = new HighchartsConverter();
         var result = converter.Convert(chart);
 
+        result.Legend.ShouldNotBeNull();
         result.Legend.Enabled.ShouldBeFalse();
     }
 
@@ -347,8 +448,12 @@ public class HighchartsConverterTests
     [Fact]
     public void Convert_CategoryAxis_DefaultType()
     {
-        var chart = BuildChart(ChartType.ColumnClustered, "Cat", ["Jan", "Feb", "Mar"],
-            [("Sales", new List<double> { 10.0, 20.0, 30.0 })]);
+        var chart = BuildChart(
+            ChartType.ColumnClustered,
+            "Cat",
+            ["Jan", "Feb", "Mar"],
+            [("Sales", [10.0, 20.0, 30.0])]
+        );
 
         var converter = new HighchartsConverter();
         var result = converter.Convert(chart);
@@ -360,8 +465,12 @@ public class HighchartsConverterTests
     [Fact]
     public void Convert_DateTimeFormattedAxis_DetectsDatetime()
     {
-        var chart = BuildChart(ChartType.Line, "Time Series", new List<string>(),
-            [("Temp", new List<double> { 20.0, 21.0, 22.0 })]);
+        var chart = BuildChart(
+            ChartType.Line,
+            "Time Series",
+            [],
+            [("Temp", [20.0, 21.0, 22.0])]
+        );
 
         chart.Chart.CategoryAxis.NumberFormat = "yyyy-mm-dd";
 
@@ -370,26 +479,6 @@ public class HighchartsConverterTests
 
         result.XAxis.ShouldNotBeNull();
         result.XAxis.Type.ShouldBe("datetime");
-    }
-
-    #endregion
-
-    #region YAxis Config
-
-    [Fact]
-    public void Convert_ConvertsYAxisTitle()
-    {
-        var chart = BuildChart(ChartType.ColumnClustered, "Y", ["A"], [("X", new List<double> { 1.0 })]);
-        chart.Chart.ValueAxis.Title = "Revenue ($)";
-        chart.Chart.ValueAxis.Minimum = 0;
-        chart.Chart.ValueAxis.Maximum = 1000;
-
-        var converter = new HighchartsConverter();
-        var result = converter.Convert(chart);
-
-        result.YAxis[0].Title!.ShouldBe("Revenue ($)");
-        result.YAxis[0].Min.ShouldBe(0);
-        result.YAxis[0].Max.ShouldBe(1000);
     }
 
     #endregion
@@ -436,7 +525,7 @@ public class HighchartsConverterTests
     [Fact]
     public void Convert_SeriesConfig_HasDataPointsProperty()
     {
-        var chart = BuildChart(ChartType.Line, "Test", ["A"], [("X", new List<double> { 1.0 })]);
+        var chart = BuildChart(ChartType.Line, "Test", ["A"], [("X", [1.0])]);
 
         var converter = new HighchartsConverter();
         var result = converter.Convert(chart);
@@ -447,45 +536,17 @@ public class HighchartsConverterTests
 
     #endregion
 
-    #region Drilldown
-
-    [Fact]
-    public void Convert_DrilldownParser_RegistersCorrectly()
-    {
-        var chart = BuildChart(ChartType.Line, "Test", ["A"], [("X", new List<double> { 1.0 })]);
-
-        var converter = new HighchartsConverter();
-        var result = converter.Convert(chart);
-
-        // Drilldown is null when no drilldown data detected (no workbook reference)
-        result.Drilldown.ShouldBeNull();
-    }
-
-    #endregion
-
-    #region Annotations
-
-    [Fact]
-    public void Convert_AnnotationsParser_RegistersCorrectly()
-    {
-        var chart = BuildChart(ChartType.Line, "Test", ["A"], [("X", new List<double> { 1.0 })]);
-
-        var converter = new HighchartsConverter();
-        var result = converter.Convert(chart);
-
-        // Annotations is null when no annotations present
-        result.Annotations.ShouldBeNull();
-    }
-
-    #endregion
-
     #region Navigator
 
     [Fact]
     public void Convert_Navigator_AutoEnables_ForDatetimeWithManyPoints()
     {
-        var chart = BuildChart(ChartType.Line, "TimeSeries", new List<string>(),
-            [("Temp", Enumerable.Range(0, 20).Select(i => (double)i).ToList())]);
+        var chart = BuildChart(
+            ChartType.Line,
+            "TimeSeries",
+            [],
+            [("Temp", Enumerable.Range(0, 20).Select(static i => (double)i).ToList())]
+        );
 
         chart.Chart.CategoryAxis.NumberFormat = "yyyy-mm-dd";
 
@@ -500,8 +561,12 @@ public class HighchartsConverterTests
     [Fact]
     public void Convert_Navigator_Skips_ForFewPoints()
     {
-        var chart = BuildChart(ChartType.Line, "Short", new List<string>(),
-            [("Temp", new List<double> { 1.0, 2.0 })]);
+        var chart = BuildChart(
+            ChartType.Line,
+            "Short",
+            [],
+            [("Temp", [1.0, 2.0])]
+        );
 
         chart.Chart.CategoryAxis.NumberFormat = "yyyy-mm-dd";
 
@@ -518,8 +583,12 @@ public class HighchartsConverterTests
     [Fact]
     public void Convert_RadarChart_CreatesPane()
     {
-        var chart = BuildChart(ChartType.Radar, "Radar", ["A", "B", "C"],
-            [("X", new List<double> { 1.0, 2.0, 3.0 })]);
+        var chart = BuildChart(
+            ChartType.Radar,
+            "Radar",
+            ["A", "B", "C"],
+            [("X", [1.0, 2.0, 3.0])]
+        );
 
         var converter = new HighchartsConverter();
         var result = converter.Convert(chart);
@@ -532,7 +601,7 @@ public class HighchartsConverterTests
     [Fact]
     public void Convert_NonRadarChart_NoPane()
     {
-        var chart = BuildChart(ChartType.ColumnClustered, "Bars", ["A"], [("X", new List<double> { 1.0 })]);
+        var chart = BuildChart(ChartType.ColumnClustered, "Bars", ["A"], [("X", [1.0])]);
 
         var converter = new HighchartsConverter();
         var result = converter.Convert(chart);
@@ -547,8 +616,12 @@ public class HighchartsConverterTests
     [Fact]
     public void Convert_DeepChart_JsonContainsAllSections()
     {
-        var chart = BuildChart(ChartType.LineStacked, "Deep", ["A", "B"],
-            [("S1", new List<double> { 10.0, 20.0 }), ("S2", new List<double> { 30.0, 40.0 })]);
+        var chart = BuildChart(
+            ChartType.LineStacked,
+            "Deep",
+            ["A", "B"],
+            [("S1", [10.0, 20.0]), ("S2", [30.0, 40.0])]
+        );
 
         var converter = new HighchartsConverter();
         var result = converter.Convert(chart);
@@ -569,7 +642,7 @@ public class HighchartsConverterTests
     [Fact]
     public void Convert_FullOptions_ContainsAllTopLevelKeys()
     {
-        var chart = BuildChart(ChartType.Pie, "Full", [], [("X", new List<double> { 100.0 })]);
+        var chart = BuildChart(ChartType.Pie, "Full", [], [("X", [100.0])]);
 
         var converter = new HighchartsConverter();
         var result = converter.Convert(chart);
@@ -590,19 +663,19 @@ public class HighchartsConverterTests
     [Fact]
     public void Convert_RegisterCustomParser_CustomSectionApplied()
     {
-        var chart = BuildChart(ChartType.Line, "Test", ["A"], [("X", new List<double> { 1.0 })]);
+        var chart = BuildChart(ChartType.Line, "Test", ["A"], [("X", [1.0])]);
 
         var customCalled = false;
         var customParser = new TestCustomParser(() => customCalled = true);
 
         var converter = new HighchartsConverter();
         converter.RegisterParser(customParser);
-        var result = converter.Convert(chart);
+        converter.Convert(chart);
 
         customCalled.ShouldBeTrue();
     }
 
-    private class TestCustomParser(Action onConfigure) : IChartSectionParser
+    private sealed class TestCustomParser(Action onConfigure) : IChartSectionParser
     {
         public int Priority => 999;
         public void Configure(HighchartsConverter converter, ChartModel model, ChartDrawing chartDrawing, HighchartsOptions options) => onConfigure();
@@ -615,7 +688,7 @@ public class HighchartsConverterTests
     [Fact]
     public void Convert_AreaStacked_PlotOptionsHasAreaWithStacking()
     {
-        var chart = BuildChart(ChartType.AreaStacked, "Area", ["A"], [("X", new List<double> { 1.0 })]);
+        var chart = BuildChart(ChartType.AreaStacked, "Area", ["A"], [("X", [1.0])]);
 
         var converter = new HighchartsConverter();
         var result = converter.Convert(chart);
@@ -628,7 +701,7 @@ public class HighchartsConverterTests
     [Fact]
     public void Convert_BarFullStacked_PlotOptionsHasBarWithPercentStacking()
     {
-        var chart = BuildChart(ChartType.BarFullStacked, "Bar", ["A"], [("X", new List<double> { 1.0 })]);
+        var chart = BuildChart(ChartType.BarFullStacked, "Bar", ["A"], [("X", [1.0])]);
 
         var converter = new HighchartsConverter();
         var result = converter.Convert(chart);
@@ -636,25 +709,6 @@ public class HighchartsConverterTests
         result.PlotOptions.ShouldNotBeNull();
         result.PlotOptions.Bar.ShouldNotBeNull();
         result.PlotOptions.Bar.Stacking.ShouldBe("percent");
-    }
-
-    #endregion
-
-    #region Tooltip
-
-    [Fact]
-    public void Convert_Tooltip_CreatedWithDefaults()
-    {
-        var chart = BuildChart(ChartType.Line, "Test", ["A"], [("X", new List<double> { 1.0 })]);
-
-        var converter = new HighchartsConverter();
-        var result = converter.Convert(chart);
-
-        result.Tooltip.ShouldNotBeNull();
-        result.Tooltip.Crosshairs.ShouldNotBeNull();
-        result.Tooltip.Crosshairs.Value.ShouldBe(true);
-        result.Tooltip.Snap.ShouldNotBeNull();
-        result.Tooltip.Snap.Value.ShouldBe(true);
     }
 
     #endregion

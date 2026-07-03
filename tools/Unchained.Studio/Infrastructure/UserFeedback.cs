@@ -1,8 +1,8 @@
 namespace Unchained.Studio.Infrastructure;
 
 /// <summary>
-/// Centralized user feedback for Studio tabs.
-/// Replaces duplicated SetBusy/ClearBusy/ShowInfo/ShowError across tabs.
+///     Centralized user feedback for Studio tabs.
+///     Replaces duplicated SetBusy/ClearBusy/ShowInfo/ShowError across tabs.
 /// </summary>
 public interface IUserFeedback
 {

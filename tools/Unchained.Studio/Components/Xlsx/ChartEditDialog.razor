@@ -211,7 +211,7 @@
         _model.ValueAxis.Minimum = _valueMin;
         _model.ValueAxis.Maximum = _valueMax;
         _model.ValueAxis.HasMajorGridlines = _valueGridlines;
-        _model.SourceRange = CellRange.TryFromA1(_dataRange, out var _) ? _dataRange : null;
+        _model.SourceRange = CellRange.TryFromA1(_dataRange, out _) ? _dataRange : null;
 
         await OnChanged.InvokeAsync();
         MudDialog.Close();

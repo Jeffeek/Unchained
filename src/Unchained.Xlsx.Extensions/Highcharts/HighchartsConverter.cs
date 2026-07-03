@@ -7,8 +7,8 @@ using Unchained.Xlsx.Extensions.Highcharts.Parsers;
 namespace Unchained.Xlsx.Extensions.Highcharts;
 
 /// <summary>
-///     Maps an <see cref="ChartDrawing"/> to <see cref="HighchartsOptions"/>.
-///     Uses a pipeline of registered <see cref="IChartSectionParser"/> instances so each chart
+///     Maps an <see cref="ChartDrawing" /> to <see cref="HighchartsOptions" />.
+///     Uses a pipeline of registered <see cref="IChartSectionParser" /> instances so each chart
 ///     section (axes, series, legend, etc.) is processed by its own dedicated converter.
 /// </summary>
 public class HighchartsConverter : IHighchartsConverter
@@ -32,9 +32,6 @@ public class HighchartsConverter : IHighchartsConverter
         RegisterParser(new ColorsParser());
     }
 
-    /// <summary>Registers a custom parser at runtime.</summary>
-    public void RegisterParser(IChartSectionParser parser) => _registry.Register(parser);
-
     public HighchartsOptions Convert(ChartDrawing excelChart)
     {
         var model = excelChart.Chart;
@@ -49,6 +46,9 @@ public class HighchartsConverter : IHighchartsConverter
 
         return options;
     }
+
+    /// <summary>Registers a custom parser at runtime.</summary>
+    public void RegisterParser(IChartSectionParser parser) => _registry.Register(parser);
 
     // ── Helpers shared by parsers ────────────────────────────────────────
 

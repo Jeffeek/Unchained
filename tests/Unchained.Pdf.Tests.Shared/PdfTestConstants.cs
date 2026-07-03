@@ -1,6 +1,6 @@
 using System.IO.Compression;
 
-namespace Unchained.Pdf.Tests.Helpers;
+namespace Unchained.Pdf.Tests.Shared;
 
 /// <summary>Constants shared across all test classes.</summary>
 internal static class PdfTestConstants

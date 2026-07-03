@@ -64,22 +64,26 @@ public sealed class PageLabelEditor : IPageLabelEditor
         PdfDictionary node,
         PdfDocumentCore core,
         ICollection<PageLabelRange> result
-    )
-    {
-        MutationHelper.CollectTree(node, core, result, PdfName.Nums.Value, (_, arr, i, _) =>
-        {
-            var pageIdx = (int)(arr[i] is PdfInteger pi ? pi.Value : 0);
-            var labelDict = core.ResolveDict(arr[i + 1]);
-            if (labelDict is null) return null;
+    ) =>
+        MutationHelper.CollectTree(
+            node,
+            core,
+            result,
+            PdfName.Nums.Value,
+            (_, arr, i, _) =>
+            {
+                var pageIdx = (int)(arr[i] is PdfInteger pi ? pi.Value : 0);
+                var labelDict = core.ResolveDict(arr[i + 1]);
+                if (labelDict is null) return null;
 
-            var style = ParseStyle(labelDict.GetName("S"));
-            var prefix = labelDict[PdfName.P] is PdfString ps
-                ? Encoding.Latin1.GetString(ps.Bytes.Span)
-                : null;
-            var first = (int)(labelDict.Get<PdfInteger>("St")?.Value ?? 1);
-            return new PageLabelRange(pageIdx, style, prefix, first);
-        });
-    }
+                var style = ParseStyle(labelDict.GetName("S"));
+                var prefix = labelDict[PdfName.P] is PdfString ps
+                    ? Encoding.Latin1.GetString(ps.Bytes.Span)
+                    : null;
+                var first = (int)(labelDict.Get<PdfInteger>("St")?.Value ?? 1);
+                return new PageLabelRange(pageIdx, style, prefix, first);
+            }
+        );
 
     // ── Write ─────────────────────────────────────────────────────────────────
 
@@ -102,19 +106,23 @@ public sealed class PageLabelEditor : IPageLabelEditor
             }
         );
 
-        MutationHelper.ApplyCatalogMutation(adapter, entries =>
-        {
-            entries[PdfName.PageLabels.Value] = pageLabelsDict;
-        });
+        MutationHelper.ApplyCatalogMutation(
+            adapter,
+            entries =>
+            {
+                entries[PdfName.PageLabels.Value] = pageLabelsDict;
+            }
+        );
     }
 
-    private static void RemovePageLabels(PdfDocumentAdapter adapter)
-    {
-        MutationHelper.TryApplyCatalogMutation(adapter, entries =>
-        {
-            entries.Remove("PageLabels");
-        });
-    }
+    private static void RemovePageLabels(PdfDocumentAdapter adapter) =>
+        MutationHelper.TryApplyCatalogMutation(
+            adapter,
+            static entries =>
+            {
+                entries.Remove("PageLabels");
+            }
+        );
 
     // ── Helpers ───────────────────────────────────────────────────────────────
 

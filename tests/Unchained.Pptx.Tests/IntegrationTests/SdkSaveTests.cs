@@ -28,17 +28,16 @@ public sealed class SdkSaveTests
         return pkg.GetParts().Count();
     }
 
-    private static List<string> SlideXmls(byte[] pptx)
+    private static IEnumerable<string> SlideXmls(byte[] pptx)
     {
         using var ms = new MemoryStream(pptx);
         using var pkg = Package.Open(ms, FileMode.Open, FileAccess.Read);
         var result = new List<string>();
-        foreach (var part in pkg.GetParts())
+        foreach (var part in from part in pkg.GetParts()
+                             let uri = part.Uri.OriginalString
+                             where uri.Contains("/ppt/slides/slide", StringComparison.Ordinal) && uri.EndsWith(".xml", StringComparison.Ordinal)
+                             select part)
         {
-            var uri = part.Uri.OriginalString;
-            if (!uri.Contains("/ppt/slides/slide", StringComparison.Ordinal) || !uri.EndsWith(".xml", StringComparison.Ordinal))
-                continue;
-
             using var stream = part.GetStream();
             using var reader = new StreamReader(stream);
             result.Add(reader.ReadToEnd());
@@ -152,7 +151,7 @@ public sealed class SdkSaveTests
         Assert.SkipUnless(paragraph is not null, "sample has no editable paragraph");
 
         const string edited = "Unchained edit marker 12345";
-        paragraph!.PlainText = edited;
+        paragraph.PlainText = edited;
 
         using var ms = new MemoryStream();
         await processor.SaveAsync(doc, ms, new SaveOptions { UseOpenXmlEngine = true });
@@ -277,7 +276,8 @@ public sealed class SdkSaveTests
 
         var reloaded = await processor.LoadAsync(ms.ToArray(), new OpenOptions { UseOpenXmlEngine = true });
         reloaded.Slides[0].Shapes.Count.ShouldBe(before + 1, "added shape must persist");
-        reloaded.Slides[0].Shapes
+        reloaded.Slides[0]
+            .Shapes
             .OfType<AutoShape>()
             .SelectMany(static s => s.TextFrame.Paragraphs)
             .Select(static p => p.PlainText)
@@ -368,7 +368,7 @@ public sealed class SdkSaveTests
         var reloaded = await processor.LoadAsync(ms.ToArray(), new OpenOptions { UseOpenXmlEngine = true });
         var reloadedPictures = reloaded.Slides[0].Shapes.OfType<PictureShape>().ToList();
         reloadedPictures.Count.ShouldBe(beforePictures + 1, "added picture must persist");
-        reloadedPictures.ShouldAllBe(p => p.Image != null, "every picture (incl. the added one) must keep its image");
+        reloadedPictures.ShouldAllBe(static p => p.Image != null, "every picture (incl. the added one) must keep its image");
 
         await doc.DisposeAsync();
         await reloaded.DisposeAsync();
@@ -386,11 +386,12 @@ public sealed class SdkSaveTests
 
         // A shape with no explicit fill inherits from the theme — the new writer must be able to
         // apply a fill to it (previously the edit was silently dropped).
-        var shape = doc.Slides.SelectMany(static s => s.Shapes).OfType<AutoShape>()
+        var shape = doc.Slides.SelectMany(static s => s.Shapes)
+            .OfType<AutoShape>()
             .FirstOrDefault(static s => s.Fill.Type == FillType.None);
         Assert.SkipUnless(shape is not null, "sample has no inheriting-fill shape");
 
-        shape!.Name = "Filled marker";
+        shape.Name = "Filled marker";
         shape.Fill.SetSolid(ColorSpec.FromRgb(0x11, 0x99, 0x44));
 
         using var ms = new MemoryStream();
@@ -416,11 +417,12 @@ public sealed class SdkSaveTests
         using var processor = new PresentationProcessor();
         var doc = await processor.LoadAsync(original, new OpenOptions { UseOpenXmlEngine = true });
 
-        var shape = doc.Slides.SelectMany(static s => s.Shapes).OfType<AutoShape>()
+        var shape = doc.Slides.SelectMany(static s => s.Shapes)
+            .OfType<AutoShape>()
             .FirstOrDefault(static s => s.Line.Fill.Type == FillType.None && s.Line.WidthPoints is null);
         Assert.SkipUnless(shape is not null, "sample has no inheriting-line shape");
 
-        shape!.Name = "Outlined marker";
+        shape.Name = "Outlined marker";
         shape.Line.SetSolid(ColorSpec.FromRgb(0xCC, 0x00, 0x00), 2.5);
 
         using var ms = new MemoryStream();
@@ -467,10 +469,11 @@ public sealed class SdkSaveTests
         using var ms = new MemoryStream();
         await processor.SaveAsync(doc, ms, new SaveOptions { UseOpenXmlEngine = true });
 
-        SlideXmls(ms.ToArray()).ShouldContain(
-            static x => x.Contains(":bg>", StringComparison.Ordinal) && x.Contains("123456", StringComparison.OrdinalIgnoreCase),
-            "a background with the chosen colour must be written"
-        );
+        SlideXmls(ms.ToArray())
+            .ShouldContain(
+                static x => x.Contains(":bg>", StringComparison.Ordinal) && x.Contains("123456", StringComparison.OrdinalIgnoreCase),
+                "a background with the chosen colour must be written"
+            );
         await doc.DisposeAsync();
     }
 

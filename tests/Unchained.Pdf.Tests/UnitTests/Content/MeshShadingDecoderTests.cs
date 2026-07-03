@@ -2,7 +2,7 @@ using Shouldly;
 using Unchained.Pdf.Content;
 using Unchained.Pdf.Core;
 using Unchained.Pdf.Document;
-using Unchained.Pdf.Tests.Helpers;
+using Unchained.Pdf.Tests.Shared;
 using Xunit;
 
 namespace Unchained.Pdf.Tests.UnitTests.Content;
@@ -256,9 +256,9 @@ public sealed class MeshShadingDecoderTests
         // The incomplete row is discarded, leaving only 1 row → no triangles.
         byte[] data =
         [
-            0, 0, 255, 0, 0,        // v(0,0) red
-            255, 0, 0, 255, 0,      // v(10,0) green
-            0, 255, 0, 0, 255       // v(0,10) blue — no v(10,10)
+            0, 0, 255, 0, 0,   // v(0,0) red
+            255, 0, 0, 255, 0, // v(10,0) green
+            0, 255, 0, 0, 255  // v(0,10) blue — no v(10,10)
         ];
         var triangles = MeshShadingDecoder.Decode(MeshStream(5, data, 2), Core(), 5);
         triangles.ShouldBeEmpty(); // incomplete second row → no triangles

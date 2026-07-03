@@ -51,10 +51,8 @@ internal static class MutationHelper
     {
         var catalogRef = GetCatalogRef(adapter);
         var catalogIdx = existing.FindIndex(o => o.ObjectNumber == catalogRef.ObjectNumber);
-        if (catalogIdx < 0 || existing[catalogIdx].Value is not PdfDictionary catalogDict)
-            return (false, -1, null!);
 
-        return (true, catalogIdx, catalogDict);
+        return catalogIdx < 0 || existing[catalogIdx].Value is not PdfDictionary catalogDict ? (false, -1, null!) : (true, catalogIdx, catalogDict);
     }
 
     internal static (List<PdfIndirectObject> Objects, int Max) CollectWithMax(PdfDocumentAdapter adapter)
@@ -113,6 +111,7 @@ internal static class MutationHelper
         var existing = adapter.Core.CollectObjects().ToList();
         var (found, catalogIdx, catalogDict) = TryGetCatalogDict(adapter, existing);
         if (!found) return false;
+
         var entries = new Dictionary<string, PdfObject>(catalogDict.Entries);
         mutation(entries);
         existing[catalogIdx] = new PdfIndirectObject(existing[catalogIdx].ObjectNumber, 0, new PdfDictionary(entries));

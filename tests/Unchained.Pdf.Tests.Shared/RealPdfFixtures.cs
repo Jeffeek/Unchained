@@ -1,6 +1,6 @@
 using Xunit;
 
-namespace Unchained.Pdf.Tests.Helpers;
+namespace Unchained.Pdf.Tests.Shared;
 
 /// <summary>
 ///     Locates real-world PDF files dropped into the <c>TestFiles/</c> folder.

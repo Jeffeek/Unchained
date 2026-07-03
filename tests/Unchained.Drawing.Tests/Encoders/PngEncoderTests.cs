@@ -1,5 +1,5 @@
+using System.Text;
 using Shouldly;
-using Unchained.Drawing;
 using Unchained.Drawing.Constants;
 using Unchained.Drawing.Encoders;
 using Xunit;
@@ -91,7 +91,7 @@ public sealed class PngEncoderTests
         iendStart.ShouldBeGreaterThanOrEqualTo(0);
 
         var iendType = new[] { png[iendStart + 4], png[iendStart + 5], png[iendStart + 6], png[iendStart + 7] };
-        iendType.ShouldBe(System.Text.Encoding.ASCII.GetBytes(PngConstants.IEND));
+        iendType.ShouldBe(Encoding.ASCII.GetBytes(PngConstants.IEND));
     }
 
     [Fact]

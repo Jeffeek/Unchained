@@ -1,7 +1,6 @@
 using System.Reflection;
 using System.Runtime.InteropServices;
 using Shouldly;
-using Unchained.Drawing;
 using Unchained.Drawing.Text.Extensions;
 using Xunit;
 

@@ -85,19 +85,24 @@ public sealed class EmbeddedFileEditor : IEmbeddedFileEditor
         PdfDictionary node,
         PdfDocumentCore core,
         ICollection<EmbeddedFile> result
-    )
-    {
-        MutationHelper.CollectTree(node, core, result, PdfName.Names.Value, (_, arr, i, _) =>
-        {
-            var key = arr[i] is PdfString ks
-                ? Encoding.Latin1.GetString(ks.Bytes.Span)
-                : (arr[i] as PdfName)?.Value ?? string.Empty;
-            if (key.Length == 0) return null;
-            var fileSpec = core.ResolveDict(arr[i + 1]);
-            if (fileSpec is null) return null;
-            return BuildEmbeddedFile(key, fileSpec, core);
-        });
-    }
+    ) =>
+        MutationHelper.CollectTree(
+            node,
+            core,
+            result,
+            PdfName.Names.Value,
+            (_, arr, i, _) =>
+            {
+                var key = arr[i] is PdfString ks
+                    ? Encoding.Latin1.GetString(ks.Bytes.Span)
+                    : (arr[i] as PdfName)?.Value ?? string.Empty;
+                if (key.Length == 0)
+                    return null;
+
+                var fileSpec = core.ResolveDict(arr[i + 1]);
+                return fileSpec is null ? null : BuildEmbeddedFile(key, fileSpec, core);
+            }
+        );
 
     private static EmbeddedFile? BuildEmbeddedFile(
         string name,
@@ -315,30 +320,37 @@ public sealed class EmbeddedFileEditor : IEmbeddedFileEditor
     {
         if (enable)
         {
-            MutationHelper.TryApplyCatalogMutation(adapter, entries =>
-            {
-                if (entries.ContainsKey("Collection")) return; // already enabled
-                entries[PdfName.Collection.Value] = new PdfDictionary(
-                    new Dictionary<string, PdfObject>
-                    {
-                        ["Type"] = PdfName.Collection,
-                        ["Sort"] = new PdfDictionary(
-                            new Dictionary<string, PdfObject>
-                            {
-                                [PdfName.S.Value] = PdfName.ModDate,
-                                [PdfName.A.Value] = PdfBoolean.True
-                            }
-                        )
-                    }
-                );
-            });
+            MutationHelper.TryApplyCatalogMutation(
+                adapter,
+                static entries =>
+                {
+                    if (entries.ContainsKey("Collection")) return; // already enabled
+
+                    entries[PdfName.Collection.Value] = new PdfDictionary(
+                        new Dictionary<string, PdfObject>
+                        {
+                            ["Type"] = PdfName.Collection,
+                            ["Sort"] = new PdfDictionary(
+                                new Dictionary<string, PdfObject>
+                                {
+                                    [PdfName.S.Value] = PdfName.ModDate,
+                                    [PdfName.A.Value] = PdfBoolean.True
+                                }
+                            )
+                        }
+                    );
+                }
+            );
         }
         else
         {
-            MutationHelper.TryApplyCatalogMutation(adapter, entries =>
-            {
-                entries.Remove("Collection");
-            });
+            MutationHelper.TryApplyCatalogMutation(
+                adapter,
+                static entries =>
+                {
+                    entries.Remove("Collection");
+                }
+            );
         }
     }
 }

@@ -2,7 +2,7 @@ using System.IO.Compression;
 using System.Text;
 using Unchained.Drawing.Constants;
 
-namespace Unchained.Pptx.Tests.Helpers;
+namespace Unchained.Pptx.Rendering.Tests.Helpers;
 
 /// <summary>
 ///     PNG decoding helpers shared by the slide-rendering tests. Operates on filter-None

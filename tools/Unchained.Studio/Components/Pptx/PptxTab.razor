@@ -1,13 +1,13 @@
 @page "/pptx"
+@inject SessionStateService Session
+@inject FileExportService Exporter
+@inject IUserFeedback Feedback
+@inject IStudioDialogs Dialogs
 @using System.Text
 @using Unchained.Pptx.Rendering.Engine
 @using Unchained.Pptx.Rendering.Models
 @using Unchained.Pptx.Slides
 @using Unchained.Studio.Infrastructure
-@inject SessionStateService Session
-@inject FileExportService Exporter
-@inject IUserFeedback Feedback
-@inject IStudioDialogs Dialogs
 @implements IDisposable
 
 <div class="studio-tab">
@@ -176,15 +176,14 @@
 
     private BusyScope _busyScope = null!;
 
-    protected override void OnInitialized()
-    {
+    protected override void OnInitialized() =>
         _busyScope = new BusyScope(msg =>
-        {
-            _busyMessage = msg ?? string.Empty;
-            _busy = msg is not null;
-            StateHasChanged();
-        });
-    }
+            {
+                _busyMessage = msg ?? string.Empty;
+                _busy = msg is not null;
+                StateHasChanged();
+            }
+        );
 
     protected override void OnAfterRender(bool firstRender)
     {
@@ -251,6 +250,7 @@
         for (var i = 0; i < slides.Count; i++)
         {
             if (!ReferenceEquals(slides[i], slide)) continue;
+
             NavigateToSlide(i + 1);
             break;
         }
@@ -375,40 +375,66 @@
         }
     }
 
-    private async Task OpenExportZipDialog()
+    private Task OpenExportZipDialog()
     {
         if (Session.Pptx is null)
-            return;
+            return Task.CompletedTask;
 
-        await Dialogs.ShowVoidAsync<SlideExportDialog>("Export Slides",
-            p => { p[nameof(SlideExportDialog.Document)] = Session.Pptx.Document; p[nameof(SlideExportDialog.FileName)] = Session.Pptx.FileName; p[nameof(SlideExportDialog.CurrentSlide)] = Session.Pptx.CurrentSlide; });
+        return Dialogs.ShowVoidAsync<SlideExportDialog>(
+            "Export Slides",
+            p =>
+            {
+                p[nameof(SlideExportDialog.Document)] = Session.Pptx.Document;
+                p[nameof(SlideExportDialog.FileName)] = Session.Pptx.FileName;
+                p[nameof(SlideExportDialog.CurrentSlide)] = Session.Pptx.CurrentSlide;
+            }
+        );
     }
 
-    private async Task OpenExportDialog()
+    private Task OpenExportDialog()
     {
         if (Session.Pptx is null)
-            return;
+            return Task.CompletedTask;
 
-        await Dialogs.ShowVoidAsync<PptxExportDialog>("Export Presentation",
-            p => { p[nameof(PptxExportDialog.Processor)] = Session.Pptx!.Processor; p[nameof(PptxExportDialog.Document)] = Session.Pptx.Document; p[nameof(PptxExportDialog.FileName)] = Session.Pptx.FileName; });
+        return Dialogs.ShowVoidAsync<PptxExportDialog>(
+            "Export Presentation",
+            p =>
+            {
+                p[nameof(PptxExportDialog.Processor)] = Session.Pptx!.Processor;
+                p[nameof(PptxExportDialog.Document)] = Session.Pptx.Document;
+                p[nameof(PptxExportDialog.FileName)] = Session.Pptx.FileName;
+            }
+        );
     }
 
-    private async Task OpenFindReplaceDialog()
+    private Task OpenFindReplaceDialog()
     {
         if (Session.Pptx is null)
-            return;
+            return Task.CompletedTask;
 
-        await Dialogs.ShowVoidAsync<FindReplaceDialog>("Find & Replace",
-            p => { p[nameof(FindReplaceDialog.Document)] = Session.Pptx.Document; p[nameof(FindReplaceDialog.OnReplaced)] = EventCallback.Factory.Create(this, RefreshTree); });
+        return Dialogs.ShowVoidAsync<FindReplaceDialog>(
+            "Find & Replace",
+            p =>
+            {
+                p[nameof(FindReplaceDialog.Document)] = Session.Pptx.Document;
+                p[nameof(FindReplaceDialog.OnReplaced)] = EventCallback.Factory.Create(this, RefreshTree);
+            }
+        );
     }
 
-    private async Task OpenHyperlinkDialog()
+    private Task OpenHyperlinkDialog()
     {
         if (Session.Pptx is null)
-            return;
+            return Task.CompletedTask;
 
-        await Dialogs.ShowVoidAsync<HyperlinkBrowserDialog>("Hyperlinks",
-            p => { p[nameof(HyperlinkBrowserDialog.Document)] = Session.Pptx.Document; p[nameof(HyperlinkBrowserDialog.OnNavigate)] = EventCallback.Factory.Create<int>(this, NavigateToSlide); });
+        return Dialogs.ShowVoidAsync<HyperlinkBrowserDialog>(
+            "Hyperlinks",
+            p =>
+            {
+                p[nameof(HyperlinkBrowserDialog.Document)] = Session.Pptx.Document;
+                p[nameof(HyperlinkBrowserDialog.OnNavigate)] = EventCallback.Factory.Create<int>(this, NavigateToSlide);
+            }
+        );
     }
 
     private void NavigateToSlide(int slideNumber)
@@ -451,7 +477,7 @@
             return;
         }
 
-        var confirmed = await Dialogs.ShowMessageBoxAsync("Delete slide", "Delete this slide? This cannot be undone.", "Delete", cancelText: "Cancel");
+        var confirmed = await Dialogs.ShowMessageBoxAsync("Delete slide", "Delete this slide? This cannot be undone.", "Delete", "Cancel");
         if (confirmed != true)
             return;
 

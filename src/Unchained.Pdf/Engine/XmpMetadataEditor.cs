@@ -1,7 +1,6 @@
 using Unchained.Drawing.Primitives.Extensions;
 using Unchained.Pdf.Abstractions;
 using Unchained.Pdf.Core;
-using Unchained.Pdf.Document;
 
 namespace Unchained.Pdf.Engine;
 
@@ -42,10 +41,14 @@ public sealed class XmpMetadataEditor : IXmpMetadataEditor
             )
         );
 
-        var finalObjects = MutationHelper.ModifyCatalog(adapter, existing, catEntries =>
-        {
-            catEntries[PdfName.Metadata.Value] = metaStream.ToReference();
-        });
+        var finalObjects = MutationHelper.ModifyCatalog(
+            adapter,
+            existing,
+            catEntries =>
+            {
+                catEntries[PdfName.Metadata.Value] = metaStream.ToReference();
+            }
+        );
         finalObjects.AddRange(builder.Objects);
 
         MutationHelper.SerializeAndReplace(adapter, finalObjects);
@@ -56,10 +59,14 @@ public sealed class XmpMetadataEditor : IXmpMetadataEditor
         var adapter = MutationHelper.Cast(nameof(document), document);
         var existing = adapter.Core.CollectObjects();
 
-        var finalObjects = MutationHelper.ModifyCatalog(adapter, existing, catEntries =>
-        {
-            catEntries.Remove(PdfName.Metadata.Value);
-        });
+        var finalObjects = MutationHelper.ModifyCatalog(
+            adapter,
+            existing,
+            static catEntries =>
+            {
+                catEntries.Remove(PdfName.Metadata.Value);
+            }
+        );
 
         MutationHelper.SerializeAndReplace(adapter, finalObjects);
     }

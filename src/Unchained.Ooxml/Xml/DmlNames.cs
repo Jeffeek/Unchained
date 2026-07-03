@@ -90,6 +90,9 @@ internal static class DmlNames
 
     /// <summary>URI attribute on <c>&lt;a:graphicData&gt;</c>: <c>uri</c></summary>
     public const string AttributeUri = "uri";
+
+    /// <summary>Scheme color value: placeholder color.</summary>
+    public const string SchemeColorPhClr = "phClr";
     // ── Namespaces ───────────────────────────────────────────────────────────
 
     /// <summary>DrawingML main namespace: <c>http://schemas.openxmlformats.org/drawingml/2006/main</c></summary>
@@ -210,9 +213,6 @@ internal static class DmlNames
 
     /// <summary><c>&lt;a:schemeClr&gt;</c> — theme colour slot reference.</summary>
     public static readonly XName SchemeColor = Dml + "schemeClr";
-
-    /// <summary>Scheme color value: placeholder color.</summary>
-    public const string SchemeColorPhClr = "phClr";
 
     /// <summary><c>&lt;a:prstClr&gt;</c> — preset (named) colour.</summary>
     public static readonly XName PresetColor = Dml + "prstClr";

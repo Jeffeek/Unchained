@@ -26,9 +26,7 @@ public sealed class PptxSessionState : DocumentSessionBase<PresentationDocument,
         PresentationDocument document,
         byte[] bytes,
         string fileName
-    ) : base(fileName, bytes, document, processor)
-    {
-    }
+    ) : base(fileName, bytes, document, processor) { }
 
     /// <summary>The playboard state for the current presentation.</summary>
     public SlidePlayboardState PlayboardState { get; } = new();
@@ -56,10 +54,8 @@ public sealed class PptxSessionState : DocumentSessionBase<PresentationDocument,
     protected override TreeNode BuildTree(PresentationDocument document, string fileName) =>
         PptxTreeBuilder.Build(document, fileName);
 
-    protected override async Task<PresentationDocument> ReloadAsync(byte[] bytes, CancellationToken ct = default)
-    {
-        return await Processor.LoadAsync(bytes, OpenWithEngine, ct).ConfigureAwait(false);
-    }
+    protected override Task<PresentationDocument> ReloadAsync(byte[] bytes, CancellationToken ct = default) =>
+        Processor.LoadAsync(bytes, OpenWithEngine, ct);
 
     protected override ValueTask Dispose() => Document.DisposeAsync();
 }

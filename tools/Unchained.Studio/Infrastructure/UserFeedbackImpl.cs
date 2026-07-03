@@ -2,7 +2,7 @@ using MudBlazor;
 
 namespace Unchained.Studio.Infrastructure;
 
-/// <inheritdoc cref="IUserFeedback"/>
+/// <inheritdoc cref="IUserFeedback" />
 public sealed class UserFeedback(ISnackbar snackbar) : IUserFeedback
 {
     public void Info(string msg) => snackbar.Add(msg, Severity.Info);
