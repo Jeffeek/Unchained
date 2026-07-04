@@ -5,3 +5,4 @@ using System.Runtime.CompilerServices;
 [assembly: InternalsVisibleTo("Unchained.Diagnose")]
 [assembly: InternalsVisibleTo("Unchained.BatchCompare")]
 [assembly: InternalsVisibleTo("Unchained.Render")]
+[assembly: InternalsVisibleTo("Unchained.Studio")]

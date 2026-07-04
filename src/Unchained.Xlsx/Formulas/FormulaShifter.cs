@@ -69,17 +69,14 @@ internal static partial class FormulaShifter
     ///     <paramref name="count" /> units (positive = insert, negative = delete) at or after
     ///     <paramref name="at" /> on the given <paramref name="axis" />.
     /// </summary>
-    public static string Shift(string formula, Axis axis, int at, int count)
-    {
-        if (string.IsNullOrEmpty(formula))
-            return formula;
-
-        return ProcessOutsideQuotes(
-            formula,
-            segment =>
-                CellRefPattern().Replace(segment, match => ShiftMatch(match, axis, at, count))
-        );
-    }
+    public static string Shift(string formula, Axis axis, int at, int count) =>
+        string.IsNullOrEmpty(formula)
+            ? formula
+            : ProcessOutsideQuotes(
+                formula,
+                segment =>
+                    CellRefPattern().Replace(segment, match => ShiftMatch(match, axis, at, count))
+            );
 
     /// <summary>
     ///     Shifts every relative reference in <paramref name="formula" /> by a fixed row and column

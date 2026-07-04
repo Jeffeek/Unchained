@@ -3,7 +3,7 @@ using Unchained.Pdf.Core;
 using Unchained.Pdf.Engine;
 using Unchained.Pdf.Models;
 
-namespace Unchained.Pdf.Rendering.Rendering;
+namespace Unchained.Pdf.Rendering.Proprietary.Rendering;
 
 // Image XObject (`Do`) and inline-image (`BI…EI`) blitting with area-averaged downscaling,
 // plus soft-mask rendering and per-pixel soft-mask modulation.

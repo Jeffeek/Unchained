@@ -299,130 +299,130 @@ public sealed class XlsxEditorViewModel(SessionStateService session, IStudioDial
     internal Task OpenRowColumnDialog()
     {
         var sheet = sheetFn();
-        if (sheet is null) return Task.CompletedTask;
-
-        return dialogs.ShowVoidAsync<RowColumnDialog>(
-            "Rows & Columns",
-            p =>
-            {
-                p[nameof(RowColumnDialog.Sheet)] = sheet;
-                p[nameof(RowColumnDialog.InitialRow)] = _selection.TopLeft.Row;
-                p[nameof(RowColumnDialog.InitialColumn)] = _selection.TopLeft.Column;
-                p[nameof(RowColumnDialog.OnChanged)] = VoidCallback(MarkDirty);
-            }
-        );
+        return sheet is null
+            ? Task.CompletedTask
+            : dialogs.ShowVoidAsync<RowColumnDialog>(
+                "Rows & Columns",
+                p =>
+                {
+                    p[nameof(RowColumnDialog.Sheet)] = sheet;
+                    p[nameof(RowColumnDialog.InitialRow)] = _selection.TopLeft.Row;
+                    p[nameof(RowColumnDialog.InitialColumn)] = _selection.TopLeft.Column;
+                    p[nameof(RowColumnDialog.OnChanged)] = VoidCallback(MarkDirty);
+                }
+            );
     }
 
     public Task OpenTablesDialog()
     {
         var sheet = sheetFn();
-        if (sheet is null) return Task.CompletedTask;
-
-        return dialogs.ShowVoidAsync<TablesDialog>(
-            "Tables",
-            p =>
-            {
-                p[nameof(TablesDialog.Sheet)] = sheet;
-                p[nameof(TablesDialog.InitialRange)] = _selection.ToA1();
-                p[nameof(TablesDialog.OnChanged)] = VoidCallback(MarkDirty);
-            }
-        );
+        return sheet is null
+            ? Task.CompletedTask
+            : dialogs.ShowVoidAsync<TablesDialog>(
+                "Tables",
+                p =>
+                {
+                    p[nameof(TablesDialog.Sheet)] = sheet;
+                    p[nameof(TablesDialog.InitialRange)] = _selection.ToA1();
+                    p[nameof(TablesDialog.OnChanged)] = VoidCallback(MarkDirty);
+                }
+            );
     }
 
     public Task OpenNamedRangesDialog()
     {
         var sheet = sheetFn();
-        if (sheet is null) return Task.CompletedTask;
-
-        return dialogs.ShowVoidAsync<NamedRangesDialog>(
-            "Named Ranges",
-            p =>
-            {
-                p[nameof(NamedRangesDialog.Document)] = session.Xlsx!.Document;
-                p[nameof(NamedRangesDialog.CurrentSheet)] = sheet;
-                p[nameof(NamedRangesDialog.OnChanged)] = VoidCallback(MarkDirty);
-            }
-        );
+        return sheet is null
+            ? Task.CompletedTask
+            : dialogs.ShowVoidAsync<NamedRangesDialog>(
+                "Named Ranges",
+                p =>
+                {
+                    p[nameof(NamedRangesDialog.Document)] = session.Xlsx!.Document;
+                    p[nameof(NamedRangesDialog.CurrentSheet)] = sheet;
+                    p[nameof(NamedRangesDialog.OnChanged)] = VoidCallback(MarkDirty);
+                }
+            );
     }
 
     public Task OpenDataValidationDialog()
     {
         var sheet = sheetFn();
-        if (sheet is null) return Task.CompletedTask;
-
-        return dialogs.ShowVoidAsync<DataValidationDialog>(
-            "Data Validation",
-            p =>
-            {
-                p[nameof(DataValidationDialog.Sheet)] = sheet;
-                p[nameof(DataValidationDialog.InitialRange)] = _selection.ToA1();
-                p[nameof(DataValidationDialog.OnChanged)] = VoidCallback(MarkDirty);
-            }
-        );
+        return sheet is null
+            ? Task.CompletedTask
+            : dialogs.ShowVoidAsync<DataValidationDialog>(
+                "Data Validation",
+                p =>
+                {
+                    p[nameof(DataValidationDialog.Sheet)] = sheet;
+                    p[nameof(DataValidationDialog.InitialRange)] = _selection.ToA1();
+                    p[nameof(DataValidationDialog.OnChanged)] = VoidCallback(MarkDirty);
+                }
+            );
     }
 
     public Task OpenInsertImage()
     {
         var sheet = sheetFn();
-        if (sheet is null) return Task.CompletedTask;
-
-        return dialogs.ShowVoidAsync<InsertImageDialog>(
-            "Insert Image",
-            p =>
-            {
-                p[nameof(InsertImageDialog.Sheet)] = sheet;
-                p[nameof(InsertImageDialog.InitialAnchor)] = _selection.TopLeft.ToA1();
-                p[nameof(InsertImageDialog.OnInserted)] = VoidCallback(MarkDirtyAndInvalidate);
-            }
-        );
+        return sheet is null
+            ? Task.CompletedTask
+            : dialogs.ShowVoidAsync<InsertImageDialog>(
+                "Insert Image",
+                p =>
+                {
+                    p[nameof(InsertImageDialog.Sheet)] = sheet;
+                    p[nameof(InsertImageDialog.InitialAnchor)] = _selection.TopLeft.ToA1();
+                    p[nameof(InsertImageDialog.OnInserted)] = VoidCallback(MarkDirtyAndInvalidate);
+                }
+            );
     }
 
     public Task OpenInsertChart()
     {
         var sheet = sheetFn();
-        if (sheet is null) return Task.CompletedTask;
-
-        return dialogs.ShowVoidAsync<InsertChartDialog>(
-            "Insert Chart",
-            p =>
-            {
-                p[nameof(InsertChartDialog.Sheet)] = sheet;
-                p[nameof(InsertChartDialog.InitialRange)] = _selection.ToA1();
-                p[nameof(InsertChartDialog.OnInserted)] = VoidCallback(MarkDirtyAndInvalidate);
-            }
-        );
+        return sheet is null
+            ? Task.CompletedTask
+            : dialogs.ShowVoidAsync<InsertChartDialog>(
+                "Insert Chart",
+                p =>
+                {
+                    p[nameof(InsertChartDialog.Sheet)] = sheet;
+                    p[nameof(InsertChartDialog.InitialRange)] = _selection.ToA1();
+                    p[nameof(InsertChartDialog.OnInserted)] = VoidCallback(MarkDirtyAndInvalidate);
+                }
+            );
     }
 
     public Task OpenGenerateData()
     {
         var sheet = sheetFn();
-        if (sheet is null) return Task.CompletedTask;
-
-        return dialogs.ShowVoidAsync<GenerateDataDialog>(
-            "Generate Data",
-            p =>
-            {
-                p[nameof(GenerateDataDialog.Sheet)] = sheet;
-                p[nameof(GenerateDataDialog.Selection)] = _selection;
-                p[nameof(GenerateDataDialog.OnGenerated)] = VoidCallback(MarkDirtyAndInvalidate);
-            }
-        );
+        return sheet is null
+            ? Task.CompletedTask
+            : dialogs.ShowVoidAsync<GenerateDataDialog>(
+                "Generate Data",
+                p =>
+                {
+                    p[nameof(GenerateDataDialog.Sheet)] = sheet;
+                    p[nameof(GenerateDataDialog.Selection)] = _selection;
+                    p[nameof(GenerateDataDialog.OnGenerated)] = VoidCallback(MarkDirtyAndInvalidate);
+                }
+            );
     }
 
     public Task OpenChartEditor(ChartDrawing chart)
     {
         var sheet = sheetFn();
-        if (sheet is null) return Task.CompletedTask;
-
-        return dialogs.ShowVoidAsync<ChartEditDialog>(
-            "Edit Chart",
-            p =>
-            {
-                p[nameof(ChartEditDialog.Sheet)] = sheet;
-                p[nameof(ChartEditDialog.Chart)] = chart;
-                p[nameof(ChartEditDialog.OnChanged)] = VoidCallback(MarkDirtyAndInvalidate);
-            }
-        );
+        return sheet is null
+            ? Task.CompletedTask
+            : dialogs.ShowVoidAsync<ChartEditDialog>(
+                "Edit Chart",
+                p =>
+                {
+                    p[nameof(ChartEditDialog.Sheet)] = sheet;
+                    p[nameof(ChartEditDialog.Chart)] = chart;
+                    p[nameof(ChartEditDialog.OnChanged)] = VoidCallback(MarkDirtyAndInvalidate);
+                }
+            );
     }
 
     internal Task OpenSheetSettings()

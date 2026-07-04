@@ -2,6 +2,7 @@ using Shouldly;
 using Unchained.Drawing.Constants;
 using Unchained.Pdf.Engine;
 using Unchained.Pdf.Models;
+using Unchained.Pdf.Rendering.Proprietary.Engine;
 using Unchained.Pdf.Rendering.Tests.Helpers;
 using Unchained.Pdf.Tests.Shared;
 using Xunit;
@@ -9,7 +10,7 @@ using Xunit;
 namespace Unchained.Pdf.Rendering.Tests.IntegrationTests;
 
 /// <summary>
-///     Integration tests for <see cref="Unchained.Pdf.Rendering.Engine.PdfRenderer" />.
+///     Integration tests for <see cref="UnchainedPdfRenderer" />.
 ///     Tests call <c>SkipIfNoFreeType()</c> so absent FreeType2 shows as Skipped, not Passed.
 /// </summary>
 public sealed class RendererTests : RendererTestBase

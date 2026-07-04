@@ -481,6 +481,7 @@ public sealed class FormFillerTests : PdfTestBase
         public PageMode PageMode => PageMode.Default;
         public string? GetXmpMetadata() => null;
         public IReadOnlyList<NamedDestination> GetNamedDestinations() => [];
+        public ReadOnlyMemory<byte> Bytes => ReadOnlyMemory<byte>.Empty;
         public void Dispose() { }
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }

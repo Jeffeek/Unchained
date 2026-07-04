@@ -18,3 +18,4 @@ using System.Runtime.CompilerServices;
 [assembly: InternalsVisibleTo("Unchained.BatchCompare")]
 [assembly: InternalsVisibleTo("Unchained.Render")]
 [assembly: InternalsVisibleTo("Unchained.Studio")]
+[assembly: InternalsVisibleTo("Unchained.Pdf.Rendering.Proprietary")]

@@ -40,7 +40,7 @@ internal static class XmlDocumentConverter
     ///     Serializes the structure of <paramref name="core" /> to the Unchained document XML schema
     ///     and returns the UTF-8 encoded XML string.
     /// </summary>
-    internal static string SaveXml(PdfDocumentCore core)
+    internal static string SaveXml(PdfDocumentCore core, IPdfDocument document)
     {
         var docEl = new XElement("Document");
 
@@ -60,7 +60,7 @@ internal static class XmlDocumentConverter
             try
             {
                 var pd = core.GetPage(pageNum);
-                var pageAdapter = new PdfPageAdapter(pd, pageNum, core);
+                var pageAdapter = new PdfPageAdapter(pd, pageNum, core, document);
                 var spans = pageAdapter.GetTextSpans();
 
                 foreach (var span in spans.Where(static span => !string.IsNullOrWhiteSpace(span.Text)))

@@ -375,67 +375,55 @@
         }
     }
 
-    private Task OpenExportZipDialog()
-    {
-        if (Session.Pptx is null)
-            return Task.CompletedTask;
+    private Task OpenExportZipDialog() =>
+        Session.Pptx is null
+            ? Task.CompletedTask
+            : Dialogs.ShowVoidAsync<SlideExportDialog>(
+                "Export Slides",
+                p =>
+                {
+                    p[nameof(SlideExportDialog.Document)] = Session.Pptx.Document;
+                    p[nameof(SlideExportDialog.FileName)] = Session.Pptx.FileName;
+                    p[nameof(SlideExportDialog.CurrentSlide)] = Session.Pptx.CurrentSlide;
+                }
+            );
 
-        return Dialogs.ShowVoidAsync<SlideExportDialog>(
-            "Export Slides",
-            p =>
-            {
-                p[nameof(SlideExportDialog.Document)] = Session.Pptx.Document;
-                p[nameof(SlideExportDialog.FileName)] = Session.Pptx.FileName;
-                p[nameof(SlideExportDialog.CurrentSlide)] = Session.Pptx.CurrentSlide;
-            }
-        );
-    }
+    private Task OpenExportDialog() =>
+        Session.Pptx is null
+            ? Task.CompletedTask
+            : Dialogs.ShowVoidAsync<PptxExportDialog>(
+              "Export Presentation",
+              p =>
+              {
+                  p[nameof(PptxExportDialog.Processor)] = Session.Pptx!.Processor;
+                  p[nameof(PptxExportDialog.Document)] = Session.Pptx.Document;
+                  p[nameof(PptxExportDialog.FileName)] = Session.Pptx.FileName;
+              }
+            );
 
-    private Task OpenExportDialog()
-    {
-        if (Session.Pptx is null)
-            return Task.CompletedTask;
+    private Task OpenFindReplaceDialog() =>
+        Session.Pptx is null
+            ? Task.CompletedTask
+            : Dialogs.ShowVoidAsync<FindReplaceDialog>(
+                "Find & Replace",
+                p =>
+                {
+                    p[nameof(FindReplaceDialog.Document)] = Session.Pptx.Document;
+                    p[nameof(FindReplaceDialog.OnReplaced)] = EventCallback.Factory.Create(this, RefreshTree);
+                }
+            );
 
-        return Dialogs.ShowVoidAsync<PptxExportDialog>(
-            "Export Presentation",
-            p =>
-            {
-                p[nameof(PptxExportDialog.Processor)] = Session.Pptx!.Processor;
-                p[nameof(PptxExportDialog.Document)] = Session.Pptx.Document;
-                p[nameof(PptxExportDialog.FileName)] = Session.Pptx.FileName;
-            }
-        );
-    }
-
-    private Task OpenFindReplaceDialog()
-    {
-        if (Session.Pptx is null)
-            return Task.CompletedTask;
-
-        return Dialogs.ShowVoidAsync<FindReplaceDialog>(
-            "Find & Replace",
-            p =>
-            {
-                p[nameof(FindReplaceDialog.Document)] = Session.Pptx.Document;
-                p[nameof(FindReplaceDialog.OnReplaced)] = EventCallback.Factory.Create(this, RefreshTree);
-            }
-        );
-    }
-
-    private Task OpenHyperlinkDialog()
-    {
-        if (Session.Pptx is null)
-            return Task.CompletedTask;
-
-        return Dialogs.ShowVoidAsync<HyperlinkBrowserDialog>(
-            "Hyperlinks",
-            p =>
-            {
-                p[nameof(HyperlinkBrowserDialog.Document)] = Session.Pptx.Document;
-                p[nameof(HyperlinkBrowserDialog.OnNavigate)] = EventCallback.Factory.Create<int>(this, NavigateToSlide);
-            }
-        );
-    }
+    private Task OpenHyperlinkDialog() =>
+        Session.Pptx is null
+            ? Task.CompletedTask
+            : Dialogs.ShowVoidAsync<HyperlinkBrowserDialog>(
+                "Hyperlinks",
+                p =>
+                {
+                    p[nameof(HyperlinkBrowserDialog.Document)] = Session.Pptx.Document;
+                    p[nameof(HyperlinkBrowserDialog.OnNavigate)] = EventCallback.Factory.Create<int>(this, NavigateToSlide);
+                }
+            );
 
     private void NavigateToSlide(int slideNumber)
     {

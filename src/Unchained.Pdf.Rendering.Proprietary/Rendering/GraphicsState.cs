@@ -1,6 +1,6 @@
 using Unchained.Drawing.Primitives;
 
-namespace Unchained.Pdf.Rendering.Rendering;
+namespace Unchained.Pdf.Rendering.Proprietary.Rendering;
 
 /// <summary>
 ///     Mutable snapshot of the PDF graphics state (ISO 32000-1 §8.4).

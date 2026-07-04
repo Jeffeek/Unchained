@@ -1,6 +1,6 @@
 using Unchained.Drawing.Primitives;
 
-namespace Unchained.Pdf.Rendering.Rendering;
+namespace Unchained.Pdf.Rendering.Proprietary.Rendering;
 
 // Path construction (m/l/c/v/y/h/re), filling (nonzero & even-odd), stroking (with dash,
 // caps and joins) and clip-path rasterisation.

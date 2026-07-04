@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 
 [assembly: InternalsVisibleTo("Unchained.Pdf.Rendering")]
+[assembly: InternalsVisibleTo("Unchained.Pdf.Rendering.Proprietary")]
 [assembly: InternalsVisibleTo("Unchained.Pptx.Rendering")]
 [assembly: InternalsVisibleTo("Unchained.Pdf.Tests")]
 [assembly: InternalsVisibleTo("Unchained.Pptx.Tests")]

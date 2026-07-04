@@ -1,6 +1,6 @@
 using MudBlazor.Services;
 using Unchained.Pdf.Engine;
-using Unchained.Pdf.Rendering.Engine;
+using Unchained.Pdf.Rendering.Abstractions;
 using Unchained.Pptx.Engine;
 using Unchained.Studio.Features.Xlsx;
 using Unchained.Studio.Infrastructure;
@@ -21,7 +21,7 @@ builder.Services.AddMudServices();
 
 // Unchained processors — singleton; stateless and thread-safe
 builder.Services.AddSingleton<DocumentProcessor>();
-builder.Services.AddSingleton<PdfRenderer>();
+builder.Services.AddSingleton<IPdfRenderer>(static _ => Unchained.Pdf.Rendering.PdfRendererFactory.CreateRenderer());
 builder.Services.AddSingleton<PresentationProcessor>();
 builder.Services.AddSingleton<SpreadsheetProcessor>();
 

@@ -51,6 +51,11 @@ internal sealed class PdfDocumentCore : IDisposable
     internal bool IgnoreCorruptedObjects { get; set; }
 
     /// <summary>
+    ///     The raw bytes of the loaded PDF file.
+    /// </summary>
+    internal ReadOnlyMemory<byte> Source => _source;
+
+    /// <summary>
     ///     <see langword="true" /> when the PDF was saved in linearized (web-optimized) form.
     ///     Detected by scanning the first 1024 bytes for the <c>/Linearized</c> keyword,
     ///     as specified in ISO 32000-1 Annex F §F.3.1.

@@ -1,12 +1,12 @@
 using Unchained.Drawing.Text;
-using Unchained.Pdf.Rendering.Engine;
+using Unchained.Pdf.Rendering.Proprietary.Engine;
 using Unchained.Pdf.Tests.Shared;
 using Xunit;
 
 namespace Unchained.Pdf.Rendering.Tests.Helpers;
 
 /// <summary>
-///     Base for integration tests that exercise <see cref="PdfRenderer" />.
+///     Base for integration tests that exercise <see cref="UnchainedPdfRenderer" />.
 ///     Initialises FreeType2 once per test class and makes the renderer available
 ///     as a protected property. Tests that require FreeType2 should guard with
 ///     <c>if (!FreeTypeAvailable) return;</c>.
@@ -14,13 +14,13 @@ namespace Unchained.Pdf.Rendering.Tests.Helpers;
 public abstract class RendererTestBase : PdfTestBase, IDisposable
 {
     protected readonly bool FreeTypeAvailable;
-    protected readonly PdfRenderer? Renderer;
+    protected readonly UnchainedPdfRenderer? Renderer;
 
     protected RendererTestBase()
     {
         try
         {
-            Renderer = new PdfRenderer();
+            Renderer = new UnchainedPdfRenderer();
             FreeTypeAvailable = true;
         }
         catch

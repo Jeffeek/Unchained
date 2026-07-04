@@ -257,7 +257,7 @@ internal static class FontMutator
         for (var p = 1; p <= adapter.Core.PageCount; p++)
         {
             var pageDict = adapter.Core.GetPage(p);
-            var pageAdapter = new PdfPageAdapter(pageDict, p, adapter.Core);
+            var pageAdapter = new PdfPageAdapter(pageDict, p, adapter.Core, adapter);
             var ops = pageAdapter.GetContentOperators();
             var compFonts = pageAdapter.GetCompositeFonts(); // resource name → composite info
 

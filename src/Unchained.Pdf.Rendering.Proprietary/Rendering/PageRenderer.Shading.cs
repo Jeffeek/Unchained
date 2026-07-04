@@ -2,7 +2,7 @@ using Unchained.Drawing;
 using Unchained.Drawing.Primitives;
 using Unchained.Pdf.Models;
 
-namespace Unchained.Pdf.Rendering.Rendering;
+namespace Unchained.Pdf.Rendering.Proprietary.Rendering;
 
 // Axial/radial/mesh shadings (the `sh` operator and shading-pattern fills) and tiling
 // patterns. The state-free gradient mathematics live in <see cref="ShadingMath" />.

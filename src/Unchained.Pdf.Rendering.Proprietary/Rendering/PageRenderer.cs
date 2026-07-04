@@ -5,7 +5,7 @@ using Unchained.Pdf.Core;
 using Unchained.Pdf.Engine.PageResources;
 using Unchained.Pdf.Models;
 
-namespace Unchained.Pdf.Rendering.Rendering;
+namespace Unchained.Pdf.Rendering.Proprietary.Rendering;
 
 /// <summary>
 ///     Walks a list of <see cref="ContentOperator" /> records and rasterizes them

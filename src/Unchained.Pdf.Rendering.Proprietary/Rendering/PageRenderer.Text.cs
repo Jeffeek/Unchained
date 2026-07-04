@@ -7,7 +7,7 @@ using Unchained.Pdf.Models;
 using Buffer = HarfBuzzSharp.Buffer;
 using Encoding = System.Text.Encoding;
 
-namespace Unchained.Pdf.Rendering.Rendering;
+namespace Unchained.Pdf.Rendering.Proprietary.Rendering;
 
 // Text-showing pipeline: text-matrix advance, HarfBuzz shaping, the direct-charmap and
 // composite (Type0/CID) fallbacks, Type3 glyph content streams, and glyph stroke/clip.

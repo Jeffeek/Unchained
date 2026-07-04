@@ -1,4 +1,4 @@
-namespace Unchained.Pdf.Rendering.Rendering;
+namespace Unchained.Pdf.Rendering.Proprietary.Rendering;
 
 /// <summary>
 ///     Named constants for the PDF page rasterizer — fixed-point scales, colour/alpha limits,

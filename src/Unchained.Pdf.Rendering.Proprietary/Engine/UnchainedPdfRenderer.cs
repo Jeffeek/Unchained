@@ -4,12 +4,13 @@ using Unchained.Drawing.Text;
 using Unchained.Pdf.Abstractions;
 using Unchained.Pdf.Engine;
 using Unchained.Pdf.Models;
-using Unchained.Pdf.Rendering.Rendering;
+using Unchained.Pdf.Rendering.Abstractions;
+using Unchained.Pdf.Rendering.Proprietary.Rendering;
 
-namespace Unchained.Pdf.Rendering.Engine;
+namespace Unchained.Pdf.Rendering.Proprietary.Engine;
 
 /// <summary>
-///     Default <see cref="IRenderer" /> implementation backed by FreeType2 (via FreeTypeSharp).
+///     <see cref="IPdfRenderer" /> implementation backed by FreeType2 (via FreeTypeSharp).
 ///     <para>
 ///         The FreeType2 native library ships with FreeTypeSharp for Windows, macOS, and
 ///         linux-x64; linux-arm64 is supplied by <c>Unchained.Drawing.Runtimes</c>. The
@@ -17,24 +18,23 @@ namespace Unchained.Pdf.Rendering.Engine;
 ///         system-installed FreeType2 when no bundled copy is present.
 ///     </para>
 ///     <para>
-///         Reference the <c>Unchained.Pdf.Rendering</c> package to use this class;
-///         the core <c>Unchained.Pdf</c> package only exposes the <see cref="IRenderer" /> interface.
+///         Reference the <c>Unchained.Pdf.Rendering</c> package to use this class
 ///     </para>
 /// </summary>
 // ReSharper disable once MemberCanBeInternal
-public sealed class PdfRenderer : IRenderer
+public sealed class UnchainedPdfRenderer : IPdfRenderer
 {
     private readonly SemaphoreSlim _lock = new(1, 1);
     private int _disposed;
 
 
     /// <summary>
-    ///     Creates a new <see cref="PdfRenderer" /> and initialises the FreeType2 library.
+    ///     Creates a new <see cref="UnchainedPdfRenderer" /> and initialises the FreeType2 library.
     /// </summary>
     /// <exception cref="InvalidOperationException">
     ///     Thrown when the FreeType2 native library cannot be loaded.
     /// </exception>
-    public PdfRenderer()
+    public UnchainedPdfRenderer()
     {
         try
         {

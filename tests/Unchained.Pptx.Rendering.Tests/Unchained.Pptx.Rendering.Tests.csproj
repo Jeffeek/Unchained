@@ -32,6 +32,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\Unchained.Pdf.Rendering.Proprietary\Unchained.Pdf.Rendering.Proprietary.csproj" />
     <ProjectReference Include="..\..\src\Unchained.Pptx.Rendering\Unchained.Pptx.Rendering.csproj" />
     <ProjectReference Include="..\Unchained.Pptx.Tests.Shared\Unchained.Pptx.Tests.Shared.csproj" />
   </ItemGroup>

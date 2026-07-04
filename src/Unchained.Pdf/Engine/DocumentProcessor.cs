@@ -343,7 +343,7 @@ public sealed class DocumentProcessor : IDocumentProcessor
     {
         ArgumentNullException.ThrowIfNull(document);
         var adapter = CastAdapter(document);
-        return Task.Run(() => XmlDocumentConverter.SaveXml(adapter.Core), ct);
+        return Task.Run(() => XmlDocumentConverter.SaveXml(adapter.Core, document), ct);
     }
 
     /// <inheritdoc />

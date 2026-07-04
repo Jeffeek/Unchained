@@ -1,6 +1,6 @@
 using Shouldly;
 using Unchained.Pdf.Models;
-using Unchained.Pdf.Rendering.Rendering;
+using Unchained.Pdf.Rendering.Proprietary.Rendering;
 using Xunit;
 
 namespace Unchained.Pdf.Rendering.Tests.UnitTests.Rendering;

@@ -22,10 +22,13 @@ internal sealed class PdfDocumentAdapter : IPdfDocument
     internal PdfDocumentAdapter(PdfDocumentCore core)
     {
         Core = core;
-        Pages = new PdfPageCollectionAdapter(core);
+        Pages = new PdfPageCollectionAdapter(core, this);
     }
 
     internal PdfDocumentCore Core { get; private set; }
+
+    /// <inheritdoc />
+    public ReadOnlyMemory<byte> Bytes => Core.Source;
 
     /// <inheritdoc />
     public int PageCount => Core.PageCount;
@@ -289,7 +292,7 @@ internal sealed class PdfDocumentAdapter : IPdfDocument
     {
         Core.Dispose();
         Core = newCore;
-        Pages = new PdfPageCollectionAdapter(Core);
+        Pages = new PdfPageCollectionAdapter(Core, this);
     }
 
     private static string IdEntryToHex(PdfObject obj) =>

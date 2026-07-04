@@ -5,11 +5,15 @@
   </PropertyGroup>
   <!-- ── Unchained.Ooxml — shared OOXML core engine (MIT, .NET Foundation) ──── -->
   <ItemGroup Label="Unchained.Ooxml">
+    <PackageVersion Include="AngleSharp" Version="1.5.1" />
+    <PackageVersion Include="bblanchon.PDFium.Win32" Version="151.0.7920" />
     <PackageVersion Include="DocumentFormat.OpenXml" Version="3.5.1" />
     <PackageVersion Include="DocumentFormat.OpenXml.Features" Version="3.5.1" />
     <PackageVersion Include="DocumentFormat.OpenXml.Linq" Version="3.5.1" />
     <PackageVersion Include="DocumentFormat.OpenXml.Framework" Version="3.5.1" />
-    <PackageVersion Include="System.IO.Packaging" Version="10.0.2" />
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.9" />
+    <PackageVersion Include="System.Formats.Asn1" Version="10.0.9" />
+    <PackageVersion Include="System.IO.Packaging" Version="10.0.9" />
   </ItemGroup>
   <!-- ── Unchained.Pdf — image / document processing ──────────────────────── -->
   <ItemGroup Label="Unchained.Pdf">
@@ -43,9 +47,9 @@
     <PackageVersion Include="AspNetCore.SassCompiler" Version="1.101.0" />
     <!-- PDFiumCore: MIT wrapper for the Pdfium rendering engine (same engine as Chrome).
          Used as the reference renderer in Studio — far more accurate than PDF.js. -->
-    <PackageVersion Include="PDFiumCore" Version="151.0.7891" />
-    <PackageVersion Include="bblanchon.PDFium.Linux" Version="151.0.7891" />
-    <PackageVersion Include="bblanchon.PDFium.macOS" Version="151.0.7891" />
+    <PackageVersion Include="PDFiumCore" Version="151.0.7920" />
+    <PackageVersion Include="bblanchon.PDFium.Linux" Version="151.0.7920" />
+    <PackageVersion Include="bblanchon.PDFium.macOS" Version="151.0.7920" />
   </ItemGroup>
   <!-- ── Performance tests ────────────────────────────────────────────────── -->
   <ItemGroup Label="PerformanceTests">
