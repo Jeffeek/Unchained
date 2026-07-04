@@ -18,14 +18,17 @@
                           Accept=".pdf"
                           OnFileLoaded="LoadPdf"
                           OnError="Feedback.Error"/>
-            <MudButton Variant="Variant.Outlined"
-                       Color="Color.Secondary"
-                       StartIcon="@Icons.Material.Outlined.BatchPrediction"
-                       OnClick="OpenBatchDialog"
-                       Class="mt-3"
-                       Style="align-self:center;">
-                Batch Compare…
-            </MudButton>
+            @if (FeatureFlags.EnablePdfiumCompare)
+            {
+                <MudButton Variant="Variant.Outlined"
+                           Color="Color.Secondary"
+                           StartIcon="@Icons.Material.Outlined.BatchPrediction"
+                           OnClick="OpenBatchDialog"
+                           Class="mt-3"
+                           Style="align-self:center;">
+                    Batch Compare…
+                </MudButton>
+            }
         </div>
     }
     else
@@ -149,12 +152,15 @@
             </div>
             <MudDivider Vertical="true" Class="ops-divider"/>
             <div class="ops-group ops-group--right">
-                <MudButton StartIcon="@Icons.Material.Outlined.BatchPrediction"
-                           Variant="Variant.Text" Size="Size.Small"
-                           Color="Color.Secondary"
-                           OnClick="OpenBatchDialog">
-                    Batch Compare
-                </MudButton>
+                @if (FeatureFlags.EnablePdfiumCompare)
+                {
+                    <MudButton StartIcon="@Icons.Material.Outlined.BatchPrediction"
+                               Variant="Variant.Text" Size="Size.Small"
+                               Color="Color.Secondary"
+                               OnClick="OpenBatchDialog">
+                        Batch Compare
+                    </MudButton>
+                }
                 <MudDivider Vertical="true" Class="ops-divider"/>
                 <MudButton StartIcon="@Icons.Material.Outlined.Download"
                            Variant="Variant.Filled"

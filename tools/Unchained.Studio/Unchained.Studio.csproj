@@ -18,6 +18,10 @@
   <ItemGroup>
     <PackageReference Include="AspNetCore.SassCompiler" PrivateAssets="all" />
     <PackageReference Include="MudBlazor" />
+    <PackageReference Include="bblanchon.PDFium.Linux" />
+    <PackageReference Include="bblanchon.PDFium.macOS" />
+    <PackageReference Include="bblanchon.PDFium.Win32" />
+    <PackageReference Include="PDFiumCore" />
   </ItemGroup>
 
   <ItemGroup>

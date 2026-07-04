@@ -1,11 +1,14 @@
 using MudBlazor.Services;
 using Unchained.Pdf.Engine;
 using Unchained.Pdf.Rendering.Abstractions;
+using Unchained.Pdf.Rendering.Proprietary.Engine;
 using Unchained.Pptx.Engine;
 using Unchained.Studio.Features.Xlsx;
 using Unchained.Studio.Infrastructure;
 using Unchained.Studio.Services;
 using Unchained.Xlsx.Engine;
+
+FeatureFlags.EnablePdfiumCompare = false;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -45,8 +48,8 @@ builder.Services.AddScoped(static sp =>
     }
 );
 
-// Pdfium reference renderer — singleton (one Pdfium library per process)
-builder.Services.AddSingleton<PdfiumReferenceRenderer>();
+// Pdfium reference renderer — created lazily by components when the feature is enabled.
+// No DI registration needed; components call `new PdfiumReferenceRenderer()` directly.
 
 var app = builder.Build();
 
