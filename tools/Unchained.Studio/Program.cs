@@ -1,7 +1,6 @@
 using MudBlazor.Services;
 using Unchained.Pdf.Engine;
 using Unchained.Pdf.Rendering.Abstractions;
-using Unchained.Pdf.Rendering.Proprietary.Engine;
 using Unchained.Pptx.Engine;
 using Unchained.Studio.Features.Xlsx;
 using Unchained.Studio.Infrastructure;

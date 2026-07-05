@@ -482,18 +482,7 @@ internal sealed class PdfDocumentCore : IDisposable
 
         return t.Kind != PdfTokenKind.Integer
             ? throw new PdfException($"Expected integer in object stream header, got {t.Kind}.", t.Offset)
-            : ParseRawInteger(t.Raw.Span);
-    }
-
-    private static long ParseRawInteger(ReadOnlySpan<byte> span)
-    {
-        var negative = span[0] == (byte)'-';
-        var start = (negative || span[0] == (byte)'+') ? 1 : 0;
-        long value = 0;
-        for (var i = start; i < span.Length; i++)
-            value = (value * 10) + (span[i] - '0');
-
-        return negative ? -value : value;
+            : PdfNumericExtensions.ParseRawInteger(t.Raw.Span);
     }
 
     // ── Page access ───────────────────────────────────────────────────────────

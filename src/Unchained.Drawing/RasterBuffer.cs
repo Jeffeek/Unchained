@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 
 namespace Unchained.Drawing;
 
@@ -207,12 +208,9 @@ internal sealed class RasterBuffer(int width, int height)
         string blendMode = BlendModes.Normal
     )
     {
-        if ((uint)x >= (uint)Width || (uint)y >= (uint)Height)
-            return;
-        if (!InClip(x, y))
+        if (!TryPixel(x, y, out var i))
             return;
 
-        var i = ((y * Width) + x) * 4;
         if (blendMode is BlendModes.Normal or BlendModes.Compatible)
         {
             if (a == 255)
@@ -941,12 +939,9 @@ internal sealed class RasterBuffer(int width, int height)
         byte b
     )
     {
-        if ((uint)x >= (uint)Width || (uint)y >= (uint)Height)
-            return;
-        if (!InClip(x, y))
+        if (!TryPixel(x, y, out var i))
             return;
 
-        var i = ((y * Width) + x) * 4;
         _data[i] = r;
         _data[i + 1] = g;
         _data[i + 2] = b;
@@ -1100,5 +1095,18 @@ internal sealed class RasterBuffer(int width, int height)
                 );
             }
         }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private bool TryPixel(int x, int y, out int i)
+    {
+        if ((uint)x >= (uint)Width || (uint)y >= (uint)Height || !InClip(x, y))
+        {
+            i = -1;
+            return false;
+        }
+
+        i = ((y * Width) + x) * 4;
+        return true;
     }
 }

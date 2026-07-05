@@ -106,6 +106,44 @@ public static class ChartXmlWriter
         return plotArea;
     }
 
+    // ── Shared chart body helpers ───────────────────────────────────────────
+
+    private static void WriteBarLikeChartBody(
+        XContainer el,
+        ChartModel model,
+        XName? typeAttr,
+        object? typeValue,
+        string grouping,
+        Action<XElement, FillFormat>? fw
+    )
+    {
+        if (typeAttr is not null && typeValue is not null)
+            el.Add(new XElement(typeAttr, new XAttribute(DmlNames.AttributeValue, typeValue)));
+        el.Add(new XElement(CmlNames.Grouping, new XAttribute(DmlNames.AttributeValue, grouping)));
+        el.Add(new XElement(CmlNames.VaryColors, new XAttribute(DmlNames.AttributeValue, "0")));
+        for (var i = 0; i < model.Data.Series.Count; i++)
+            el.Add(WriteStandardSeries(model.Data.Series[i], i, model.Data.Categories, false, fw));
+        AddAxisIds(el);
+    }
+
+    private static void WriteChartBody(XContainer el, ChartModel model, string grouping, bool includeMarker, Action<XElement, FillFormat>? fw)
+    {
+        el.Add(new XElement(CmlNames.Grouping, new XAttribute(DmlNames.AttributeValue, grouping)));
+        el.Add(new XElement(CmlNames.VaryColors, new XAttribute(DmlNames.AttributeValue, "0")));
+        for (var i = 0; i < model.Data.Series.Count; i++)
+            el.Add(WriteStandardSeries(model.Data.Series[i], i, model.Data.Categories, includeMarker, fw));
+        AddAxisIds(el);
+    }
+
+    private static void WriteScatterLikeChartBody(XContainer el, ChartModel model, XName styleAttr, object styleValue)
+    {
+        el.Add(new XElement(styleAttr, new XAttribute(DmlNames.AttributeValue, styleValue)));
+        el.Add(new XElement(CmlNames.VaryColors, new XAttribute(DmlNames.AttributeValue, "0")));
+        for (var i = 0; i < model.Data.Series.Count; i++)
+            el.Add(WriteScatterSeries(model.Data.Series[i], i));
+        AddAxisIds(el);
+    }
+
     private static (XElement element, bool needsAxes) WriteChartTypeElement(ChartModel model, Action<XElement, FillFormat>? fw) =>
         model.Type switch
         {
@@ -138,13 +176,8 @@ public static class ChartXmlWriter
             ChartType.ColumnFullStacked => (CmlNames.BarDirColumn, CmlNames.GroupingPercentStacked),
             _ => (CmlNames.BarDirColumn, CmlNames.GroupingClustered)
         };
-
-        el.Add(new XElement(CmlNames.BarDirection, new XAttribute(DmlNames.AttributeValue, dir)));
-        el.Add(new XElement(CmlNames.Grouping, new XAttribute(DmlNames.AttributeValue, grouping)));
-        el.Add(new XElement(CmlNames.VaryColors, new XAttribute(DmlNames.AttributeValue, "0")));
-        for (var i = 0; i < model.Data.Series.Count; i++)
-            el.Add(WriteStandardSeries(model.Data.Series[i], i, model.Data.Categories, false, fw));
-        AddAxisIds(el);
+        // ReSharper disable once BadListLineBreaks
+        WriteBarLikeChartBody(el, model, CmlNames.BarDirection, dir, grouping, fw);
         return el;
     }
 
@@ -157,14 +190,9 @@ public static class ChartXmlWriter
             ChartType.LineFullStacked or ChartType.LineWithMarkersFullStacked => CmlNames.GroupingPercentStacked,
             _ => CmlNames.GroupingStandard
         };
-        el.Add(new XElement(CmlNames.Grouping, new XAttribute(DmlNames.AttributeValue, grouping)));
-        el.Add(new XElement(CmlNames.VaryColors, new XAttribute(DmlNames.AttributeValue, "0")));
-
         var includeMarker = model.Type is ChartType.LineWithMarkers or ChartType.LineWithMarkersStacked
             or ChartType.LineWithMarkersFullStacked;
-        for (var i = 0; i < model.Data.Series.Count; i++)
-            el.Add(WriteStandardSeries(model.Data.Series[i], i, model.Data.Categories, includeMarker, fw));
-        AddAxisIds(el);
+        WriteChartBody(el, model, grouping, includeMarker, fw);
         return el;
     }
 
@@ -196,11 +224,8 @@ public static class ChartXmlWriter
             ChartType.AreaFullStacked => CmlNames.GroupingPercentStacked,
             _ => CmlNames.GroupingStandard
         };
-        el.Add(new XElement(CmlNames.Grouping, new XAttribute(DmlNames.AttributeValue, grouping)));
-        el.Add(new XElement(CmlNames.VaryColors, new XAttribute(DmlNames.AttributeValue, "0")));
-        for (var i = 0; i < model.Data.Series.Count; i++)
-            el.Add(WriteStandardSeries(model.Data.Series[i], i, model.Data.Categories, false, fw));
-        AddAxisIds(el);
+        // ReSharper disable once BadListLineBreaks
+        WriteBarLikeChartBody(el, model, null, null, grouping, fw);
         return el;
     }
 
@@ -215,11 +240,7 @@ public static class ChartXmlWriter
             ChartType.ScatterWithSmoothLinesAndMarkers => CmlNames.ScatterStyleSmoothMarker,
             _ => CmlNames.ScatterStyleMarker
         };
-        el.Add(new XElement(CmlNames.ScatterStyle, new XAttribute(DmlNames.AttributeValue, style)));
-        el.Add(new XElement(CmlNames.VaryColors, new XAttribute(DmlNames.AttributeValue, "0")));
-        for (var i = 0; i < model.Data.Series.Count; i++)
-            el.Add(WriteScatterSeries(model.Data.Series[i], i));
-        AddAxisIds(el);
+        WriteScatterLikeChartBody(el, model, CmlNames.ScatterStyle, style);
         return el;
     }
 
