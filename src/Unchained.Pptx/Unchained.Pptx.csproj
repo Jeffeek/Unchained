@@ -19,6 +19,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Unchained.Pptx.Tests" />
     <InternalsVisibleTo Include="Unchained.Pptx.Rendering" />
+    <InternalsVisibleTo Include="Unchained.Studio" />
   </ItemGroup>
 
   <ItemGroup>

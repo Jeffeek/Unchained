@@ -1,7 +1,7 @@
 namespace Unchained.Xlsx.Extensions.Highcharts.Models;
 
 /// <summary>
-///     Marker interface indicating the object exposes an <see cref="AdditionalProperties" /> dictionary
+///     Marker interface indicating the object exposes an <see cref="Dictionary&lt;string, object&gt;" /> dictionary
 ///     that can be merged into the corresponding JSON subtree during serialization.
 /// </summary>
 public interface IHasAdditionalProperties
@@ -10,5 +10,5 @@ public interface IHasAdditionalProperties
     ///     Returns the additional properties dictionary.
     ///     Returns null if no additional properties are set.
     /// </summary>
-    public Dictionary<string, object>? GetAdditionalProperties();
+    Dictionary<string, object>? GetAdditionalProperties();
 }

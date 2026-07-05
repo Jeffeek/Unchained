@@ -36,4 +36,12 @@ public sealed record SvgSaveOptions
     ///     Default: <see langword="false" />.
     /// </summary>
     public bool AnnotateShapes { get; init; }
+
+    /// <summary>
+    ///     When <see langword="true" />, embedded fonts from the presentation are inlined as
+    ///     <c>@font-face</c> rules in the SVG <c>&lt;defs&gt;</c> so the original typeface
+    ///     renders regardless of what's installed on the client machine.
+    ///     Default: <see langword="true" />.
+    /// </summary>
+    public bool EmbedFonts { get; init; } = true;
 }

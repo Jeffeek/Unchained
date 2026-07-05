@@ -1,6 +1,6 @@
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
-@inject PresentationProcessor Processor
+@inject IUserFeedback Feedback
 @inject IJSRuntime JS
 @using System.Text
 @using Unchained.Ooxml
@@ -9,6 +9,7 @@
 @using Unchained.Pptx.Models.Shapes
 @using Unchained.Pptx.Shapes
 @using Unchained.Pptx.Slides
+@using Unchained.Studio.Infrastructure
 @implements IAsyncDisposable
 
 <div class="playboard-container">
@@ -160,6 +161,16 @@
     [Parameter]
     public Func<Task>? OnDirty { get; set; }
 
+    /// <summary>
+    ///     Font names that may have fallen back (not embedded and not in a safe whitelist).
+    ///     The parent component (PptxInfoPanel) displays these.
+    /// </summary>
+    [Parameter]
+    public IReadOnlyList<string>? FontWarnings { get; set; }
+
+    [Parameter]
+    public Action<IReadOnlyList<string>>? OnFontWarnings { get; set; }
+
     private string _slideName = string.Empty;
     private string? _slideSvg;
     private int _slideWidth;
@@ -272,17 +283,28 @@
             _slideWidth = (int)Math.Round(slideSize.Width.ToPixels(96));
             _slideHeight = (int)Math.Round(slideSize.Height.ToPixels(96));
 
-            // AnnotateShapes tags each top-level shape's <g> with data-shape-index so the JS
-            // picker can hit-test by painted geometry.
-            var svgBytes = Processor
-                .ExportSlideAsSvgAsync(Slide, slideSize, new SvgSaveOptions { Responsive = true, AnnotateShapes = true })
-                .GetAwaiter()
-                .GetResult();
+            // Use the overload that resolves font-family, embeds fonts, and returns warnings.
+            var fontScheme = Slide.Master.Theme.Fonts;
+            var embeddedFonts = Document.Media.Fonts;
+            var (svgBytes, warnings) = PptxToSvgWriter.WriteSlide(
+                Slide,
+                slideSize,
+                new SvgSaveOptions { Responsive = true, AnnotateShapes = true, EmbedFonts = true },
+                fontScheme,
+                embeddedFonts
+            );
 
             // Inline SVG inside HTML must start at <svg> — strip the XML prolog the writer emits.
             var svg = Encoding.UTF8.GetString(svgBytes);
             var svgStart = svg.IndexOf("<svg", StringComparison.Ordinal);
             _slideSvg = svgStart > 0 ? svg[svgStart..] : svg;
+
+            // Notify the user about font substitutions.
+            if (warnings.Count <= 0) return;
+
+            var names = string.Join(", ", warnings.Take(10));
+            Feedback.Error($"Some fonts in this slide may fall back: {names}{(warnings.Count > 10 ? $" (+{warnings.Count - 10} more)" : "")}");
+            OnFontWarnings?.Invoke(warnings);
         }
         catch (Exception ex)
         {

@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Unchained.Xlsx.Extensions.Highcharts;
 
 namespace Unchained.Xlsx.Extensions.Highcharts.Models;
 
@@ -34,11 +33,7 @@ public class DataPoint
     public bool IsComplex => Color is not null || Sliced || Selected || Name is not null || X is not null || Size is not null;
 
     /// <summary>Serializes this data point to JSON, as a scalar when simple or an object when complex.</summary>
-    public string ToJson()
-    {
-        if (!IsComplex && Y.HasValue)
-            return JsonSerializer.Serialize(Y.Value);
-
-        return JsonSerializer.Serialize(this, HighchartsConverter.JsonOptions);
-    }
+    public string ToJson() => !IsComplex && Y.HasValue
+        ? JsonSerializer.Serialize(Y.Value)
+        : JsonSerializer.Serialize(this, HighchartsConverter.JsonOptions);
 }

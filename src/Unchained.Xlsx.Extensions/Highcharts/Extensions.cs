@@ -6,37 +6,40 @@ using Unchained.Xlsx.Extensions.Highcharts.Models;
 namespace Unchained.Xlsx.Extensions.Highcharts;
 
 /// <summary>
-///     Extension methods for <see cref="Highcharts.IHighchartsConverter" />
+///     Extension methods for <see cref="ChartDrawing" />
 ///     that provide fluent convenience overloads.
 /// </summary>
 public static class Extensions
 {
-    /// <summary>
-    ///     Converts the chart drawing and returns the JSON string directly.
-    /// </summary>
-    public static string ToHighchartsJson(this ChartDrawing chart)
+    extension(ChartDrawing chart)
     {
-        var converter = new HighchartsConverter();
-        return converter.Convert(chart).ToJson();
-    }
-
-    /// <summary>
-    ///     Converts the chart drawing into a <see cref="HighchartsOptions" /> object
-    ///     with optional settings for additional properties and overrides.
-    /// </summary>
-    public static HighchartsOptions ToHighchartsObject(this ChartDrawing chart, HighchartsSettings? settings = null)
-    {
-        var converter = new HighchartsConverter();
-        var options = converter.Convert(chart);
-
-        if (settings?.AdditionalProperties is not null)
+        /// <summary>
+        ///     Converts the chart drawing and returns the JSON string directly.
+        /// </summary>
+        public string ToHighchartsJson()
         {
+            var converter = new HighchartsConverter();
+            return converter.Convert(chart).ToJson();
+        }
+
+        /// <summary>
+        ///     Converts the chart drawing into a <see cref="HighchartsOptions" /> object
+        ///     with optional settings for additional properties and overrides.
+        /// </summary>
+        public HighchartsOptions ToHighchartsObject(HighchartsSettings? settings = null)
+        {
+            var converter = new HighchartsConverter();
+            var options = converter.Convert(chart);
+
+            if (settings?.AdditionalProperties is null)
+                return options;
+
             options.AdditionalProperties ??= [];
             foreach (var (key, value) in settings.AdditionalProperties)
                 options.AdditionalProperties[key] = value;
-        }
 
-        return options;
+            return options;
+        }
     }
 
     /// <summary>
@@ -90,7 +93,9 @@ public static class Extensions
 
         foreach (var (key, value) in additional)
         {
-            if (!allowOverride && target[key] is not null) continue;
+            if (!allowOverride && target[key] is not null)
+                continue;
+
             target[key] = CreateJsonValue(value);
         }
     }

@@ -60,7 +60,7 @@
                 @if (_showInfo)
                 {
                     <div class="pptx-info-strip">
-                        <PptxInfoPanel Document="state.Document"/>
+                        <PptxInfoPanel Document="state.Document" FontWarnings="[.._fontWarnings]"/>
                     </div>
                 }
                 @if (slideCount > 0)
@@ -68,7 +68,8 @@
                     <SlidePlayboard Document="state.Document"
                                     Slide="state.Document.Slides[currentSlide - 1]"
                                     State="state.PlayboardState"
-                                    OnDirty="OnPlayboardDirty"/>
+                                    OnDirty="OnPlayboardDirty"
+                                    OnFontWarnings="OnFontWarnings"/>
                 }
             </div>
 
@@ -173,6 +174,7 @@
     private bool _showTextPanel;
     private string? _extractedText;
     private bool _showInfo;
+    private readonly HashSet<string> _fontWarnings = new(StringComparer.OrdinalIgnoreCase);
 
     private BusyScope _busyScope = null!;
 
@@ -495,4 +497,9 @@
         return Task.CompletedTask;
     }
 
+    private void OnFontWarnings(IReadOnlyList<string> warnings)
+    {
+        foreach (var w in warnings)
+            _fontWarnings.Add(w);
+    }
 }

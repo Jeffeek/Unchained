@@ -62,6 +62,7 @@ public class HighchartsConverter
         {
             // Column charts
             ChartType.ColumnClustered => HighchartsStrings.ChartColumn,
+            // ReSharper disable DuplicatedSwitchExpressionArms
             ChartType.ColumnStacked => HighchartsStrings.ChartColumn,
             ChartType.ColumnFullStacked => HighchartsStrings.ChartColumn,
 
@@ -105,10 +106,11 @@ public class HighchartsConverter
             ChartType.RadarFilled => HighchartsStrings.ChartRadar,
 
             _ => HighchartsStrings.ChartLine
+            // ReSharper restore DuplicatedSwitchExpressionArms
         };
 
     /// <summary>Extracts a solid fill colour from a series.</summary>
-    internal static string? ExtractColor(FillFormat? fill)
+    private static string? ExtractColor(FillFormat? fill)
     {
         if (fill is null || fill.Type != FillType.Solid || fill.Solid is null)
             return null;
@@ -126,7 +128,7 @@ public class HighchartsConverter
     }
 
     /// <summary>Detects whether the chart has a secondary axis by inspecting series data labels.</summary>
-    internal static bool DetectSecondaryAxis(ChartModel model) =>
+    private static bool DetectSecondaryAxis(ChartModel model) =>
         model.Data.Series.Any(static s => s.DataLabels?.Position == "secondary");
 
     // ── Populate helpers ──────────────────────────────────────────────────
@@ -191,12 +193,14 @@ public class HighchartsConverter
         options.YAxis = [];
 
         var valAxis = model.ValueAxis;
-        options.YAxis.Add(new YAxisConfig
-        {
-            Title = string.IsNullOrEmpty(valAxis.Title) ? null : valAxis.Title,
-            Min = valAxis.Minimum,
-            Max = valAxis.Maximum
-        });
+        options.YAxis.Add(
+            new YAxisConfig
+            {
+                Title = string.IsNullOrEmpty(valAxis.Title) ? null : valAxis.Title,
+                Min = valAxis.Minimum,
+                Max = valAxis.Maximum
+            }
+        );
 
         var hasSecondary = DetectSecondaryAxis(model);
         if (hasSecondary)
@@ -237,9 +241,7 @@ public class HighchartsConverter
                     cfg.DataPoints.Add(dp);
                 }
                 else
-                {
                     cfg.Data.Add(value);
-                }
             }
 
             options.Series.Add(cfg);
@@ -275,19 +277,25 @@ public class HighchartsConverter
         {
             Series = baseOpts,
             Area = model.Type is ChartType.Area or ChartType.AreaStacked or ChartType.AreaFullStacked
-                ? new PlotOptionsArea { Stacking = stacking, Cursor = "pointer", ShowInLegend = true, States = baseOpts.States, DataLabels = baseOpts.DataLabels } : null,
+                ? new PlotOptionsArea { Stacking = stacking, Cursor = "pointer", ShowInLegend = true, States = baseOpts.States, DataLabels = baseOpts.DataLabels }
+                : null,
             Bar = model.Type is ChartType.BarClustered or ChartType.BarStacked or ChartType.BarFullStacked
-                ? new PlotOptionsBar { Stacking = stacking, Cursor = "pointer", ShowInLegend = true, States = baseOpts.States, DataLabels = baseOpts.DataLabels } : null,
+                ? new PlotOptionsBar { Stacking = stacking, Cursor = "pointer", ShowInLegend = true, States = baseOpts.States, DataLabels = baseOpts.DataLabels }
+                : null,
             Line = model.Type is ChartType.Line or ChartType.LineStacked or ChartType.LineFullStacked
                 or ChartType.LineWithMarkers or ChartType.LineWithMarkersStacked or ChartType.LineWithMarkersFullStacked
-                ? new PlotOptionsLine { Stacking = stacking, Cursor = "pointer", ShowInLegend = true, States = baseOpts.States, DataLabels = baseOpts.DataLabels } : null,
+                ? new PlotOptionsLine { Stacking = stacking, Cursor = "pointer", ShowInLegend = true, States = baseOpts.States, DataLabels = baseOpts.DataLabels }
+                : null,
             Pie = model.Type is ChartType.Pie or ChartType.PieExploded
-                ? new PlotOptionsPie { AllowPointSelect = true, ShowInLegend = true, States = baseOpts.States, DataLabels = baseOpts.DataLabels } : null,
+                ? new PlotOptionsPie { AllowPointSelect = true, ShowInLegend = true, States = baseOpts.States, DataLabels = baseOpts.DataLabels }
+                : null,
             Bubble = model.Type == ChartType.Bubble ? new PlotOptionsBubble() : null,
             Radar = model.Type is ChartType.Radar or ChartType.RadarWithMarkers or ChartType.RadarFilled
-                ? new PlotOptionsRadar { Cursor = "pointer", ShowInLegend = true, States = baseOpts.States, DataLabels = baseOpts.DataLabels } : null,
+                ? new PlotOptionsRadar { Cursor = "pointer", ShowInLegend = true, States = baseOpts.States, DataLabels = baseOpts.DataLabels }
+                : null,
             Scatter = model.Type is >= ChartType.ScatterWithMarkersOnly and <= ChartType.ScatterWithSmoothLinesAndMarkers
-                ? new PlotOptionsScatter { Cursor = "pointer", ShowInLegend = true, States = baseOpts.States, DataLabels = baseOpts.DataLabels } : null
+                ? new PlotOptionsScatter { Cursor = "pointer", ShowInLegend = true, States = baseOpts.States, DataLabels = baseOpts.DataLabels }
+                : null
         };
     }
 
@@ -315,8 +323,7 @@ public class HighchartsConverter
             },
             LayoutAlign = leg.Position switch
             {
-                ChartLegendPosition.Left => HighchartsStrings.LegLayoutVertical,
-                ChartLegendPosition.Right => HighchartsStrings.LegLayoutVertical,
+                ChartLegendPosition.Left or ChartLegendPosition.Right => HighchartsStrings.LegLayoutVertical,
                 _ => HighchartsStrings.LegLayoutHorizontal
             },
             Floating = leg.IsOverlay
