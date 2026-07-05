@@ -75,6 +75,8 @@ internal abstract class PdfConversionBase
         var metaObjNum = maxObj + 1 + preMetaAdded;
         var xmpBytes = BuildXmp(core, catalogEntries);
         catalogEntries[PdfName.Metadata.Value] = CreateMetadataObject(objects, metaObjNum, xmpBytes);
+        // The catalog must reference the metadata object indirectly; the object itself
+        // was appended to `objects` by CreateMetadataObject.
 
         // ── Extra catalog entries ───────────────────────────────────────────
         if (ExtraCatalogEntries is { } extraCat)
@@ -114,7 +116,7 @@ internal abstract class PdfConversionBase
         writer.Write(objects, new PdfDictionary(trailerEntries));
         return buf.WrittenMemory.ToArray();
 
-        static PdfIndirectObject CreateMetadataObject(ICollection<PdfIndirectObject> objects, int metaObjNum, ReadOnlySpan<byte> xmpBytes)
+        static PdfIndirectReference CreateMetadataObject(ICollection<PdfIndirectObject> objects, int metaObjNum, ReadOnlySpan<byte> xmpBytes)
         {
             var metaDict = new PdfDictionary(
                 new Dictionary<string, PdfObject>
@@ -124,9 +126,8 @@ internal abstract class PdfConversionBase
                     [PdfName.Length.Value] = new PdfInteger(xmpBytes.Length)
                 }
             );
-            var obj = new PdfIndirectObject(metaObjNum, 0, new PdfStream(metaDict, xmpBytes.ToArray()));
-            objects.Add(obj);
-            return obj;
+            objects.Add(new PdfIndirectObject(metaObjNum, 0, new PdfStream(metaDict, xmpBytes.ToArray())));
+            return new PdfIndirectReference(metaObjNum, 0);
         }
 
         static PdfObject GenerateId() =>

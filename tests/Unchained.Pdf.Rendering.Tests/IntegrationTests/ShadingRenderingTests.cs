@@ -19,10 +19,8 @@ public sealed class ShadingRenderingTests : RendererTestBase
     [Fact]
     public async Task AxialShading_RendersVerticalGradient()
     {
-        SkipIfNoFreeType();
-
         await using var doc = await LoadAsync(PdfFixtures.WithAxialShading(), TestContext.Current.CancellationToken);
-        var png = await Renderer!.RenderPageAsync(doc.Pages[1], new RenderOptions(96), TestContext.Current.CancellationToken);
+        var png = await Renderer.RenderPageAsync(doc.Pages[1], new RenderOptions(96), TestContext.Current.CancellationToken);
         var g = PdfTestConstants.DecodeGrayscale(png);
 
         var h = g.GetLength(0);
@@ -38,10 +36,8 @@ public sealed class ShadingRenderingTests : RendererTestBase
     [Fact]
     public async Task AxialShading_SpansFullToneRange()
     {
-        SkipIfNoFreeType();
-
         await using var doc = await LoadAsync(PdfFixtures.WithAxialShading(), TestContext.Current.CancellationToken);
-        var png = await Renderer!.RenderPageAsync(doc.Pages[1], new RenderOptions(96), TestContext.Current.CancellationToken);
+        var png = await Renderer.RenderPageAsync(doc.Pages[1], new RenderOptions(96), TestContext.Current.CancellationToken);
         var g = PdfTestConstants.DecodeGrayscale(png);
         var h = g.GetLength(0);
 
@@ -52,12 +48,10 @@ public sealed class ShadingRenderingTests : RendererTestBase
     [Fact]
     public async Task AxialShadingWithAlpha_RendersWithoutError()
     {
-        SkipIfNoFreeType();
-
         // The shading is painted under a constant fill alpha (ca 0.5), exercising the
         // BlendPixel branch of the gradient rasteriser.
         await using var doc = await LoadAsync(PdfFixtures.WithAxialShadingAlpha(), TestContext.Current.CancellationToken);
-        var png = await Renderer!.RenderPageAsync(doc.Pages[1], new RenderOptions(96), TestContext.Current.CancellationToken);
+        var png = await Renderer.RenderPageAsync(doc.Pages[1], new RenderOptions(96), TestContext.Current.CancellationToken);
         var g = PdfTestConstants.DecodeGrayscale(png);
 
         // The gradient is blended over a white page, so the top (white shading) stays bright
@@ -97,10 +91,8 @@ public sealed class ShadingRenderingTests : RendererTestBase
     [Fact]
     public async Task TilingPattern_RendersRedInk()
     {
-        SkipIfNoFreeType();
-
         await using var doc = await LoadAsync(PdfFixtures.WithTilingPattern(), TestContext.Current.CancellationToken);
-        var png = await Renderer!.RenderPageAsync(doc.Pages[1], new RenderOptions(96), TestContext.Current.CancellationToken);
+        var png = await Renderer.RenderPageAsync(doc.Pages[1], new RenderOptions(96), TestContext.Current.CancellationToken);
         var g = PdfTestConstants.DecodeGrayscale(png);
 
         // The red-square tiling should make the page substantially non-white (not grey-160,
@@ -125,14 +117,13 @@ public sealed class ShadingRenderingTests : RendererTestBase
         // the axis-aligned bounding box. The fixture clips to the lower-right triangle of a
         // 100×100 page, then fills the whole page black. Exact clipping must leave the
         // top-left corner of the page white; bbox clipping would paint it black.
-        SkipIfNoFreeType();
 
         await using var doc = await LoadAsync(
             PdfFixtures.WithTriangularClip(),
             TestContext.Current.CancellationToken
         );
 
-        var png = await Renderer!.RenderPageAsync(
+        var png = await Renderer.RenderPageAsync(
             doc.Pages[1],
             new RenderOptions(72),
             TestContext.Current.CancellationToken
@@ -185,14 +176,13 @@ public sealed class ShadingRenderingTests : RendererTestBase
     {
         // Smoke test: every blend mode must (a) not throw and (b) produce some non-white
         // pixels (the grey rect was composited over the white backdrop).
-        SkipIfNoFreeType();
 
         await using var doc = await LoadAsync(
             PdfFixtures.WithBlendMode(blendMode),
             TestContext.Current.CancellationToken
         );
 
-        var png = await Renderer!.RenderPageAsync(
+        var png = await Renderer.RenderPageAsync(
             doc.Pages[1],
             new RenderOptions(72),
             TestContext.Current.CancellationToken
@@ -218,14 +208,13 @@ public sealed class ShadingRenderingTests : RendererTestBase
     public async Task BlendMode_Multiply_DarkensResult()
     {
         // Multiply(grey, white) = grey — result should be ~grey (~128), not white (255).
-        SkipIfNoFreeType();
 
         await using var doc = await LoadAsync(
             PdfFixtures.WithBlendMode("Multiply"),
             TestContext.Current.CancellationToken
         );
 
-        var png = await Renderer!.RenderPageAsync(
+        var png = await Renderer.RenderPageAsync(
             doc.Pages[1],
             new RenderOptions(72),
             TestContext.Current.CancellationToken
@@ -244,14 +233,13 @@ public sealed class ShadingRenderingTests : RendererTestBase
     public async Task BlendMode_Screen_LightensResult()
     {
         // Screen(grey, white) = white + grey - grey*white ≈ white → near-white result.
-        SkipIfNoFreeType();
 
         await using var doc = await LoadAsync(
             PdfFixtures.WithBlendMode("Screen"),
             TestContext.Current.CancellationToken
         );
 
-        var png = await Renderer!.RenderPageAsync(
+        var png = await Renderer.RenderPageAsync(
             doc.Pages[1],
             new RenderOptions(72),
             TestContext.Current.CancellationToken
@@ -271,14 +259,13 @@ public sealed class ShadingRenderingTests : RendererTestBase
         // The fixture has a white-filled 50×50 centre square as the /SMask form.
         // After masking: pixels inside the square should be black (mask=opaque),
         // pixels in the page corners should remain white (mask=transparent).
-        SkipIfNoFreeType();
 
         await using var doc = await LoadAsync(
             PdfFixtures.WithSoftMask(),
             TestContext.Current.CancellationToken
         );
 
-        var png = await Renderer!.RenderPageAsync(
+        var png = await Renderer.RenderPageAsync(
             doc.Pages[1],
             new RenderOptions(72),
             TestContext.Current.CancellationToken
@@ -316,14 +303,13 @@ public sealed class ShadingRenderingTests : RendererTestBase
         // Verifies that cs/CS + sc/SC with a Separation color space evaluates the tint
         // function and produces an actual color rather than the grey-128 fallback.
         // The fixture fills with pure cyan (CMYK 1,0,0,0) → should render blue-green, not grey.
-        SkipIfNoFreeType();
 
         await using var doc = await LoadAsync(
             PdfFixtures.WithSeparationColorSpace(),
             TestContext.Current.CancellationToken
         );
 
-        var png = await Renderer!.RenderPageAsync(
+        var png = await Renderer.RenderPageAsync(
             doc.Pages[1],
             new RenderOptions(72),
             TestContext.Current.CancellationToken

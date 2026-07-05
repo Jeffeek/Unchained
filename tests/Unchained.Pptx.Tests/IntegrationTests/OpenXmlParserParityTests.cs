@@ -78,10 +78,7 @@ public sealed class OpenXmlParserParityTests : PptxTestBase
     public async Task RealFile_BothParsers_AgreeOnSlideCountSizeAndHidden(string fileName)
     {
         var path = SamplePath(fileName);
-        Assert.SkipUnless(
-            File.Exists(path),
-            $"Sample {fileName} not found at {path}. Ensure TestFiles/python-pptx/ is copied to output."
-        );
+        File.Exists(path).ShouldBeTrue($"Sample {fileName} not found at {path}. Ensure TestFiles/python-pptx/ is copied to output.");
 
         var bytes = await File.ReadAllBytesAsync(path);
 

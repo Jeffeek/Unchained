@@ -27,7 +27,6 @@ public sealed class RenderingDiagnosticTests : RendererTestBase
     public async Task Stage1_EmbeddedFont_GetContentOperators_ContainsTj()
     {
         // Verify the content stream is parsed and Tj is present with a PdfString operand.
-        SkipIfNoFreeType();
 
         var fontData = LoadDejaVuSansRegular();
         var pdfBytes = PdfFixtures.WithEmbeddedFont(fontData, "BT /F1 24 Tf 100 600 Td (H) Tj ET");
@@ -50,7 +49,6 @@ public sealed class RenderingDiagnosticTests : RendererTestBase
     public async Task Stage2_EmbeddedFont_FontMapAndEmbeddedBytesArePopulated()
     {
         // Verify GetFontNameMap() and GetEmbeddedFontBytes() return usable data.
-        SkipIfNoFreeType();
 
         var fontData = LoadDejaVuSansRegular();
         var pdfBytes = PdfFixtures.WithEmbeddedFont(fontData, "BT /F1 24 Tf 100 600 Td (H) Tj ET");
@@ -77,7 +75,6 @@ public sealed class RenderingDiagnosticTests : RendererTestBase
     {
         // Render with a content stream that has diagnostics at different zoom levels.
         // We render a black rectangle (known to work) plus text, and compare.
-        SkipIfNoFreeType();
 
         // Reference: black rect only (re f) — known to produce non-white pixels
         var rectPdf = PdfFixtures.WithImageXObject(
@@ -86,7 +83,7 @@ public sealed class RenderingDiagnosticTests : RendererTestBase
             Enumerable.Repeat((byte)0, 200 * 50 * 3).ToArray()
         ); // all-black image
         await using var rectDoc = await LoadAsync(rectPdf, TestContext.Current.CancellationToken);
-        var rectPng = await Renderer!.RenderPageAsync(rectDoc.Pages[1], new RenderOptions(72), TestContext.Current.CancellationToken);
+        var rectPng = await Renderer.RenderPageAsync(rectDoc.Pages[1], new RenderOptions(72), TestContext.Current.CancellationToken);
         var rectPixels = PdfTestConstants.CountNonWhitePixels(rectPng);
         Log($"Black rect non-white pixels: {rectPixels}");
 
@@ -94,7 +91,7 @@ public sealed class RenderingDiagnosticTests : RendererTestBase
         var fontData = LoadDejaVuSansRegular();
         var textPdf = PdfFixtures.WithEmbeddedFont(fontData, "BT /F1 24 Tf 100 600 Td (H) Tj ET");
         await using var textDoc = await LoadAsync(textPdf, TestContext.Current.CancellationToken);
-        var textPng = await Renderer!.RenderPageAsync(textDoc.Pages[1], new RenderOptions(72), TestContext.Current.CancellationToken);
+        var textPng = await Renderer.RenderPageAsync(textDoc.Pages[1], new RenderOptions(72), TestContext.Current.CancellationToken);
         var textPixels = PdfTestConstants.CountNonWhitePixels(textPng);
         Log($"Text 'H' non-white pixels: {textPixels}");
 
@@ -109,7 +106,6 @@ public sealed class RenderingDiagnosticTests : RendererTestBase
     public async Task Stage4_EmbeddedFont_DifferentFontSizes()
     {
         // Try multiple font sizes to rule out a size-specific rendering issue.
-        SkipIfNoFreeType();
         var fontData = LoadDejaVuSansRegular();
 
         foreach (var fontSize in new[] { 8, 12, 24, 48, 72 })
@@ -119,7 +115,7 @@ public sealed class RenderingDiagnosticTests : RendererTestBase
                 $"BT /F1 {fontSize} Tf 72 600 Td (HELLO) Tj ET"
             );
             await using var doc = await LoadAsync(pdfBytes, TestContext.Current.CancellationToken);
-            var png = await Renderer!.RenderPageAsync(doc.Pages[1], new RenderOptions(96), TestContext.Current.CancellationToken);
+            var png = await Renderer.RenderPageAsync(doc.Pages[1], new RenderOptions(96), TestContext.Current.CancellationToken);
             var nonWhite = PdfTestConstants.CountNonWhitePixels(png);
             Log($"Font size {fontSize}pt → {nonWhite} non-white pixels");
         }
@@ -130,7 +126,7 @@ public sealed class RenderingDiagnosticTests : RendererTestBase
             "BT /F1 72 Tf 50 500 Td (H) Tj ET"
         );
         await using var bigDoc = await LoadAsync(bigPdf, TestContext.Current.CancellationToken);
-        var bigPng = await Renderer!.RenderPageAsync(bigDoc.Pages[1], new RenderOptions(96), TestContext.Current.CancellationToken);
+        var bigPng = await Renderer.RenderPageAsync(bigDoc.Pages[1], new RenderOptions(96), TestContext.Current.CancellationToken);
         var bigPixels = PdfTestConstants.CountNonWhitePixels(bigPng);
 
         bigPixels.ShouldBeGreaterThan(
@@ -143,7 +139,6 @@ public sealed class RenderingDiagnosticTests : RendererTestBase
     public void Stage6_HarfBuzz_ShapingProducesGlyphInfos()
     {
         // Test HarfBuzz shaping in isolation: confirm it produces glyph IDs.
-        SkipIfNoFreeType();
 
         var fontData = LoadDejaVuSansRegular();
 
@@ -188,7 +183,6 @@ public sealed class RenderingDiagnosticTests : RendererTestBase
         // PdfRenderer.LastTextErrors counts how many Tj/TJ operators threw.
         // 0 = ShowString ran without exception (though pixels may still be wrong).
         // >0 = ShowString threw, which is why text is blank.
-        SkipIfNoFreeType();
 
         var fontData = LoadDejaVuSansRegular();
         var pdfBytes = PdfFixtures.WithEmbeddedFont(
@@ -196,7 +190,7 @@ public sealed class RenderingDiagnosticTests : RendererTestBase
             "BT /F1 24 Tf 100 600 Td (Hello) Tj ET"
         );
         await using var doc = await LoadAsync(pdfBytes, TestContext.Current.CancellationToken);
-        await Renderer!.RenderPageAsync(
+        await Renderer.RenderPageAsync(
             doc.Pages[1],
             new RenderOptions(96),
             TestContext.Current.CancellationToken
@@ -219,7 +213,6 @@ public sealed class RenderingDiagnosticTests : RendererTestBase
         // Distinguish between: (A) loop never runs (glyphInfos.Length=0), or
         // (B) loop runs but LoadGlyph throws (GlyphsSkipped > 0), or
         // (C) loop runs and LoadGlyph succeeds (GlyphsAttempted > 0) but BlitGlyphBitmap produces no pixels.
-        SkipIfNoFreeType();
 
         var fontData = LoadDejaVuSansRegular();
         var pdfBytes = PdfFixtures.WithEmbeddedFont(
@@ -227,7 +220,7 @@ public sealed class RenderingDiagnosticTests : RendererTestBase
             "BT /F1 24 Tf 100 600 Td (Hello) Tj ET"
         );
         await using var doc = await LoadAsync(pdfBytes, TestContext.Current.CancellationToken);
-        await Renderer!.RenderPageAsync(
+        await Renderer.RenderPageAsync(
             doc.Pages[1],
             new RenderOptions(96),
             TestContext.Current.CancellationToken
@@ -258,12 +251,11 @@ public sealed class RenderingDiagnosticTests : RendererTestBase
         // Uses FontCache.DiagnoseGlyphRender() which runs the exact same sequence
         // as ShowString: HarfBuzz shape → FreeType2 LoadGlyph → bitmap check.
         // Output pinpoints which step fails.
-        SkipIfNoFreeType();
 
         var fontData = LoadDejaVuSansRegular();
 
         // Use PdfRenderer's FontCache (same instance ShowString uses).
-        var diagnosis = Renderer!.FontsForDiagnostics.DiagnoseGlyphRender(
+        var diagnosis = Renderer.FontsForDiagnostics.DiagnoseGlyphRender(
             "TestFont",
             fontData,
             'H',

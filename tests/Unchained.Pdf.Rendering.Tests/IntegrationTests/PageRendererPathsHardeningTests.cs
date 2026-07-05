@@ -57,14 +57,13 @@ public sealed class PageRendererPathsHardeningTests : RendererTestBase
     private async Task<int> NonWhiteAsync(byte[] pdf)
     {
         await using var doc = await LoadAsync(pdf, TestContext.Current.CancellationToken);
-        var png = await Renderer!.RenderPageAsync(doc.Pages[1], new RenderOptions(96), TestContext.Current.CancellationToken);
+        var png = await Renderer.RenderPageAsync(doc.Pages[1], new RenderOptions(96), TestContext.Current.CancellationToken);
         return PdfTestConstants.CountNonWhitePixels(png);
     }
 
     [Fact]
     public async Task BevelJoin_ThickPolyline_Paints()
     {
-        SkipIfNoFreeType();
         // j 2 = bevel join, thick stroke, 3 vertices → interior join rendered.
         var n = await NonWhiteAsync(Page100("0 0 0 RG 6 w 2 j 10 10 m 50 80 l 90 10 l S"));
         n.ShouldBeGreaterThan(50);
@@ -73,7 +72,6 @@ public sealed class PageRendererPathsHardeningTests : RendererTestBase
     [Fact]
     public async Task RoundJoin_ThickPolyline_Paints()
     {
-        SkipIfNoFreeType();
         // j 1 = round join → FillCircle at the interior vertex (case 1 of DrawLineJoin).
         var n = await NonWhiteAsync(Page100("0 0 0 RG 8 w 1 j 10 10 m 50 80 l 90 10 l S"));
         n.ShouldBeGreaterThan(50);
@@ -82,7 +80,6 @@ public sealed class PageRendererPathsHardeningTests : RendererTestBase
     [Fact]
     public async Task OutOfSpecJoin_FallsIntoMiterDefaultCase()
     {
-        SkipIfNoFreeType();
         // j 3 is out of spec (valid values 0/1/2). It passes the non-zero guard and lands in the
         // DrawLineJoin `default` (miter) arm, which extends the outer edges to the intersection.
         var n = await NonWhiteAsync(Page100("0 0 0 RG 6 w 3 j 10 M 10 10 m 50 80 l 90 10 l S"));
@@ -92,7 +89,6 @@ public sealed class PageRendererPathsHardeningTests : RendererTestBase
     [Fact]
     public async Task OutOfSpecJoin_NearStraightSegments_HitsParallelGuard()
     {
-        SkipIfNoFreeType();
         // Nearly-collinear segments make the miter sinHalf ~ 0, exercising the parallel-segments
         // early break in the miter default arm.
         var n = await NonWhiteAsync(Page100("0 0 0 RG 6 w 3 j 10 M 10 50 m 50 50 l 90 50 l S"));
@@ -102,7 +98,6 @@ public sealed class PageRendererPathsHardeningTests : RendererTestBase
     [Fact]
     public async Task MiterJoin_ThickPolyline_Paints()
     {
-        SkipIfNoFreeType();
         // j 0 = miter join with a generous miter limit → miter triangle path.
         var n = await NonWhiteAsync(Page100("0 0 0 RG 6 w 0 j 10 M 10 10 m 50 80 l 90 10 l S"));
         n.ShouldBeGreaterThan(50);
@@ -111,7 +106,6 @@ public sealed class PageRendererPathsHardeningTests : RendererTestBase
     [Fact]
     public async Task MiterJoin_SharpAngle_ExceedsLimit_FallsBackToBevel()
     {
-        SkipIfNoFreeType();
         // A very sharp spike with a low miter limit forces the miter→bevel fallback.
         var n = await NonWhiteAsync(Page100("0 0 0 RG 6 w 0 j 1 M 10 10 m 50 90 l 90 10 l 50 12 l S"));
         n.ShouldBeGreaterThan(50);
@@ -120,7 +114,6 @@ public sealed class PageRendererPathsHardeningTests : RendererTestBase
     [Fact]
     public async Task ProjectingSquareCaps_OpenPath_Paints()
     {
-        SkipIfNoFreeType();
         // J 2 = projecting square cap on an open subpath.
         var n = await NonWhiteAsync(Page100("0 0 0 RG 8 w 2 J 20 50 m 80 50 l S"));
         n.ShouldBeGreaterThan(50);
@@ -129,9 +122,8 @@ public sealed class PageRendererPathsHardeningTests : RendererTestBase
     [Fact]
     public async Task SoftMaskedPolygonFill_Paints()
     {
-        SkipIfNoFreeType();
         await using var doc = await LoadAsync(SoftMaskTrianglePdf(), TestContext.Current.CancellationToken);
-        var png = await Renderer!.RenderPageAsync(doc.Pages[1], new RenderOptions(96), TestContext.Current.CancellationToken);
+        var png = await Renderer.RenderPageAsync(doc.Pages[1], new RenderOptions(96), TestContext.Current.CancellationToken);
         // Some pixels inside the mask region must be painted (triangle, not a rect → span path).
         PdfTestConstants.CountNonWhitePixels(png).ShouldBeGreaterThan(50);
     }
@@ -139,7 +131,6 @@ public sealed class PageRendererPathsHardeningTests : RendererTestBase
     [Fact]
     public async Task PatternFill_NoComponents_UsesGreyApproximation()
     {
-        SkipIfNoFreeType();
         // scn with only a pattern name (no numerics) and an unknown pattern → FillIsPattern
         // stays true → DrawFill paints the neutral grey (160) approximation. Use a non-rect
         // path so the polygon fill path (not FillRect) runs.
@@ -150,7 +141,6 @@ public sealed class PageRendererPathsHardeningTests : RendererTestBase
     [Fact]
     public async Task ZeroLengthDashSegment_IsSkipped()
     {
-        SkipIfNoFreeType();
         // Dash array with a zero entry mixed with a positive one exercises the seg<=0 skip.
         var n = await NonWhiteAsync(Page100("0 0 0 RG 4 w [8 0 4] 0 d 5 50 m 95 50 l S"));
         n.ShouldBeGreaterThan(20);
@@ -159,7 +149,6 @@ public sealed class PageRendererPathsHardeningTests : RendererTestBase
     [Fact]
     public async Task LineToBeforeMoveTo_StartsSubpath()
     {
-        SkipIfNoFreeType();
         // An 'l' with no preceding 'm' must implicitly start a subpath (PathLineTo null branch).
         var n = await NonWhiteAsync(Page100("0 0 0 RG 4 w 20 20 l 80 80 l S"));
         n.ShouldBeGreaterThan(10);
@@ -168,7 +157,6 @@ public sealed class PageRendererPathsHardeningTests : RendererTestBase
     [Fact]
     public async Task SinglePointClipSubpath_IsIgnored()
     {
-        SkipIfNoFreeType();
         // A clip whose only subpath is a single moveto (count < 2) is skipped by ApplyPendingClip;
         // since no polygons remain, the clip is a no-op and the later fill still paints.
         var n = await NonWhiteAsync(Page100("50 50 m W n 0 0 0 rg 0 0 100 100 re f"));

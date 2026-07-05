@@ -30,19 +30,8 @@ public sealed class SmartArtRasterizerCoverageTests : PptxTestBase
         return shape;
     }
 
-    private static Task<PptxImage> RenderLargeAsync(PresentationDocument doc)
-    {
-        try
-        {
-            return SlideRenderer.RenderAsync(doc.Slides[0], doc.SlideSize, Large);
-        }
-        catch (DllNotFoundException)
-        {
-            Assert.Skip("FreeType native not present.");
-        }
-
-        return null!;
-    }
+    private static Task<PptxImage> RenderLargeAsync(PresentationDocument doc) =>
+        SlideRenderer.RenderAsync(doc.Slides[0], doc.SlideSize, Large);
 
     // ── Pyramid: count >= 7, height > width ────────────────────────────────────────
 

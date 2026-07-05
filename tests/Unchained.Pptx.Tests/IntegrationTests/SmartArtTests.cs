@@ -18,7 +18,7 @@ public sealed class SmartArtTests : PptxTestBase
     private static Task<byte[]> SampleBytesAsync(string name)
     {
         var path = SamplePath(name);
-        Assert.SkipUnless(File.Exists(path), $"sample missing: {name}");
+        File.Exists(path).ShouldBeTrue($"sample missing: {name}");
         return File.ReadAllBytesAsync(path);
     }
 

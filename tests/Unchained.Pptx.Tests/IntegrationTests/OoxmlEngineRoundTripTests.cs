@@ -26,7 +26,7 @@ public sealed class OoxmlEngineRoundTripTests
     public void OpenSaveRoundTrip_PreservesPartCount(string fileName)
     {
         var path = SamplePath(fileName);
-        Assert.SkipUnless(File.Exists(path), $"sample {fileName} not copied to output");
+        File.Exists(path).ShouldBeTrue($"sample {fileName} not copied to output");
 
         var bytes = File.ReadAllBytes(path);
         var before = CountParts(bytes);
@@ -42,7 +42,7 @@ public sealed class OoxmlEngineRoundTripTests
     public void OpenSaveRoundTrip_PreservesContent(string fileName)
     {
         var path = SamplePath(fileName);
-        Assert.SkipUnless(File.Exists(path), $"sample {fileName} not copied to output");
+        File.Exists(path).ShouldBeTrue($"sample {fileName} not copied to output");
 
         var bytes = File.ReadAllBytes(path);
 

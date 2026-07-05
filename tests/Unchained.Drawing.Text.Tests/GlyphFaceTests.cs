@@ -8,84 +8,33 @@ namespace Unchained.Drawing.Text.Tests;
 ///     Unit tests for <see cref="GlyphFace" /> and <see cref="RasterBufferGlyphExtensions" />
 ///     (both in Unchained.Drawing.Text, reachable via InternalsVisibleTo). Exercises face loading,
 ///     sizing, char-index lookup, advance measurement, outline extraction, glyph rasterization, and
-///     blitting a rendered glyph onto a <see cref="RasterBuffer" />. Skips when FreeType2 is absent.
+///     blitting a rendered glyph onto a <see cref="RasterBuffer" />.
 /// </summary>
 public sealed class GlyphFaceTests : IDisposable
 {
-    private readonly bool _available;
-    private readonly FontCache? _cache;
+    private readonly FontCache _cache = new();
 
-    public GlyphFaceTests()
-    {
-        try
-        {
-            _cache = new FontCache();
-            // Touch the bundled DejaVu Sans to confirm the native library loads.
-            byte[] bytes;
-            using (var stream = typeof(GlyphFaceTests).Assembly.GetManifestResourceStream("Unchained.Drawing.Text.Fonts.DejaVuSans-Regular.ttf")
-                                ?? throw new InvalidOperationException("DejaVuSans-Regular not found"))
-            using (var ms = new MemoryStream())
-            {
-                stream.CopyTo(ms);
-                bytes = ms.ToArray();
-            }
+    public void Dispose() => _cache.Dispose();
 
-            _cache.GetFace("DejaVuSans", bytes);
-            _available = true;
-        }
-        catch
-        {
-            _available = false;
-        }
-    }
-
-    public void Dispose() => _cache?.Dispose();
-
-    private void SkipIfNoFreeType() =>
-        Assert.SkipUnless(_available, "FreeType2 native library not available at runtime.");
-
-    private GlyphFace Face()
-    {
-        SkipIfNoFreeType();
-        byte[] bytes;
-        using (var stream = typeof(GlyphFaceTests).Assembly.GetManifestResourceStream("Unchained.Drawing.Text.Fonts.DejaVuSans-Regular.ttf")
-                            ?? throw new InvalidOperationException("DejaVuSans-Regular not found"))
-        using (var ms = new MemoryStream())
-        {
-            stream.CopyTo(ms);
-            bytes = ms.ToArray();
-        }
-
-        return _cache!.GetFace("DejaVuSans", bytes);
-    }
+    private GlyphFace Face() =>
+        _cache.GetFace("DejaVuSans", BundledFonts.DejaVuSansRegular());
 
     [Fact]
-    public void UnitsPerEm_IsPositive()
-    {
-        SkipIfNoFreeType();
-        Face().UnitsPerEm.ShouldBeGreaterThan((ushort)0);
-    }
+    public void UnitsPerEm_IsPositive() => Face().UnitsPerEm.ShouldBeGreaterThan((ushort)0);
 
     [Fact]
-    public void GetCharIndex_KnownGlyph_ReturnsNonZero()
-    {
-        SkipIfNoFreeType();
+    public void GetCharIndex_KnownGlyph_ReturnsNonZero() =>
         // 'A' (U+0041) exists in DejaVu Sans → non-zero glyph index.
         Face().GetCharIndex('A').ShouldBeGreaterThan(0u);
-    }
 
     [Fact]
-    public void GetCharIndex_UnsupportedCodepoint_ReturnsZero()
-    {
-        SkipIfNoFreeType();
+    public void GetCharIndex_UnsupportedCodepoint_ReturnsZero() =>
         // A Private-Use-Area codepoint is unlikely to be mapped → index 0 (.notdef).
         Face().GetCharIndex(0xE123).ShouldBe(0u);
-    }
 
     [Fact]
     public void TryLoadGlyph_ValidGlyph_ReturnsTrueAndBitmap()
     {
-        SkipIfNoFreeType();
         var face = Face();
         face.SetPixelSize(48);
         var gid = face.GetCharIndex('H');
@@ -100,7 +49,6 @@ public sealed class GlyphFaceTests : IDisposable
     [Fact]
     public void TryLoadGlyph_WithHinting_Succeeds()
     {
-        SkipIfNoFreeType();
         var face = Face();
         face.SetPixelSize(24);
         var gid = face.GetCharIndex('g');
@@ -110,7 +58,6 @@ public sealed class GlyphFaceTests : IDisposable
     [Fact]
     public void GetAdvance_KnownGlyph_IsPositive()
     {
-        SkipIfNoFreeType();
         var face = Face();
         face.SetPixelSize(32);
         var gid = face.GetCharIndex('M');
@@ -120,7 +67,6 @@ public sealed class GlyphFaceTests : IDisposable
     [Fact]
     public void TryLoadGlyphOutline_AndContours_AreReturned()
     {
-        SkipIfNoFreeType();
         var face = Face();
         face.SetPixelSize(64);
         var gid = face.GetCharIndex('O');
@@ -135,7 +81,6 @@ public sealed class GlyphFaceTests : IDisposable
     [Fact]
     public void SpaceGlyph_HasNoContours()
     {
-        SkipIfNoFreeType();
         var face = Face();
         face.SetPixelSize(32);
         var gid = face.GetCharIndex(' ');
@@ -149,7 +94,6 @@ public sealed class GlyphFaceTests : IDisposable
     [Fact]
     public void BlitGlyphFromFace_RendersDarkPixels()
     {
-        SkipIfNoFreeType();
         var face = Face();
         face.SetPixelSize(48);
         var gid = face.GetCharIndex('H');
@@ -181,7 +125,6 @@ public sealed class GlyphFaceTests : IDisposable
     [Fact]
     public void BlitGlyphFromFace_ColoredGlyph_UsesGivenColor()
     {
-        SkipIfNoFreeType();
         var face = Face();
         face.SetPixelSize(48);
         var gid = face.GetCharIndex('I');

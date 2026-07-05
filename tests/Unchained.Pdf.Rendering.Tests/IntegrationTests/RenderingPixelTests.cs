@@ -19,10 +19,8 @@ public sealed class RenderingPixelTests : RendererTestBase
     [Fact]
     public async Task BlankPage_HasZeroNonWhitePixels()
     {
-        SkipIfNoFreeType();
-
         await using var doc = await LoadAsync(PdfFixtures.SinglePage(), TestContext.Current.CancellationToken);
-        var png = await Renderer!.RenderPageAsync(doc.Pages[1], new RenderOptions(96), TestContext.Current.CancellationToken);
+        var png = await Renderer.RenderPageAsync(doc.Pages[1], new RenderOptions(96), TestContext.Current.CancellationToken);
 
         var nonWhite = PdfTestConstants.CountNonWhitePixels(png);
         nonWhite.ShouldBe(0, "blank page should have zero non-white pixels");
@@ -33,13 +31,11 @@ public sealed class RenderingPixelTests : RendererTestBase
     [Fact]
     public async Task TextWithEmbeddedFont_HasNonWhitePixels()
     {
-        SkipIfNoFreeType();
-
         // "H" rendered with embedded DejaVu font — should produce visible dark pixels.
         var fontData = LoadDejaVuSansRegular();
         var pdfBytes = PdfFixtures.WithEmbeddedFont(fontData, "BT /F1 24 Tf 100 600 Td (H) Tj ET");
         await using var doc = await LoadAsync(pdfBytes, TestContext.Current.CancellationToken);
-        var png = await Renderer!.RenderPageAsync(doc.Pages[1], new RenderOptions(96), TestContext.Current.CancellationToken);
+        var png = await Renderer.RenderPageAsync(doc.Pages[1], new RenderOptions(96), TestContext.Current.CancellationToken);
 
         var nonWhite = PdfTestConstants.CountNonWhitePixels(png);
         nonWhite.ShouldBeGreaterThan(
@@ -51,11 +47,9 @@ public sealed class RenderingPixelTests : RendererTestBase
     [Fact]
     public async Task TextWithEmbeddedFont_MorePixelsThanBlankPage()
     {
-        SkipIfNoFreeType();
-
         // Compare blank page vs. text page pixel counts.
         await using var blank = await LoadAsync(PdfFixtures.SinglePage(), TestContext.Current.CancellationToken);
-        var blankPng = await Renderer!.RenderPageAsync(blank.Pages[1], new RenderOptions(96), TestContext.Current.CancellationToken);
+        var blankPng = await Renderer.RenderPageAsync(blank.Pages[1], new RenderOptions(96), TestContext.Current.CancellationToken);
 
         var fontData = LoadDejaVuSansRegular();
         var pdfBytes = PdfFixtures.WithEmbeddedFont(
@@ -63,7 +57,7 @@ public sealed class RenderingPixelTests : RendererTestBase
             "BT /F1 14 Tf 50 700 Td (Hello, World!) Tj ET"
         );
         await using var textDoc = await LoadAsync(pdfBytes, TestContext.Current.CancellationToken);
-        var textPng = await Renderer!.RenderPageAsync(textDoc.Pages[1], new RenderOptions(96), TestContext.Current.CancellationToken);
+        var textPng = await Renderer.RenderPageAsync(textDoc.Pages[1], new RenderOptions(96), TestContext.Current.CancellationToken);
 
         var blankNonWhite = PdfTestConstants.CountNonWhitePixels(blankPng);
         var textNonWhite = PdfTestConstants.CountNonWhitePixels(textPng);
@@ -79,14 +73,12 @@ public sealed class RenderingPixelTests : RendererTestBase
     [Fact]
     public async Task TextFallbackFont_Helvetica_HasNonWhitePixels()
     {
-        SkipIfNoFreeType();
-
         // Helvetica is a Standard 14 font — not embedded, substituted with DejaVu.
         // This tests the substitute-font path for real-world PDFs.
         const string cs = "BT /F1 18 Tf 72 720 Td (Hello) Tj ET";
         var pdfBytes = BuildPageWithHelvetica(cs);
         await using var doc = await LoadAsync(pdfBytes, TestContext.Current.CancellationToken);
-        var png = await Renderer!.RenderPageAsync(doc.Pages[1], new RenderOptions(96), TestContext.Current.CancellationToken);
+        var png = await Renderer.RenderPageAsync(doc.Pages[1], new RenderOptions(96), TestContext.Current.CancellationToken);
 
         var nonWhite = PdfTestConstants.CountNonWhitePixels(png);
         nonWhite.ShouldBeGreaterThan(
@@ -99,12 +91,10 @@ public sealed class RenderingPixelTests : RendererTestBase
     [Fact]
     public async Task TextFallbackFont_TimesRoman_HasNonWhitePixels()
     {
-        SkipIfNoFreeType();
-
         const string cs = "BT /F1 16 Tf 72 700 Td (World) Tj ET";
         var pdfBytes = BuildPageWithTimesRoman(cs);
         await using var doc = await LoadAsync(pdfBytes, TestContext.Current.CancellationToken);
-        var png = await Renderer!.RenderPageAsync(doc.Pages[1], new RenderOptions(96), TestContext.Current.CancellationToken);
+        var png = await Renderer.RenderPageAsync(doc.Pages[1], new RenderOptions(96), TestContext.Current.CancellationToken);
 
         var nonWhite = PdfTestConstants.CountNonWhitePixels(png);
         nonWhite.ShouldBeGreaterThan(
@@ -119,8 +109,6 @@ public sealed class RenderingPixelTests : RendererTestBase
     [Fact]
     public async Task ImageXObject_HasNonWhitePixels()
     {
-        SkipIfNoFreeType();
-
         // A red 10×10 image — should produce non-white pixels.
         var rgb = new byte[10 * 10 * 3];
         for (var i = 0; i < rgb.Length; i += 3)
@@ -132,7 +120,7 @@ public sealed class RenderingPixelTests : RendererTestBase
 
         var pdfBytes = PdfFixtures.WithImageXObject(10, 10, rgb);
         await using var doc = await LoadAsync(pdfBytes, TestContext.Current.CancellationToken);
-        var png = await Renderer!.RenderPageAsync(doc.Pages[1], new RenderOptions(96), TestContext.Current.CancellationToken);
+        var png = await Renderer.RenderPageAsync(doc.Pages[1], new RenderOptions(96), TestContext.Current.CancellationToken);
 
         var nonWhite = PdfTestConstants.CountNonWhitePixels(png);
         nonWhite.ShouldBeGreaterThan(

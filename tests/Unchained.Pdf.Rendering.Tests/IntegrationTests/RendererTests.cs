@@ -11,7 +11,7 @@ namespace Unchained.Pdf.Rendering.Tests.IntegrationTests;
 
 /// <summary>
 ///     Integration tests for <see cref="UnchainedPdfRenderer" />.
-///     Tests call <c>SkipIfNoFreeType()</c> so absent FreeType2 shows as Skipped, not Passed.
+///     Requires FreeType2 at runtime; the renderer construction throws (failing the test) if it is absent.
 /// </summary>
 public sealed class RendererTests : RendererTestBase
 {
@@ -20,20 +20,16 @@ public sealed class RendererTests : RendererTestBase
     [Fact]
     public async Task RenderPage_SinglePage_StartsWithPngSignature()
     {
-        SkipIfNoFreeType();
-
         await using var doc = await LoadAsync(PdfFixtures.SinglePage(), TestContext.Current.CancellationToken);
-        var png = await Renderer!.RenderPageAsync(doc.Pages[1], RenderOptions.Default, TestContext.Current.CancellationToken);
+        var png = await Renderer.RenderPageAsync(doc.Pages[1], RenderOptions.Default, TestContext.Current.CancellationToken);
         png[..8].ShouldBe(PdfTestConstants.PngSignature);
     }
 
     [Fact]
     public async Task RenderPage_WithTextContent_StartsWithPngSignature()
     {
-        SkipIfNoFreeType();
-
         await using var doc = await LoadAsync(PdfFixtures.WithTextContent("Hello"), TestContext.Current.CancellationToken);
-        var png = await Renderer!.RenderPageAsync(doc.Pages[1], RenderOptions.Default, TestContext.Current.CancellationToken);
+        var png = await Renderer.RenderPageAsync(doc.Pages[1], RenderOptions.Default, TestContext.Current.CancellationToken);
         png[..8].ShouldBe(PdfTestConstants.PngSignature);
     }
 
@@ -42,11 +38,9 @@ public sealed class RendererTests : RendererTestBase
     [Fact]
     public async Task RenderPage_150Dpi_WidthApproximatesExpected()
     {
-        SkipIfNoFreeType();
-
         await using var doc = await LoadAsync(PdfFixtures.SinglePage(), TestContext.Current.CancellationToken);
         var page = doc.Pages[1];
-        var png = await Renderer!.RenderPageAsync(doc.Pages[1], new RenderOptions(), TestContext.Current.CancellationToken);
+        var png = await Renderer.RenderPageAsync(doc.Pages[1], new RenderOptions(), TestContext.Current.CancellationToken);
         // Expected pixel width ≈ pageWidthPt * 150 / 72. The renderer truncates the
         // point×scale product to match common rasterizers (e.g. Pdfium); allow ±1 px so
         // the test honours the "approximates" contract regardless of the rounding mode.
@@ -58,11 +52,9 @@ public sealed class RendererTests : RendererTestBase
     [Fact]
     public async Task RenderPage_300Dpi_LargerThan150Dpi()
     {
-        SkipIfNoFreeType();
-
         await using var doc = await LoadAsync(PdfFixtures.SinglePage(), TestContext.Current.CancellationToken);
-        var png150 = await Renderer!.RenderPageAsync(doc.Pages[1], new RenderOptions(), TestContext.Current.CancellationToken);
-        var png300 = await Renderer!.RenderPageAsync(doc.Pages[1], new RenderOptions(300), TestContext.Current.CancellationToken);
+        var png150 = await Renderer.RenderPageAsync(doc.Pages[1], new RenderOptions(), TestContext.Current.CancellationToken);
+        var png300 = await Renderer.RenderPageAsync(doc.Pages[1], new RenderOptions(300), TestContext.Current.CancellationToken);
         var w150 = PdfTestConstants.PngWidth(png150);
         var w300 = PdfTestConstants.PngWidth(png300);
         w300.ShouldBeGreaterThan(w150);
@@ -73,8 +65,6 @@ public sealed class RendererTests : RendererTestBase
     [Fact]
     public async Task RenderPage_TableDocument_ProducesPng()
     {
-        SkipIfNoFreeType();
-
         var gen = new TableGenerator();
         var data = new TableData
         {
@@ -82,7 +72,7 @@ public sealed class RendererTests : RendererTestBase
             Rows = [["Alice", "42"], ["Bob", "17"]]
         };
         await using var doc = await gen.GenerateAsync(data, TableStyle.Default, TestContext.Current.CancellationToken);
-        var png = await Renderer!.RenderPageAsync(doc.Pages[1], RenderOptions.Default, TestContext.Current.CancellationToken);
+        var png = await Renderer.RenderPageAsync(doc.Pages[1], RenderOptions.Default, TestContext.Current.CancellationToken);
         png[..8].ShouldBe(PdfTestConstants.PngSignature);
     }
 
@@ -91,10 +81,8 @@ public sealed class RendererTests : RendererTestBase
     [Fact]
     public async Task RenderDocumentAsync_MultiPage_ReturnsOnePerPage()
     {
-        SkipIfNoFreeType();
-
         await using var doc = await LoadAsync(PdfFixtures.MultiPage(3), TestContext.Current.CancellationToken);
-        var pages = await Renderer!.RenderDocumentAsync(doc, RenderOptions.Default, TestContext.Current.CancellationToken);
+        var pages = await Renderer.RenderDocumentAsync(doc, RenderOptions.Default, TestContext.Current.CancellationToken);
         pages.Count.ShouldBe(3);
         foreach (var p in pages)
             p[..8].ShouldBe(PdfTestConstants.PngSignature);
@@ -105,12 +93,10 @@ public sealed class RendererTests : RendererTestBase
     [Fact]
     public async Task RenderPage_Cancellation_ThrowsOperationCanceledException()
     {
-        SkipIfNoFreeType();
-
         await using var doc = await LoadAsync(PdfFixtures.SinglePage(), TestContext.Current.CancellationToken);
         using var cts = new CancellationTokenSource();
         await cts.CancelAsync();
-        await Should.ThrowAsync<OperationCanceledException>(() => Renderer!.RenderPageAsync(doc.Pages[1], RenderOptions.Default, cts.Token));
+        await Should.ThrowAsync<OperationCanceledException>(() => Renderer.RenderPageAsync(doc.Pages[1], RenderOptions.Default, cts.Token));
     }
 
     // ── Output size sanity ────────────────────────────────────────────────────
@@ -118,10 +104,8 @@ public sealed class RendererTests : RendererTestBase
     [Fact]
     public async Task RenderPage_ProducesNonEmptyPng()
     {
-        SkipIfNoFreeType();
-
         await using var doc = await LoadAsync(PdfFixtures.WithTextContent(), TestContext.Current.CancellationToken);
-        var png = await Renderer!.RenderPageAsync(doc.Pages[1], RenderOptions.Default, TestContext.Current.CancellationToken);
+        var png = await Renderer.RenderPageAsync(doc.Pages[1], RenderOptions.Default, TestContext.Current.CancellationToken);
         png.Length.ShouldBeGreaterThan(100);
     }
 
@@ -130,9 +114,8 @@ public sealed class RendererTests : RendererTestBase
     [Fact]
     public async Task RenderPage_JpegFormat_ProducesJpegBytes()
     {
-        SkipIfNoFreeType();
         await using var doc = await LoadAsync(PdfFixtures.SinglePage(), TestContext.Current.CancellationToken);
-        var jpeg = await Renderer!.RenderPageAsync(
+        var jpeg = await Renderer.RenderPageAsync(
             doc.Pages[1],
             new RenderOptions(72, OutputFormat.Jpeg),
             TestContext.Current.CancellationToken
@@ -148,9 +131,8 @@ public sealed class RendererTests : RendererTestBase
     [Fact]
     public async Task RenderPage_BmpFormat_ProducesBmpBytes()
     {
-        SkipIfNoFreeType();
         await using var doc = await LoadAsync(PdfFixtures.SinglePage(), TestContext.Current.CancellationToken);
-        var bmp = await Renderer!.RenderPageAsync(
+        var bmp = await Renderer.RenderPageAsync(
             doc.Pages[1],
             new RenderOptions(72, OutputFormat.Bmp),
             TestContext.Current.CancellationToken
@@ -165,10 +147,9 @@ public sealed class RendererTests : RendererTestBase
     [Fact]
     public async Task RenderPage_JpegQuality_LowerQualityProducesSmallerFile()
     {
-        SkipIfNoFreeType();
         await using var doc = await LoadAsync(PdfFixtures.WithTextContent(), TestContext.Current.CancellationToken);
 
-        var highQ = await Renderer!.RenderPageAsync(
+        var highQ = await Renderer.RenderPageAsync(
             doc.Pages[1],
             new RenderOptions(72, OutputFormat.Jpeg, 95),
             TestContext.Current.CancellationToken
@@ -208,10 +189,8 @@ public sealed class RendererTests : RendererTestBase
     ]
     public async Task RenderPage_Rotated_ProducesPngWithSwappedDimensions(int rotate)
     {
-        SkipIfNoFreeType();
-
         await using var doc = await LoadAsync(RotatedPage(rotate), TestContext.Current.CancellationToken);
-        var png = await Renderer!.RenderPageAsync(doc.Pages[1], RenderOptions.Default, TestContext.Current.CancellationToken);
+        var png = await Renderer.RenderPageAsync(doc.Pages[1], RenderOptions.Default, TestContext.Current.CancellationToken);
         png[..8].ShouldBe(PdfTestConstants.PngSignature);
 
         var w = PdfTestConstants.PngWidth(png);

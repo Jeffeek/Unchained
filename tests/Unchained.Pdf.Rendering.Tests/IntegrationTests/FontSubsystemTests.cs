@@ -63,25 +63,21 @@ public sealed class FontSubsystemTests : RendererTestBase
     [Fact]
     public async Task RenderPage_WithEmbeddedFont_ProducesPng()
     {
-        SkipIfNoFreeType();
-
         // Use the bundled DejaVu font (valid TrueType) so FreeType2 can actually load it.
         var fontData = LoadBundledDejaVuBytes();
         var pdfBytes = PdfFixtures.WithEmbeddedFont(fontData);
         await using var doc = await LoadAsync(pdfBytes, TestContext.Current.CancellationToken);
-        var png = await Renderer!.RenderPageAsync(doc.Pages[1], RenderOptions.Default, TestContext.Current.CancellationToken);
+        var png = await Renderer.RenderPageAsync(doc.Pages[1], RenderOptions.Default, TestContext.Current.CancellationToken);
         png[..8].ShouldBe(PdfTestConstants.PngSignature);
     }
 
     [Fact]
     public async Task RenderPage_WithEmbeddedFont_ProducesValidSizedPng()
     {
-        SkipIfNoFreeType();
-
         var fontData = LoadBundledDejaVuBytes();
         var pdfBytes = PdfFixtures.WithEmbeddedFont(fontData);
         await using var doc = await LoadAsync(pdfBytes, TestContext.Current.CancellationToken);
-        var png = await Renderer!.RenderPageAsync(doc.Pages[1], RenderOptions.Default, TestContext.Current.CancellationToken);
+        var png = await Renderer.RenderPageAsync(doc.Pages[1], RenderOptions.Default, TestContext.Current.CancellationToken);
         png.Length.ShouldBeGreaterThan(200);
     }
 
@@ -192,12 +188,10 @@ public sealed class FontSubsystemTests : RendererTestBase
     [Fact]
     public async Task RenderPage_WithImageXObject_ProducesPng()
     {
-        SkipIfNoFreeType();
-
         var rgb = CreateSolidRgb(4, 4, 200, 100, 50);
         var pdfBytes = PdfFixtures.WithImageXObject(4, 4, rgb);
         await using var doc = await LoadAsync(pdfBytes, TestContext.Current.CancellationToken);
-        var png = await Renderer!.RenderPageAsync(doc.Pages[1], RenderOptions.Default, TestContext.Current.CancellationToken);
+        var png = await Renderer.RenderPageAsync(doc.Pages[1], RenderOptions.Default, TestContext.Current.CancellationToken);
         png[..8].ShouldBe(PdfTestConstants.PngSignature);
     }
 
@@ -215,7 +209,7 @@ public sealed class FontSubsystemTests : RendererTestBase
 
     // Loads the bundled DejaVuSans-Regular.ttf from the Drawing.Text assembly (valid TrueType,
     // usable by FreeType2 for rendering tests). Fonts moved from Pdf.Rendering → Drawing.Text.
-    internal static byte[] LoadBundledDejaVuBytes()
+    private static byte[] LoadBundledDejaVuBytes()
     {
         var asm = typeof(FontCache).Assembly;
         using var stream = asm.GetManifestResourceStream("Unchained.Drawing.Text.Fonts.DejaVuSans-Regular.ttf")

@@ -57,7 +57,7 @@ public sealed class PageRendererContentTests : RendererTestBase
     private async Task<int> NonWhiteAsync(byte[] pdf, int dpi = 96)
     {
         await using var doc = await LoadAsync(pdf, TestContext.Current.CancellationToken);
-        var png = await Renderer!.RenderPageAsync(doc.Pages[1], new RenderOptions(dpi), TestContext.Current.CancellationToken);
+        var png = await Renderer.RenderPageAsync(doc.Pages[1], new RenderOptions(dpi), TestContext.Current.CancellationToken);
         return PdfTestConstants.CountNonWhitePixels(png);
     }
 
@@ -66,7 +66,6 @@ public sealed class PageRendererContentTests : RendererTestBase
     [Fact]
     public async Task FilledRectangle_ProducesNonWhitePixels()
     {
-        SkipIfNoFreeType();
         var n = await NonWhiteAsync(Page100("0 0 0 rg 10 10 80 80 re f"));
         n.ShouldBeGreaterThan(1000);
     }
@@ -74,7 +73,6 @@ public sealed class PageRendererContentTests : RendererTestBase
     [Fact]
     public async Task StrokedRectangle_ProducesNonWhitePixels()
     {
-        SkipIfNoFreeType();
         var n = await NonWhiteAsync(Page100("0 0 0 RG 3 w 10 10 80 80 re S"));
         n.ShouldBeGreaterThan(50);
     }
@@ -82,7 +80,6 @@ public sealed class PageRendererContentTests : RendererTestBase
     [Fact]
     public async Task StrokedLine_WithRoundCaps_ProducesNonWhitePixels()
     {
-        SkipIfNoFreeType();
         // J 1 = round cap, j 1 = round join.
         var n = await NonWhiteAsync(Page100("0 0 0 RG 5 w 1 J 1 j 10 10 m 90 90 l S"));
         n.ShouldBeGreaterThan(50);
@@ -91,7 +88,6 @@ public sealed class PageRendererContentTests : RendererTestBase
     [Fact]
     public async Task DashedLine_ProducesNonWhitePixels()
     {
-        SkipIfNoFreeType();
         var n = await NonWhiteAsync(Page100("0 0 0 RG 4 w [6 4] 0 d 5 50 m 95 50 l S"));
         n.ShouldBeGreaterThan(20);
     }
@@ -99,7 +95,6 @@ public sealed class PageRendererContentTests : RendererTestBase
     [Fact]
     public async Task BezierCurveFill_ProducesNonWhitePixels()
     {
-        SkipIfNoFreeType();
         var n = await NonWhiteAsync(Page100("0 0 0 rg 10 50 m 30 90 70 90 90 50 c 70 10 30 10 10 50 c f"));
         n.ShouldBeGreaterThan(500);
     }
@@ -107,7 +102,6 @@ public sealed class PageRendererContentTests : RendererTestBase
     [Fact]
     public async Task EvenOddFill_ProducesNonWhitePixels()
     {
-        SkipIfNoFreeType();
         // Two nested rectangles filled with the even-odd rule (f*) → ring shape.
         var n = await NonWhiteAsync(Page100("0 0 0 rg 10 10 80 80 re 30 30 40 40 re f*"));
         n.ShouldBeGreaterThan(500);
@@ -118,7 +112,6 @@ public sealed class PageRendererContentTests : RendererTestBase
     [Fact]
     public async Task CmykFill_ProducesNonWhitePixels()
     {
-        SkipIfNoFreeType();
         // k = DeviceCMYK fill; pure cyan.
         var n = await NonWhiteAsync(Page100("1 0 0 0 k 0 0 100 100 re f"));
         n.ShouldBeGreaterThan(5000);
@@ -127,7 +120,6 @@ public sealed class PageRendererContentTests : RendererTestBase
     [Fact]
     public async Task GrayFill_ProducesNonWhitePixels()
     {
-        SkipIfNoFreeType();
         var n = await NonWhiteAsync(Page100("0.5 g 0 0 100 100 re f"));
         n.ShouldBeGreaterThan(5000);
     }
@@ -135,7 +127,6 @@ public sealed class PageRendererContentTests : RendererTestBase
     [Fact]
     public async Task ClippedFill_RestrictsPaintedArea()
     {
-        SkipIfNoFreeType();
         // Clip to a 20×20 box, then fill the whole page black: only the clip should paint.
         var clipped = await NonWhiteAsync(Page100("20 20 20 20 re W n 0 0 0 rg 0 0 100 100 re f"));
         var unclipped = await NonWhiteAsync(Page100("0 0 0 rg 0 0 100 100 re f"));
@@ -148,7 +139,6 @@ public sealed class PageRendererContentTests : RendererTestBase
     [Fact]
     public async Task TextStrokeMode_ProducesNonWhitePixels()
     {
-        SkipIfNoFreeType();
         var fontData = LoadDejaVuSansRegular();
         // Tr 1 = stroke text.
         var pdf = PdfFixtures.WithEmbeddedFont(fontData, "BT /F1 40 Tf 1 Tr 0 0 0 RG 2 w 10 40 Td (R) Tj ET");
@@ -159,7 +149,6 @@ public sealed class PageRendererContentTests : RendererTestBase
     [Fact]
     public async Task TextFillStrokeMode_ProducesNonWhitePixels()
     {
-        SkipIfNoFreeType();
         var fontData = LoadDejaVuSansRegular();
         // Tr 2 = fill then stroke.
         var pdf = PdfFixtures.WithEmbeddedFont(fontData, "BT /F1 40 Tf 2 Tr 0 0 0 rg 0 0 0 RG 1 w 10 40 Td (B) Tj ET");
@@ -170,7 +159,6 @@ public sealed class PageRendererContentTests : RendererTestBase
     [Fact]
     public async Task TextInvisibleMode_PaintsNothing()
     {
-        SkipIfNoFreeType();
         var fontData = LoadDejaVuSansRegular();
         // Tr 3 = invisible text (used for OCR layers) → no pixels painted.
         var pdf = PdfFixtures.WithEmbeddedFont(fontData, "BT /F1 40 Tf 3 Tr 0 0 0 rg 10 40 Td (X) Tj ET");
@@ -181,7 +169,6 @@ public sealed class PageRendererContentTests : RendererTestBase
     [Fact]
     public async Task TextClipMode_AddsToClipWithoutThrowing()
     {
-        SkipIfNoFreeType();
         var fontData = LoadDejaVuSansRegular();
         // Tr 7 = add-to-clip (no fill/stroke); then fill the page — only the glyph shape paints.
         var pdf = PdfFixtures.WithEmbeddedFont(fontData, "BT /F1 60 Tf 7 Tr 10 30 Td (O) Tj ET 0 0 0 rg 0 0 100 100 re f");
@@ -194,7 +181,6 @@ public sealed class PageRendererContentTests : RendererTestBase
     [Fact]
     public async Task TextNextLineShowOperator_Renders()
     {
-        SkipIfNoFreeType();
         var fontData = LoadDejaVuSansRegular();
         // ' operator = move to next line then show text.
         var pdf = PdfFixtures.WithEmbeddedFont(fontData, "BT /F1 24 Tf 10 60 Td 14 TL (Line) ' ET");
@@ -205,7 +191,6 @@ public sealed class PageRendererContentTests : RendererTestBase
     [Fact]
     public async Task TextNextLineWithSpacingShowOperator_Renders()
     {
-        SkipIfNoFreeType();
         var fontData = LoadDejaVuSansRegular();
         // " operator = set word+char spacing, move to next line, then show. Operands: aw ac string.
         var pdf = PdfFixtures.WithEmbeddedFont(fontData, "BT /F1 24 Tf 10 60 Td 14 TL 2 1 (A B) \" ET");
@@ -216,7 +201,6 @@ public sealed class PageRendererContentTests : RendererTestBase
     [Fact]
     public async Task TextWithRiseAndCharSpacing_Renders()
     {
-        SkipIfNoFreeType();
         var fontData = LoadDejaVuSansRegular();
         var pdf = PdfFixtures.WithEmbeddedFont(fontData, "BT /F1 18 Tf 2 Tc 4 Ts 10 50 Td (Hi) Tj ET");
         var n = await NonWhiteAsync(pdf);
@@ -226,7 +210,6 @@ public sealed class PageRendererContentTests : RendererTestBase
     [Fact]
     public async Task TextWithTJArray_Renders()
     {
-        SkipIfNoFreeType();
         var fontData = LoadDejaVuSansRegular();
         var pdf = PdfFixtures.WithEmbeddedFont(fontData, "BT /F1 20 Tf 10 50 Td [(A) -200 (B) -200 (C)] TJ ET");
         var n = await NonWhiteAsync(pdf);
@@ -238,7 +221,6 @@ public sealed class PageRendererContentTests : RendererTestBase
     [Fact]
     public async Task RadialShading_ProducesNonWhitePixels()
     {
-        SkipIfNoFreeType();
         var n = await NonWhiteAsync(RadialShadingPdf());
         n.ShouldBeGreaterThan(1000);
     }
@@ -246,7 +228,6 @@ public sealed class PageRendererContentTests : RendererTestBase
     [Fact]
     public async Task ShadingPatternFill_ProducesNonWhitePixels()
     {
-        SkipIfNoFreeType();
         // /Pattern cs + scn with a PatternType-2 (shading) pattern fills the path with a gradient.
         var n = await NonWhiteAsync(ShadingPatternPdf());
         n.ShouldBeGreaterThan(1000);
@@ -255,17 +236,15 @@ public sealed class PageRendererContentTests : RendererTestBase
     [Fact]
     public async Task TilingPatternFill_ProducesNonWhitePixels()
     {
-        SkipIfNoFreeType();
         // Reuses the shared tiling-pattern fixture; drives PaintTilingInPathBounds.
         await using var doc = await LoadAsync(PdfFixtures.WithTilingPattern(), TestContext.Current.CancellationToken);
-        var png = await Renderer!.RenderPageAsync(doc.Pages[1], new RenderOptions(96), TestContext.Current.CancellationToken);
+        var png = await Renderer.RenderPageAsync(doc.Pages[1], new RenderOptions(96), TestContext.Current.CancellationToken);
         PdfTestConstants.CountNonWhitePixels(png).ShouldBeGreaterThan(500);
     }
 
     [Fact]
     public async Task MeshShading_Type4_ProducesNonWhitePixels()
     {
-        SkipIfNoFreeType();
         var n = await NonWhiteAsync(MeshShadingPdf());
         n.ShouldBeGreaterThan(200);
     }
@@ -273,7 +252,6 @@ public sealed class PageRendererContentTests : RendererTestBase
     [Fact]
     public async Task MeshShading_WithConstantAlpha_BlendsAndPaints()
     {
-        SkipIfNoFreeType();
         // /ca 0.5 makes the mesh painter take the FillA < 255 alpha-blend branch.
         var n = await NonWhiteAsync(MeshShadingWithAlphaPdf());
         n.ShouldBeGreaterThan(200);

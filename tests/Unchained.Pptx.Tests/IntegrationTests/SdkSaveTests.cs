@@ -57,7 +57,7 @@ public sealed class SdkSaveTests
     public async Task SdkSave_PreservesAllParts(string fileName)
     {
         var path = SamplePath(fileName);
-        Assert.SkipUnless(File.Exists(path), $"sample {fileName} missing");
+        File.Exists(path).ShouldBeTrue($"sample {fileName} missing");
         var original = await File.ReadAllBytesAsync(path);
         var beforeParts = CountParts(original);
 
@@ -78,7 +78,7 @@ public sealed class SdkSaveTests
     public async Task SdkSave_ThenReload_PreservesSlideStructure()
     {
         var path = SamplePath("shp-shapes.pptx");
-        Assert.SkipUnless(File.Exists(path), "sample missing");
+        File.Exists(path).ShouldBeTrue("sample missing");
         var original = await File.ReadAllBytesAsync(path);
 
         using var processor = new PresentationProcessor();
@@ -104,7 +104,7 @@ public sealed class SdkSaveTests
         // Regression: editing a shape's geometry then SDK-saving must keep the picture's image and
         // all parts (the writer used to regenerate the whole slide, breaking blip relationships).
         var path = SamplePath("shp-picture.pptx");
-        Assert.SkipUnless(File.Exists(path), "sample missing");
+        File.Exists(path).ShouldBeTrue("sample missing");
         var original = await File.ReadAllBytesAsync(path);
         var beforeParts = CountParts(original);
 
@@ -137,7 +137,7 @@ public sealed class SdkSaveTests
         // Regression: changing a paragraph's text then SDK-saving must persist the new text and
         // keep all parts (the writer used to regenerate the slide and disturb text/relationships).
         var path = SamplePath("shp-shapes.pptx");
-        Assert.SkipUnless(File.Exists(path), "sample missing");
+        File.Exists(path).ShouldBeTrue("sample missing");
         var original = await File.ReadAllBytesAsync(path);
         var beforeParts = CountParts(original);
 
@@ -148,7 +148,7 @@ public sealed class SdkSaveTests
             .OfType<AutoShape>()
             .SelectMany(static s => s.TextFrame.Paragraphs)
             .FirstOrDefault();
-        Assert.SkipUnless(paragraph is not null, "sample has no editable paragraph");
+        paragraph.ShouldNotBeNull("sample has no editable paragraph");
 
         const string edited = "Unchained edit marker 12345";
         paragraph.PlainText = edited;
@@ -174,7 +174,7 @@ public sealed class SdkSaveTests
     public async Task SdkSave_EditedNameAltAndHidden_Persist()
     {
         var path = SamplePath("shp-shapes.pptx");
-        Assert.SkipUnless(File.Exists(path), "sample missing");
+        File.Exists(path).ShouldBeTrue("sample missing");
         var original = await File.ReadAllBytesAsync(path);
 
         using var processor = new PresentationProcessor();
@@ -201,7 +201,7 @@ public sealed class SdkSaveTests
     public async Task SdkSave_AddedShadow_Persists()
     {
         var path = SamplePath("shp-shapes.pptx");
-        Assert.SkipUnless(File.Exists(path), "sample missing");
+        File.Exists(path).ShouldBeTrue("sample missing");
         var original = await File.ReadAllBytesAsync(path);
 
         using var processor = new PresentationProcessor();
@@ -226,7 +226,7 @@ public sealed class SdkSaveTests
     public async Task SdkSave_DeletedShape_IsRemoved()
     {
         var path = SamplePath("shp-shapes.pptx");
-        Assert.SkipUnless(File.Exists(path), "sample missing");
+        File.Exists(path).ShouldBeTrue("sample missing");
         var original = await File.ReadAllBytesAsync(path);
 
         using var processor = new PresentationProcessor();
@@ -235,7 +235,7 @@ public sealed class SdkSaveTests
         var slideIndex = 0;
         while (slideIndex < doc.Slides.Count && doc.Slides[slideIndex].Shapes.Count == 0)
             slideIndex++;
-        Assert.SkipUnless(slideIndex < doc.Slides.Count, "no slide with shapes");
+        slideIndex.ShouldBeLessThan(doc.Slides.Count, "sample must have a slide with shapes");
 
         var slide = doc.Slides[slideIndex];
         var before = slide.Shapes.Count;
@@ -255,7 +255,7 @@ public sealed class SdkSaveTests
     public async Task SdkSave_AddedTextBox_Persists()
     {
         var path = SamplePath("shp-shapes.pptx");
-        Assert.SkipUnless(File.Exists(path), "sample missing");
+        File.Exists(path).ShouldBeTrue("sample missing");
         var original = await File.ReadAllBytesAsync(path);
 
         using var processor = new PresentationProcessor();
@@ -291,7 +291,7 @@ public sealed class SdkSaveTests
     public async Task SdkSave_Hyperlink_Persists()
     {
         var path = SamplePath("shp-shapes.pptx");
-        Assert.SkipUnless(File.Exists(path), "sample missing");
+        File.Exists(path).ShouldBeTrue("sample missing");
         var original = await File.ReadAllBytesAsync(path);
 
         using var processor = new PresentationProcessor();
@@ -317,7 +317,7 @@ public sealed class SdkSaveTests
     public async Task SdkSave_Decorative_Persists()
     {
         var path = SamplePath("shp-shapes.pptx");
-        Assert.SkipUnless(File.Exists(path), "sample missing");
+        File.Exists(path).ShouldBeTrue("sample missing");
         var original = await File.ReadAllBytesAsync(path);
 
         using var processor = new PresentationProcessor();
@@ -343,7 +343,7 @@ public sealed class SdkSaveTests
     public async Task SdkSave_AddedPicture_KeepsImage()
     {
         var path = SamplePath("shp-picture.pptx");
-        Assert.SkipUnless(File.Exists(path), "sample missing");
+        File.Exists(path).ShouldBeTrue("sample missing");
         var original = await File.ReadAllBytesAsync(path);
 
         using var processor = new PresentationProcessor();
@@ -378,7 +378,7 @@ public sealed class SdkSaveTests
     public async Task SdkSave_SolidFillOnInheritingShape_Persists()
     {
         var path = SamplePath("shp-shapes.pptx");
-        Assert.SkipUnless(File.Exists(path), "sample missing");
+        File.Exists(path).ShouldBeTrue("sample missing");
         var original = await File.ReadAllBytesAsync(path);
 
         using var processor = new PresentationProcessor();
@@ -389,7 +389,7 @@ public sealed class SdkSaveTests
         var shape = doc.Slides.SelectMany(static s => s.Shapes)
             .OfType<AutoShape>()
             .FirstOrDefault(static s => s.Fill.Type == FillType.None);
-        Assert.SkipUnless(shape is not null, "sample has no inheriting-fill shape");
+        shape.ShouldNotBeNull("sample has no inheriting-fill shape");
 
         shape.Name = "Filled marker";
         shape.Fill.SetSolid(ColorSpec.FromRgb(0x11, 0x99, 0x44));
@@ -411,7 +411,7 @@ public sealed class SdkSaveTests
     public async Task SdkSave_OutlineOnInheritingShape_Persists()
     {
         var path = SamplePath("shp-shapes.pptx");
-        Assert.SkipUnless(File.Exists(path), "sample missing");
+        File.Exists(path).ShouldBeTrue("sample missing");
         var original = await File.ReadAllBytesAsync(path);
 
         using var processor = new PresentationProcessor();
@@ -420,7 +420,7 @@ public sealed class SdkSaveTests
         var shape = doc.Slides.SelectMany(static s => s.Shapes)
             .OfType<AutoShape>()
             .FirstOrDefault(static s => s.Line.Fill.Type == FillType.None && s.Line.WidthPoints is null);
-        Assert.SkipUnless(shape is not null, "sample has no inheriting-line shape");
+        shape.ShouldNotBeNull("sample has no inheriting-line shape");
 
         shape.Name = "Outlined marker";
         shape.Line.SetSolid(ColorSpec.FromRgb(0xCC, 0x00, 0x00), 2.5);
@@ -441,7 +441,7 @@ public sealed class SdkSaveTests
     public async Task SdkSave_Transition_IsWritten()
     {
         var path = SamplePath("shp-shapes.pptx");
-        Assert.SkipUnless(File.Exists(path), "sample missing");
+        File.Exists(path).ShouldBeTrue("sample missing");
         var original = await File.ReadAllBytesAsync(path);
 
         using var processor = new PresentationProcessor();
@@ -459,7 +459,7 @@ public sealed class SdkSaveTests
     public async Task SdkSave_Background_IsWritten()
     {
         var path = SamplePath("shp-shapes.pptx");
-        Assert.SkipUnless(File.Exists(path), "sample missing");
+        File.Exists(path).ShouldBeTrue("sample missing");
         var original = await File.ReadAllBytesAsync(path);
 
         using var processor = new PresentationProcessor();
@@ -481,12 +481,12 @@ public sealed class SdkSaveTests
     public async Task SdkSave_SlideReorder_Persists()
     {
         var path = SamplePath("shp-shapes.pptx");
-        Assert.SkipUnless(File.Exists(path), "sample missing");
+        File.Exists(path).ShouldBeTrue("sample missing");
         var original = await File.ReadAllBytesAsync(path);
 
         using var processor = new PresentationProcessor();
         var doc = await processor.LoadAsync(original, new OpenOptions { UseOpenXmlEngine = true });
-        Assert.SkipUnless(doc.Slides.Count >= 2, "sample needs at least two slides");
+        doc.Slides.Count.ShouldBeGreaterThanOrEqualTo(2, "sample needs at least two slides");
 
         var secondId = doc.Slides[1].SlideId;
         doc.Slides.MoveTo(1, 0); // move the second slide to the front
@@ -505,12 +505,12 @@ public sealed class SdkSaveTests
     public async Task SdkSave_SlideDelete_Persists()
     {
         var path = SamplePath("shp-shapes.pptx");
-        Assert.SkipUnless(File.Exists(path), "sample missing");
+        File.Exists(path).ShouldBeTrue("sample missing");
         var original = await File.ReadAllBytesAsync(path);
 
         using var processor = new PresentationProcessor();
         var doc = await processor.LoadAsync(original, new OpenOptions { UseOpenXmlEngine = true });
-        Assert.SkipUnless(doc.Slides.Count >= 2, "sample needs at least two slides");
+        doc.Slides.Count.ShouldBeGreaterThanOrEqualTo(2, "sample needs at least two slides");
 
         var before = doc.Slides.Count;
         var keptId = doc.Slides[0].SlideId;
@@ -531,7 +531,7 @@ public sealed class SdkSaveTests
     public async Task SdkSave_SlideAdd_Persists()
     {
         var path = SamplePath("shp-shapes.pptx");
-        Assert.SkipUnless(File.Exists(path), "sample missing");
+        File.Exists(path).ShouldBeTrue("sample missing");
         var original = await File.ReadAllBytesAsync(path);
 
         using var processor = new PresentationProcessor();

@@ -28,20 +28,9 @@ public sealed class SampleRenderingTests : PptxTestBase
     public async Task SlidesWithContent_RenderVisibleInk(string sample)
     {
         var path = SamplePath(sample);
-        Assert.SkipUnless(File.Exists(path), $"sample missing: {sample}");
-
         var doc = await Processor.LoadAsync(await File.ReadAllBytesAsync(path));
 
-        PptxImage[] images;
-        try
-        {
-            images = await SlideRenderer.RenderAllAsync(doc, new RenderOptions { WidthPx = 1280, HeightPx = 720 });
-        }
-        catch (DllNotFoundException)
-        {
-            Assert.Skip("FreeType native not present (run scripts/FetchNatives/fetch-natives).");
-            return;
-        }
+        var images = await SlideRenderer.RenderAllAsync(doc, new RenderOptions { WidthPx = 1280, HeightPx = 720 });
 
         for (var i = 0; i < doc.Slides.Count; i++)
         {

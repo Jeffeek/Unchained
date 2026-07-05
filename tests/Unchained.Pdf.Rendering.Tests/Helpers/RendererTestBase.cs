@@ -1,43 +1,20 @@
 using Unchained.Drawing.Text;
 using Unchained.Pdf.Rendering.Proprietary.Engine;
 using Unchained.Pdf.Tests.Shared;
-using Xunit;
 
 namespace Unchained.Pdf.Rendering.Tests.Helpers;
 
 /// <summary>
 ///     Base for integration tests that exercise <see cref="UnchainedPdfRenderer" />.
 ///     Initialises FreeType2 once per test class and makes the renderer available
-///     as a protected property. Tests that require FreeType2 should guard with
-///     <c>if (!FreeTypeAvailable) return;</c>.
+///     as a protected property. If the FreeType2 native library cannot be loaded, the
+///     constructor throws and the test fails — surfacing the real error rather than hiding it.
 /// </summary>
 public abstract class RendererTestBase : PdfTestBase, IDisposable
 {
-    protected readonly bool FreeTypeAvailable;
-    protected readonly UnchainedPdfRenderer? Renderer;
+    protected readonly UnchainedPdfRenderer Renderer = new();
 
-    protected RendererTestBase()
-    {
-        try
-        {
-            Renderer = new UnchainedPdfRenderer();
-            FreeTypeAvailable = true;
-        }
-        catch
-        {
-            FreeTypeAvailable = false;
-        }
-    }
-
-    public void Dispose() => Renderer?.Dispose();
-
-    /// <summary>
-    ///     Skips the current test (marks it as <em>Skipped</em>, not <em>Passed</em>) when
-    ///     FreeType2 is not available at runtime. Use instead of <c>if (!FreeTypeAvailable) return;</c>
-    ///     so the test runner correctly distinguishes "not run" from "passed".
-    /// </summary>
-    protected void SkipIfNoFreeType() =>
-        Assert.SkipUnless(FreeTypeAvailable, "FreeType2 native library not available at runtime.");
+    public void Dispose() => Renderer.Dispose();
 
     /// <summary>Loads the embedded DejaVu Sans Regular TrueType font bytes from the Drawing.Text assembly.</summary>
     protected static byte[] LoadDejaVuSansRegular()

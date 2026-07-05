@@ -58,22 +58,15 @@ public sealed class GlyphRenderTests : PptxTestBase
                 "Rendering Works Now"
             );
 
-        try
-        {
-            var image = await SlideRenderer.RenderAsync(
-                doc.Slides[0],
-                doc.SlideSize,
-                new RenderOptions { WidthPx = 640, HeightPx = 360 },
-                TestFontStore
-            );
+        var image = await SlideRenderer.RenderAsync(
+            doc.Slides[0],
+            doc.SlideSize,
+            new RenderOptions { WidthPx = 640, HeightPx = 360 },
+            TestFontStore
+        );
 
-            var darkPixels = CountDarkPixels(image.Data.ToArray(), 640, 360);
-            darkPixels.ShouldBeGreaterThan(50);
-        }
-        catch (DllNotFoundException)
-        {
-            Assert.Skip("FreeType native not present.");
-        }
+        var darkPixels = CountDarkPixels(image.Data.ToArray(), 640, 360);
+        darkPixels.ShouldBeGreaterThan(50);
     }
 
     [Fact]
@@ -81,20 +74,13 @@ public sealed class GlyphRenderTests : PptxTestBase
     {
         var doc = PptxFixtures.WithSlides(1);
 
-        try
-        {
-            var image = await SlideRenderer.RenderAsync(
-                doc.Slides[0],
-                doc.SlideSize,
-                new RenderOptions { WidthPx = 640, HeightPx = 360 }
-            );
+        var image = await SlideRenderer.RenderAsync(
+            doc.Slides[0],
+            doc.SlideSize,
+            new RenderOptions { WidthPx = 640, HeightPx = 360 }
+        );
 
-            CountDarkPixels(image.Data.ToArray(), 640, 360).ShouldBe(0);
-        }
-        catch (DllNotFoundException)
-        {
-            Assert.Skip("FreeType native not present.");
-        }
+        CountDarkPixels(image.Data.ToArray(), 640, 360).ShouldBe(0);
     }
 
     [Fact]
@@ -117,21 +103,14 @@ public sealed class GlyphRenderTests : PptxTestBase
                 Emu.FromInches(3)
             );
 
-        try
-        {
-            var rendered = await SlideRenderer.RenderAsync(
-                doc.Slides[0],
-                doc.SlideSize,
-                new RenderOptions { WidthPx = 640, HeightPx = 360 }
-            );
+        var rendered = await SlideRenderer.RenderAsync(
+            doc.Slides[0],
+            doc.SlideSize,
+            new RenderOptions { WidthPx = 640, HeightPx = 360 }
+        );
 
-            var magenta = CountMagentaPixels(rendered.Data.ToArray(), 640, 360);
-            magenta.ShouldBeGreaterThan(100);
-        }
-        catch (DllNotFoundException)
-        {
-            Assert.Skip("FreeType native not present.");
-        }
+        var magenta = CountMagentaPixels(rendered.Data.ToArray(), 640, 360);
+        magenta.ShouldBeGreaterThan(100);
     }
 
     // Decodes a filter-None RGBA PNG produced by PngEncoder and counts near-black pixels.

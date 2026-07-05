@@ -25,8 +25,7 @@ public sealed class RealPdfSmokeTests : PdfTestBase
             tested++;
         }
 
-        if (tested == 0)
-            Assert.Skip("No PDF files found in TestFiles/.");
+        tested.ShouldBeGreaterThan(0, "No PDF files found in TestFiles/.");
     }
 
     [Fact]
@@ -113,8 +112,7 @@ public sealed class RealPdfSmokeTests : PdfTestBase
             tested++;
         }
 
-        if (tested == 0)
-            Assert.Skip("No parseable PDF files found in TestFiles/.");
+        tested.ShouldBeGreaterThan(0, "No parseable PDF files found in TestFiles/.");
     }
 
     private static async Task<IPdfDocument?> TryLoadDocAsync(string path)

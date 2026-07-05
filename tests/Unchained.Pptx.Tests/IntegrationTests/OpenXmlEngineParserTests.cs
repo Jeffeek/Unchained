@@ -44,7 +44,7 @@ public sealed class OpenXmlEngineParserTests : PptxTestBase
     public async Task SdkEngine_LoadsRealFile_WithMastersAndSlides(string fileName)
     {
         var bytes = await SampleBytesOrNullAsync(fileName);
-        Assert.SkipUnless(bytes is not null, $"sample missing: {fileName}");
+        bytes.ShouldNotBeNull($"sample missing: {fileName}");
 
         var doc = await Processor.LoadAsync(bytes!, new OpenOptions { UseOpenXmlEngine = true });
 
@@ -61,7 +61,7 @@ public sealed class OpenXmlEngineParserTests : PptxTestBase
     public async Task SdkEngine_ReadsPropertiesAndShapes()
     {
         var bytes = await SampleBytesOrNullAsync("shp-shapes.pptx");
-        Assert.SkipUnless(bytes is not null, "sample missing: shp-shapes.pptx");
+        bytes.ShouldNotBeNull("sample missing: shp-shapes.pptx");
 
         var doc = await Processor.LoadAsync(bytes!, new OpenOptions { UseOpenXmlEngine = true });
         doc.Slides.SelectMany(static s => s.Shapes).ShouldNotBeEmpty();
@@ -285,7 +285,7 @@ public sealed class OpenXmlEngineParserTests : PptxTestBase
     public async Task SdkEngine_RealSamples_MapLayoutsChartsAndProperties(string fileName)
     {
         var bytes = await SampleBytesOrNullAsync(fileName);
-        Assert.SkipUnless(bytes is not null, $"sample missing: {fileName}");
+        bytes.ShouldNotBeNull($"sample missing: {fileName}");
 
         var doc = await Processor.LoadAsync(bytes!, new OpenOptions { UseOpenXmlEngine = true });
 
@@ -302,7 +302,7 @@ public sealed class OpenXmlEngineParserTests : PptxTestBase
     public async Task SdkEngine_ChartSample_ReadsChartShape()
     {
         var bytes = await SampleBytesOrNullAsync("cht-charts.pptx");
-        Assert.SkipUnless(bytes is not null, "sample missing: cht-charts.pptx");
+        bytes.ShouldNotBeNull("sample missing: cht-charts.pptx");
 
         var doc = await Processor.LoadAsync(bytes!, new OpenOptions { UseOpenXmlEngine = true });
         doc.Slides.SelectMany(static s => s.Shapes).OfType<ChartShape>().ShouldNotBeEmpty();

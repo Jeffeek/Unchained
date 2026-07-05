@@ -8,8 +8,7 @@ namespace Unchained.Pdf.Rendering.Tests.IntegrationTests.RealPdf;
 
 /// <summary>
 ///     Rendering tests against real-world PDFs.
-///     Requires FreeType2 at runtime; tests call <c>SkipIfNoFreeType()</c> so absent FreeType2 shows as Skipped, not
-///     Passed.
+///     Requires FreeType2 at runtime; the renderer construction throws (failing the test) if it is absent.
 ///     Smoke tests loop over every *.pdf in the folder and pass vacuously when empty.
 /// </summary>
 public sealed class RealPdfRenderingTests : RendererTestBase
@@ -19,8 +18,6 @@ public sealed class RealPdfRenderingTests : RendererTestBase
     [Fact]
     public async Task Render_AllRealPdfs_FirstPage_ProducesValidPng()
     {
-        SkipIfNoFreeType();
-
         var tested = 0;
         foreach (var path in Files())
         {
@@ -31,20 +28,17 @@ public sealed class RealPdfRenderingTests : RendererTestBase
             if (doc is null)
                 continue;
 
-            var png = await Renderer!.RenderPageAsync(doc.Pages[1], RenderOptions.Default, TestContext.Current.CancellationToken);
+            var png = await Renderer.RenderPageAsync(doc.Pages[1], RenderOptions.Default, TestContext.Current.CancellationToken);
             png[..8].ShouldBe(PdfTestConstants.PngSignature, path);
             tested++;
         }
 
-        if (tested == 0)
-            Assert.Skip("No parseable PDF files found in TestFiles/.");
+        tested.ShouldBeGreaterThan(0, "No parseable PDF files found in TestFiles/.");
     }
 
     [Fact]
     public async Task Render_AllRealPdfs_FirstPage_DimensionsMatchPageSize()
     {
-        SkipIfNoFreeType();
-
         var tested = 0;
         foreach (var path in Files())
         {
@@ -59,14 +53,13 @@ public sealed class RealPdfRenderingTests : RendererTestBase
             if (page.Width <= 0 || page.Height <= 0)
                 continue;
 
-            var png = await Renderer!.RenderPageAsync(page, new RenderOptions(72), TestContext.Current.CancellationToken);
+            var png = await Renderer.RenderPageAsync(page, new RenderOptions(72), TestContext.Current.CancellationToken);
             PdfTestConstants.PngWidth(png).ShouldBeInRange((int)page.Width - 2, (int)Math.Ceiling(page.Width) + 2, path);
             PdfTestConstants.PngHeight(png).ShouldBeInRange((int)page.Height - 2, (int)Math.Ceiling(page.Height) + 2, path);
             tested++;
         }
 
-        if (tested == 0)
-            Assert.Skip("No parseable PDF files found in TestFiles/.");
+        tested.ShouldBeGreaterThan(0, "No parseable PDF files found in TestFiles/.");
     }
 
     // ── specific files ────────────────────────────────────────────────────────
@@ -74,12 +67,10 @@ public sealed class RealPdfRenderingTests : RendererTestBase
     [Fact]
     public async Task Render_Simple_ProducesNonWhitePng()
     {
-        SkipIfNoFreeType();
-
-        var bytes = RealPdfFixtures.LoadOrSkip(RealPdfFixtures.Files.Simple);
+        var bytes = RealPdfFixtures.Load(RealPdfFixtures.Files.Simple);
 
         await using var doc = await LoadAsync(bytes, TestContext.Current.CancellationToken);
-        var png = await Renderer!.RenderPageAsync(doc.Pages[1], RenderOptions.Default, TestContext.Current.CancellationToken);
+        var png = await Renderer.RenderPageAsync(doc.Pages[1], RenderOptions.Default, TestContext.Current.CancellationToken);
         // A page with text should contain at least one non-white pixel.
         png.Skip(8)
             .Any(static b => b != 0xFF)
@@ -89,12 +80,10 @@ public sealed class RealPdfRenderingTests : RendererTestBase
     [Fact]
     public async Task Render_Multipage_AllPagesProduceValidPng()
     {
-        SkipIfNoFreeType();
-
-        var bytes = RealPdfFixtures.LoadOrSkip(RealPdfFixtures.Files.Multipage);
+        var bytes = RealPdfFixtures.Load(RealPdfFixtures.Files.Multipage);
 
         await using var doc = await LoadAsync(bytes, TestContext.Current.CancellationToken);
-        var pages = await Renderer!.RenderDocumentAsync(doc, RenderOptions.Default, TestContext.Current.CancellationToken);
+        var pages = await Renderer.RenderDocumentAsync(doc, RenderOptions.Default, TestContext.Current.CancellationToken);
         pages.Count.ShouldBe(doc.PageCount);
         foreach (var png in pages)
             png[..8].ShouldBe(PdfTestConstants.PngSignature);
@@ -103,12 +92,10 @@ public sealed class RealPdfRenderingTests : RendererTestBase
     [Fact]
     public async Task Render_WithImages_OutputIsSubstantialSize()
     {
-        SkipIfNoFreeType();
-
-        var bytes = RealPdfFixtures.LoadOrSkip(RealPdfFixtures.Files.WithImages);
+        var bytes = RealPdfFixtures.Load(RealPdfFixtures.Files.WithImages);
 
         await using var doc = await LoadAsync(bytes, TestContext.Current.CancellationToken);
-        var png = await Renderer!.RenderPageAsync(doc.Pages[1], new RenderOptions(), TestContext.Current.CancellationToken);
+        var png = await Renderer.RenderPageAsync(doc.Pages[1], new RenderOptions(), TestContext.Current.CancellationToken);
         png.Length.ShouldBeGreaterThan(
             5_000,
             "Expected a substantial PNG for a page containing images."
@@ -118,38 +105,32 @@ public sealed class RealPdfRenderingTests : RendererTestBase
     [Fact]
     public async Task Render_WithEmbeddedFonts_ProducesValidPng()
     {
-        SkipIfNoFreeType();
-
-        var bytes = RealPdfFixtures.LoadOrSkip(RealPdfFixtures.Files.WithEmbeddedFonts);
+        var bytes = RealPdfFixtures.Load(RealPdfFixtures.Files.WithEmbeddedFonts);
 
         await using var doc = await LoadAsync(bytes, TestContext.Current.CancellationToken);
-        var png = await Renderer!.RenderPageAsync(doc.Pages[1], RenderOptions.Default, TestContext.Current.CancellationToken);
+        var png = await Renderer.RenderPageAsync(doc.Pages[1], RenderOptions.Default, TestContext.Current.CancellationToken);
         png[..8].ShouldBe(PdfTestConstants.PngSignature);
     }
 
     [Fact]
     public async Task Render_Large_FirstPage_ProducesValidPng()
     {
-        SkipIfNoFreeType();
-
-        var bytes = RealPdfFixtures.LoadOrSkip(RealPdfFixtures.Files.Large);
+        var bytes = RealPdfFixtures.Load(RealPdfFixtures.Files.Large);
 
         await using var doc = await LoadAsync(bytes, TestContext.Current.CancellationToken);
-        var png = await Renderer!.RenderPageAsync(doc.Pages[1], new RenderOptions(72), TestContext.Current.CancellationToken);
+        var png = await Renderer.RenderPageAsync(doc.Pages[1], new RenderOptions(72), TestContext.Current.CancellationToken);
         png[..8].ShouldBe(PdfTestConstants.PngSignature);
     }
 
     [Fact]
     public async Task Render_Large_RenderDocumentAsync_RespectsCancellation()
     {
-        SkipIfNoFreeType();
-
-        var bytes = RealPdfFixtures.LoadOrSkip(RealPdfFixtures.Files.Large);
+        var bytes = RealPdfFixtures.Load(RealPdfFixtures.Files.Large);
 
         // Cancel after 50 ms — short enough to fire during rendering on any machine,
         // long enough for the render task to have started.
         using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
         await using var doc = await LoadAsync(bytes, TestContext.Current.CancellationToken);
-        await Should.ThrowAsync<OperationCanceledException>(() => Renderer!.RenderDocumentAsync(doc, new RenderOptions(72), cts.Token));
+        await Should.ThrowAsync<OperationCanceledException>(() => Renderer.RenderDocumentAsync(doc, new RenderOptions(72), cts.Token));
     }
 }

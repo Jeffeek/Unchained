@@ -1,12 +1,10 @@
-using Xunit;
-
 namespace Unchained.Pdf.Tests.Shared;
 
 /// <summary>
 ///     Locates real-world PDF files dropped into the <c>TestFiles/</c> folder.
 ///     Tests call <see cref="TryLoad" /> and skip gracefully when a file is absent.
 /// </summary>
-public static class RealPdfFixtures
+internal static class RealPdfFixtures
 {
     private static readonly string TestFilesDir =
         Path.Combine(AppContext.BaseDirectory, "TestFiles");
@@ -15,7 +13,7 @@ public static class RealPdfFixtures
     ///     Returns the full path to <paramref name="fileName" /> if the file exists in
     ///     <c>TestFiles/</c>, otherwise <see langword="null" />.
     /// </summary>
-    public static string? TryGetPath(string fileName)
+    private static string? TryGetPath(string fileName)
     {
         var path = Path.Combine(TestFilesDir, fileName);
         return File.Exists(path) ? path : null;
@@ -25,27 +23,23 @@ public static class RealPdfFixtures
     ///     Reads <paramref name="fileName" /> from <c>TestFiles/</c> and returns the bytes,
     ///     or <see langword="null" /> if the file does not exist.
     /// </summary>
-    public static byte[]? TryLoad(string fileName)
+    internal static byte[]? TryLoad(string fileName)
     {
         var path = TryGetPath(fileName);
         return path is null ? null : File.ReadAllBytes(path);
     }
 
-    /// <summary>Returns <see langword="true" /> when <paramref name="fileName" /> exists.</summary>
-    /// <summary>Returns <see langword="true" /> when <paramref name="fileName" /> exists.</summary>
-    public static bool Exists(string fileName) => TryGetPath(fileName) is not null;
-
     /// <summary>
     ///     Loads <paramref name="fileName" /> from <c>TestFiles/</c> and returns the bytes.
-    ///     Skips the calling test (marks it as <em>Skipped</em>, not <em>Passed</em>) when the
-    ///     file is absent. Use instead of <c>if (bytes is null) return;</c>.
+    ///     Throws when the file is absent — the canonical corpus is committed, so a missing
+    ///     file is a real error, not a reason to skip.
     /// </summary>
-    public static byte[] LoadOrSkip(string fileName)
+    internal static byte[] Load(string fileName)
     {
-        var bytes = TryLoad(fileName);
-        Assert.SkipWhen(bytes is null, $"TestFiles/{fileName} not found — drop the file into TestFiles/ to run this test.");
-
-        return bytes;
+        var path = Path.Combine(TestFilesDir, fileName);
+        return !File.Exists(path)
+            ? throw new FileNotFoundException($"Committed test corpus file missing: TestFiles/{fileName}", path)
+            : File.ReadAllBytes(path);
     }
 
     /// <summary>
@@ -62,7 +56,7 @@ public static class RealPdfFixtures
             : [];
 
     /// <summary>Canonical file names expected in the <c>TestFiles/</c> folder.</summary>
-    public static class Files
+    internal static class Files
     {
         public const string Simple = "simple.pdf";
         public const string Multipage = "multipage.pdf";

@@ -21,16 +21,8 @@ internal static class FontMutator
         var (existing, _) = MutationHelper.CollectWithMax(adapter);
         var changed = false;
 
-        for (var i = 0; i < existing.Count; i++)
+        foreach (var (i, obj, dict, baseFont) in CollectFontDicts(existing))
         {
-            var obj = existing[i];
-            var dict = obj.Value as PdfDictionary;
-            if (dict is null) continue;
-            if (dict.GetName(PdfName.Type.Value) != PdfName.Font.Value) continue;
-
-            var baseFont = dict.GetName(PdfName.BaseFont.Value);
-            if (baseFont is null) continue;
-
             // Strip style suffixes to find the base family name.
             var family = NormalizeBaseFont(baseFont);
             if (!fontMap.TryGetValue(family, out var fontBytes) &&
@@ -56,12 +48,7 @@ internal static class FontMutator
             var maxObj = existing.Max(static o => o.ObjectNumber);
             var descObjNum = AppendFontDescriptor(existing, ref maxObj, baseFont, fontBytes, metrics);
 
-            // Update the font dict to include the descriptor.
-            var updatedEntries = new Dictionary<string, PdfObject>(dict.Entries)
-            {
-                [PdfName.FontDescriptor.Value] = new PdfIndirectReference(descObjNum, 0)
-            };
-            existing[i] = new PdfIndirectObject(obj.ObjectNumber, obj.Generation, new PdfDictionary(updatedEntries));
+            AttachDescriptor(existing, i, obj, dict, descObjNum);
             changed = true;
         }
 
@@ -80,15 +67,8 @@ internal static class FontMutator
         var changed = false;
         var normalised = NormalizeBaseFont(fontName);
 
-        for (var i = 0; i < existing.Count; i++)
+        foreach (var (i, obj, dict, baseFont) in CollectFontDicts(existing))
         {
-            var obj = existing[i];
-            var dict = obj.Value as PdfDictionary;
-            if (dict is null) continue;
-            if (dict.GetName(PdfName.Type.Value) != PdfName.Font.Value) continue;
-
-            var baseFont = dict.GetName(PdfName.BaseFont.Value);
-            if (baseFont is null) continue;
             if (!string.Equals(NormalizeBaseFont(baseFont), normalised, StringComparison.OrdinalIgnoreCase)
                 && !string.Equals(baseFont, fontName, StringComparison.OrdinalIgnoreCase))
                 continue;
@@ -96,16 +76,7 @@ internal static class FontMutator
             // Build new /FontFile2 stream + /FontDescriptor.
             var descObjNum = AppendFontDescriptor(existing, ref maxObj, baseFont, newFontBytes, metrics);
 
-            // Update the font dictionary with the new descriptor.
-            var updatedEntries = new Dictionary<string, PdfObject>(dict.Entries)
-            {
-                [PdfName.FontDescriptor.Value] = new PdfIndirectReference(descObjNum, 0)
-            };
-            existing[i] = new PdfIndirectObject(
-                obj.ObjectNumber,
-                obj.Generation,
-                new PdfDictionary(updatedEntries)
-            );
+            AttachDescriptor(existing, i, obj, dict, descObjNum);
             changed = true;
         }
 
@@ -157,6 +128,46 @@ internal static class FontMutator
 
         if (changed)
             MutationHelper.SerializeAndReplace(adapter, existing);
+    }
+
+    // Snapshots every /Font dictionary in the object list with a non-null /BaseFont, returning its
+    // index, indirect object, dictionary, and base-font name. Materialised into a list so callers can
+    // safely append new objects to `existing` while iterating. Shared by EmbedStandardFonts and ReplaceFont.
+    private static List<(int Index, PdfIndirectObject Obj, PdfDictionary Dict, string BaseFont)> CollectFontDicts(
+        IReadOnlyList<PdfIndirectObject> existing
+    )
+    {
+        var result = new List<(int, PdfIndirectObject, PdfDictionary, string)>();
+        for (var i = 0; i < existing.Count; i++)
+        {
+            var obj = existing[i];
+            if (obj.Value is not PdfDictionary dict) continue;
+            if (dict.GetName(PdfName.Type.Value) != PdfName.Font.Value) continue;
+
+            var baseFont = dict.GetName(PdfName.BaseFont.Value);
+            if (baseFont is null) continue;
+
+            result.Add((i, obj, dict, baseFont));
+        }
+
+        return result;
+    }
+
+    // Rewrites the font dictionary at index i so its /FontDescriptor points at descObjNum,
+    // preserving all other entries. Shared by EmbedStandardFonts and ReplaceFont.
+    private static void AttachDescriptor(
+        IList<PdfIndirectObject> existing,
+        int i,
+        PdfIndirectObject obj,
+        PdfDictionary dict,
+        int descObjNum
+    )
+    {
+        var updatedEntries = new Dictionary<string, PdfObject>(dict.Entries)
+        {
+            [PdfName.FontDescriptor.Value] = new PdfIndirectReference(descObjNum, 0)
+        };
+        existing[i] = new PdfIndirectObject(obj.ObjectNumber, obj.Generation, new PdfDictionary(updatedEntries));
     }
 
     private static string NormalizeBaseFont(string baseFont)

@@ -20,35 +20,30 @@ public sealed class HarfBuzzShapingTests : RendererTestBase
     public async Task RenderPage_LigatureFontText_ProducesPng()
     {
         // Any text through a shaped font should produce a valid PNG.
-        SkipIfNoFreeType();
 
         var fontData = LoadBundledDejaVuBytes();
         const string cs = "BT /F1 14 Tf 50 700 Td (fi) Tj ET"; // "fi" should form a ligature
         var pdfBytes = PdfFixtures.WithEmbeddedFont(fontData, cs);
         await using var doc = await LoadAsync(pdfBytes, TestContext.Current.CancellationToken);
-        var png = await Renderer!.RenderPageAsync(doc.Pages[1], RenderOptions.Default, TestContext.Current.CancellationToken);
+        var png = await Renderer.RenderPageAsync(doc.Pages[1], RenderOptions.Default, TestContext.Current.CancellationToken);
         png[..8].ShouldBe(PdfTestConstants.PngSignature);
     }
 
     [Fact]
     public async Task RenderPage_MultiCharText_ProducesNonTrivialPng()
     {
-        SkipIfNoFreeType();
-
         // Multi-character shaped text should produce a substantially-sized PNG.
         var fontData = LoadBundledDejaVuBytes();
         const string cs = "BT /F1 12 Tf 50 700 Td (Hello, World!) Tj ET";
         var pdfBytes = PdfFixtures.WithEmbeddedFont(fontData, cs);
         await using var doc = await LoadAsync(pdfBytes, TestContext.Current.CancellationToken);
-        var png = await Renderer!.RenderPageAsync(doc.Pages[1], RenderOptions.Default, TestContext.Current.CancellationToken);
+        var png = await Renderer.RenderPageAsync(doc.Pages[1], RenderOptions.Default, TestContext.Current.CancellationToken);
         png.Length.ShouldBeGreaterThan(500);
     }
 
     [Fact]
     public async Task RenderPage_StandardDocument_ShapingDoesNotBreakExistingOutput()
     {
-        SkipIfNoFreeType();
-
         // Existing table-generated documents should still render correctly.
         var gen = new TableGenerator();
         var data = new TableData
@@ -57,7 +52,7 @@ public sealed class HarfBuzzShapingTests : RendererTestBase
             Rows = [["Alice", "100"], ["Bob", "95"]]
         };
         await using var doc = await gen.GenerateAsync(data, TableStyle.Default, TestContext.Current.CancellationToken);
-        var pages = await Renderer!.RenderDocumentAsync(doc, RenderOptions.Default, TestContext.Current.CancellationToken);
+        var pages = await Renderer.RenderDocumentAsync(doc, RenderOptions.Default, TestContext.Current.CancellationToken);
         pages.Count.ShouldBe(doc.PageCount);
         pages.ShouldAllBe(static p => p.Length > 100);
     }
@@ -65,8 +60,6 @@ public sealed class HarfBuzzShapingTests : RendererTestBase
     [Fact]
     public async Task RenderPage_AllPageOperatorsStillWork_WithShaping()
     {
-        SkipIfNoFreeType();
-
         // Table with alternating rows and borders tests the full rendering pipeline.
         var gen = new TableGenerator();
         var data = new TableData
@@ -76,7 +69,7 @@ public sealed class HarfBuzzShapingTests : RendererTestBase
         };
         var style = new TableStyle(DrawBorders: true, AlternatingRowColor: true);
         await using var doc = await gen.GenerateAsync(data, style, TestContext.Current.CancellationToken);
-        var png = await Renderer!.RenderPageAsync(doc.Pages[1], RenderOptions.Default, TestContext.Current.CancellationToken);
+        var png = await Renderer.RenderPageAsync(doc.Pages[1], RenderOptions.Default, TestContext.Current.CancellationToken);
         png[..8].ShouldBe(PdfTestConstants.PngSignature);
     }
 
@@ -85,14 +78,12 @@ public sealed class HarfBuzzShapingTests : RendererTestBase
     [Fact]
     public async Task RenderPage_UnknownFontName_FallsBackToNotoSans()
     {
-        SkipIfNoFreeType();
-
         // A font name that isn't Standard 14 and has no embedded data → NotoSans fallback.
         const string cs = "BT /F1 12 Tf 50 700 Td (Fallback text) Tj ET";
         // Build PDF where F1 maps to an unrecognised base font name.
         var pdfBytes = BuildWithUnknownFont(cs);
         await using var doc = await LoadAsync(pdfBytes, TestContext.Current.CancellationToken);
-        var png = await Renderer!.RenderPageAsync(doc.Pages[1], RenderOptions.Default, TestContext.Current.CancellationToken);
+        var png = await Renderer.RenderPageAsync(doc.Pages[1], RenderOptions.Default, TestContext.Current.CancellationToken);
         // Should render without throwing — NotoSans is used as fallback.
         png[..8].ShouldBe(PdfTestConstants.PngSignature);
     }
