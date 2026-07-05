@@ -7,7 +7,7 @@ namespace Unchained.Xlsx.Extensions.Highcharts.Models;
 ///     via <see cref="JsonSerializerOptions" /> with <see cref="JsonNamingPolicy.CamelCase" />
 ///     and <see cref="JsonSerializerOptions.IgnoreNullValues" />.
 /// </summary>
-public class HighchartsOptions
+public class HighchartsOptions : IHasAdditionalProperties
 {
     /// <summary>Chart type and basic render options.</summary>
     public ChartConfig Chart { get; set; } = new();
@@ -62,4 +62,6 @@ public class HighchartsOptions
 
     /// <summary>Additional properties not covered by the typed API.</summary>
     public Dictionary<string, object>? AdditionalProperties { get; set; }
+
+    Dictionary<string, object>? IHasAdditionalProperties.GetAdditionalProperties() => AdditionalProperties;
 }

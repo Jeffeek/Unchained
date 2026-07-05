@@ -1,5 +1,5 @@
 using System.Text.Json;
-using System.Text.Json.Serialization;
+using Unchained.Xlsx.Extensions.Highcharts;
 
 namespace Unchained.Xlsx.Extensions.Highcharts.Models;
 
@@ -39,12 +39,6 @@ public class DataPoint
         if (!IsComplex && Y.HasValue)
             return JsonSerializer.Serialize(Y.Value);
 
-        var options = new JsonSerializerOptions
-        {
-            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-            DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
-        };
-
-        return JsonSerializer.Serialize(this, options);
+        return JsonSerializer.Serialize(this, HighchartsConverter.JsonOptions);
     }
 }

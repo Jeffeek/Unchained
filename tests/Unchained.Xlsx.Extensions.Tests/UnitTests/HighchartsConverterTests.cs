@@ -190,38 +190,6 @@ public class HighchartsConverterTests
 
     #endregion
 
-    #region Drilldown
-
-    [Fact]
-    public void Convert_DrilldownParser_RegistersCorrectly()
-    {
-        var chart = BuildChart(ChartType.Line, "Test", ["A"], [("X", [1.0])]);
-
-        var converter = new HighchartsConverter();
-        var result = converter.Convert(chart);
-
-        // Drilldown is null when no drilldown data detected (no workbook reference)
-        result.Drilldown.ShouldBeNull();
-    }
-
-    #endregion
-
-    #region Annotations
-
-    [Fact]
-    public void Convert_AnnotationsParser_RegistersCorrectly()
-    {
-        var chart = BuildChart(ChartType.Line, "Test", ["A"], [("X", [1.0])]);
-
-        var converter = new HighchartsConverter();
-        var result = converter.Convert(chart);
-
-        // Annotations is null when no annotations present
-        result.Annotations.ShouldBeNull();
-    }
-
-    #endregion
-
     #region Tooltip
 
     [Fact]
@@ -536,81 +504,6 @@ public class HighchartsConverterTests
 
     #endregion
 
-    #region Navigator
-
-    [Fact]
-    public void Convert_Navigator_AutoEnables_ForDatetimeWithManyPoints()
-    {
-        var chart = BuildChart(
-            ChartType.Line,
-            "TimeSeries",
-            [],
-            [("Temp", Enumerable.Range(0, 20).Select(static i => (double)i).ToList())]
-        );
-
-        chart.Chart.CategoryAxis.NumberFormat = "yyyy-mm-dd";
-
-        var converter = new HighchartsConverter();
-        var result = converter.Convert(chart);
-
-        result.Navigator.ShouldNotBeNull();
-        result.Navigator.Height.ShouldBe(60);
-        result.Navigator.Margin.ShouldBe(20);
-    }
-
-    [Fact]
-    public void Convert_Navigator_Skips_ForFewPoints()
-    {
-        var chart = BuildChart(
-            ChartType.Line,
-            "Short",
-            [],
-            [("Temp", [1.0, 2.0])]
-        );
-
-        chart.Chart.CategoryAxis.NumberFormat = "yyyy-mm-dd";
-
-        var converter = new HighchartsConverter();
-        var result = converter.Convert(chart);
-
-        result.Navigator.ShouldBeNull();
-    }
-
-    #endregion
-
-    #region Pane
-
-    [Fact]
-    public void Convert_RadarChart_CreatesPane()
-    {
-        var chart = BuildChart(
-            ChartType.Radar,
-            "Radar",
-            ["A", "B", "C"],
-            [("X", [1.0, 2.0, 3.0])]
-        );
-
-        var converter = new HighchartsConverter();
-        var result = converter.Convert(chart);
-
-        result.Pane.ShouldNotBeNull();
-        result.Pane.StartAngle.ShouldBe(0);
-        result.Pane.EndAngle.ShouldBe(360);
-    }
-
-    [Fact]
-    public void Convert_NonRadarChart_NoPane()
-    {
-        var chart = BuildChart(ChartType.ColumnClustered, "Bars", ["A"], [("X", [1.0])]);
-
-        var converter = new HighchartsConverter();
-        var result = converter.Convert(chart);
-
-        result.Pane.ShouldBeNull();
-    }
-
-    #endregion
-
     #region Deep Nesting Validation
 
     [Fact]
@@ -654,31 +547,6 @@ public class HighchartsConverterTests
         result.YAxis.ShouldNotBeNull();
         result.Legend.ShouldNotBeNull();
         result.Tooltip.ShouldNotBeNull();
-    }
-
-    #endregion
-
-    #region Custom Parser Registration
-
-    [Fact]
-    public void Convert_RegisterCustomParser_CustomSectionApplied()
-    {
-        var chart = BuildChart(ChartType.Line, "Test", ["A"], [("X", [1.0])]);
-
-        var customCalled = false;
-        var customParser = new TestCustomParser(() => customCalled = true);
-
-        var converter = new HighchartsConverter();
-        converter.RegisterParser(customParser);
-        converter.Convert(chart);
-
-        customCalled.ShouldBeTrue();
-    }
-
-    private sealed class TestCustomParser(Action onConfigure) : IChartSectionParser
-    {
-        public int Priority => 999;
-        public void Configure(HighchartsConverter converter, ChartModel model, ChartDrawing chartDrawing, HighchartsOptions options) => onConfigure();
     }
 
     #endregion

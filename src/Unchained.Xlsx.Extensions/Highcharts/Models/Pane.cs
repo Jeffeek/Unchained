@@ -3,7 +3,7 @@ namespace Unchained.Xlsx.Extensions.Highcharts.Models;
 /// <summary>
 ///     Pane configuration for polar and angular charts.
 /// </summary>
-public class Pane
+public class Pane : IHasAdditionalProperties
 {
     /// <summary>Start angle in degrees (0 = top).</summary>
     public double StartAngle { get; set; }
@@ -22,4 +22,6 @@ public class Pane
 
     /// <summary>Additional properties not covered by the typed API.</summary>
     public Dictionary<string, object>? AdditionalProperties { get; set; }
+
+    Dictionary<string, object>? IHasAdditionalProperties.GetAdditionalProperties() => AdditionalProperties;
 }

@@ -3,7 +3,7 @@ namespace Unchained.Xlsx.Extensions.Highcharts.Models;
 /// <summary>
 ///     Global plot options applied to all series.
 /// </summary>
-public class PlotOptions
+public class PlotOptions : IHasAdditionalProperties
 {
     /// <summary>Per-series defaults.</summary>
     public PlotOptionsSeries? Series { get; set; }
@@ -31,4 +31,6 @@ public class PlotOptions
 
     /// <summary>Additional properties not covered by the typed API.</summary>
     public Dictionary<string, object>? AdditionalProperties { get; set; }
+
+    Dictionary<string, object>? IHasAdditionalProperties.GetAdditionalProperties() => AdditionalProperties;
 }

@@ -2,7 +2,6 @@ namespace Unchained.Xlsx.Extensions.Highcharts;
 
 /// <summary>
 ///     Literal values used in Highcharts JSON output — chart types, legend positions, etc.
-///     Kept here so that <c>HighchartsConverter</c> and <c>LegendParser</c> share a single source of truth.
 /// </summary>
 internal static class HighchartsStrings
 {

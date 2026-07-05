@@ -1,7 +1,7 @@
 namespace Unchained.Xlsx.Extensions.Highcharts.Models;
 
 /// <summary>Tooltip configuration.</summary>
-public class Tooltip
+public class Tooltip : IHasAdditionalProperties
 {
     /// <summary>Whether crosshairs are shown.</summary>
     public bool? Crosshairs { get; set; }
@@ -29,4 +29,6 @@ public class Tooltip
 
     /// <summary>Additional properties not covered by the typed API.</summary>
     public Dictionary<string, object>? AdditionalProperties { get; set; }
+
+    Dictionary<string, object>? IHasAdditionalProperties.GetAdditionalProperties() => AdditionalProperties;
 }

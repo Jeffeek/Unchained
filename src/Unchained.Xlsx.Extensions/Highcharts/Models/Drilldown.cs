@@ -3,7 +3,7 @@ namespace Unchained.Xlsx.Extensions.Highcharts.Models;
 /// <summary>
 ///     Drilldown configuration. Maps parent series to drilldown child series.
 /// </summary>
-public class Drilldown
+public class Drilldown : IHasAdditionalProperties
 {
     /// <summary>
     ///     Active-series style when a series is drilled into.
@@ -22,4 +22,6 @@ public class Drilldown
 
     /// <summary>Additional properties not covered by the typed API.</summary>
     public Dictionary<string, object>? AdditionalProperties { get; set; }
+
+    Dictionary<string, object>? IHasAdditionalProperties.GetAdditionalProperties() => AdditionalProperties;
 }
