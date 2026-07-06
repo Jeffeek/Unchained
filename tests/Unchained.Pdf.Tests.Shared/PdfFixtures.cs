@@ -36,6 +36,14 @@ internal static class PdfFixtures
         BuildWithEmbeddedFont(fontBytes, contentStream);
 
     /// <summary>
+    ///     Generates a two-page PDF where each page references its own private image XObject
+    ///     (raw DeviceRGB pixel data of the given size). Page 1 → Im1, page 2 → Im2. Deleting a
+    ///     page should orphan (and prune) that page's image, meaningfully shrinking the output.
+    /// </summary>
+    public static byte[] TwoPagesEachWithPrivateImage(int width, int height) =>
+        BuildTwoPagesEachWithPrivateImage(width, height);
+
+    /// <summary>
     ///     Generates a single-page PDF with a small <paramref name="width" />×<paramref name="height" />
     ///     DeviceRGB image XObject and a <c>Do</c> operator that paints it.
     /// </summary>
@@ -2177,6 +2185,83 @@ internal static class PdfFixtures
         Ln(sb, xrefOffset.ToString());
         sb.Append("%%EOF");
         return Encoding.Latin1.GetBytes(sb.ToString());
+    }
+
+    // Two pages, each with a private (page-specific) image XObject of raw pixel data.
+    //   1 = Catalog, 2 = Pages, 3 = Page1, 4 = Im1, 5 = Page2, 6 = Im2
+    private static byte[] BuildTwoPagesEachWithPrivateImage(int width, int height)
+    {
+        // Distinct pixel data per image so neither can be deduplicated; sized large
+        // enough that pruning one is clearly visible in the output length.
+        var img1 = new byte[width * height * 3];
+        var img2 = new byte[width * height * 3];
+        for (var i = 0; i < img1.Length; i++)
+        {
+            img1[i] = (byte)(i % 251);
+            img2[i] = (byte)(i * 7 % 251);
+        }
+
+        using var ms = new MemoryStream();
+        Line(ms, "%PDF-1.7");
+        Line(ms, "%\xE2\xE3\xCF\xD3");
+
+        var o1 = Pos(ms);
+        Line(ms, "1 0 obj");
+        Line(ms, "<< /Type /Catalog /Pages 2 0 R >>");
+        Line(ms, "endobj");
+
+        var o2 = Pos(ms);
+        Line(ms, "2 0 obj");
+        Line(ms, "<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>");
+        Line(ms, "endobj");
+
+        // Page 1 references Im1 (obj 4).
+        var o3 = Pos(ms);
+        Line(ms, "3 0 obj");
+        Line(ms, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842]");
+        Line(ms, "   /Resources << /XObject << /Im1 4 0 R >> >> >>");
+        Line(ms, "endobj");
+
+        var o4 = Pos(ms);
+        Line(ms, "4 0 obj");
+        Line(ms, $"<< /Type /XObject /Subtype /Image /Width {width} /Height {height}");
+        Line(ms, $"   /ColorSpace /DeviceRGB /BitsPerComponent 8 /Length {img1.Length} >>");
+        Line(ms, "stream");
+        Binary(ms, img1);
+        Line(ms, string.Empty);
+        Line(ms, "endstream");
+        Line(ms, "endobj");
+
+        // Page 2 references Im2 (obj 6).
+        var o5 = Pos(ms);
+        Line(ms, "5 0 obj");
+        Line(ms, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842]");
+        Line(ms, "   /Resources << /XObject << /Im2 6 0 R >> >> >>");
+        Line(ms, "endobj");
+
+        var o6 = Pos(ms);
+        Line(ms, "6 0 obj");
+        Line(ms, $"<< /Type /XObject /Subtype /Image /Width {width} /Height {height}");
+        Line(ms, $"   /ColorSpace /DeviceRGB /BitsPerComponent 8 /Length {img2.Length} >>");
+        Line(ms, "stream");
+        Binary(ms, img2);
+        Line(ms, string.Empty);
+        Line(ms, "endstream");
+        Line(ms, "endobj");
+
+        var xref = Pos(ms);
+        Line(ms, "xref");
+        Line(ms, "0 7");
+        Line(ms, "0000000000 65535 f ");
+        foreach (var o in new[] { o1, o2, o3, o4, o5, o6 })
+            Line(ms, $"{o:D10} 00000 n ");
+        Line(ms, "trailer");
+        Line(ms, "<< /Size 7 /Root 1 0 R >>");
+        Line(ms, "startxref");
+        Line(ms, xref.ToString());
+        Text(ms, "%%EOF");
+
+        return ms.ToArray();
     }
 
     private static byte[] ZlibCompress(byte[] data)
