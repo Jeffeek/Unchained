@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Unchained.Drawing.Primitives;
 using Unchained.Ooxml.Charts;
 using Unchained.Ooxml.Drawing;
 using Unchained.Xlsx.Drawings;
@@ -44,12 +45,12 @@ public class HighchartsConverter
         };
 
         PopulateTitle(model, options);
-        PopulateAxes(model, excelChart, options);
-        PopulateSeries(model, excelChart, options);
+        PopulateAxes(model, options);
+        PopulateSeries(model, options);
         PopulatePlotOptions(model, options);
         PopulateLegend(model, options);
         PopulateTooltip(model, options);
-        PopulateColors(model, excelChart, options);
+        PopulateColors(model, options);
 
         return options;
     }
@@ -115,14 +116,8 @@ public class HighchartsConverter
         if (fill is null || fill.Type != FillType.Solid || fill.Solid is null)
             return null;
 
-        var colorSpec = fill.Solid.Color;
-        if (colorSpec.Type != ColorSpecType.Rgb)
-            return null;
-
-        var argb = colorSpec.Resolve(null!);
-        var r = (argb >> 16) & 0xFF;
-        var g = (argb >> 8) & 0xFF;
-        var b = argb & 0xFF;
+        var argb = fill.Solid.Color.Resolve(null!);
+        var (_, r, g, b) = ColorMath.UnpackArgb(argb);
 
         return $"#{r:X2}{g:X2}{b:X2}";
     }
@@ -139,7 +134,7 @@ public class HighchartsConverter
             Text = string.IsNullOrEmpty(model.Title) ? "Untitled Chart" : model.Title
         };
 
-    private static void PopulateAxes(ChartModel model, ChartDrawing chartDrawing, HighchartsOptions options)
+    private static void PopulateAxes(ChartModel model, HighchartsOptions options)
     {
         var hasCategories = model.Data.Categories.Count > 0;
         var catAxis = model.CategoryAxis;
@@ -207,7 +202,7 @@ public class HighchartsConverter
             options.YAxis.Add(new YAxisConfig { Index = 1, Opposite = true });
     }
 
-    private static void PopulateSeries(ChartModel model, ChartDrawing chartDrawing, HighchartsOptions options)
+    private static void PopulateSeries(ChartModel model, HighchartsOptions options)
     {
         var hasSecondary = DetectSecondaryAxis(model);
         var isBubble = model.Type == ChartType.Bubble;
@@ -355,12 +350,17 @@ public class HighchartsConverter
         };
     }
 
-    private static void PopulateColors(ChartModel model, ChartDrawing chartDrawing, HighchartsOptions options) =>
-        options.Colors =
-        [
-            "#001489", "#3343a1", "#6672b8", "#99a1d0", "#ccd0e7",
-            "#2D4B84", "#cdd5e7", "#425D90", "#C0C9DA", "#576F9D",
-            "#D5DBE6", "#6C81A8", "#8193B5", "#96A5C1", "#ABB7CE",
-            "#EAEDF2", "#2b384e", "#85514c", "#d7b0de", "#ef7dbf", "#523585"
-        ];
+    private static void PopulateColors(ChartModel model, HighchartsOptions options)
+    {
+        var colors = model.Data.Series
+            .Select(static s => ExtractColor(s.Fill))
+            .Where(static c => c is not null)
+            .Cast<string>()
+            .ToList();
+
+        // Only override Highcharts' built-in palette when the workbook actually
+        // defines explicit series colours; otherwise leave it null so Highcharts
+        // applies its own defaults.
+        options.Colors = colors.Count > 0 ? colors : null;
+    }
 }

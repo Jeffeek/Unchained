@@ -170,6 +170,44 @@ public class HighchartsConverterTests
         json.ShouldContain("\"color\"");
     }
 
+    #region Colors
+
+    [Fact]
+    public void Convert_SeriesWithFills_ColorsFromSeries()
+    {
+        var chart = BuildChart(ChartType.ColumnClustered, "Coloured", ["A", "B"], [("S1", [1.0, 2.0]), ("S2", [3.0, 4.0])]);
+
+        chart.Chart.Data.Series[0].Fill = new()
+        {
+            Type = FillType.Solid,
+            Solid = new SolidFill { Color = ColorSpec.FromRgb(0xCC, 0x44, 0x11) }
+        };
+        chart.Chart.Data.Series[1].Fill = new()
+        {
+            Type = FillType.Solid,
+            Solid = new SolidFill { Color = ColorSpec.FromRgb(0x11, 0x22, 0x33) }
+        };
+
+        var converter = new HighchartsConverter();
+        var result = converter.Convert(chart);
+
+        result.Colors.ShouldBe(["#CC4411", "#112233"]);
+    }
+
+    [Fact]
+    public void Convert_NoSeriesFills_ColorsIsNull()
+    {
+        var chart = BuildChart(ChartType.Line, "Themed", ["A", "B"], [("S1", [1.0, 2.0])]);
+        chart.Chart.Data.Series[0].Fill = null;
+
+        var converter = new HighchartsConverter();
+        var result = converter.Convert(chart);
+
+        result.Colors.ShouldBeNull();
+    }
+
+    #endregion
+
     #region YAxis Config
 
     [Fact]
