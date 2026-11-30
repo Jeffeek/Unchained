@@ -53,7 +53,7 @@
     <PackageVersion Include="bblanchon.PDFium.Win32" Version="157.0.8100" />
     <PackageVersion Include="bblanchon.PDFium.WebAssembly" Version="156.0.8076" />
     <PackageVersion Include="bblanchon.PDFium.iOS " Version="158.0.8111" />
-    <PackageVersion Include="bblanchon.PDFium.Android" Version="160.0.8165" />
+    <PackageVersion Include="bblanchon.PDFium.Android" Version="160.0.8179" />
   </ItemGroup>
   <!-- ── Performance tests ────────────────────────────────────────────────── -->
   <ItemGroup Label="PerformanceTests">
