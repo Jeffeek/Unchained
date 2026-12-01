@@ -77,7 +77,7 @@ public sealed class RenderingService(IPdfRenderer renderer)
 }
 
 // Bring System.Runtime.CompilerServices.RuntimeHelpers into scope cleanly
-file static class RuntimeHelpers
+static file class RuntimeHelpers
 {
     public static int GetHashCode(object obj) =>
         System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);

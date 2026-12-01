@@ -119,8 +119,7 @@ internal static class MetadataMutator
     {
         var existing = adapter.Core.CollectObjects().ToList();
         var (found, catalogIdx, catalogDict) = MutationHelper.TryGetCatalogDict(adapter, existing);
-        if (!found)
-            return;
+        if (!found) return;
 
         // Remove the compliance marker from the catalog.
         var entries = new Dictionary<string, PdfObject>(catalogDict.Entries);

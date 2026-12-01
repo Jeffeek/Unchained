@@ -397,8 +397,7 @@ internal sealed class PdfDocumentAdapter : IPdfDocument
                 var key = arr[i] is PdfString ks
                     ? Encoding.Latin1.GetString(ks.Bytes.Span)
                     : (arr[i] as PdfName)?.Value ?? string.Empty;
-                if (key.Length == 0)
-                    return null;
+                if (key.Length == 0) return null;
 
                 var dest = arr[i + 1] is PdfIndirectReference nr
                     ? Core.ResolveIndirect(nr.ObjectNumber).Value

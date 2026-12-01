@@ -288,7 +288,7 @@ public sealed class DocumentProcessorLifetimeTests
 }
 
 /// <summary>Wraps a byte array in a non-seekable stream to test the copy-to-buffer path.</summary>
-file sealed class NonSeekableStream(byte[] data) : Stream
+sealed file class NonSeekableStream(byte[] data) : Stream
 {
     private readonly MemoryStream _inner = new(data);
     public override bool CanRead => true;

@@ -1,3 +1,4 @@
+using Unchained.Drawing.Constants;
 using Unchained.Drawing.Primitives.Extensions;
 using Unchained.Pdf.Core;
 
@@ -238,7 +239,7 @@ internal sealed class Lexer(ReadOnlyMemory<byte> source, int startPosition = 0)
             return PdfTokenKind.EndStream;
         if (raw.SequenceEqual("R"u8))
             return PdfTokenKind.IndirectRef;
-        if (raw.SequenceEqual("xref"u8))
+        if (raw.SequenceEqual(KeywordsConstants.KeywordXref.ToUtf8Span()))
             return PdfTokenKind.Xref;
         if (raw.SequenceEqual("trailer"u8))
             return PdfTokenKind.Trailer;

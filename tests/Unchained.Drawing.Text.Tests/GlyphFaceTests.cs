@@ -151,7 +151,7 @@ public sealed class GlyphFaceTests : IDisposable
             {
                 var (r, g, b) = buffer.GetPixelRgb(x, y);
                 // Color dominance: red is dominant and notably brighter than green/blue.
-                if (r <= g + 80 || r <= b + 80)
+            if (r <= g + 80 || r <= b + 80)
                     continue;
 
                 redFound = true;

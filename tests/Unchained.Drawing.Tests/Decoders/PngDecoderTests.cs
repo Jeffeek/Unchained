@@ -600,8 +600,7 @@ public sealed class PngDecoderTests
                     if (((val >> b) & 1) != 0)
                         packed[dst] |= (byte)(1 << (7 - bitOffset));
                     bitOffset++;
-                    if (bitOffset != 8)
-                        continue;
+                    if (bitOffset != 8) continue;
 
                     bitOffset = 0;
                     dst++;
