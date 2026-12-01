@@ -1,6 +1,6 @@
+using Shouldly;
 using System.Text;
 using System.Text.RegularExpressions;
-using Shouldly;
 using Unchained.Ooxml;
 using Unchained.Pptx.Engine;
 using Unchained.Pptx.Export;
@@ -20,20 +20,20 @@ public sealed class HtmlPlayerExportTests : PptxTestBase
     public async Task ExportHtmlPlayer_ProducesSingleDocument()
     {
         var doc = PptxFixtures.WithSlides(3);
-        var bytes = await PresentationProcessor.ExportHtmlPlayerAsync(doc);
+        var bytes = await PresentationProcessor.ExportHtmlPlayerAsync(doc, null, TestContext.Current.CancellationToken);
         var html = Html(bytes);
 
         html.ShouldContain("<!DOCTYPE html>");
         // Exactly one document, three slide pages.
-        Regex.Matches(html, "<!DOCTYPE html>").Count.ShouldBe(1);
-        Regex.Matches(html, "class=\"slide-page\"").Count.ShouldBe(3);
+        Regex.Count(html, "<!DOCTYPE html>").ShouldBe(1);
+        Regex.Count(html, "class=\"slide-page\"").ShouldBe(3);
     }
 
     [Fact]
     public async Task ExportHtmlPlayer_IncludesNavigationAndCounter()
     {
         var doc = PptxFixtures.WithSlides(2);
-        var html = Html(await PresentationProcessor.ExportHtmlPlayerAsync(doc));
+        var html = Html(await PresentationProcessor.ExportHtmlPlayerAsync(doc, null, TestContext.Current.CancellationToken));
 
         html.ShouldContain("id=\"next\"");
         html.ShouldContain("id=\"prev\"");
@@ -48,7 +48,7 @@ public sealed class HtmlPlayerExportTests : PptxTestBase
         var doc = PptxFixtures.WithSlides(1);
         doc.Slides[0].Shapes.AddTextBox(Emu.Zero, Emu.Zero, Emu.FromInches(4), Emu.FromInches(1), "PlayerHello");
 
-        var html = Html(await PresentationProcessor.ExportHtmlPlayerAsync(doc));
+        var html = Html(await PresentationProcessor.ExportHtmlPlayerAsync(doc, null, TestContext.Current.CancellationToken));
         html.ShouldContain("PlayerHello");
     }
 
@@ -58,16 +58,17 @@ public sealed class HtmlPlayerExportTests : PptxTestBase
         var doc = PptxFixtures.WithSlides(3);
         doc.Slides[1].IsHidden = true;
 
-        var html = Html(await PresentationProcessor.ExportHtmlPlayerAsync(doc));
-        Regex.Matches(html, "class=\"slide-page\"").Count.ShouldBe(2);
+        var html = Html(await PresentationProcessor.ExportHtmlPlayerAsync(doc, null, TestContext.Current.CancellationToken));
+        Regex.Count(html, "class=\"slide-page\"").ShouldBe(2);
 
         var withHidden = Html(
             await PresentationProcessor.ExportHtmlPlayerAsync(
                 doc,
-                new HtmlPlayerSaveOptions { IncludeHiddenSlides = true }
+                new HtmlPlayerSaveOptions { IncludeHiddenSlides = true },
+                TestContext.Current.CancellationToken
             )
         );
-        Regex.Matches(withHidden, "class=\"slide-page\"").Count.ShouldBe(3);
+        Regex.Count(withHidden, "class=\"slide-page\"").ShouldBe(3);
     }
 
     [Fact]
@@ -77,7 +78,8 @@ public sealed class HtmlPlayerExportTests : PptxTestBase
         var html = Html(
             await PresentationProcessor.ExportHtmlPlayerAsync(
                 doc,
-                new HtmlPlayerSaveOptions { ShowSlideCounter = false }
+                new HtmlPlayerSaveOptions { ShowSlideCounter = false },
+                TestContext.Current.CancellationToken
             )
         );
         html.ShouldNotContain("id=\"counter\"");
@@ -90,14 +92,15 @@ public sealed class HtmlPlayerExportTests : PptxTestBase
         var path = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName() + ".html");
         try
         {
-            await Processor.SaveAsHtmlPlayerAsync(doc, path, new HtmlPlayerSaveOptions { Title = "My Deck" });
+            await Processor.SaveAsHtmlPlayerAsync(doc, path, new HtmlPlayerSaveOptions { Title = "My Deck" }, TestContext.Current.CancellationToken);
             File.Exists(path).ShouldBeTrue();
-            var html = await File.ReadAllTextAsync(path);
+            var html = await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken);
             html.ShouldContain("<title>My Deck</title>");
         }
         finally
         {
-            if (File.Exists(path)) File.Delete(path);
+            if (File.Exists(path))
+                File.Delete(path);
         }
     }
 }

@@ -19,13 +19,14 @@ public sealed class HtmlExportTests : PptxTestBase
         var dir = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
         try
         {
-            var files = await Processor.SaveAsHtmlAsync(doc, dir);
+            var files = await Processor.SaveAsHtmlAsync(doc, dir, cancellationToken: TestContext.Current.CancellationToken);
             files.Count.ShouldBe(1);
             File.Exists(files[0]).ShouldBeTrue();
         }
         finally
         {
-            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            if (Directory.Exists(dir))
+                Directory.Delete(dir, true);
         }
     }
 
@@ -36,12 +37,13 @@ public sealed class HtmlExportTests : PptxTestBase
         var dir = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
         try
         {
-            var files = await Processor.SaveAsHtmlAsync(doc, dir);
+            var files = await Processor.SaveAsHtmlAsync(doc, dir, cancellationToken: TestContext.Current.CancellationToken);
             files.Count.ShouldBe(3);
         }
         finally
         {
-            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            if (Directory.Exists(dir))
+                Directory.Delete(dir, true);
         }
     }
 
@@ -52,12 +54,13 @@ public sealed class HtmlExportTests : PptxTestBase
         var dir = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName(), "output");
         try
         {
-            await Processor.SaveAsHtmlAsync(doc, dir);
+            await Processor.SaveAsHtmlAsync(doc, dir, cancellationToken: TestContext.Current.CancellationToken);
             Directory.Exists(dir).ShouldBeTrue();
         }
         finally
         {
-            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            if (Directory.Exists(dir))
+                Directory.Delete(dir, true);
         }
     }
 
@@ -70,13 +73,14 @@ public sealed class HtmlExportTests : PptxTestBase
         var dir = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
         try
         {
-            var files = await Processor.SaveAsHtmlAsync(doc, dir);
-            var html = await File.ReadAllTextAsync(files[0]);
+            var files = await Processor.SaveAsHtmlAsync(doc, dir, cancellationToken: TestContext.Current.CancellationToken);
+            var html = await File.ReadAllTextAsync(files[0], TestContext.Current.CancellationToken);
             html.ShouldContain("<!DOCTYPE html>");
         }
         finally
         {
-            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            if (Directory.Exists(dir))
+                Directory.Delete(dir, true);
         }
     }
 
@@ -87,13 +91,14 @@ public sealed class HtmlExportTests : PptxTestBase
         var dir = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
         try
         {
-            var files = await Processor.SaveAsHtmlAsync(doc, dir);
-            var html = await File.ReadAllTextAsync(files[0]);
+            var files = await Processor.SaveAsHtmlAsync(doc, dir, cancellationToken: TestContext.Current.CancellationToken);
+            var html = await File.ReadAllTextAsync(files[0], TestContext.Current.CancellationToken);
             html.ShouldContain("class=\"slide\"");
         }
         finally
         {
-            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            if (Directory.Exists(dir))
+                Directory.Delete(dir, true);
         }
     }
 
@@ -113,13 +118,14 @@ public sealed class HtmlExportTests : PptxTestBase
         var dir = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
         try
         {
-            var files = await Processor.SaveAsHtmlAsync(doc, dir);
-            var html = await File.ReadAllTextAsync(files[0]);
+            var files = await Processor.SaveAsHtmlAsync(doc, dir, cancellationToken: TestContext.Current.CancellationToken);
+            var html = await File.ReadAllTextAsync(files[0], TestContext.Current.CancellationToken);
             html.ShouldContain("Hello HTML World");
         }
         finally
         {
-            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            if (Directory.Exists(dir))
+                Directory.Delete(dir, true);
         }
     }
 
@@ -132,12 +138,13 @@ public sealed class HtmlExportTests : PptxTestBase
         var dir = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
         try
         {
-            var files = await Processor.SaveAsHtmlAsync(doc, dir);
+            var files = await Processor.SaveAsHtmlAsync(doc, dir, cancellationToken: TestContext.Current.CancellationToken);
             files.Count.ShouldBe(1);
         }
         finally
         {
-            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            if (Directory.Exists(dir))
+                Directory.Delete(dir, true);
         }
     }
 
@@ -153,13 +160,15 @@ public sealed class HtmlExportTests : PptxTestBase
             var files = await Processor.SaveAsHtmlAsync(
                 doc,
                 dir,
-                new HtmlSaveOptions { IncludeHiddenSlides = true }
+                new HtmlSaveOptions { IncludeHiddenSlides = true },
+                TestContext.Current.CancellationToken
             );
             files.Count.ShouldBe(2);
         }
         finally
         {
-            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            if (Directory.Exists(dir))
+                Directory.Delete(dir, true);
         }
     }
 
@@ -180,13 +189,14 @@ public sealed class HtmlExportTests : PptxTestBase
         var dir = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
         try
         {
-            var files = await Processor.SaveAsHtmlAsync(doc, dir);
-            var html = await File.ReadAllTextAsync(files[0]);
+            var files = await Processor.SaveAsHtmlAsync(doc, dir, cancellationToken: TestContext.Current.CancellationToken);
+            var html = await File.ReadAllTextAsync(files[0], TestContext.Current.CancellationToken);
             html.ShouldContain("background:rgb(0,112,192)");
         }
         finally
         {
-            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            if (Directory.Exists(dir))
+                Directory.Delete(dir, true);
         }
     }
 
@@ -197,12 +207,13 @@ public sealed class HtmlExportTests : PptxTestBase
         var dir = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
         try
         {
-            var files = await Processor.SaveAsHtmlAsync(doc, dir);
+            var files = await Processor.SaveAsHtmlAsync(doc, dir, cancellationToken: TestContext.Current.CancellationToken);
             files.Count.ShouldBe(0);
         }
         finally
         {
-            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            if (Directory.Exists(dir))
+                Directory.Delete(dir, true);
         }
     }
 }

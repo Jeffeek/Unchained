@@ -1,6 +1,5 @@
-using System.Diagnostics.CodeAnalysis;
-using System.Text;
 using Shouldly;
+using System.Text;
 using Unchained.Drawing.Primitives.Fonts;
 using Unchained.Drawing.Text;
 using Unchained.Pdf.Engine;
@@ -111,7 +110,7 @@ public sealed class FontSubsystemTests : RendererTestBase
         await using var doc = await gen.GenerateAsync(data, TableStyle.Default, TestContext.Current.CancellationToken);
         // Round-trip should still produce correct page count.
         using var ms = new MemoryStream();
-        await Processor.SaveAsync(doc, ms, ct: TestContext.Current.CancellationToken);
+        await Processor.SaveAsync(doc, ms, cancellationToken: TestContext.Current.CancellationToken);
         ms.Position = 0;
         await using var reloaded = await LoadAsync(ms, TestContext.Current.CancellationToken);
         reloaded.PageCount.ShouldBe(1);
@@ -224,7 +223,6 @@ public sealed class FontSubsystemTests : RendererTestBase
     // Public alias used by FontUtilitiesTests (different class, same assembly).
     internal static byte[] LoadBundledDejaVuBytesPublic() => LoadBundledDejaVuBytes();
 
-    [SuppressMessage("ReSharper", "BadListLineBreaks")]
     private static byte[] CreateSolidRgb(
         int width,
         int height,
@@ -260,7 +258,8 @@ public sealed class FontUtilitiesTests : PdfTestBase
         // The method returns defaults rather than null when the input is too short.
         var metrics = TrueTypeMetrics.Read([0x00, 0x01, 0x02]);
         // Either null or default metrics — both are acceptable; the key invariant is no exception.
-        if (metrics is null) return;
+        if (metrics is null)
+            return;
 
         // If defaults are returned, they should be reasonable values.
         metrics.Ascent.ShouldBe(800);
@@ -335,7 +334,7 @@ public sealed class FontUtilitiesTests : PdfTestBase
 
         // Save and reload to verify the change persisted.
         using var ms = new MemoryStream();
-        await Processor.SaveAsync(doc, ms, ct: TestContext.Current.CancellationToken);
+        await Processor.SaveAsync(doc, ms, cancellationToken: TestContext.Current.CancellationToken);
         ms.Position = 0;
         await using var reloaded = await LoadAsync(ms, TestContext.Current.CancellationToken);
         var embedded = reloaded.Pages[1].GetEmbeddedFontBytes();
@@ -358,14 +357,14 @@ public sealed class FontUtilitiesTests : PdfTestBase
 
         // Record size before subsetting.
         using var msBefore = new MemoryStream();
-        await Processor.SaveAsync(doc, msBefore, ct: TestContext.Current.CancellationToken);
+        await Processor.SaveAsync(doc, msBefore, cancellationToken: TestContext.Current.CancellationToken);
         var sizeBefore = msBefore.Length;
 
         await Processor.SubsetFontsAsync(doc, TestContext.Current.CancellationToken);
 
         // Record size after subsetting.
         using var msAfter = new MemoryStream();
-        await Processor.SaveAsync(doc, msAfter, ct: TestContext.Current.CancellationToken);
+        await Processor.SaveAsync(doc, msAfter, cancellationToken: TestContext.Current.CancellationToken);
         var sizeAfter = msAfter.Length;
 
         // Subset must not make the file larger (it may be the same if font was already small).
@@ -405,7 +404,7 @@ public sealed class FontUtilitiesTests : PdfTestBase
         // The document must still round-trip after the subset pass (which walks Tf/Tj/TJ operators
         // and collects glyphs from the raw embedded font).
         using var after = new MemoryStream();
-        await Processor.SaveAsync(doc, after, ct: TestContext.Current.CancellationToken);
+        await Processor.SaveAsync(doc, after, cancellationToken: TestContext.Current.CancellationToken);
         after.Length.ShouldBeGreaterThan(0);
         await using var reloaded = await LoadAsync(after.ToArray(), TestContext.Current.CancellationToken);
         reloaded.PageCount.ShouldBe(1);

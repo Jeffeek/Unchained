@@ -11,7 +11,6 @@ internal readonly struct PivotCacheValue
 {
     // ReSharper disable BadListLineBreaks
     private PivotCacheValue(PivotCacheValueKind kind, double number, string? text, bool boolean, CellError error)
-        // ReSharper restore BadListLineBreaks
     {
         Kind = kind;
         Number = number;
@@ -41,13 +40,12 @@ internal readonly struct PivotCacheValue
                 _ => Blank
             };
 
-    private static PivotCacheValue FromFormula(Cell.Cell cell)
-    {
-        if (cell.GetDouble() is { } d)
-            return new PivotCacheValue(PivotCacheValueKind.Number, d, null, false, default);
-
-        return cell.GetString() is { } s ? new PivotCacheValue(PivotCacheValueKind.Text, 0, s, false, default) : Blank;
-    }
+    private static PivotCacheValue FromFormula(Cell.Cell cell) =>
+        cell.GetDouble() is { } d
+            ? new PivotCacheValue(PivotCacheValueKind.Number, d, null, false, default)
+            : cell.GetString() is { } s
+                ? new PivotCacheValue(PivotCacheValueKind.Text, 0, s, false, default)
+                : Blank;
 
     public override string ToString() => Kind switch
     {

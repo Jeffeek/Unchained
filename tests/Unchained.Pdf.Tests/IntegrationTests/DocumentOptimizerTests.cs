@@ -1,5 +1,5 @@
-using System.Text;
 using Shouldly;
+using System.Text;
 using Unchained.Pdf.Core;
 using Unchained.Pdf.Engine;
 using Unchained.Pdf.Models;
@@ -37,7 +37,7 @@ public sealed class DocumentOptimizerTests : PdfTestBase
         await using var doc = await LoadAsync(PdfFixtures.MultiPage(3), TestContext.Current.CancellationToken);
         await Optimizer.OptimizeAsync(doc, TestContext.Current.CancellationToken);
         using var ms = new MemoryStream();
-        await Processor.SaveAsync(doc, ms, ct: TestContext.Current.CancellationToken);
+        await Processor.SaveAsync(doc, ms, cancellationToken: TestContext.Current.CancellationToken);
         ms.Position = 0;
         await using var reloaded = await LoadAsync(ms, TestContext.Current.CancellationToken);
         reloaded.PageCount.ShouldBe(3);
@@ -70,7 +70,7 @@ public sealed class DocumentOptimizerTests : PdfTestBase
         await Optimizer.OptimizeAsync(doc, TestContext.Current.CancellationToken);
 
         using var ms = new MemoryStream();
-        await Processor.SaveAsync(doc, ms, ct: TestContext.Current.CancellationToken);
+        await Processor.SaveAsync(doc, ms, cancellationToken: TestContext.Current.CancellationToken);
 
         // The round-trip document must load and retain its page.
         ms.Position = 0;
@@ -100,7 +100,7 @@ public sealed class DocumentOptimizerTests : PdfTestBase
         doc.PageCount.ShouldBe(1);
 
         using var ms = new MemoryStream();
-        await Processor.SaveAsync(doc, ms, ct: TestContext.Current.CancellationToken);
+        await Processor.SaveAsync(doc, ms, cancellationToken: TestContext.Current.CancellationToken);
         ms.Position = 0;
         await using var reloaded = await LoadAsync(ms, TestContext.Current.CancellationToken);
         reloaded.PageCount.ShouldBe(1);
@@ -155,7 +155,7 @@ public sealed class DocumentOptimizerTests : PdfTestBase
         await using var doc = await LoadAsync(PdfFixtures.MultiPage(2), TestContext.Current.CancellationToken);
         await Optimizer.OptimizeResourcesAsync(doc, TestContext.Current.CancellationToken);
         using var ms = new MemoryStream();
-        await Processor.SaveAsync(doc, ms, ct: TestContext.Current.CancellationToken);
+        await Processor.SaveAsync(doc, ms, cancellationToken: TestContext.Current.CancellationToken);
         ms.Position = 0;
         await using var reloaded = await LoadAsync(ms, TestContext.Current.CancellationToken);
         reloaded.PageCount.ShouldBe(2);
@@ -185,7 +185,7 @@ public sealed class DocumentOptimizerTests : PdfTestBase
         await Optimizer.OptimizeResourcesAsync(doc, TestContext.Current.CancellationToken);
 
         using var ms = new MemoryStream();
-        await Processor.SaveAsync(doc, ms, ct: TestContext.Current.CancellationToken);
+        await Processor.SaveAsync(doc, ms, cancellationToken: TestContext.Current.CancellationToken);
 
         // Document must remain parseable.
         ms.Position = 0;
@@ -208,7 +208,8 @@ public sealed class DocumentOptimizerTests : PdfTestBase
         // Reuse the embedded-font fixture with a synthetic 200-byte font "program"
         // duplicated into a second stream object so the optimizer has a match.
         var fontData = new byte[200];
-        for (var i = 0; i < fontData.Length; i++) fontData[i] = (byte)(i & 0xFF);
+        for (var i = 0; i < fontData.Length; i++)
+            fontData[i] = (byte)(i & 0xFF);
 
         var pdfBytes = PdfFixtures.WithDuplicateFontStreams(fontData);
         var originalObjectCount = CountIndirectObjects(pdfBytes);
@@ -217,7 +218,7 @@ public sealed class DocumentOptimizerTests : PdfTestBase
         await Optimizer.OptimizeResourcesAsync(doc, TestContext.Current.CancellationToken);
 
         using var ms = new MemoryStream();
-        await Processor.SaveAsync(doc, ms, ct: TestContext.Current.CancellationToken);
+        await Processor.SaveAsync(doc, ms, cancellationToken: TestContext.Current.CancellationToken);
 
         ms.Position = 0;
         await using var reloaded = await LoadAsync(ms, TestContext.Current.CancellationToken);

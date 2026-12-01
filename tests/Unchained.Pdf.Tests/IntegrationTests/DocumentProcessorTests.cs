@@ -1,6 +1,6 @@
-using System.Text;
 using Moq;
 using Shouldly;
+using System.Text;
 using Unchained.Pdf.Abstractions;
 using Unchained.Pdf.Core;
 using Unchained.Pdf.Engine;
@@ -71,7 +71,7 @@ public sealed class DocumentProcessorLoadTests : IDisposable
     [Fact]
     public async Task LoadAsync_InvalidPdf_ThrowsPdfException()
     {
-        var garbage = new MemoryStream("this is not a pdf"u8.ToArray());
+        var garbage = new MemoryStream([.. "this is not a pdf"u8]);
         await Should.ThrowAsync<PdfException>(() => _processor.LoadAsync(garbage));
     }
 
@@ -111,7 +111,7 @@ public sealed class DocumentProcessorSaveTests : IDisposable
     {
         await using var doc = await _processor.LoadAsync(new MemoryStream(PdfFixtures.SinglePage()), TestContext.Current.CancellationToken);
         var output = new MemoryStream();
-        await _processor.SaveAsync(doc, output, ct: TestContext.Current.CancellationToken);
+        await _processor.SaveAsync(doc, output, cancellationToken: TestContext.Current.CancellationToken);
         output.Length.ShouldBeGreaterThan(0);
     }
 
@@ -120,7 +120,7 @@ public sealed class DocumentProcessorSaveTests : IDisposable
     {
         await using var doc = await _processor.LoadAsync(new MemoryStream(PdfFixtures.SinglePage()), TestContext.Current.CancellationToken);
         var output = new MemoryStream();
-        await _processor.SaveAsync(doc, output, ct: TestContext.Current.CancellationToken);
+        await _processor.SaveAsync(doc, output, cancellationToken: TestContext.Current.CancellationToken);
         var header = Encoding.Latin1.GetString(output.ToArray(), 0, 7);
         header.ShouldBe("%PDF-1.");
     }
@@ -132,7 +132,7 @@ public sealed class DocumentProcessorSaveTests : IDisposable
         try
         {
             await using var doc = await _processor.LoadAsync(new MemoryStream(PdfFixtures.SinglePage()), TestContext.Current.CancellationToken);
-            await _processor.SaveAsync(doc, path, ct: TestContext.Current.CancellationToken);
+            await _processor.SaveAsync(doc, path, cancellationToken: TestContext.Current.CancellationToken);
             new FileInfo(path).Length.ShouldBeGreaterThan(0);
         }
         finally
@@ -217,7 +217,7 @@ public sealed class DocumentProcessorFilePathTests : IDisposable
         try
         {
             await using var doc = await _processor.LoadAsync(new MemoryStream(PdfFixtures.SinglePage()), TestContext.Current.CancellationToken);
-            await _processor.ConvertToPdfAAsync(doc, path, ct: TestContext.Current.CancellationToken);
+            await _processor.ConvertToPdfAAsync(doc, path, cancellationToken: TestContext.Current.CancellationToken);
             new FileInfo(path).Length.ShouldBeGreaterThan(0);
         }
         finally
@@ -233,7 +233,7 @@ public sealed class DocumentProcessorFilePathTests : IDisposable
         try
         {
             await using var doc = await _processor.LoadAsync(new MemoryStream(PdfFixtures.SinglePage()), TestContext.Current.CancellationToken);
-            await _processor.ConvertToPdfXAsync(doc, path, ct: TestContext.Current.CancellationToken);
+            await _processor.ConvertToPdfXAsync(doc, path, cancellationToken: TestContext.Current.CancellationToken);
             new FileInfo(path).Length.ShouldBeGreaterThan(0);
         }
         finally
@@ -247,7 +247,7 @@ public sealed class DocumentProcessorFilePathTests : IDisposable
     {
         await using var doc = await _processor.LoadAsync(new MemoryStream(PdfFixtures.SinglePage()), TestContext.Current.CancellationToken);
         using var ms = new MemoryStream();
-        await _processor.ChangePasswordsAsync(doc, "u", "o", ms, ct: TestContext.Current.CancellationToken);
+        await _processor.ChangePasswordsAsync(doc, "u", "o", ms, cancellationToken: TestContext.Current.CancellationToken);
         ms.Length.ShouldBeGreaterThan(0);
     }
 
@@ -258,7 +258,7 @@ public sealed class DocumentProcessorFilePathTests : IDisposable
         try
         {
             await using var doc = await _processor.LoadAsync(new MemoryStream(PdfFixtures.SinglePage()), TestContext.Current.CancellationToken);
-            await _processor.ChangePasswordsAsync(doc, "u", "o", path, ct: TestContext.Current.CancellationToken);
+            await _processor.ChangePasswordsAsync(doc, "u", "o", path, cancellationToken: TestContext.Current.CancellationToken);
             new FileInfo(path).Length.ShouldBeGreaterThan(0);
         }
         finally
@@ -275,7 +275,7 @@ public sealed class DocumentProcessorLifetimeTests
     {
         var processor = new DocumentProcessor();
         processor.Dispose();
-        Should.NotThrow(() => processor.Dispose());
+        Should.NotThrow(processor.Dispose);
     }
 
     [Fact]

@@ -5,23 +5,22 @@
   </PropertyGroup>
   <!-- ── Unchained.Ooxml — shared OOXML core engine (MIT, .NET Foundation) ──── -->
   <ItemGroup Label="Unchained.Ooxml">
-    <PackageVersion Include="AngleSharp" Version="1.5.1" />
-    <PackageVersion Include="bblanchon.PDFium.Win32" Version="151.0.7920" />
+    <PackageVersion Include="AngleSharp" Version="1.11.0" />
     <PackageVersion Include="DocumentFormat.OpenXml" Version="3.5.1" />
     <PackageVersion Include="DocumentFormat.OpenXml.Features" Version="3.5.1" />
     <PackageVersion Include="DocumentFormat.OpenXml.Linq" Version="3.5.1" />
     <PackageVersion Include="DocumentFormat.OpenXml.Framework" Version="3.5.1" />
-    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.9" />
-    <PackageVersion Include="System.Formats.Asn1" Version="10.0.9" />
-    <PackageVersion Include="System.IO.Packaging" Version="10.0.9" />
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.15" />
+    <PackageVersion Include="System.Formats.Asn1" Version="10.0.15" />
+    <PackageVersion Include="System.IO.Packaging" Version="10.0.15" />
   </ItemGroup>
   <!-- ── Unchained.Pdf — image / document processing ──────────────────────── -->
   <ItemGroup Label="Unchained.Pdf">
     <PackageVersion Include="JpegLibrary" Version="0.4.32" />
     <PackageVersion Include="JBig2Decoder.NETStandard" Version="1.5.2" />
-    <PackageVersion Include="Markdig" Version="1.3.2" />
-    <PackageVersion Include="CoreJ2K" Version="2.3.0.81" />
-    <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.9" />
+    <PackageVersion Include="Markdig" Version="1.4.2" />
+    <PackageVersion Include="CoreJ2K" Version="2.4.2.112" />
+    <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.15" />
   </ItemGroup>
   <!-- ── Unchained.Drawing.Text — glyph rasterization (FreeType2) ──────────── -->
   <ItemGroup Label="Unchained.Drawing.Text">
@@ -34,22 +33,27 @@
   </ItemGroup>
   <!-- ── Unchained.Pdf.Rendering — text shaping (HarfBuzz) ─────────────────── -->
   <ItemGroup Label="Unchained.Pdf.Rendering">
-    <PackageVersion Include="HarfBuzzSharp" Version="14.2.0" />
-    <PackageVersion Include="HarfBuzzSharp.NativeAssets.Linux" Version="14.2.0" />
-    <PackageVersion Include="HarfBuzzSharp.NativeAssets.macOS" Version="14.2.0" />
-    <PackageVersion Include="HarfBuzzSharp.NativeAssets.Win32" Version="14.2.0" />
+    <PackageVersion Include="HarfBuzzSharp" Version="14.2.1.401" />
+    <PackageVersion Include="HarfBuzzSharp.NativeAssets.Linux" Version="14.2.1.401" />
+    <PackageVersion Include="HarfBuzzSharp.NativeAssets.macOS" Version="14.2.1.401" />
+    <PackageVersion Include="HarfBuzzSharp.NativeAssets.Win32" Version="14.2.1.401" />
   </ItemGroup>
   <!-- ── Unchained.Studio — Blazor Server dev tool ────────────────────────── -->
   <ItemGroup Label="Unchained.Studio">
-    <PackageVersion Include="MudBlazor" Version="9.5.0" />
+    <PackageVersion Include="MudBlazor" Version="9.11.0" />
     <!-- AspNetCore.SassCompiler (MIT): build-time SCSS → CSS. Bundles the Styles/ partials into
          a single wwwroot/css/app.css on build. No runtime dependency. -->
-    <PackageVersion Include="AspNetCore.SassCompiler" Version="1.101.0" />
+    <PackageVersion Include="AspNetCore.SassCompiler" Version="1.107.1" />
     <!-- PDFiumCore: MIT wrapper for the Pdfium rendering engine (same engine as Chrome).
          Used as the reference renderer in Studio — far more accurate than PDF.js. -->
-    <PackageVersion Include="PDFiumCore" Version="151.0.7920" />
-    <PackageVersion Include="bblanchon.PDFium.Linux" Version="151.0.7920" />
-    <PackageVersion Include="bblanchon.PDFium.macOS" Version="151.0.7920" />
+    <PackageVersion Include="PDFiumCore" Version="157.0.8100" />
+    <PackageVersion Include="bblanchon.PDFium" Version="156.0.8076" />
+    <PackageVersion Include="bblanchon.PDFium.macOS" Version="157.0.8100" />
+    <PackageVersion Include="bblanchon.PDFium.Linux" Version="157.0.8100" />
+    <PackageVersion Include="bblanchon.PDFium.Win32" Version="157.0.8100" />
+    <PackageVersion Include="bblanchon.PDFium.WebAssembly" Version="156.0.8076" />
+    <PackageVersion Include="bblanchon.PDFium.iOS" Version="158.0.8111" />
+    <PackageVersion Include="bblanchon.PDFium.Android" Version="160.0.8179" />
   </ItemGroup>
   <!-- ── Performance tests ────────────────────────────────────────────────── -->
   <ItemGroup Label="PerformanceTests">
@@ -57,23 +61,20 @@
     <PackageVersion Include="BenchmarkDotNet.Annotations" Version="0.15.8" />
     <PackageVersion Include="BenchmarkDotNet.Diagnostics.Windows" Version="0.15.8" />
     <!-- MIT-licensed PDF libraries used as benchmark baselines -->
-    <PackageVersion Include="PdfPig" Version="0.1.14" />
+    <PackageVersion Include="PdfPig" Version="0.1.16" />
   </ItemGroup>
   <!-- ── Test project ───────────────────────────────────────────────────────── -->
   <ItemGroup Label="Tests">
-    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.6.0" />
-    <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.5" />
-    <PackageVersion Include="xunit.v3" Version="3.2.2" />
-    <PackageVersion Include="xunit.v3.assert" Version="3.2.2" />
+    <PackageVersion Include="xunit.v3" Version="4.0.3" />
+    <PackageVersion Include="xunit.v3.assert" Version="4.0.3" />
     <PackageVersion Include="Shouldly" Version="4.3.0" />
-    <PackageVersion Include="Moq" Version="4.20.72" />
-    <PackageVersion Include="coverlet.collector" Version="10.0.1" />
-    <PackageVersion Include="coverlet.msbuild" Version="10.0.1" />
+    <PackageVersion Include="Moq" Version="4.21.0" />
+    <PackageVersion Include="Microsoft.Testing.Extensions.CodeCoverage" Version="18.12.0" />
   </ItemGroup>
   <!-- ── Studio tests — Blazor component (bUnit) + browser E2E (Playwright) ──── -->
   <ItemGroup Label="StudioTests">
-    <PackageVersion Include="bunit" Version="2.7.2" />
-    <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="9.0.9" />
-    <PackageVersion Include="Microsoft.Playwright" Version="1.61.0" />
+    <PackageVersion Include="bunit" Version="2.15.2" />
+    <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.11" />
+    <PackageVersion Include="Microsoft.Playwright" Version="1.65.1" />
   </ItemGroup>
 </Project>

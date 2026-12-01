@@ -105,7 +105,7 @@ internal sealed class PresentationWriter
         var hasAnyComments = slides.Any(static s => s.HasComments);
         if (hasAnyComments || commentAuthors is { Count: > 0 })
         {
-            var authors = commentAuthors ?? new CommentAuthorCollection();
+            var authors = commentAuthors ?? [];
             WriteCommentAuthors(package, authors, contentTypes);
         }
 
@@ -165,7 +165,7 @@ internal sealed class PresentationWriter
             var extension = ExtensionForContentType(image.ContentType);
             var uri = $"/ppt/media/image{index++}{extension}";
             image.PartUri = uri;
-            package.AddOrReplacePart(uri, image.ContentType, image.Data.ToArray());
+            _ = package.AddOrReplacePart(uri, image.ContentType, image.Data.ToArray());
         }
     }
 
@@ -190,7 +190,7 @@ internal sealed class PresentationWriter
             // Write theme
             var themeUri = $"/ppt/theme/theme{i + 1}.xml";
             var themeXml = ThemeWriter.Write(master.Theme);
-            package.AddOrReplacePart(
+            _ = package.AddOrReplacePart(
                 themeUri,
                 PmlNames.ContentTypeTheme,
                 new XDocument(themeXml).ToUtf8Bytes()
@@ -202,7 +202,7 @@ internal sealed class PresentationWriter
 
             // Write master XML
             var masterXml = MasterWriter.Write(master, themeUri, layoutUris);
-            package.AddOrReplacePart(
+            _ = package.AddOrReplacePart(
                 masterUri,
                 PmlNames.ContentTypeSlideMaster,
                 new XDocument(masterXml).ToUtf8Bytes()
@@ -252,7 +252,7 @@ internal sealed class PresentationWriter
             contentTypes.Register(layoutUri, PmlNames.ContentTypeSlideLayout);
 
             var layoutXml = LayoutWriter.Write(layout);
-            package.AddOrReplacePart(
+            _ = package.AddOrReplacePart(
                 layoutUri,
                 PmlNames.ContentTypeSlideLayout,
                 new XDocument(layoutXml).ToUtf8Bytes()
@@ -291,6 +291,16 @@ internal sealed class PresentationWriter
                 slides[i].PartUri = $"/ppt/slides/slide{i + 1}.xml";
         }
 
+        // Unique index for diagram parts belonging to cloned SmartArt shapes (those whose
+        // relationship identity was cleared on clone); keeps their part URIs from colliding
+        // with the target's own diagrams or with each other across slides.
+        var clonedDiagramIndex = 1;
+
+        // Tracks chart sub-part URIs already written this save so a second chart referencing the
+        // same source part (e.g. after a clone) gets a fresh, non-colliding URI instead.
+        var usedChartSubPartUris = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var clonedChartSubPartIndex = 1;
+
         foreach (var slide in slides)
         {
             var slideUri = slide.PartUri;
@@ -312,6 +322,13 @@ internal sealed class PresentationWriter
                     chartShape.RelationshipId = $"rId{rId++}";
             }
 
+            // Cloned SmartArt shapes arrive with their relationship identity cleared (see
+            // SlideCollection cross-deck clone) so their diagram parts get fresh, non-colliding
+            // relationship IDs and part URIs here, and the graphic frame's <dgm:relIds> are patched.
+            foreach (var smartArt in slide.Shapes.OfType<SmartArtShape>()
+                         .Where(static s => string.IsNullOrEmpty(s.DataRelationshipId) && s.DataPartData is not null))
+                AssignClonedSmartArtIdentity(smartArt, ref rId, ref clonedDiagramIndex);
+
             // Assign relationship IDs for shape click-hyperlinks (recursing through groups).
             foreach (var shape in EnumerateAllShapes(slide.Shapes)
                          .Where(static shape =>
@@ -329,7 +346,7 @@ internal sealed class PresentationWriter
             // Write slide XML (all relationship IDs now set)
             contentTypes.Register(slideUri, PmlNames.ContentTypeSlide);
             var slideXml = SlideWriter.Write(slide);
-            package.AddOrReplacePart(
+            _ = package.AddOrReplacePart(
                 slideUri,
                 PmlNames.ContentTypeSlide,
                 new XDocument(slideXml).ToUtf8Bytes()
@@ -361,7 +378,7 @@ internal sealed class PresentationWriter
                 var chartBytes = chartShape.ChartPartData
                                  ?? ChartWriter.Write(chartShape.Chart);
 
-                package.AddOrReplacePart(chartShape.PartUri, PmlNames.ContentTypeChart, chartBytes);
+                _ = package.AddOrReplacePart(chartShape.PartUri, PmlNames.ContentTypeChart, chartBytes);
                 contentTypes.Register(chartShape.PartUri, PmlNames.ContentTypeChart);
 
                 package.AddRelationship(
@@ -370,6 +387,10 @@ internal sealed class PresentationWriter
                     PmlNames.RelTypeChart,
                     OpcPackage.GetRelativeUri(slideUri, chartShape.PartUri)
                 );
+
+                // Re-emit the chart part's own relationships — the embedded workbook and any
+                // chart style/colour parts — so the chart's r:id references keep resolving.
+                WriteChartRelatedParts(package, contentTypes, chartShape, usedChartSubPartUris, ref clonedChartSubPartIndex);
             }
 
             // SmartArt diagrams (M-F): write the referenced diagram parts using the
@@ -395,7 +416,7 @@ internal sealed class PresentationWriter
                 var notesDoc = NotesWriter.Write(slide.Notes);
                 if (notesDoc != null)
                 {
-                    package.AddOrReplacePart(
+                    _ = package.AddOrReplacePart(
                         notesUri,
                         PmlNames.ContentTypeNotesSlide,
                         notesDoc.ToUtf8Bytes()
@@ -417,7 +438,7 @@ internal sealed class PresentationWriter
                 var comments = slide.GetComments();
                 var commentsUri = $"/ppt/comments/comment{commentPartIndex++}.xml";
                 var cmDoc = CommentWriter.Write(comments);
-                package.AddOrReplacePart(
+                _ = package.AddOrReplacePart(
                     commentsUri,
                     PmlNames.ContentTypeComments,
                     cmDoc.ToUtf8Bytes()
@@ -443,7 +464,8 @@ internal sealed class PresentationWriter
         {
             yield return shape;
 
-            if (shape is not GroupShape group) continue;
+            if (shape is not GroupShape group)
+                continue;
 
             foreach (var child in EnumerateAllShapes(group.Children))
                 yield return child;
@@ -461,7 +483,8 @@ internal sealed class PresentationWriter
         HyperlinkAction action
     )
     {
-        if (string.IsNullOrEmpty(action.RelationshipId)) return;
+        if (string.IsNullOrEmpty(action.RelationshipId))
+            return;
 
         if (!string.IsNullOrEmpty(action.Url))
         {
@@ -503,7 +526,8 @@ internal sealed class PresentationWriter
         RunHyperlink link
     )
     {
-        if (string.IsNullOrEmpty(link.RelationshipId)) return;
+        if (string.IsNullOrEmpty(link.RelationshipId))
+            return;
 
         if (!string.IsNullOrEmpty(link.Url))
         {
@@ -525,6 +549,70 @@ internal sealed class PresentationWriter
                 OpcPackage.GetRelativeUri(slideUri, targetUri)
             );
         }
+    }
+
+    // ── Chart related parts (embedded workbook, style/colour parts) ──────────────
+
+    /// <summary>
+    ///     Writes the parts referenced by a chart's own relationships (embedded spreadsheet, chart
+    ///     style/colour parts) and the chart part's <c>.rels</c>, so the chart's <c>r:id</c> references
+    ///     resolve. Internal targets get a fresh URI when the source URI is already taken this save
+    ///     (as happens when a chart is cloned), keeping copies independent.
+    /// </summary>
+    private static void WriteChartRelatedParts(
+        OpcPackage package,
+        ContentTypeMap contentTypes,
+        ChartShape chartShape,
+        ISet<string> usedSubPartUris,
+        ref int clonedIndex
+    )
+    {
+        foreach (var related in chartShape.RelatedParts)
+        {
+            if (related.IsExternal)
+            {
+                package.AddRelationship(
+                    chartShape.PartUri,
+                    related.RelationshipId,
+                    related.RelationshipType,
+                    related.Target,
+                    isExternal: true
+                );
+                continue;
+            }
+
+            if (related.Data is null)
+                continue;
+
+            var subUri = UniquePartUri(related.Target, usedSubPartUris, ref clonedIndex);
+            _ = package.AddOrReplacePart(subUri, related.ContentType, related.Data);
+            contentTypes.Register(subUri, related.ContentType);
+            package.AddRelationship(
+                chartShape.PartUri,
+                related.RelationshipId,
+                related.RelationshipType,
+                OpcPackage.GetRelativeUri(chartShape.PartUri, subUri)
+            );
+        }
+    }
+
+    // Returns the original URI when free this save, otherwise a fresh URI in the same directory
+    // (preserving the file extension) so identical source parts from cloned shapes don't collide.
+    private static string UniquePartUri(string original, ISet<string> used, ref int index)
+    {
+        if (used.Add(original))
+            return original;
+
+        var slash = original.LastIndexOf('/');
+        var directory = slash >= 0 ? original[..(slash + 1)] : "/";
+        var fileName = slash >= 0 ? original[(slash + 1)..] : original;
+
+        string candidate;
+        do
+            candidate = $"{directory}imported{index++}_{fileName}";
+        while (!used.Add(candidate));
+
+        return candidate;
     }
 
     // ── SmartArt diagram parts (M-F) ─────────────────────────────────────────────
@@ -620,9 +708,87 @@ internal sealed class PresentationWriter
         if (string.IsNullOrEmpty(relationshipId) || string.IsNullOrEmpty(partUri) || data == null)
             return;
 
-        package.AddOrReplacePart(partUri, contentType, data);
+        _ = package.AddOrReplacePart(partUri, contentType, data);
         contentTypes.Register(partUri, contentType);
         package.AddRelationship(slideUri, relationshipId, relType, OpcPackage.GetRelativeUri(slideUri, partUri));
+    }
+
+    /// <summary>
+    ///     Assigns fresh slide relationship IDs and unique part URIs to a cloned SmartArt shape's
+    ///     diagram parts (only those actually present), then patches the graphic frame's
+    ///     <c>&lt;dgm:relIds&gt;</c> and drawing-extension references so they resolve on save.
+    /// </summary>
+    private static void AssignClonedSmartArtIdentity(SmartArtShape shape, ref int rId, ref int diagramIndex)
+    {
+        var index = diagramIndex++;
+
+        if (shape.DataPartData is not null)
+        {
+            shape.DataRelationshipId = $"rId{rId++}";
+            shape.DataPartUri = $"/ppt/diagrams/importedData{index}.xml";
+        }
+
+        if (shape.LayoutPartData is not null)
+        {
+            shape.LayoutRelationshipId = $"rId{rId++}";
+            shape.LayoutPartUri = $"/ppt/diagrams/importedLayout{index}.xml";
+        }
+
+        if (shape.QuickStylePartData is not null)
+        {
+            shape.QuickStyleRelationshipId = $"rId{rId++}";
+            shape.QuickStylePartUri = $"/ppt/diagrams/importedQuickStyle{index}.xml";
+        }
+
+        if (shape.ColorsPartData is not null)
+        {
+            shape.ColorsRelationshipId = $"rId{rId++}";
+            shape.ColorsPartUri = $"/ppt/diagrams/importedColors{index}.xml";
+        }
+
+        if (shape.DrawingPartData is not null)
+        {
+            shape.DrawingRelationshipId = $"rId{rId++}";
+            shape.DrawingPartUri = $"/ppt/diagrams/importedDrawing{index}.xml";
+        }
+
+        PatchSmartArtRelationshipIds(shape);
+    }
+
+    /// <summary>
+    ///     Rewrites the <c>&lt;dgm:relIds&gt;</c> attributes (and the Microsoft drawing-extension
+    ///     <c>relId</c>) in a cloned SmartArt's preserved graphic-frame XML to the freshly-assigned
+    ///     relationship IDs, so the emitted frame references the new diagram parts.
+    /// </summary>
+    private static void PatchSmartArtRelationshipIds(SmartArtShape shape)
+    {
+        if (shape.RawElement is null)
+            return;
+
+        var r = PmlNames.Relationships;
+        var relIds = shape.RawElement.Descendants(DmlNames.DiagramRelIds).FirstOrDefault()
+                     ?? shape.RawElement.Descendants().FirstOrDefault(static e => e.Name.LocalName == "relIds");
+        if (relIds is not null)
+        {
+            SetAttributeIfPresent(relIds, r + "dm", shape.DataRelationshipId);
+            SetAttributeIfPresent(relIds, r + "lo", shape.LayoutRelationshipId);
+            SetAttributeIfPresent(relIds, r + "qs", shape.QuickStyleRelationshipId);
+            SetAttributeIfPresent(relIds, r + "cs", shape.ColorsRelationshipId);
+        }
+
+        if (string.IsNullOrEmpty(shape.DrawingRelationshipId))
+            return;
+
+        var ext = shape.RawElement.Descendants().FirstOrDefault(static e => e.Name.LocalName == "dataModelExt");
+        ext?.SetAttributeValue("relId", shape.DrawingRelationshipId);
+
+        return;
+
+        static void SetAttributeIfPresent(XElement element, XName name, string value)
+        {
+            if (element.Attribute(name) is not null && !string.IsNullOrEmpty(value))
+                element.SetAttributeValue(name, value);
+        }
     }
 
     private static void WriteCommentAuthors(
@@ -632,7 +798,7 @@ internal sealed class PresentationWriter
     )
     {
         var caDoc = CommentAuthorWriter.Write(authors);
-        package.AddOrReplacePart(
+        _ = package.AddOrReplacePart(
             CommentAuthorsPartUri,
             PmlNames.ContentTypeCommentAuthors,
             caDoc.ToUtf8Bytes()
@@ -737,7 +903,7 @@ internal sealed class PresentationWriter
         var presContentType = hasMacros
             ? PmlNames.ContentTypePresentationMacroEnabled
             : PmlNames.ContentTypePresentation;
-        package.AddOrReplacePart(PresentationPartUri, presContentType, presXml.ToUtf8Bytes());
+        _ = package.AddOrReplacePart(PresentationPartUri, presContentType, presXml.ToUtf8Bytes());
         contentTypes.Register(PresentationPartUri, presContentType);
 
         // Presentation relationships
@@ -812,13 +978,15 @@ internal sealed class PresentationWriter
         // Write each preserved part and its own (verbatim) relationships.
         foreach (var part in preserved.Parts)
         {
-            package.AddOrReplacePart(part.Uri, part.ContentType, part.Data);
+            _ = package.AddOrReplacePart(part.Uri, part.ContentType, part.Data);
             contentTypes.Register(part.Uri, part.ContentType);
         }
 
         foreach (var part in preserved.Parts)
-        foreach (var rel in part.Relationships)
-            package.AddRelationship(part.Uri, rel.Id, rel.Type, rel.Target, rel.IsExternal);
+        {
+            foreach (var rel in part.Relationships)
+                package.AddRelationship(part.Uri, rel.Id, rel.Type, rel.Target, rel.IsExternal);
+        }
 
         // Anchor relationships connect a known source to a preserved part. Use fresh ids so they
         // do not collide with relationships the writer already added to presentation.xml.
@@ -896,9 +1064,12 @@ internal sealed class PresentationWriter
 
         // Boolean show flags are attributes on showPr. The XML stores the positive sense
         // (showNarration / showAnimation default true), so invert our "without" booleans.
-        if (show.Loop) showPr.Add(new XAttribute("loop", "1"));
-        if (show.ShowWithoutNarration) showPr.Add(new XAttribute("showNarration", "0"));
-        if (show.ShowWithoutAnimation) showPr.Add(new XAttribute("showAnimation", "0"));
+        if (show.Loop)
+            showPr.Add(new XAttribute("loop", "1"));
+        if (show.ShowWithoutNarration)
+            showPr.Add(new XAttribute("showNarration", "0"));
+        if (show.ShowWithoutAnimation)
+            showPr.Add(new XAttribute("showAnimation", "0"));
 
         var presentationPr = new XElement(
             pml + "presentationPr",
@@ -909,7 +1080,7 @@ internal sealed class PresentationWriter
         );
 
         var doc = new XDocument(new XDeclaration("1.0", "UTF-8", "yes"), presentationPr);
-        package.AddOrReplacePart(PresPropsPartUri, PmlNames.ContentTypePresProps, doc.ToUtf8Bytes());
+        _ = package.AddOrReplacePart(PresPropsPartUri, PmlNames.ContentTypePresProps, doc.ToUtf8Bytes());
         contentTypes.Register(PresPropsPartUri, PmlNames.ContentTypePresProps);
     }
 

@@ -1,5 +1,5 @@
-using System.Text;
 using Shouldly;
+using System.Text;
 using Unchained.Pdf.Models;
 using Unchained.Pdf.Tests.Shared;
 using Xunit;
@@ -254,7 +254,7 @@ public sealed class LinearizationTests : PdfTestBase
     {
         await using var source = await Processor.LoadFromTxtAsync(
             "Hello linearized world",
-            ct: TestContext.Current.CancellationToken
+            cancellationToken: TestContext.Current.CancellationToken
         );
         using var ms = new MemoryStream();
         await Processor.SaveAsync(source, ms, new SaveOptions(Linearize: true), TestContext.Current.CancellationToken);

@@ -30,7 +30,7 @@ internal static class Program
 
     private static async Task<int> Main(string[] args)
     {
-        Directory.CreateDirectory(OutputDir);
+        _ = Directory.CreateDirectory(OutputDir);
         Console.WriteLine("Unchained.Pptx samples");
         Console.WriteLine($"Output directory: {OutputDir}");
         Console.WriteLine();
@@ -42,10 +42,10 @@ internal static class Program
             if (selection is "all")
             {
                 foreach (var demo in Demos)
-                    await RunOneAsync(demo);
+                    await RunOneAsync(demo).ConfigureAwait(false);
             }
             else if (Demos.FirstOrDefault(d => d.Key == selection) is { Run: not null } match)
-                await RunOneAsync(match);
+                await RunOneAsync(match).ConfigureAwait(false);
             else
             {
                 Console.WriteLine($"Unknown demo '{selection}'. Valid: {string.Join(", ", Demos.Select(static d => d.Key))}, all.");
@@ -72,17 +72,13 @@ internal static class Program
         Console.Write("Select (number, name, or 'a'): ");
 
         var input = Console.ReadLine()?.Trim() ?? string.Empty;
-        if (input is "a" or "all") return "all";
-        if (int.TryParse(input, out var n) && n >= 1 && n <= Demos.Length)
-            return Demos[n - 1].Key;
-
-        return input.ToLowerInvariant();
+        return input is "a" or "all" ? "all" : int.TryParse(input, out var n) && n >= 1 && n <= Demos.Length ? Demos[n - 1].Key : input.ToLowerInvariant();
     }
 
     private static async Task RunOneAsync((string Key, string Title, Func<Task> Run) demo)
     {
         Console.WriteLine($"▶ {demo.Title}");
-        await demo.Run();
+        await demo.Run().ConfigureAwait(false);
         Console.WriteLine();
     }
 
@@ -100,14 +96,14 @@ internal static class Program
 
         // Title slide.
         var title = doc.Slides.AddBlank(layout);
-        title.Shapes.AddTextBox(
+        _ = title.Shapes.AddTextBox(
             Emu.FromInches(1),
             Emu.FromInches(2.5),
             Emu.FromInches(11),
             Emu.FromInches(1.5),
             "Unchained.Pptx"
         );
-        title.Shapes.AddTextBox(
+        _ = title.Shapes.AddTextBox(
             Emu.FromInches(1),
             Emu.FromInches(4),
             Emu.FromInches(11),
@@ -117,7 +113,7 @@ internal static class Program
 
         // Content slide with an auto shape.
         var content = doc.Slides.AddBlank(layout);
-        content.Shapes.AddTextBox(
+        _ = content.Shapes.AddTextBox(
             Emu.FromInches(0.5),
             Emu.FromInches(0.4),
             Emu.FromInches(12),
@@ -146,11 +142,13 @@ internal static class Program
             { "Slide render", "Supported" }
         };
         for (var r = 0; r < 3; r++)
-        for (var c = 0; c < 2; c++)
-            table[c, r].TextFrame.PlainText = cells[r, c];
+        {
+            for (var c = 0; c < 2; c++)
+                table[c, r].TextFrame.PlainText = cells[r, c];
+        }
 
         var path = Path.Combine(OutputDir, "deck.pptx");
-        await processor.SaveAsync(doc, path);
+        await processor.SaveAsync(doc, path).ConfigureAwait(false);
         Console.WriteLine($"  Wrote {doc.Slides.Count}-slide presentation → {Rel(path)}");
     }
 
@@ -158,10 +156,11 @@ internal static class Program
     private static async Task ReadTextAsync()
     {
         var source = Path.Combine(OutputDir, "deck.pptx");
-        if (!File.Exists(source)) await CreateDeckAsync();
+        if (!File.Exists(source))
+            await CreateDeckAsync().ConfigureAwait(false);
 
         var processor = new PresentationProcessor();
-        await using var doc = await processor.LoadAsync(source);
+        await using var doc = await processor.LoadAsync(source).ConfigureAwait(false);
 
         var index = 1;
         foreach (var text in doc.Slides.Select(static slide => slide.GetAllText().Replace("\n", " | ")))
@@ -172,30 +171,31 @@ internal static class Program
     private static async Task ExportAsync()
     {
         var source = Path.Combine(OutputDir, "deck.pptx");
-        if (!File.Exists(source)) await CreateDeckAsync();
+        if (!File.Exists(source))
+            await CreateDeckAsync().ConfigureAwait(false);
 
         var processor = new PresentationProcessor();
-        await using var doc = await processor.LoadAsync(source);
+        await using var doc = await processor.LoadAsync(source).ConfigureAwait(false);
 
         // PDF.
         var pdfPath = Path.Combine(OutputDir, "deck.pdf");
-        await processor.SaveAsPdfAsync(doc, pdfPath);
+        await processor.SaveAsPdfAsync(doc, pdfPath).ConfigureAwait(false);
         Console.WriteLine($"  PDF  → {Rel(pdfPath)}");
 
         // SVG (one byte[] per slide).
-        var svgs = await processor.ExportAsSvgAsync(doc);
+        var svgs = await processor.ExportAsSvgAsync(doc).ConfigureAwait(false);
         for (var i = 0; i < svgs.Length; i++)
         {
             var svgPath = Path.Combine(OutputDir, $"slide{i + 1}.svg");
-            await File.WriteAllBytesAsync(svgPath, svgs[i]);
+            await File.WriteAllBytesAsync(svgPath, svgs[i]).ConfigureAwait(false);
         }
 
         Console.WriteLine($"  SVG  → {svgs.Length} file(s) (slide1.svg …)");
 
         // HTML (one file per slide written into a directory).
         var htmlDir = Path.Combine(OutputDir, "html");
-        Directory.CreateDirectory(htmlDir);
-        var htmlFiles = await processor.SaveAsHtmlAsync(doc, htmlDir);
+        _ = Directory.CreateDirectory(htmlDir);
+        var htmlFiles = await processor.SaveAsHtmlAsync(doc, htmlDir).ConfigureAwait(false);
         Console.WriteLine($"  HTML → {htmlFiles.Count} file(s) in {Rel(htmlDir)}");
     }
 
@@ -203,15 +203,16 @@ internal static class Program
     private static async Task RenderAsync()
     {
         var source = Path.Combine(OutputDir, "deck.pptx");
-        if (!File.Exists(source)) await CreateDeckAsync();
+        if (!File.Exists(source))
+            await CreateDeckAsync().ConfigureAwait(false);
 
         var processor = new PresentationProcessor();
-        await using var doc = await processor.LoadAsync(source);
+        await using var doc = await processor.LoadAsync(source).ConfigureAwait(false);
 
         PptxImage[] images;
         try
         {
-            images = await SlideRenderer.RenderAllAsync(doc, new RenderOptions(1280, 720));
+            images = await SlideRenderer.RenderAllAsync(doc, new RenderOptions(1280, 720)).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -223,7 +224,7 @@ internal static class Program
         for (var i = 0; i < images.Length; i++)
         {
             var path = Path.Combine(OutputDir, $"slide{i + 1}.png");
-            await images[i].SaveAsync(path);
+            await images[i].SaveAsync(path).ConfigureAwait(false);
         }
 
         Console.WriteLine($"  Rendered {images.Length} slide(s) → slide1.png … ({images[0].WidthPx}×{images[0].HeightPx})");
@@ -233,16 +234,17 @@ internal static class Program
     private static async Task EncryptAsync()
     {
         var source = Path.Combine(OutputDir, "deck.pptx");
-        if (!File.Exists(source)) await CreateDeckAsync();
+        if (!File.Exists(source))
+            await CreateDeckAsync().ConfigureAwait(false);
 
         var processor = new PresentationProcessor();
-        await using var doc = await processor.LoadAsync(source);
+        await using var doc = await processor.LoadAsync(source).ConfigureAwait(false);
 
         var path = Path.Combine(OutputDir, "deck-encrypted.pptx");
-        await processor.SaveAsync(doc, path, new SaveOptions { Password = "open-sesame" });
+        await processor.SaveAsync(doc, path, new SaveOptions { Password = "open-sesame" }).ConfigureAwait(false);
         Console.WriteLine($"  Wrote AES-256 encrypted presentation → {Rel(path)}");
 
-        await using var reopened = await processor.LoadAsync(path, new OpenOptions { Password = "open-sesame" });
+        await using var reopened = await processor.LoadAsync(path, new OpenOptions { Password = "open-sesame" }).ConfigureAwait(false);
         Console.WriteLine($"  Re-opened with password — {reopened.Slides.Count} slide(s) readable.");
     }
 

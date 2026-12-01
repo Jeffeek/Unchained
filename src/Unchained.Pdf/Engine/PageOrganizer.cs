@@ -26,37 +26,37 @@ public sealed class PageOrganizer : IPageOrganizer
         IReadOnlyList<int> pageNumbers,
         int degrees,
         bool relative = true,
-        CancellationToken ct = default
-    ) => Task.Run(() => RotatePages(document, pageNumbers, degrees, relative), ct);
+        CancellationToken cancellationToken = default
+    ) => Task.Run(() => RotatePages(document, pageNumbers, degrees, relative), cancellationToken);
 
     /// <inheritdoc />
     public Task DeletePagesAsync(
         IPdfDocument document,
         IReadOnlyList<int> pageNumbers,
-        CancellationToken ct = default
-    ) => Task.Run(() => DeletePages(document, pageNumbers), ct);
+        CancellationToken cancellationToken = default
+    ) => Task.Run(() => DeletePages(document, pageNumbers), cancellationToken);
 
     /// <inheritdoc />
     public Task ReorderPagesAsync(
         IPdfDocument document,
         IReadOnlyList<int> newOrder,
-        CancellationToken ct = default
-    ) => Task.Run(() => ReorderPages(document, newOrder), ct);
+        CancellationToken cancellationToken = default
+    ) => Task.Run(() => ReorderPages(document, newOrder), cancellationToken);
 
     /// <inheritdoc />
     public Task InsertPagesAsync(
         IPdfDocument document,
         int atPageNumber,
         IPdfDocument source,
-        CancellationToken ct = default
-    ) => Task.Run(() => InsertPages(document, atPageNumber, source), ct);
+        CancellationToken cancellationToken = default
+    ) => Task.Run(() => InsertPages(document, atPageNumber, source), cancellationToken);
 
     /// <inheritdoc />
     public Task<IReadOnlyList<IPdfDocument>> SplitAsync(
         IPdfDocument document,
         IReadOnlyList<(int Start, int End)> ranges,
-        CancellationToken ct = default
-    ) => Task.Run(() => Split(document, ranges), ct);
+        CancellationToken cancellationToken = default
+    ) => Task.Run(() => Split(document, ranges), cancellationToken);
 
     // ── Rotate ──────────────────────────────────────────────────────────────────
 
@@ -321,9 +321,15 @@ public sealed class PageOrganizer : IPageOrganizer
         var pageTreeNums = PageTreeNodeNumbers(adapter.Core);
 
         var orderedNums = new HashSet<int>(ordered.Select(static p => p.ObjNum));
+        // The new /Pages root must not collide with any object number in play. Besides existing
+        // objects and extraObjects, the ordered leaves can carry remapped source numbers that
+        // exceed both (e.g. a single-page source whose only non-structural object is the leaf),
+        // so they must be included here too.
         var combinedMax = existing.Max(static o => o.ObjectNumber);
         if (extraObjects is { Count: > 0 })
             combinedMax = Math.Max(combinedMax, extraObjects.Max(static o => o.ObjectNumber));
+        if (orderedNums.Count > 0)
+            combinedMax = Math.Max(combinedMax, orderedNums.Max());
         var pagesRootNum = combinedMax + 1;
         var pagesRef = new PdfIndirectReference(pagesRootNum, 0);
 
@@ -338,7 +344,7 @@ public sealed class PageOrganizer : IPageOrganizer
         // their resources (fonts, images, content streams) by indirect object number; walking
         // from them discovers everything a kept page needs. Objects referenced only by deleted
         // pages are unreachable and get pruned here — this is what shrinks the output file.
-        var reachable = CollectReachableFromLeaves(emittedLeaves, adapter.Core);
+        var reachable = PdfReachability.CollectReachableFromLeaves(emittedLeaves, adapter.Core);
 
         // Keep existing objects that are not page-tree nodes, not the ordered leaves
         // (re-emitted below), not the catalog (re-emitted below), and still reachable
@@ -394,64 +400,6 @@ public sealed class PageOrganizer : IPageOrganizer
         adapter.ReplaceCore(newDoc.Core);
     }
 
-    // ── Reachability ──────────────────────────────────────────────────────────────
-
-    // Walks the object graph starting from the given page leaves and returns every object
-    // number transitively referenced. References are followed by object number (no inlining),
-    // so the output stays byte-for-byte identical to the input except for dropped objects.
-    // The leaves themselves are included. Objects free in the old xref (already dropped) are
-    // skipped defensively.
-    private static HashSet<int> CollectReachableFromLeaves(
-        IEnumerable<PdfIndirectObject> leaves,
-        PdfDocumentCore core
-    )
-    {
-        var reachable = new HashSet<int>();
-        var queue = new Queue<PdfObject>();
-
-        foreach (var leaf in leaves)
-        {
-            reachable.Add(leaf.ObjectNumber);
-            queue.Enqueue(leaf.Value);
-        }
-
-        while (queue.Count > 0)
-        {
-            var obj = queue.Dequeue();
-            switch (obj)
-            {
-                case PdfIndirectReference r:
-                    if (reachable.Add(r.ObjectNumber))
-                    {
-                        try
-                        {
-                            queue.Enqueue(core.ResolveIndirect(r.ObjectNumber).Value);
-                        }
-                        catch (PdfException)
-                        {
-                            // Free in the old xref (belonged to a deleted page) — nothing to walk.
-                        }
-                    }
-
-                break;
-                case PdfArray arr:
-                    foreach (var el in arr.Elements)
-                        queue.Enqueue(el);
-                break;
-                case PdfDictionary dict:
-                    foreach (var entry in dict.Entries.Values)
-                        queue.Enqueue(entry);
-                break;
-                case PdfStream stream:
-                    foreach (var entry in stream.Dictionary.Entries.Values)
-                        queue.Enqueue(entry);
-                break;
-            }
-        }
-
-        return reachable;
-    }
-
     // ── Page-tree traversal helpers ───────────────────────────────────────────────
 
     // Ordered list of (object number, leaf dictionary with inheritance baked) for every page.
@@ -459,7 +407,7 @@ public sealed class PageOrganizer : IPageOrganizer
     {
         var order = OrderedLeafObjectNumbers(core);
         var baked = BakeLeaves(core);
-        return order.Select(n => (n, baked[n])).ToList();
+        return [.. order.Select(n => (n, baked[n]))];
     }
 
     // Walks the page tree and returns leaf object numbers in page order.
@@ -479,8 +427,10 @@ public sealed class PageOrganizer : IPageOrganizer
         ISet<int> seen
     )
     {
-        if (!seen.Add(nodeRef.ObjectNumber)) return; // cycle guard
-        if (core.ResolveIndirect(nodeRef.ObjectNumber).Value is not PdfDictionary node) return;
+        if (!seen.Add(nodeRef.ObjectNumber))
+            return; // cycle guard
+        if (core.ResolveIndirect(nodeRef.ObjectNumber).Value is not PdfDictionary node)
+            return;
 
         var type = node.GetName(PdfName.Type.Value);
         if (type == PdfName.Page.Value)
@@ -489,7 +439,8 @@ public sealed class PageOrganizer : IPageOrganizer
             return;
         }
 
-        if (node.Get<PdfArray>(PdfName.Kids) is not { } kids) return;
+        if (node.Get<PdfArray>(PdfName.Kids) is not { } kids)
+            return;
 
         foreach (var kr in kids.Elements.OfType<PdfIndirectReference>())
             WalkTree(core, kr, leaves, seen);
@@ -514,8 +465,10 @@ public sealed class PageOrganizer : IPageOrganizer
         ISet<int> seen
     )
     {
-        if (!seen.Add(nodeRef.ObjectNumber)) return;
-        if (core.ResolveIndirect(nodeRef.ObjectNumber).Value is not PdfDictionary node) return;
+        if (!seen.Add(nodeRef.ObjectNumber))
+            return;
+        if (core.ResolveIndirect(nodeRef.ObjectNumber).Value is not PdfDictionary node)
+            return;
 
         // Accumulate inheritable attributes this node provides for its descendants.
         var nextInherited = new Dictionary<string, PdfObject>(inherited);
@@ -535,7 +488,8 @@ public sealed class PageOrganizer : IPageOrganizer
             return;
         }
 
-        if (node.Get<PdfArray>(PdfName.Kids) is not { } kids) return;
+        if (node.Get<PdfArray>(PdfName.Kids) is not { } kids)
+            return;
 
         foreach (var kr in kids.Elements.OfType<PdfIndirectReference>())
             BakeWalk(core, kr, nextInherited, output, seen);
@@ -565,7 +519,7 @@ public sealed class PageOrganizer : IPageOrganizer
         if (node.IsPage())
             return;
 
-        nodes.Add(nodeRef.ObjectNumber);
+        _ = nodes.Add(nodeRef.ObjectNumber);
         if (node.Get<PdfArray>(PdfName.Kids) is not { } kids)
             return;
 

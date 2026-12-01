@@ -28,9 +28,18 @@ public abstract class PdfTestBase
     /// </summary>
     protected static async Task<IPdfDocument?> TryLoadDocAsync(byte[] bytes, CancellationToken ct = default)
     {
-        try { return await LoadAsync(bytes, ct); }
-        catch (PdfException) { return null; }
-        catch (PdfEncryptedException) { return null; } // encrypted without password — skip gracefully
+        try
+        {
+            return await LoadAsync(bytes, ct);
+        }
+        catch (PdfException)
+        {
+            return null;
+        }
+        catch (PdfEncryptedException)
+        {
+            return null;
+        } // encrypted without password — skip gracefully
     }
 
     /// <summary>
@@ -40,7 +49,7 @@ public abstract class PdfTestBase
     protected static async Task<IPdfDocument> SaveAndReloadAsync(IPdfDocument doc, CancellationToken ct = default)
     {
         using var ms = new MemoryStream();
-        await Processor.SaveAsync(doc, ms, ct: ct);
+        await Processor.SaveAsync(doc, ms, cancellationToken: ct);
         ms.Position = 0;
         return await Processor.LoadAsync(ms, ct);
     }
