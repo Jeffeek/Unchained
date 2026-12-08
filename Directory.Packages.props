@@ -49,7 +49,7 @@
     <PackageVersion Include="PDFiumCore" Version="157.0.8100" />
     <PackageVersion Include="bblanchon.PDFium" Version="156.0.8076" />
     <PackageVersion Include="bblanchon.PDFium.macOS" Version="160.0.8193" />
-    <PackageVersion Include="bblanchon.PDFium.Linux" Version="157.0.8100" />
+    <PackageVersion Include="bblanchon.PDFium.Linux" Version="160.0.8193" />
     <PackageVersion Include="bblanchon.PDFium.Win32" Version="157.0.8100" />
     <PackageVersion Include="bblanchon.PDFium.WebAssembly" Version="156.0.8076" />
     <PackageVersion Include="bblanchon.PDFium.iOS" Version="158.0.8111" />
