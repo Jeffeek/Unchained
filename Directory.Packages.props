@@ -5,7 +5,7 @@
   </PropertyGroup>
   <!-- ── Unchained.Ooxml — shared OOXML core engine (MIT, .NET Foundation) ──── -->
   <ItemGroup Label="Unchained.Ooxml">
-    <PackageVersion Include="AngleSharp" Version="1.11.0" />
+    <PackageVersion Include="AngleSharp" Version="1.11.1" />
     <PackageVersion Include="DocumentFormat.OpenXml" Version="3.5.1" />
     <PackageVersion Include="DocumentFormat.OpenXml.Features" Version="3.5.1" />
     <PackageVersion Include="DocumentFormat.OpenXml.Linq" Version="3.5.1" />
@@ -53,7 +53,7 @@
     <PackageVersion Include="bblanchon.PDFium.Win32" Version="157.0.8100" />
     <PackageVersion Include="bblanchon.PDFium.WebAssembly" Version="160.0.8193" />
     <PackageVersion Include="bblanchon.PDFium.iOS" Version="158.0.8111" />
-    <PackageVersion Include="bblanchon.PDFium.Android" Version="160.0.8179" />
+    <PackageVersion Include="bblanchon.PDFium.Android" Version="160.0.8193" />
   </ItemGroup>
   <!-- ── Performance tests ────────────────────────────────────────────────── -->
   <ItemGroup Label="PerformanceTests">
@@ -65,8 +65,8 @@
   </ItemGroup>
   <!-- ── Test project ───────────────────────────────────────────────────────── -->
   <ItemGroup Label="Tests">
-    <PackageVersion Include="xunit.v3" Version="4.0.3" />
-    <PackageVersion Include="xunit.v3.assert" Version="4.0.3" />
+    <PackageVersion Include="xunit.v3" Version="4.0.4" />
+    <PackageVersion Include="xunit.v3.assert" Version="4.0.4" />
     <PackageVersion Include="Shouldly" Version="4.3.0" />
     <PackageVersion Include="Moq" Version="4.21.0" />
     <PackageVersion Include="Microsoft.Testing.Extensions.CodeCoverage" Version="18.12.0" />
