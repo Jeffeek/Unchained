@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Xml.Linq;
 using Unchained.Ooxml;
 using Unchained.Ooxml.Engine;
@@ -541,11 +542,11 @@ internal sealed class PresentationParser
             props.ContentStatus = root.Element(cp + "contentStatus")?.Value;
 
             var created = root.Element(dcterms + "created")?.Value;
-            if (created != null && DateTimeOffset.TryParse(created, out var dt))
+            if (created != null && DateTimeOffset.TryParse(created, CultureInfo.InvariantCulture, out var dt))
                 props.Created = dt;
 
             var modified = root.Element(dcterms + "modified")?.Value;
-            if (modified != null && DateTimeOffset.TryParse(modified, out var dtm))
+            if (modified != null && DateTimeOffset.TryParse(modified, CultureInfo.InvariantCulture, out var dtm))
                 props.Modified = dtm;
         }
         catch

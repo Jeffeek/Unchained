@@ -2,7 +2,7 @@
 
 MIT-licensed shared OOXML infrastructure for the Unchained document-processing suite. Provides the Open Packaging Conventions (OPC) container handling, DrawingML types, and EMU unit helpers used across the Office Open XML formats (PPTX today; DOCX and XLSX planned).
 
-**Targets:** `net8.0` · `net9.0` · `net10.0`
+**Targets:** `net11.0` · `net10.0`
 **License:** MIT
 
 ---

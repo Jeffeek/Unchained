@@ -275,7 +275,7 @@
         if (firstRender)
         {
             _selfRef = DotNetObjectReference.Create(this);
-            await Js.InvokeVoidAsync("unchainedStudio.attachGridScroll", _scrollHost, _selfRef);
+            await Js.TryInvokeVoidAsync("unchainedStudio.attachGridScroll", _scrollHost, _selfRef);
         }
 
         if (!_focusPending)

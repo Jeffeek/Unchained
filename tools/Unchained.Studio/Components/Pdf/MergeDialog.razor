@@ -75,13 +75,12 @@
     private bool _busy;
 
     private Task TriggerFilePicker() =>
-        JS.InvokeVoidAsync("unchainedStudio.clickElement", "merge-file-input").AsTask();
+        JS.TryInvokeVoidAsync("unchainedStudio.clickElement", "merge-file-input");
 
     private async Task OnFilesAdded(InputFileChangeEventArgs e)
     {
         _error = null;
         _busy = true;
-        StateHasChanged();
         try
         {
             foreach (var file in e.GetMultipleFiles(20))
@@ -105,7 +104,6 @@
         finally
         {
             _busy = false;
-            StateHasChanged();
         }
     }
 

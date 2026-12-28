@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using Unchained.Drawing.Primitives;
 using Unchained.Ooxml;
@@ -36,10 +37,12 @@ internal static class PptxToSvgWriter
 
         _ = options.Responsive
             ? sb.AppendLine(
+                CultureInfo.InvariantCulture,
                 $"<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" " +
                 $"viewBox=\"0 0 {w:F4} {h:F4}\">"
             )
             : sb.AppendLine(
+                CultureInfo.InvariantCulture,
                 $"<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" " +
                 $"width=\"{w:F4}pt\" height=\"{h:F4}pt\" viewBox=\"0 0 {w:F4} {h:F4}\">"
             );
@@ -76,10 +79,12 @@ internal static class PptxToSvgWriter
 
         _ = options.Responsive
             ? sb.AppendLine(
+                CultureInfo.InvariantCulture,
                 $"<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" " +
                 $"viewBox=\"0 0 {w:F4} {h:F4}\">"
             )
             : sb.AppendLine(
+                CultureInfo.InvariantCulture,
                 $"<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" " +
                 $"width=\"{w:F4}pt\" height=\"{h:F4}pt\" viewBox=\"0 0 {w:F4} {h:F4}\">"
             );
@@ -209,7 +214,7 @@ internal static class PptxToSvgWriter
             return;
 
         var color = ToSvgColor(fill.Solid.Color.Resolve(colorScheme));
-        _ = sb.AppendLine($"<rect x=\"0\" y=\"0\" width=\"{w:F4}\" height=\"{h:F4}\" fill=\"{color}\"/>");
+        _ = sb.AppendLine(CultureInfo.InvariantCulture, $"<rect x=\"0\" y=\"0\" width=\"{w:F4}\" height=\"{h:F4}\" fill=\"{color}\"/>");
     }
 
     // Resolves background fill walking slide → layout → master.
@@ -253,14 +258,14 @@ internal static class PptxToSvgWriter
         if (shape.Line.Fill is { Type: FillType.Solid, Solid: not null })
         {
             var lw = shape.Line.WidthPoints ?? 1.0;
-            strokeAttr = $"stroke=\"{ToSvgColor(shape.Line.Fill.Solid.Color.Resolve(colorScheme))}\" stroke-width=\"{lw:F2}\"";
+            strokeAttr = string.Create(CultureInfo.InvariantCulture, $"stroke=\"{ToSvgColor(shape.Line.Fill.Solid.Color.Resolve(colorScheme))}\" stroke-width=\"{lw:F2}\"");
         }
 
         var idAttr = options.AnnotateShapes ? $" data-shape-index=\"{index}\"" : string.Empty;
-        _ = sb.AppendLine($"<g transform=\"translate({x:F4},{y:F4})\"{idAttr}>");
+        _ = sb.AppendLine(CultureInfo.InvariantCulture, $"<g transform=\"translate({x:F4},{y:F4})\"{idAttr}>");
 
         // Shape background
-        _ = sb.AppendLine($"<rect x=\"0\" y=\"0\" width=\"{w:F4}\" height=\"{h:F4}\" {fillAttr} {strokeAttr}/>");
+        _ = sb.AppendLine(CultureInfo.InvariantCulture, $"<rect x=\"0\" y=\"0\" width=\"{w:F4}\" height=\"{h:F4}\" {fillAttr} {strokeAttr}/>");
 
         // Shape content
         switch (shape)
@@ -327,7 +332,7 @@ internal static class PptxToSvgWriter
                 _ => paddingPt
             };
 
-            _ = sb.Append($"<text x=\"{textX:F4}\" y=\"{cursorY:F4}\" text-anchor=\"{anchor}\">");
+            _ = sb.Append(CultureInfo.InvariantCulture, $"<text x=\"{textX:F4}\" y=\"{cursorY:F4}\" text-anchor=\"{anchor}\">");
 
             foreach (var run in para.Runs.Where(static run => !string.IsNullOrEmpty(run.Text)))
             {
@@ -341,6 +346,7 @@ internal static class PptxToSvgWriter
                 _ = usedEmbeddedFonts?.Add(fontFamily);
 
                 _ = sb.Append(
+                    CultureInfo.InvariantCulture,
                     $"<tspan font-size=\"{fs:F1}\" font-weight=\"{weight}\" " +
                     $"font-style=\"{style}\" font-family=\"{EscapeCssIdentifier(fontFamily)}\" " +
                     $"fill=\"{fill}\">" +
@@ -362,6 +368,7 @@ internal static class PptxToSvgWriter
     {
         var dataUri = ExportText.ToBase64DataUri(pic.Image!.Data, pic.Image.ContentType);
         _ = sb.AppendLine(
+            CultureInfo.InvariantCulture,
             $"<image x=\"0\" y=\"0\" width=\"{w:F4}\" height=\"{h:F4}\" " +
             $"preserveAspectRatio=\"none\" " +
             $"href=\"{dataUri}\"/>"
@@ -372,7 +379,7 @@ internal static class PptxToSvgWriter
     {
         var (a, r, g, b) = ColorMath.UnpackArgb(argb);
         return a < 255
-            ? $"rgba({r},{g},{b},{a / 255.0:F3})"
+            ? string.Create(CultureInfo.InvariantCulture, $"rgba({r},{g},{b},{a / 255.0:F3})")
             : $"#{r:X2}{g:X2}{b:X2}";
     }
 

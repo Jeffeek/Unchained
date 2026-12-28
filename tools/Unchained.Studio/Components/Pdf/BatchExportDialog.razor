@@ -283,7 +283,7 @@
     // ── File management ────────────────────────────────────────────────────────
 
     private async Task TriggerFilePicker() =>
-        await JS.InvokeVoidAsync("unchainedStudio.clickElement", "batch-file-input");
+        await JS.TryInvokeVoidAsync("unchainedStudio.clickElement", "batch-file-input");
 
     private void ClearFiles() => _files.Clear();
 
@@ -314,8 +314,6 @@
                 Snackbar.Add($"Could not read {file.Name}: {ex.Message}", Severity.Warning);
             }
         }
-
-        StateHasChanged();
     }
 
     // ── Export ─────────────────────────────────────────────────────────────────
@@ -331,8 +329,6 @@
         _cts = new CancellationTokenSource();
 
         foreach (var f in _files) f.Status = BatchStatus.Waiting;
-
-        StateHasChanged();
 
         // Collect all ZIP entries across all files
         var zipEntries = new List<(string Path, byte[] Data)>();
@@ -496,7 +492,6 @@
         _overallMessage = _cancelRequested
             ? "Export cancelled — partial ZIP downloaded."
             : $"Done — {_filesProcessed} file(s) exported.";
-        StateHasChanged();
 
         _cts.Dispose();
         _cts = null;

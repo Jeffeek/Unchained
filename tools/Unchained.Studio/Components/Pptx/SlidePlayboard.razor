@@ -219,7 +219,7 @@
             return;
 
         _selfRef ??= DotNetObjectReference.Create(this);
-        await JS.InvokeVoidAsync("unchainedStudio.attachShapePicker", _pickerHost, _selfRef);
+        await JS.TryInvokeVoidAsync("unchainedStudio.attachShapePicker", _pickerHost, _selfRef);
         _pickerAttached = true;
     }
 
@@ -418,8 +418,6 @@
             (SelectedShape.X, SelectedShape.Y) = (origin.OriginalX + dx, origin.OriginalY + dy);
         else if (State is { IsResizing: true, ActiveHandle: { } handle, DragOrigPos: { } pos, DragOrigSize: { } size })
             ApplyResize(handle.Kind, pos, size, dx, dy);
-
-        StateHasChanged();
     }
 
     private void OnPointerUp(PointerEventArgs e)
@@ -442,8 +440,6 @@
             RenderSlideSync();
             State.InvokeDirty();
         }
-
-        StateHasChanged();
     }
 
     // Adjusts position/size for the active handle, keeping each axis at a sensible minimum and
@@ -551,7 +547,6 @@
 
         Slide.Shapes.Remove(SelectedShape);
         State.ClearSelection();
-        StateHasChanged();
         State.InvokeDirty();
     }
 
@@ -596,11 +591,7 @@
         }
     }
 
-    private void OnShapeInserted(Shape shape)
-    {
-        State.OnShapeAdded(shape);
-        StateHasChanged();
-    }
+    private void OnShapeInserted(Shape shape) => State.OnShapeAdded(shape);
 
     private async void OpenPicturePicker()
     {

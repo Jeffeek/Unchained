@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using Unchained.Drawing.Primitives;
 using Unchained.Ooxml;
@@ -66,7 +67,7 @@ internal static class PptxToHtmlWriter
         _ = sb.AppendLine($"<title>{ExportText.EscapeHtml(slide.Name.Length > 0 ? slide.Name : "Slide")}</title>");
         _ = sb.AppendLine("<style>");
         _ = sb.AppendLine("*{box-sizing:border-box;margin:0;padding:0}");
-        _ = sb.AppendLine($".slide{{position:relative;width:{slideW:F2}px;height:{slideH:F2}px;overflow:hidden;background:white}}");
+        _ = sb.AppendLine(CultureInfo.InvariantCulture, $".slide{{position:relative;width:{slideW:F2}px;height:{slideH:F2}px;overflow:hidden;background:white}}");
         _ = sb.AppendLine(".shape{position:absolute;overflow:hidden}");
         _ = sb.AppendLine(".text-frame{width:100%;height:100%;padding:4px}");
         _ = sb.AppendLine(".para{margin:0;line-height:1.25}");
@@ -118,7 +119,7 @@ internal static class PptxToHtmlWriter
             return;
 
         var color = ToCssColor(fill.Solid.Color.Resolve(colorScheme));
-        _ = sb.AppendLine($"<div style=\"position:absolute;left:0;top:0;width:{w:F2}px;height:{h:F2}px;background:{color}\"></div>");
+        _ = sb.AppendLine(CultureInfo.InvariantCulture, $"<div style=\"position:absolute;left:0;top:0;width:{w:F2}px;height:{h:F2}px;background:{color}\"></div>");
     }
 
     // Resolves background fill walking slide → layout → master.
@@ -144,7 +145,7 @@ internal static class PptxToHtmlWriter
         var w = shape.Width.Value * EmuToPx;
         var h = shape.Height.Value * EmuToPx;
 
-        var style = new StringBuilder($"left:{x:F2}px;top:{y:F2}px;width:{w:F2}px;height:{h:F2}px;");
+        var style = new StringBuilder(string.Create(CultureInfo.InvariantCulture, $"left:{x:F2}px;top:{y:F2}px;width:{w:F2}px;height:{h:F2}px;"));
 
         _ = shape.Fill is { Type: FillType.Solid, Solid: not null }
             ? style.Append($"background:{ToCssColor(shape.Fill.Solid.Color.Resolve(colorScheme))};")
@@ -160,7 +161,7 @@ internal static class PptxToHtmlWriter
         if (shape.Line.Fill is { Type: FillType.Solid, Solid: not null })
         {
             var lw = shape.Line.WidthPoints ?? 1.0;
-            _ = style.Append($"border:{lw:F1}px solid {ToCssColor(shape.Line.Fill.Solid.Color.Resolve(colorScheme))};");
+            _ = style.Append(CultureInfo.InvariantCulture, $"border:{lw:F1}px solid {ToCssColor(shape.Line.Fill.Solid.Color.Resolve(colorScheme))};");
         }
 
         _ = sb.AppendLine($"<div class=\"shape\" style=\"{style}\">");
@@ -203,7 +204,7 @@ internal static class PptxToHtmlWriter
             foreach (var run in para.Runs.Where(static run => !string.IsNullOrEmpty(run.Text)))
             {
                 var fs = run.Format.FontSizePoints ?? TextConstants.DefaultFontSizePt;
-                _ = runStyle.Append($"font-size:{fs:F1}pt;");
+                _ = runStyle.Append(CultureInfo.InvariantCulture, $"font-size:{fs:F1}pt;");
                 if (run.Format.Bold.Value == true)
                     _ = runStyle.Append("font-weight:bold;");
                 if (run.Format.Italic.Value == true)
@@ -254,7 +255,7 @@ internal static class PptxToHtmlWriter
     {
         var (a, r, g, b) = ColorMath.UnpackArgb(argb);
         return a < 255
-            ? $"rgba({r},{g},{b},{a / 255.0:F3})"
+            ? string.Create(CultureInfo.InvariantCulture, $"rgba({r},{g},{b},{a / 255.0:F3})")
             : $"rgb({r},{g},{b})";
     }
 }

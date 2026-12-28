@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Globalization;
 using System.Text;
 using Unchained.Drawing.Primitives;
 using Unchained.Drawing.Primitives.Fonts;
@@ -126,7 +127,7 @@ internal static class PptxToPdfWriter
                 // Write page object
                 StartObj(pageNums[i]);
                 WriteLn($"<< /Type /Page /Parent {pagesNum} 0 R");
-                WriteLn($"   /MediaBox [0 0 {widthPt:F4} {heightPt:F4}]");
+                WriteLn(string.Create(CultureInfo.InvariantCulture, $"   /MediaBox [0 0 {widthPt:F4} {heightPt:F4}]"));
                 WriteLn($"   /Contents {contentNums[i]} 0 R");
 
                 // Font resources: all embedded fonts + fallback.
@@ -349,7 +350,7 @@ internal static class PptxToPdfWriter
             // White background
             AppendLine(sb, "q");
             AppendLine(sb, "1 1 1 rg");
-            AppendLine(sb, $"0 0 {pageWidth:F4} {pageHeight:F4} re f");
+            AppendLine(sb, string.Create(CultureInfo.InvariantCulture, $"0 0 {pageWidth:F4} {pageHeight:F4} re f"));
             AppendLine(sb, "Q");
 
             // Slide background fill
@@ -432,8 +433,8 @@ internal static class PptxToPdfWriter
 
             var (r, g, b) = ToRgbF(fill.Solid.Color.Resolve(colorScheme));
             AppendLine(sb, "q");
-            AppendLine(sb, $"{r:F4} {g:F4} {b:F4} rg");
-            AppendLine(sb, $"0 0 {pageWidth:F4} {pageHeight:F4} re f");
+            AppendLine(sb, string.Create(CultureInfo.InvariantCulture, $"{r:F4} {g:F4} {b:F4} rg"));
+            AppendLine(sb, string.Create(CultureInfo.InvariantCulture, $"0 0 {pageWidth:F4} {pageHeight:F4} re f"));
             AppendLine(sb, "Q");
         }
 
@@ -459,8 +460,8 @@ internal static class PptxToPdfWriter
             if (fillColor.HasValue)
             {
                 var (r, g, b) = fillColor.Value;
-                AppendLine(sb, $"{r:F4} {g:F4} {b:F4} rg");
-                AppendLine(sb, $"{x:F4} {pdfY:F4} {w:F4} {h:F4} re f");
+                AppendLine(sb, string.Create(CultureInfo.InvariantCulture, $"{r:F4} {g:F4} {b:F4} rg"));
+                AppendLine(sb, string.Create(CultureInfo.InvariantCulture, $"{x:F4} {pdfY:F4} {w:F4} {h:F4} re f"));
             }
 
             // Stroke
@@ -468,9 +469,9 @@ internal static class PptxToPdfWriter
             {
                 var (r, g, b) = ToRgbF(shape.Line.Fill.Solid.Color.Resolve(colorScheme));
                 var lw = shape.Line.WidthPoints ?? 0.75;
-                AppendLine(sb, $"{r:F4} {g:F4} {b:F4} RG");
-                AppendLine(sb, $"{lw:F4} w");
-                AppendLine(sb, $"{x:F4} {pdfY:F4} {w:F4} {h:F4} re S");
+                AppendLine(sb, string.Create(CultureInfo.InvariantCulture, $"{r:F4} {g:F4} {b:F4} RG"));
+                AppendLine(sb, string.Create(CultureInfo.InvariantCulture, $"{lw:F4} w"));
+                AppendLine(sb, string.Create(CultureInfo.InvariantCulture, $"{x:F4} {pdfY:F4} {w:F4} {h:F4} re S"));
             }
 
             AppendLine(sb, "Q");
@@ -550,13 +551,13 @@ internal static class PptxToPdfWriter
                     if (cell.Fill is { Type: FillType.Solid, Solid: not null })
                     {
                         var (fr, fg, fb) = ToRgbF(cell.Fill.Solid.Color.Resolve(colorScheme));
-                        AppendLine(sb, $"{fr:F4} {fg:F4} {fb:F4} rg");
-                        AppendLine(sb, $"{cx:F4} {pdfCy:F4} {cw:F4} {ch:F4} re f");
+                        AppendLine(sb, string.Create(CultureInfo.InvariantCulture, $"{fr:F4} {fg:F4} {fb:F4} rg"));
+                        AppendLine(sb, string.Create(CultureInfo.InvariantCulture, $"{cx:F4} {pdfCy:F4} {cw:F4} {ch:F4} re f"));
                     }
 
                     // Cell border
                     AppendLine(sb, "0.78 0.78 0.78 RG 0.5 w");
-                    AppendLine(sb, $"{cx:F4} {pdfCy:F4} {cw:F4} {ch:F4} re S");
+                    AppendLine(sb, string.Create(CultureInfo.InvariantCulture, $"{cx:F4} {pdfCy:F4} {cw:F4} {ch:F4} re S"));
                     AppendLine(sb, "Q");
 
                     WriteTextFrame(
@@ -602,7 +603,7 @@ internal static class PptxToPdfWriter
                 return;
 
             AppendLine(sb, "q");
-            AppendLine(sb, $"{w:F4} 0 0 {h:F4} {x:F4} {pdfY:F4} cm");
+            AppendLine(sb, string.Create(CultureInfo.InvariantCulture, $"{w:F4} 0 0 {h:F4} {x:F4} {pdfY:F4} cm"));
             AppendLine(sb, $"/{name} Do");
             AppendLine(sb, "Q");
         }
@@ -663,8 +664,8 @@ internal static class PptxToPdfWriter
                 var initPdfFont = firstRun is not null
                     ? ResolvePdfFontRef(firstRun.Format, fontObjNums, fontKeys)
                     : "/Fhv";
-                AppendLine(sb, $"{initPdfFont} {fontSize:F4} Tf");
-                AppendLine(sb, $"{dr:F4} {dg:F4} {db:F4} rg");
+                AppendLine(sb, string.Create(CultureInfo.InvariantCulture, $"{initPdfFont} {fontSize:F4} Tf"));
+                AppendLine(sb, string.Create(CultureInfo.InvariantCulture, $"{dr:F4} {dg:F4} {db:F4} rg"));
 
                 var textX = shapeX + marginPt;
                 var textSet = false;
@@ -681,14 +682,14 @@ internal static class PptxToPdfWriter
 
                     if (!textSet)
                     {
-                        AppendLine(sb, $"{textX:F4} {pdfBaselineY:F4} Td");
+                        AppendLine(sb, string.Create(CultureInfo.InvariantCulture, $"{textX:F4} {pdfBaselineY:F4} Td"));
                         textSet = true;
                     }
 
                     // Switch font if needed.
                     if (runFontRef != currentFontRef || Math.Abs(runFontSize - fontSize) > 0.1)
                     {
-                        AppendLine(sb, $"{runFontRef} {runFontSize:F4} Tf");
+                        AppendLine(sb, string.Create(CultureInfo.InvariantCulture, $"{runFontRef} {runFontSize:F4} Tf"));
                         currentFontRef = runFontRef;
                     }
 
@@ -696,7 +697,7 @@ internal static class PptxToPdfWriter
                     if (run.Format.Fill?.Solid != null)
                     {
                         var (r, g, b) = ToRgbF(run.Format.Fill.Solid.Color.Resolve(colorScheme));
-                        AppendLine(sb, $"{r:F4} {g:F4} {b:F4} rg");
+                        AppendLine(sb, string.Create(CultureInfo.InvariantCulture, $"{r:F4} {g:F4} {b:F4} rg"));
                     }
 
                     AppendLine(sb, $"({EscapePdfString(run.Text)}) Tj");

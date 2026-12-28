@@ -88,9 +88,8 @@
 
     private async Task CopyJson()
     {
-        await Js.InvokeVoidAsync("unchainedStudio.copyToClipboard", _json);
+        await Js.TryInvokeVoidAsync("unchainedStudio.copyToClipboard", _json);
         _copyFeedback = "Copied!";
-        StateHasChanged();
     }
 
     private void Cancel() => MudDialog.Cancel();

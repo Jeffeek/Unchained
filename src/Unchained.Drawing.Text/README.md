@@ -2,7 +2,7 @@
 
 MIT-licensed text rendering layer for the Unchained document-processing suite. Wraps [FreeType2](https://freetype.org) for glyph rasterization and [HarfBuzz](https://harfbuzz.github.io) for complex-script shaping, giving the PDF and PPTX rendering packages a shared, high-quality text pipeline.
 
-**Targets:** `net8.0` · `net9.0` · `net10.0`
+**Targets:** `net11.0` · `net10.0`
 **License:** MIT (package) / FTL (FreeType2) / MIT (HarfBuzz)
 
 ---

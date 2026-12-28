@@ -33,7 +33,9 @@ public sealed class ThemeServiceTests
         }
 
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) =>
+#pragma warning disable BL0016
             InvokeAsync<TValue>(identifier, args);
+#pragma warning restore BL0016
     }
 
     [Fact]

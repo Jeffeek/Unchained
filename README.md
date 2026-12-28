@@ -124,7 +124,7 @@ Output files are written to an `output/` directory next to each sample executabl
 
 ## Platform support
 
-All packages target `net8.0` · `net9.0` · `net10.0` and run on:
+All packages target `net11.0` · `net10.0` and run on:
 
 | Platform | Core | Rendering |
 |---|---|---|

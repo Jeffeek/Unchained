@@ -2,7 +2,7 @@
 
 MIT-licensed, pure-managed 2D graphics layer for the Unchained document-processing suite. Provides the rasterization primitives — raster buffers, path filling and stroking, image decoding (JPEG, JBIG2, JPEG 2000), color math, and 2D matrix transforms — shared by the PDF and PPTX rendering packages.
 
-**Targets:** `net8.0` · `net9.0` · `net10.0`
+**Targets:** `net11.0` · `net10.0`
 **License:** MIT
 
 ---

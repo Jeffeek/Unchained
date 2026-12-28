@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using Unchained.Ooxml;
 using Unchained.Pptx.Engine;
@@ -77,6 +78,7 @@ internal static class PptxToHtmlPlayerWriter
         _ = sb.AppendLine("#deck{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}");
         _ = sb.AppendLine(".slide-page{position:absolute}");
         _ = sb.AppendLine(
+            CultureInfo.InvariantCulture,
             $".slide{{position:relative;width:{slideW:F2}px;height:{slideH:F2}px;overflow:hidden;background:white;transform-origin:center center}}"
         );
         _ = sb.AppendLine(".shape{position:absolute;overflow:hidden}");

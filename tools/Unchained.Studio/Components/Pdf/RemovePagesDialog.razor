@@ -50,14 +50,12 @@
         var pages = PageRangeParser.Parse(_rangeText, PageCount, out _error);
         if (pages is null)
         {
-            StateHasChanged();
             return;
         }
 
         if (pages.Count >= PageCount)
         {
             _error = "Cannot remove every page — at least one must remain.";
-            StateHasChanged();
             return;
         }
 

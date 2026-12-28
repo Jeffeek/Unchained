@@ -21,7 +21,7 @@ cd Unchained
 pwsh scripts/Build/Build.ps1          # clean → restore → build → test
 ```
 
-Requires .NET 9 SDK or later. All three target frameworks (`net8.0`, `net9.0`, `net10.0`) are tested automatically.
+Requires .NET 11 SDK or later. Both target frameworks (`net11.0`, `net10.0`) are tested automatically.
 
 ## Adding new features
 

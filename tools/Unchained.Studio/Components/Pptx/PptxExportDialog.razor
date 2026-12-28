@@ -126,7 +126,6 @@
     {
         _phase = Phase.Running;
         _message = "Exporting…";
-        StateHasChanged();
 
         try
         {
@@ -166,8 +165,6 @@
             _message = $"Export failed: {ex.Message}";
             Snackbar.Add(_message, Severity.Error);
         }
-
-        StateHasChanged();
     }
 
     private async Task ExportPdf()

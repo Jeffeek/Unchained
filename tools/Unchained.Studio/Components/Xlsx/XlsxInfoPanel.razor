@@ -1,3 +1,4 @@
+@using System.Globalization
 @using Unchained.Xlsx.Engine
 @using Unchained.Xlsx.Models.Sheets
 <MudPaper Class="pptx-info-panel pa-3" Elevation="0" Style="border:1px solid var(--mud-palette-divider);">
@@ -73,8 +74,8 @@
         var p = Document.Properties;
         if (!string.IsNullOrEmpty(p.Title)) _props.Add(("Title", p.Title!));
         if (!string.IsNullOrEmpty(p.Author)) _props.Add(("Author", p.Author!));
-        if (p.Created is { } created) _props.Add(("Created", created.LocalDateTime.ToString("g")));
-        if (p.Modified is { } modified) _props.Add(("Modified", modified.LocalDateTime.ToString("g")));
+        if (p.Created is { } created) _props.Add(("Created", created.LocalDateTime.ToString("g", CultureInfo.InvariantCulture)));
+        if (p.Modified is { } modified) _props.Add(("Modified", modified.LocalDateTime.ToString("g", CultureInfo.InvariantCulture)));
     }
 
 }

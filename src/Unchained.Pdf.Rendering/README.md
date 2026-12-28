@@ -2,7 +2,7 @@
 
 PDF page rasterization for .NET — render any PDF page to a PNG image with hardware-accurate font shaping. Supports all platforms out of the box.
 
-**Targets:** `net8.0` · `net9.0` · `net10.0`  
+**Targets:** `net11.0` · `net10.0`  
 **License:** MIT
 
 ---

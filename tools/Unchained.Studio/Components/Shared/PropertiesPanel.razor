@@ -78,7 +78,6 @@
         _ => string.Empty
     };
 
-    private async Task CopyToClipboard(string text) =>
-        await JS.InvokeVoidAsync("unchainedStudio.copyToClipboard", text);
-
+    private Task CopyToClipboard(string text) =>
+        JS.TryInvokeVoidAsync("unchainedStudio.copyToClipboard", text);
 }

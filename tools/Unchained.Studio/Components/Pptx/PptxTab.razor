@@ -433,7 +433,6 @@
             return;
 
         Session.Pptx.CurrentSlide = Math.Clamp(slideNumber, 1, Session.Pptx.Document.Slides.Count);
-        StateHasChanged();
     }
 
     private void GoToSlide(int slideNumber) => NavigateToSlide(slideNumber);

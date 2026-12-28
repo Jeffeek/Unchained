@@ -16,7 +16,7 @@ inputs:
 
 outputs:
   dotnet-version:
-    description: 'The installed .NET SDK version (e.g. 9.0.301)'
+    description: 'The installed .NET SDK version (e.g. 11.0.100)'
     value: ${{ steps.setup-dotnet.outputs.dotnet-version }}
 
 runs:
@@ -28,6 +28,7 @@ runs:
       with:
         dotnet-version: |
           10.0.x
+          11.0.x
 
     - name: Cache NuGet packages
       if: ${{ inputs.restore == 'true' }}

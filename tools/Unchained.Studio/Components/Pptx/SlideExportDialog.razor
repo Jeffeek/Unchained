@@ -141,7 +141,6 @@
         _total = indices.Count;
         _errors = 0;
         _cancel = false;
-        StateHasChanged();
 
         var height = _width * 9 / 16;
         var prefix = _includeReferenceSlot ? "unchained/" : string.Empty;
@@ -190,7 +189,6 @@
 
         _phase = Phase.Done;
         _message = _cancel ? "Cancelled — partial ZIP downloaded." : $"Done — {_done} slide(s) exported.";
-        StateHasChanged();
     }
 
     private void RequestCancel() => _cancel = true;

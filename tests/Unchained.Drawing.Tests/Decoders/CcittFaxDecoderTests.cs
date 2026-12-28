@@ -219,8 +219,9 @@ public sealed class CcittFaxDecoderTests
     {
         // Decode single row (height=1)
         // ReSharper disable once RedundantArgumentDefaultValue
-        // ReSharper disable once BadListLineBreaks
+        // ReSharper disable BadListLineBreaks
         var decoded = CcittFaxDecoder.Decode(EncodedG31DWhite, 0, 16, 1, false, false, false).ToArray();
+        // ReSharper restore BadListLineBreaks
         decoded.Length.ShouldBeGreaterThanOrEqualTo(2);
     }
 

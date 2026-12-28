@@ -14,10 +14,10 @@ namespace Unchained.Pdf.Rendering.Proprietary.Rendering;
 /// <remarks>
 ///     The renderer is a state machine centred on a single mutable <see cref="GraphicsState" />
 ///     (<see cref="_gs" />) that is threaded through every operator, so its responsibilities
-///     cannot be cleanly separated into independent injected collaborators. Instead the
+///     cannot be cleanly separated into independent injected collaborators. Instead, the
 ///     implementation is split across cohesive <c>partial</c> files that share that state:
 ///     <list type="bullet">
-///         <item><c>PageRenderer.cs</c> — operator dispatch, graphics-state stack, colour state and coordinate helpers.</item>
+///         <item><c>PageRenderer.cs</c> — operator dispatch, graphics-state stack, color state and coordinate helpers.</item>
 ///         <item>
 ///             <c>PageRenderer.Text.cs</c> — text-showing pipeline (HarfBuzz shaping, direct, composite and Type3
 ///             glyphs).
@@ -166,7 +166,7 @@ internal sealed partial class PageRenderer(
                 break;
             }
 
-            // ── Colour — colour-space selection (cs/CS) and setting (sc/SC/scn/SCN) ──
+            // ── Color — color-space selection (cs/CS) and setting (sc/SC/scn/SCN) ──
             // We only handle DeviceGray/DeviceRGB/DeviceCMYK here; others are ignored.
             // The operators still need to be consumed so the graphics state stays in sync.
             case "cs" when op.Operands.Count >= 1:
@@ -259,7 +259,7 @@ internal sealed partial class PageRenderer(
                 {
                     _gs.FillIsPattern = isPattern;
                     // If the named pattern is a known axial/radial shading or tiling pattern,
-                    // remember it so DrawFill renders it rather than the grey approximation.
+                    // remember it so DrawFill renders it rather than the gray approximation.
                     var patName = op.Operands.OfType<PdfName>().LastOrDefault()?.Value;
                     _gs.FillShadingName = patName is not null && shadings is not null && shadings.ContainsKey(patName)
                         ? patName
@@ -574,8 +574,8 @@ internal sealed partial class PageRenderer(
 
     private static double Num(ContentOperator op, int i) => op.Operands[i].ReadIntOrReal();
 
-    // Maps a PDF colour component in [0,1] to an 8-bit channel value. Truncates (matches the
-    // historic renderer behaviour) rather than rounding — do not change without re-baselining
+    // Maps a PDF color component in [0,1] to an 8-bit channel value. Truncates (matches the
+    // historic renderer behavior) rather than rounding — do not change without re-baselining
     // the pixel-agreement tests.
     private static byte ToByteColor(double value) =>
         (byte)Math.Clamp((int)(value * RenderingConstants.ByteMax), 0, RenderingConstants.ByteMax);
@@ -589,8 +589,8 @@ internal sealed partial class PageRenderer(
     ) =>
         ColorMath.CmykToRgb(c, m, y, k);
 
-    // Seeds the initial fill colour — used when rendering an uncoloured (PaintType 2)
-    // tiling pattern cell, which paints in the parent's current fill colour.
+    // Seeds the initial fill color — used when rendering an uncolored (PaintType 2)
+    // tiling pattern cell, which paints in the parent's current fill color.
     internal void SetInitialFillColor(byte r, byte g, byte b)
     {
         _gs.FillR = r;

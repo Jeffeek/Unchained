@@ -72,7 +72,6 @@
                     !int.TryParse(parts[1].Trim(), out end))
                 {
                     _error = $"Invalid range: \"{token}\"";
-                    StateHasChanged();
                     return;
                 }
             }
@@ -81,7 +80,6 @@
                 if (!int.TryParse(token, out start))
                 {
                     _error = $"Invalid page number: \"{token}\"";
-                    StateHasChanged();
                     return;
                 }
 
@@ -91,7 +89,6 @@
             if (start < 1 || end > PageCount || start > end)
             {
                 _error = $"Range {start}-{end} is out of bounds (1-{PageCount}).";
-                StateHasChanged();
                 return;
             }
 
@@ -101,7 +98,6 @@
         if (ranges.Count == 0)
         {
             _error = "Enter at least one range.";
-            StateHasChanged();
             return;
         }
 

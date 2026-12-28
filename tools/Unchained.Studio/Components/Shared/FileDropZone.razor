@@ -51,11 +51,11 @@
     {
         _isDragging = false;
         // JS interop needed for DataTransfer files — trigger the file input instead
-        await JS.InvokeVoidAsync("unchainedStudio.clickElement", _inputId);
+        await JS.TryInvokeVoidAsync("unchainedStudio.clickElement", _inputId);
     }
 
     private async Task OpenFilePicker() =>
-        await JS.InvokeVoidAsync("unchainedStudio.clickElement", _inputId);
+        await JS.TryInvokeVoidAsync("unchainedStudio.clickElement", _inputId);
 
     private async Task OnFileSelected(InputFileChangeEventArgs e)
     {

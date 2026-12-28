@@ -180,6 +180,22 @@ public sealed class CommentsTests : PptxTestBase
     }
 
     [Fact]
+    public async Task RoundTrip_CommentCreatedAtWithOffset_KeepsSameInstant()
+    {
+        var doc = PptxFixtures.WithSlides(1);
+        var author = doc.CommentAuthors.Add("Alice");
+        var createdAt = new DateTimeOffset(2024, 1, 2, 3, 4, 5, TimeSpan.FromHours(5));
+        doc.Slides[0].AddComment("Note", new SlidePosition(Emu.Zero, Emu.Zero), author, createdAt);
+
+        using var ms = new MemoryStream();
+        await Processor.SaveAsync(doc, ms, cancellationToken: TestContext.Current.CancellationToken);
+        var reloaded = await Processor.LoadAsync(ms.ToArray(), cancellationToken: TestContext.Current.CancellationToken);
+
+        // DateTimeOffset equality compares instants.
+        reloaded.Slides[0].GetComments()[0].CreatedAt.ShouldBe(createdAt);
+    }
+
+    [Fact]
     public async Task RoundTrip_MultipleComments_AllPreserved()
     {
         var doc = PptxFixtures.WithSlides(1);

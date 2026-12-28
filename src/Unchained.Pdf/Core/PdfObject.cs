@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Text;
 
 namespace Unchained.Pdf.Core;
@@ -68,7 +69,7 @@ public sealed class PdfReal(double value) : PdfObject
     public double Value { get; } = value;
 
     /// <inheritdoc />
-    public override string ToString() => Value.ToString("G");
+    public override string ToString() => Value.ToString("G", CultureInfo.InvariantCulture);
 }
 
 /// <summary>

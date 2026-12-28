@@ -77,7 +77,6 @@
         if (string.IsNullOrEmpty(_find)) return;
 
         _busy = true;
-        StateHasChanged();
         try
         {
             var comparison = _matchCase ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
@@ -96,7 +95,6 @@
         finally
         {
             _busy = false;
-            StateHasChanged();
         }
     }
 

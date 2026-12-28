@@ -1,5 +1,6 @@
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Unchained.Pdf.Engine;
 using Unchained.Pptx.Engine;
 using Unchained.Studio.Components.Pdf;
@@ -27,7 +28,7 @@ public sealed class PdfTabTests : MudTestContext
     {
         Services.AddSingleton(session);
         Services.AddSingleton(renderer);
-        Services.AddSingleton(new FileExportService(JSInterop.JSRuntime));
+        Services.AddSingleton(new FileExportService(JSInterop.JSRuntime, NullLogger<FileExportService>.Instance));
         Services.AddSingleton<IUserFeedback>(new FakeUserFeedback());
         Services.AddSingleton<IStudioDialogs>(new FakeStudioDialogs());
     }

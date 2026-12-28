@@ -2,7 +2,7 @@
 
 MIT-licensed, pure-managed primitive types for the Unchained document-processing suite — color and geometry value types shared across the drawing, PDF, and OOXML layers. No native dependencies, no managed dependencies.
 
-**Targets:** `net8.0` · `net9.0` · `net10.0`
+**Targets:** `net11.0` · `net10.0`
 **License:** MIT
 
 ---

@@ -94,7 +94,7 @@ Bundled fonts: DejaVu (Bitstream Vera / SIL OFL) · NotoSans-Regular (SIL OFL)
 
 ## Targets
 
-`net8.0` · `net9.0` · `net10.0`
+`net11.0` · `net10.0`
 
 ## License
 

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using Unchained.Ooxml;
 using Unchained.Ooxml.Charts;
@@ -54,9 +55,9 @@ public static class PptxPropertyAdapter
                 Header = "Dates",
                 Entries =
                 [
-                    Entry("Created", props.Created?.ToString("yyyy-MM-dd HH:mm:ss zzz") ?? "(absent)", PropertyValueKind.Date),
-                    Entry("Modified", props.Modified?.ToString("yyyy-MM-dd HH:mm:ss zzz") ?? "(absent)", PropertyValueKind.Date),
-                    Entry("Last printed", props.LastPrinted?.ToString("yyyy-MM-dd HH:mm:ss zzz") ?? "(absent)", PropertyValueKind.Date)
+                    Entry("Created", props.Created?.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture) ?? "(absent)", PropertyValueKind.Date),
+                    Entry("Modified", props.Modified?.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture) ?? "(absent)", PropertyValueKind.Date),
+                    Entry("Last printed", props.LastPrinted?.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture) ?? "(absent)", PropertyValueKind.Date)
                 ]
             },
             new PropertyGroup

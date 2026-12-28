@@ -81,7 +81,7 @@
     protected override void OnInitialized() => _anchorCell = InitialAnchor;
 
     private Task TriggerFilePicker() =>
-        JS.InvokeVoidAsync("unchainedStudio.clickElement", "insert-image-file-input").AsTask();
+        JS.TryInvokeVoidAsync("unchainedStudio.clickElement", "insert-image-file-input");
 
     private async Task OnFilePicked(InputFileChangeEventArgs e)
     {

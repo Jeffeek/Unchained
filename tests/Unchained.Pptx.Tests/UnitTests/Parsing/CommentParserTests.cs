@@ -63,6 +63,22 @@ public sealed class CommentParserTests
     }
 
     [Fact]
+    public void Parse_TimestampWithoutOffset_IsReadAsUtc()
+    {
+        var (slide, authors) = Fixture();
+        var root = new XElement(
+            Pml + "cmLst",
+            Comment("0", "1", false, "2024-01-02T03:04:05", false)
+        );
+
+        CommentParser.Parse(root, slide, authors);
+
+        var createdAt = slide.GetComments().ShouldHaveSingleItem().CreatedAt;
+        createdAt.Offset.ShouldBe(TimeSpan.Zero);
+        createdAt.DateTime.ShouldBe(new DateTime(2024, 1, 2, 3, 4, 5));
+    }
+
+    [Fact]
     public void Parse_MinimalComment_NoPositionNoTimestampNoText()
     {
         var (slide, authors) = Fixture();

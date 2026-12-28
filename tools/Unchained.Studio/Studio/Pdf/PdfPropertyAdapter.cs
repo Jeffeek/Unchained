@@ -1,3 +1,4 @@
+using System.Globalization;
 using Unchained.Pdf.Abstractions;
 using Unchained.Pdf.Models;
 using Unchained.Studio.Models;
@@ -79,8 +80,8 @@ public static class PdfPropertyAdapter
                         Entry("Keywords", m.Keywords ?? "(absent)", PropertyValueKind.Text, m.Keywords),
                         Entry("Creator", m.Creator ?? "(absent)", PropertyValueKind.Text),
                         Entry("Producer", m.Producer ?? "(absent)", PropertyValueKind.Text),
-                        Entry("Created", m.CreationDate?.ToString("yyyy-MM-dd HH:mm:ss zzz") ?? "(absent)", PropertyValueKind.Date),
-                        Entry("Modified", m.ModificationDate?.ToString("yyyy-MM-dd HH:mm:ss zzz") ?? "(absent)", PropertyValueKind.Date)
+                        Entry("Created", m.CreationDate?.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture) ?? "(absent)", PropertyValueKind.Date),
+                        Entry("Modified", m.ModificationDate?.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture) ?? "(absent)", PropertyValueKind.Date)
                     ]
                 }
             ]

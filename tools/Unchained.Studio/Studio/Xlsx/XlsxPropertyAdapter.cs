@@ -1,3 +1,4 @@
+using System.Globalization;
 using Unchained.Ooxml.Properties;
 using Unchained.Studio.Models;
 using Unchained.Xlsx.Cell;
@@ -48,8 +49,8 @@ public static class XlsxPropertyAdapter
                 Header = "Dates",
                 Entries =
                 [
-                    Entry("Created", props.Created?.ToString("yyyy-MM-dd HH:mm:ss zzz") ?? "(absent)", PropertyValueKind.Date),
-                    Entry("Modified", props.Modified?.ToString("yyyy-MM-dd HH:mm:ss zzz") ?? "(absent)", PropertyValueKind.Date)
+                    Entry("Created", props.Created?.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture) ?? "(absent)", PropertyValueKind.Date),
+                    Entry("Modified", props.Modified?.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture) ?? "(absent)", PropertyValueKind.Date)
                 ]
             },
             new PropertyGroup

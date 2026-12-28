@@ -83,7 +83,7 @@
     private const long MaxBytes = 16L * 1024 * 1024;
 
     private Task TriggerFilePicker() =>
-        JS.InvokeVoidAsync("unchainedStudio.clickElement", "picture-insert-file-input").AsTask();
+        JS.TryInvokeVoidAsync("unchainedStudio.clickElement", "picture-insert-file-input");
 
     private async Task OnFilePicked(InputFileChangeEventArgs e)
     {

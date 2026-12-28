@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Xml.Linq;
 using Unchained.Ooxml.Charts;
 using Unchained.Pptx.Comments;
@@ -14,7 +15,7 @@ internal static class CommentWriter
     /// <summary>
     ///     Generates the comment part XML for a slide's comment list.
     /// </summary>
-    public static XDocument Write(IReadOnlyList<Comment> comments)
+    public static XDocument Write(IEnumerable<Comment> comments)
     {
         var pml = PmlNames.Pml;
         var root = new XElement(
@@ -27,7 +28,7 @@ internal static class CommentWriter
             var cm = new XElement(
                 pml + "cm",
                 new XAttribute("authorId", comment.Author.Id),
-                new XAttribute("dt", comment.CreatedAt.ToString("yyyy-MM-ddTHH:mm:ss.fffZ")),
+                new XAttribute("dt", comment.CreatedAt.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture)),
                 new XAttribute(CmlNames.AttributeIndex, comment.Index)
             );
 

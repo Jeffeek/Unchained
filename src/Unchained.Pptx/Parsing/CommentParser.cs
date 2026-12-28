@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Xml.Linq;
 using Unchained.Ooxml;
 using Unchained.Ooxml.Charts;
@@ -46,7 +47,7 @@ internal static class CommentParser
 
             // Timestamp
             var dtRaw = cm.GetAttr("dt");
-            var createdAt = DateTimeOffset.TryParse(dtRaw, out var dt) ? dt : DateTimeOffset.UtcNow;
+            var createdAt = DateTimeOffset.TryParse(dtRaw, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var dt) ? dt : DateTimeOffset.UtcNow;
 
             // Text
             var text = cm.Element(pml + "text")?.Value ?? string.Empty;

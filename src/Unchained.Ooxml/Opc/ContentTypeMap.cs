@@ -88,7 +88,7 @@ internal sealed class ContentTypeMap
         var ns = XNamespace.Get("http://schemas.openxmlformats.org/package/2006/content-types");
         var root = new XElement(ns + "Types");
 
-        foreach (var (extension, contentType) in _extensionDefaults.OrderBy(static kv => kv.Key))
+        foreach (var (extension, contentType) in _extensionDefaults.OrderBy(static kv => kv.Key, StringComparer.Ordinal))
         {
             root.Add(
                 new XElement(
@@ -99,7 +99,7 @@ internal sealed class ContentTypeMap
             );
         }
 
-        foreach (var (partName, contentType) in _partOverrides.OrderBy(static kv => kv.Key))
+        foreach (var (partName, contentType) in _partOverrides.OrderBy(static kv => kv.Key, StringComparer.Ordinal))
         {
             root.Add(
                 new XElement(

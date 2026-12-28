@@ -13,7 +13,7 @@ namespace Unchained.PerformanceTests.Benchmarks;
 /// </summary>
 /// <remarks>
 ///     Run with:
-///     dotnet run -c Release --framework net9.0 -- --filter "*Comparison*"
+///     dotnet run -c Release --framework net11.0 -- --filter "*Comparison*"
 ///     PdfPig (https://github.com/UglyToad/PdfPig, MIT) is the closest MIT alternative
 ///     to Unchained: pure-managed .NET, targets the same ISO 32000 parsing + text-extraction use cases.
 /// </remarks>

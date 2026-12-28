@@ -17,7 +17,7 @@ dotnet run --project samples/Unchained.Pdf.Samples -- tables
 ```
 
 Output files are written to an `output/` directory next to the built executable
-(`bin/Debug/net9.0/output`).
+(`bin/Debug/net11.0/output`).
 
 ## Demos
 

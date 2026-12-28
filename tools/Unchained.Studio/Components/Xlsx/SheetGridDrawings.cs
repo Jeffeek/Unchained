@@ -71,16 +71,10 @@ public sealed partial class SheetGrid
     {
         // Column/row header resize takes priority (handled in the resize partial).
         if (TryApplyAxisResize(e))
-        {
-            StateHasChanged();
             return;
-        }
 
         if (_resizeChart != null)
-        {
             ApplyResizeDelta(e.ClientX - _resizeStartX, e.ClientY - _resizeStartY);
-            StateHasChanged();
-        }
         else if (_dragChart != null)
         {
             var anchor = _dragChart.Anchor;
@@ -124,8 +118,6 @@ public sealed partial class SheetGrid
             anchor.From = new CellReference(row, col);
             anchor.FromOffsetX = Emu.FromPixels(totalX, 96);
             anchor.FromOffsetY = Emu.FromPixels(totalY, 96);
-
-            StateHasChanged();
         }
     }
 
@@ -199,7 +191,6 @@ public sealed partial class SheetGrid
         _contextMenuX = e.ClientX;
         _contextMenuY = e.ClientY;
         _contextMenuVisible = true;
-        StateHasChanged();
     }
 
     private void CloseContextMenu() => _contextMenuVisible = false;

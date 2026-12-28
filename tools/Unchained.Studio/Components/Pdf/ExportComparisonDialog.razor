@@ -223,7 +223,6 @@
             {
                 _progressMessage = $"Rendering page {page} of {pages.Count}…";
                 _progressDetail = string.Empty;
-                StateHasChanged();
 
                 // ── Unchained render (server-side, 30 s cap) ───────────────
                 byte[]? unchainedBytes = null;

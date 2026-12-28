@@ -2,7 +2,7 @@
 
 MIT-licensed PDF engine for .NET. Load, save, extract text, generate tables, merge documents, add annotations, fill forms, sign, encrypt, validate PDF/A, validate PDF/UA, produce linearized (web-optimized) output, generate tagged accessible PDFs, and import from Markdown, plain text, or SVG — all in pure managed code, no native dependencies.
 
-**Targets:** `net8.0` · `net9.0` · `net10.0`  
+**Targets:** `net11.0` · `net10.0`  
 **License:** MIT
 
 ---

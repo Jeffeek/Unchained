@@ -1,7 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFrameworks>net8.0;net9.0;net10.0</TargetFrameworks>
+    <TargetFrameworks>net11.0;net10.0</TargetFrameworks>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
@@ -21,13 +21,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="bblanchon.PDFium.Linux" />
-    <PackageReference Include="bblanchon.PDFium.macOS" />
-    <PackageReference Include="bblanchon.PDFium.Win32" />
-    <PackageReference Include="bblanchon.PDFium.WebAssembly" />
-    <PackageReference Include="bblanchon.PDFium.Android" />
-    <PackageReference Include="bblanchon.PDFium.iOS" />
-    <PackageReference Include="bblanchon.PDFium" />
     <PackageReference Include="PDFiumCore" />
   </ItemGroup>
 

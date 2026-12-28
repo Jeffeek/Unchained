@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Compression;
 using System.Text;
 using System.Xml.Linq;
@@ -103,10 +104,10 @@ internal static class PptxToOdpWriter
         var draw = OdfNames.Draw;
 
         // Position/size as ODF length attributes (centimetres).
-        var x = $"{shape.X.ToCentimetres():F3}cm";
-        var y = $"{shape.Y.ToCentimetres():F3}cm";
-        var w = $"{shape.Width.ToCentimetres():F3}cm";
-        var h = $"{shape.Height.ToCentimetres():F3}cm";
+        var x = string.Create(CultureInfo.InvariantCulture, $"{shape.X.ToCentimetres():F3}cm");
+        var y = string.Create(CultureInfo.InvariantCulture, $"{shape.Y.ToCentimetres():F3}cm");
+        var w = string.Create(CultureInfo.InvariantCulture, $"{shape.Width.ToCentimetres():F3}cm");
+        var h = string.Create(CultureInfo.InvariantCulture, $"{shape.Height.ToCentimetres():F3}cm");
 
         switch (shape)
         {
@@ -186,8 +187,8 @@ internal static class PptxToOdpWriter
             new XAttribute(style + "name", "PL"),
             new XElement(
                 style + "page-layout-properties",
-                new XAttribute(OdfNames.Fo + "page-width", $"{widthCm:F3}cm"),
-                new XAttribute(OdfNames.Fo + "page-height", $"{heightCm:F3}cm"),
+                new XAttribute(OdfNames.Fo + "page-width", string.Create(CultureInfo.InvariantCulture, $"{widthCm:F3}cm")),
+                new XAttribute(OdfNames.Fo + "page-height", string.Create(CultureInfo.InvariantCulture, $"{heightCm:F3}cm")),
                 new XAttribute(
                     style + "print-orientation",
                     widthCm >= heightCm ? "landscape" : "portrait"
