@@ -44,7 +44,15 @@ internal sealed class PdfFunction
         var range = Doubles("Range");
         var evaluate = (core.ResolveAny(dict[PdfName.FunctionType]).ReadInt(-1), obj) switch
         {
-            (0, PdfStream stream) when range is { Length: >= 2 } => Sampled(core.DecodeStream(stream), domain, range, Doubles("Size"), core.ResolveAny(dict["BitsPerSample"]).ReadInt(), Doubles("Encode"), Doubles("Decode")),
+            (0, PdfStream stream) when range is { Length: >= 2 } => Sampled(
+                core.DecodeStream(stream),
+                domain,
+                range,
+                Doubles("Size"),
+                core.ResolveAny(dict["BitsPerSample"]).ReadInt(),
+                Doubles("Encode"),
+                Doubles("Decode")
+            ),
             (4, PdfStream stream) when range is { Length: >= 2 } => CalculatorFunction.Parse(core.DecodeStream(stream).Span, range.Length / 2),
             (3, _) => Stitching(),
             (2, _) => Exponential(Doubles("C0") ?? [0], Doubles("C1") ?? [1], core.ResolveAny(dict["N"]).ReadIntOrReal(1)),
@@ -60,16 +68,18 @@ internal sealed class PdfFunction
             var functions = (core.ResolveAny(dict["Functions"]) as PdfArray)?.Elements.Select(f => Build(f, core, depth + 1)).OfType<PdfFunction>().ToArray() ?? [];
             var bounds = Doubles("Bounds") ?? [];
             var encode = Doubles("Encode") ?? [];
-            return functions.Length == 0 ? null : input =>
-            {
-                var x = input[0];
-                var k = 0;
-                while (k < bounds.Length && k < functions.Length - 1 && x >= bounds[k])
-                    k++;
-                var low = k == 0 ? domain[0] : bounds[k - 1];
-                var high = k < bounds.Length ? bounds[k] : domain[1];
-                return functions[k].Eval(Interpolate(x, low, high, encode.ElementAtOrDefault(2 * k), (2 * k) + 1 < encode.Length ? encode[(2 * k) + 1] : 1));
-            };
+            return functions.Length == 0
+                ? null
+                : input =>
+                {
+                    var x = input[0];
+                    var k = 0;
+                    while (k < bounds.Length && k < functions.Length - 1 && x >= bounds[k])
+                        k++;
+                    var low = k == 0 ? domain[0] : bounds[k - 1];
+                    var high = k < bounds.Length ? bounds[k] : domain[1];
+                    return functions[k].Eval(Interpolate(x, low, high, encode.ElementAtOrDefault(2 * k), (2 * k) + 1 < encode.Length ? encode[(2 * k) + 1] : 1));
+                };
         }
     }
 
@@ -92,9 +102,9 @@ internal sealed class PdfFunction
         return result;
     }
 
-    private static double Limit(double value, double[] limits, int index)
+    private static double Limit(double value, IReadOnlyList<double> limits, int index)
     {
-        if ((2 * index) + 1 >= limits.Length)
+        if ((2 * index) + 1 >= limits.Count)
             return value;
 
         var (low, high) = (limits[2 * index], limits[(2 * index) + 1]);
@@ -104,11 +114,11 @@ internal sealed class PdfFunction
     private static double Interpolate(double x, double fromLow, double fromHigh, double toLow, double toHigh) =>
         Math.Abs(fromHigh - fromLow) < 1e-12 ? toLow : toLow + ((x - fromLow) * (toHigh - toLow) / (fromHigh - fromLow));
 
-    private static Func<double[], double[]> Exponential(double[] c0, double[] c1, double n) =>
+    private static Func<double[], double[]> Exponential(IReadOnlyCollection<double> c0, IReadOnlyCollection<double> c1, double n) =>
         input =>
         {
-            var power = n == 1 ? input[0] : Math.Pow(input[0], n);
-            var result = new double[Math.Max(c0.Length, c1.Length)];
+            var power = n.Equals(1d) ? input[0] : Math.Pow(input[0], n);
+            var result = new double[Math.Max(c0.Count, c1.Count)];
             for (var i = 0; i < result.Length; i++)
             {
                 var start = c0.ElementAtOrDefault(i);
@@ -119,9 +129,17 @@ internal sealed class PdfFunction
         };
 
     // Linear interpolation between the samples around the point, in every dimension (§7.10.2).
-    private static Func<double[], double[]>? Sampled(ReadOnlyMemory<byte> data, double[] domain, double[] range, double[]? sizes, int bits, double[]? encode, double[]? decode)
+    private static Func<double[], double[]>? Sampled(
+        ReadOnlyMemory<byte> data,
+        IReadOnlyList<double> domain,
+        double[] range,
+        double[]? sizes,
+        int bits,
+        double[]? encode,
+        double[]? decode
+    )
     {
-        var inputs = domain.Length / 2;
+        var inputs = domain.Count / 2;
         var outputs = range.Length / 2;
         if (sizes is null || sizes.Length < inputs || inputs > MaxSampledInputs || bits is not (1 or 2 or 4 or 8 or 12 or 16 or 24 or 32) || sizes.Any(static s => s is < 1 or > int.MaxValue))
             return null;

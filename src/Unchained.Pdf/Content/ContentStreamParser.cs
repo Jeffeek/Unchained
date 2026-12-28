@@ -56,7 +56,7 @@ internal static class ContentStreamParser
         PdfParser parser,
         ReadOnlyMemory<byte> data,
         List<PdfObject> operands,
-        List<ContentOperator> operators
+        ICollection<ContentOperator> operators
     )
     {
         var peek = lexer.Peek();

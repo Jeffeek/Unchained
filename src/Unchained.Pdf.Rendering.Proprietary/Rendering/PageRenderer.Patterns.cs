@@ -106,7 +106,7 @@ internal sealed partial class PageRenderer
                 null => null,
                 { IsMesh: true } => new PaintSource.Painted(DrawMesh(info.Triangles!, matrix, region)),
                 // Without a length or a radius there is nothing to paint (§8.7.4.5.3, §8.7.4.5.4).
-                { ShadingType: 2, Coords: [var x0, var y0, var x1, var y1, ..] } when x0 == x1 && y0 == y1 => null,
+                { ShadingType: 2, Coords: [var x0, var y0, var x1, var y1, ..] } when x0.Equals(x1) && y0.Equals(y1) => null,
                 { ShadingType: 3, Coords: [_, _, 0, _, _, 0, ..] } => null,
                 _ => new PaintSource.Gradient(info, inverse)
             };
@@ -117,7 +117,7 @@ internal sealed partial class PageRenderer
         return box is null && background is null ? source : new PaintSource.Framed(source ?? new PaintSource.Painted(new Layer(Mask.Empty)), inverse, box, background);
     }
 
-    private static Layer DrawMesh(IReadOnlyList<ShadingTriangle> triangles, double[] matrix, Mask region)
+    private static Layer DrawMesh(IEnumerable<ShadingTriangle> triangles, double[] matrix, Mask region)
     {
         var layer = new Layer(region);
         foreach (var t in triangles)
@@ -139,9 +139,11 @@ internal sealed partial class PageRenderer
                     var v = (((x + 0.5 - ax) * (cy - ay)) - ((cx - ax) * (y + 0.5 - ay))) / area;
                     var w = (((bx - ax) * (y + 0.5 - ay)) - ((x + 0.5 - ax) * (by - ay))) / area;
                     var u = 1 - v - w;
-                    // Both neighbours may paint a shared edge; a gap would be visible.
+                    // Both neighbors may paint a shared edge; a gap would be visible.
                     if (u >= -1e-6 && v >= -1e-6 && w >= -1e-6)
+                        // ReSharper disable once BadListLineBreaks
                         layer.Paint(x, y, (Mix(t.R0, t.R1, t.R2), Mix(t.G0, t.G1, t.G2), Mix(t.B0, t.B1, t.B2)), 1, 1, RenderingConstants.BlendNormal);
+                    continue;
 
                     byte Mix(byte a, byte b, byte c) => (byte)Math.Clamp((u * a) + (v * b) + (w * c) + 0.5, 0, 255);
                 }

@@ -1,11 +1,10 @@
 using Unchained.Drawing.Primitives;
-using Unchained.Pdf.Core;
 using Unchained.Pdf.Models;
 using Unchained.Pdf.Engine.PageResources;
 
 namespace Unchained.Pdf.Rendering.Proprietary.Rendering;
 
-// Paths (§8.5) and the step that puts colour on the page.
+// Paths (§8.5) and the step that puts color on the page.
 internal sealed partial class PageRenderer
 {
     private void BuildPath(ContentOperator op)
@@ -21,6 +20,7 @@ internal sealed partial class PageRenderer
                 path.LineTo(N(0), N(1));
             break;
             case "c" when p.Count >= 6:
+                // ReSharper disable BadListLineBreaks
                 path.CurveTo(N(0), N(1), N(2), N(3), N(4), N(5));
             break;
             case "v" when p.Count >= 4:
@@ -28,6 +28,7 @@ internal sealed partial class PageRenderer
             break;
             case "y" when p.Count >= 4:
                 path.CurveTo(N(0), N(1), N(2), N(3), N(2), N(3));
+                // ReSharper restore BadListLineBreaks
             break;
             case "re" when p.Count >= 4:
                 path.Rectangle(N(0), N(1), N(2), N(3));
@@ -36,6 +37,8 @@ internal sealed partial class PageRenderer
                 path.Close();
             break;
         }
+
+        return;
 
         double N(int i) => p[i].ReadIntOrReal();
     }
@@ -66,7 +69,7 @@ internal sealed partial class PageRenderer
     {
         var matrix = _scope.Content.Current.Ctm;
         var isRectangle = path.IsDeviceRectangle(matrix, out var r);
-        // A rectangle on whole pixels keeps thin rules visible and leaves no seams between neighbours.
+        // A rectangle on whole pixels keeps thin rules visible and leaves no seams between neighbors.
         var shape = isRectangle && _gs.Fill.IsPattern ? Outward(r)
             : isRectangle && !isStroked ? Snap(r)
             : Rasterizer.Fill(path.ToDevice(matrix), evenOdd, _gs.Clip);
@@ -109,14 +112,23 @@ internal sealed partial class PageRenderer
 
                 var (r, g, b, a) = source[x, y];
                 if (a > 0)
-                    _layer.Paint(x, y, (r, g, b), coverage / 65025.0, alpha * a * (softMask?.At(x, y) ?? 1), _gs.BlendMode);
+                {
+                    _layer.Paint(
+                        x,
+                        y,
+                        (r, g, b),
+                        coverage / 65025.0,
+                        alpha * a * (softMask?.At(x, y) ?? 1),
+                        _gs.BlendMode
+                    );
+                }
             }
         }
     }
 
     private bool IsVisible => !_scope.Marked.Contains(true);
 
-    private static double ScaleOf(double[] matrix) => Math.Max(Vector2D.Magnitude(matrix[0], matrix[1]), Vector2D.Magnitude(matrix[2], matrix[3]));
+    private static double ScaleOf(IReadOnlyList<double> matrix) => Math.Max(Vector2D.Magnitude(matrix[0], matrix[1]), Vector2D.Magnitude(matrix[2], matrix[3]));
 
     // Every pixel that the rectangle touches.
     private static Mask Outward((double Left, double Top, double Right, double Bottom) r) =>

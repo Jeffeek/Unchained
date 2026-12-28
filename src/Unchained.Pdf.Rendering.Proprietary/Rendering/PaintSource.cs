@@ -65,7 +65,7 @@ internal abstract class PaintSource
     }
 
     /// <summary>A shading that is a function of the position (type 1).</summary>
-    internal sealed class Function(PdfFunction function, ColorSpaceInfo space, double[] toDomain, double[] domain) : PaintSource
+    internal sealed class Function(PdfFunction function, ColorSpaceInfo space, double[] toDomain, IReadOnlyList<double> domain) : PaintSource
     {
         internal override (byte R, byte G, byte B, double A) this[int x, int y]
         {
@@ -107,6 +107,7 @@ internal abstract class PaintSource
                 if (image.Alpha is not null)
                 {
                     Span<double> a = stackalloc double[1];
+                    // ReSharper disable once BadListLineBreaks
                     Sample(image.Alpha, image.AlphaWidth, image.AlphaHeight, x, y, a);
                     alpha = a[0] / 255;
                 }
@@ -114,6 +115,7 @@ internal abstract class PaintSource
                 if (image.Rgb is null || alpha <= 0)
                     return (0, 0, 0, alpha);
 
+                // ReSharper disable once BadListLineBreaks
                 Sample(image.Rgb, image.Width, image.Height, x, y, color);
                 return ((byte)(color[0] + 0.5), (byte)(color[1] + 0.5), (byte)(color[2] + 0.5), alpha);
             }

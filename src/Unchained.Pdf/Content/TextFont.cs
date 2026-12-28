@@ -22,7 +22,6 @@ internal sealed class TextFont
     private readonly IReadOnlyDictionary<int, double>? _cidWidths;
     private readonly double _defaultWidth;
     private readonly int _firstChar;
-    private readonly SimpleEncoding? _encoding;
     private readonly double _scale = 0.001;
     private readonly IReadOnlyDictionary<uint, string>? _toUnicode;
     private readonly UnicodeCodes _unicodeCodes;
@@ -45,7 +44,7 @@ internal sealed class TextFont
             // not allowed as /ToUnicode, but common, and means the same.
             var encoding = (core.ResolveAny(font[PdfName.Encoding]) as PdfName)?.Value ?? string.Empty;
             _unicodeCodes = encoding.StartsWith("Uni", StringComparison.Ordinal) && encoding.Contains("UTF16") ? UnicodeCodes.Utf16
-                : encoding.StartsWith("Uni", StringComparison.Ordinal) && encoding.Contains("UCS2") || toUnicode is PdfName { Value: "Identity-H" or "Identity-V" } ? UnicodeCodes.Ucs2
+                : (encoding.StartsWith("Uni", StringComparison.Ordinal) && encoding.Contains("UCS2")) || toUnicode is PdfName { Value: "Identity-H" or "Identity-V" } ? UnicodeCodes.Ucs2
                 : UnicodeCodes.None;
             _defaultWidth = core.ResolveAny(cidFont?[PdfName.DW]).ReadIntOrReal(1000);
             _cidWidths = PageFontResolver.ParseCidWidths(core, cidFont?["W"]);
@@ -54,13 +53,13 @@ internal sealed class TextFont
         }
         else
         {
-            _encoding = SimpleEncoding.Read(core, font);
+            SimpleEncoding = SimpleEncoding.Read(core, font);
             _widths = (core.ResolveAny(font?[PdfName.Widths]) as PdfArray)?.Elements.Select(e => core.ResolveAny(e).ReadIntOrReal()).ToArray();
             _firstChar = core.ResolveAny(font?[PdfName.FirstChar]).ReadInt();
             if (_widths is null)
             {
                 _firstChar = 0;
-                _widths = StandardWidths(BaseFont, _encoding);
+                _widths = StandardWidths(BaseFont, SimpleEncoding);
             }
         }
 
@@ -91,7 +90,7 @@ internal sealed class TextFont
     internal PdfDictionary? Dictionary { get; }
 
     /// <summary>The encoding of a font with one byte per character; null for a composite font.</summary>
-    internal SimpleEncoding? SimpleEncoding => _encoding;
+    internal SimpleEncoding? SimpleEncoding { get; }
 
     internal double Ascent { get; } = DefaultAscent;
     internal double Descent { get; } = DefaultDescent;
@@ -110,22 +109,26 @@ internal sealed class TextFont
             var (code, length, cid) = _cmap.Next(text);
             var width = _cidWidths!.GetValueOrDefault(cid, _defaultWidth) / 1000;
             return Vertical
+                // ReSharper disable BadListLineBreaks
                 ? new Glyph(code, length, -1, -width / 2, -VerticalOriginY, width, cid)
                 : new Glyph(code, length, width, 0, 0, width, cid);
+                // ReSharper restore BadListLineBreaks
         }
 
-        if (_encoding is null)
+        if (SimpleEncoding is null)
         {
             // An unknown CMap. shortcut: assumes two bytes; the other predefined CMaps need their tables
             var size = _unicodeCodes == UnicodeCodes.Utf16 && text.Length >= 4 && (text[0] & 0xFC) == 0xD8 ? 4 : Math.Min(2, text.Length);
             var unit = 0u;
             foreach (var b in text[..size])
                 unit = (unit << 8) | b;
+            // ReSharper disable once BadListLineBreaks
             return new Glyph(unit, size, _defaultWidth / 1000, 0, 0, _defaultWidth / 1000);
         }
 
         var index = text[0] - _firstChar;
         var w = index >= 0 && index < _widths!.Length ? _widths[index] : _defaultWidth;
+        // ReSharper disable once BadListLineBreaks
         return new Glyph(text[0], 1, w * _scale, 0, 0, w * _scale);
     }
 
@@ -137,8 +140,8 @@ internal sealed class TextFont
     {
         if (_toUnicode?.TryGetValue(glyph.Code, out var text) == true)
             return text;
-        if (_encoding is not null)
-            return _encoding.Text((int)glyph.Code);
+        if (SimpleEncoding is not null)
+            return SimpleEncoding.Text((int)glyph.Code);
 
         return _unicodeCodes switch
         {
@@ -177,7 +180,9 @@ internal sealed class TextFont
     }
 
     /// <summary>One shown character: its code, how far it moves the text position, and where its box starts.</summary>
+    // ReSharper disable BadListLineBreaks
     internal readonly record struct Glyph(uint Code, int Length, double Advance, double X, double Y, double Width, int Cid = 0);
+    // ReSharper restore BadListLineBreaks
 
     private enum UnicodeCodes
     {

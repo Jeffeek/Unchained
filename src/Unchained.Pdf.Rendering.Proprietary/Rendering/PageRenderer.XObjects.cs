@@ -135,6 +135,7 @@ internal sealed partial class PageRenderer
             for (var y = bounds.Top; y < bounds.Bottom; y++)
             {
                 for (var x = bounds.Left; x < bounds.Right; x++)
+                    // ReSharper disable once BadListLineBreaks
                     layer.Paint(x, y, backdrop, 1, 1, RenderingConstants.BlendNormal);
             }
         }

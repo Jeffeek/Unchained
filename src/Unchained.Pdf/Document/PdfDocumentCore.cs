@@ -1,4 +1,3 @@
-using System.Text;
 using Unchained.Pdf.Core;
 using Unchained.Pdf.Engine.PageResources;
 using Unchained.Pdf.Models;

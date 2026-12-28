@@ -60,15 +60,17 @@ public sealed class RedactionLeakTests : PdfTestBase
         return (doc.Pages[page].ExtractText(), doc.Pages[page].GetContentOperators());
     }
 
-    [Theory]
-    [InlineData(Secret)]
-    [InlineData("q 2 0 0 2 0 0 cm BT /F1 12 Tf 50 250 Td (SECRET) Tj ET Q")]
-    [InlineData("BT /F1 24 Tf 10 500 Td (Visible SECRET tail) Tj ET")]
-    [InlineData("BT /F1 24 Tf 0 1 -1 0 150 420 Tm (Go to SECRET x) Tj ET")]
-    [InlineData("BT /F1 24 Tf 30 TL 100 530 Td (Top) Tj (SECRET) ' (Below) ' ET")]
-    [InlineData("BT /F1 24 Tf 30 TL 100 530 Td (Top) Tj 1 0 (SECRET) \" ET")]
-    [InlineData("BT /F1 24 Tf 3 Tr 100 500 Td (SECRET) Tj ET")]
-    [InlineData("/F1 24 Tf BT 100 500 Td (SECRET) Tj ET")]
+    [
+        Theory,
+        InlineData(Secret),
+        InlineData("q 2 0 0 2 0 0 cm BT /F1 12 Tf 50 250 Td (SECRET) Tj ET Q"),
+        InlineData("BT /F1 24 Tf 10 500 Td (Visible SECRET tail) Tj ET"),
+        InlineData("BT /F1 24 Tf 0 1 -1 0 150 420 Tm (Go to SECRET x) Tj ET"),
+        InlineData("BT /F1 24 Tf 30 TL 100 530 Td (Top) Tj (SECRET) ' (Below) ' ET"),
+        InlineData("BT /F1 24 Tf 30 TL 100 530 Td (Top) Tj 1 0 (SECRET) \" ET"),
+        InlineData("BT /F1 24 Tf 3 Tr 100 500 Td (SECRET) Tj ET"),
+        InlineData("/F1 24 Tf BT 100 500 Td (SECRET) Tj ET")
+    ]
     public async Task Text_ThatTouchesTheRegion_IsNotInTheFile(string content) =>
         await ShouldNotHoldAsync(await RedactAsync(Pdf(content)), "SECRET");
 
@@ -95,9 +97,11 @@ public sealed class RedactionLeakTests : PdfTestBase
         parts.Count(static p => p is PdfReal or PdfInteger).ShouldBeLessThanOrEqualTo(2);
     }
 
-    [Theory]
-    [InlineData("/Fm Do")]
-    [InlineData("q 1 0 0 1 0 0 cm /Fm Do Q")]
+    [
+        Theory,
+        InlineData("/Fm Do"),
+        InlineData("q 1 0 0 1 0 0 cm /Fm Do Q")
+    ]
     public async Task FormXObject_IsRewritten(string content) =>
         await ShouldNotHoldAsync(await RedactAsync(Pdf(content, "/XObject << /Fm 6 0 R >>", more: [Form(Secret + " BT /F1 12 Tf 10 10 Td (kept) Tj ET", "/Resources << /Font << /F1 4 0 R >> >>")])), "SECRET");
 
@@ -136,18 +140,23 @@ public sealed class RedactionLeakTests : PdfTestBase
         await ShouldNotHoldAsync(pdf, "SECRET");
     }
 
-    [Theory]
-    [InlineData("<< /Type /Annot /Subtype /FreeText /Rect [95 485 205 515] /Contents (SECRET) /Popup 7 0 R >>")]
-    [InlineData("<< /Type /Annot /Subtype /Link /Rect [205 515 95 485] /A << /S /URI /URI (http://SECRET) >> /Popup 7 0 R >>")]
-    [InlineData("<< /Type /Annot /Subtype /Widget /FT /Tx /T (f) /V (SECRET) /DV (SECRET) /Rect [95 485 205 515] /MK << /CA (SECRET) >> /AP << /N 8 0 R >> >>")]
-    [InlineData("<< /Type /Annot /Subtype /Widget /Rect [95 485 205 515] /Parent 9 0 R /AP << /N 8 0 R >> >>")]
+    [
+        Theory,
+        InlineData("<< /Type /Annot /Subtype /FreeText /Rect [95 485 205 515] /Contents (SECRET) /Popup 7 0 R >>"),
+        InlineData("<< /Type /Annot /Subtype /Link /Rect [205 515 95 485] /A << /S /URI /URI (http://SECRET) >> /Popup 7 0 R >>"),
+        InlineData("<< /Type /Annot /Subtype /Widget /FT /Tx /T (f) /V (SECRET) /DV (SECRET) /Rect [95 485 205 515] /MK << /CA (SECRET) >> /AP << /N 8 0 R >> >>"),
+        InlineData("<< /Type /Annot /Subtype /Widget /Rect [95 485 205 515] /Parent 9 0 R /AP << /N 8 0 R >> >>")
+    ]
     public async Task Annotations_AndFieldValues_AreRemoved(string annotation)
     {
         var pdf = await RedactAsync(
             Pdf(
-                "BT /F1 12 Tf 10 10 Td (Body) Tj ET", "", "/Annots [6 0 R 7 0 R]", "/AcroForm << /Fields [6 0 R 9 0 R] /XFA (SECRET) >>",
+                "BT /F1 12 Tf 10 10 Td (Body) Tj ET",
+                "",
+                "/Annots [6 0 R 7 0 R]", "/AcroForm << /Fields [6 0 R 9 0 R] /XFA (SECRET) >>",
                 annotation, annotation.Contains("/Popup") ? "<< /Type /Annot /Subtype /Popup /Rect [0 0 9 9] /Contents (SECRET) /Parent 6 0 R >>" : "null",
-                Form("BT /F1 12 Tf 2 8 Td (SECRET) Tj ET"), annotation.Contains("/Parent 9") ? "<< /FT /Tx /T (parent) /V (SECRET) /Kids [6 0 R] >>" : "null"
+                Form("BT /F1 12 Tf 2 8 Td (SECRET) Tj ET"),
+                annotation.Contains("/Parent 9") ? "<< /FT /Tx /T (parent) /V (SECRET) /Kids [6 0 R] >>" : "null"
             )
         );
 
@@ -155,15 +164,21 @@ public sealed class RedactionLeakTests : PdfTestBase
         (await ReadPageAsync(pdf)).Text.ShouldContain("Body");
     }
 
-    [Theory]
-    [InlineData("/Span << /MCID 0 /ActualText (SECRET) >> BDC BT /F1 24 Tf 100 500 Td (S3CR3T) Tj ET EMC")]
-    [InlineData("/Span /P1 BDC BT /F1 24 Tf 100 500 Td (S3CR3T) Tj ET EMC")]
+    [
+        Theory,
+        InlineData("/Span << /MCID 0 /ActualText (SECRET) >> BDC BT /F1 24 Tf 100 500 Td (S3CR3T) Tj ET EMC"),
+        InlineData("/Span /P1 BDC BT /F1 24 Tf 100 500 Td (S3CR3T) Tj ET EMC")
+    ]
     public async Task ReplacementText_IsRemoved(string content)
     {
         var pdf = await RedactAsync(
             Pdf(
-                content, content.Contains("/P1") ? "/Properties << /P1 << /MCID 0 /Alt (SECRET) >> >>" : "", "/StructParents 0", "/StructTreeRoot 6 0 R",
-                "<< /Type /StructTreeRoot /K 7 0 R >>", "<< /Type /StructElem /S /Sect /P 6 0 R /ActualText (SECRET) /K [8 0 R] >>",
+                content,
+                content.Contains("/P1") ? "/Properties << /P1 << /MCID 0 /Alt (SECRET) >> >>" : "",
+                "/StructParents 0",
+                "/StructTreeRoot 6 0 R",
+                "<< /Type /StructTreeRoot /K 7 0 R >>",
+                "<< /Type /StructElem /S /Sect /P 6 0 R /ActualText (SECRET) /K [8 0 R] >>",
                 "<< /Type /StructElem /S /P /P 7 0 R /Pg 3 0 R /Alt (SECRET) /E (SECRET) /K [0] >>"
             )
         );
@@ -178,8 +193,13 @@ public sealed class RedactionLeakTests : PdfTestBase
         var pixels = string.Concat(Enumerable.Range(1, 16).Select(static i => i.ToString("X2")));
         var pdf = await RedactAsync(
             Pdf(
-                "q 400 0 0 600 0 0 cm /Im Do Q", "/XObject << /Im 6 0 R >>",
-                more: [Stream(pixels + ">", "/Type /XObject /Subtype /Image /Width 4 /Height 4 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /ASCIIHexDecode /SMask 7 0 R"), Stream(pixels + ">", "/Type /XObject /Subtype /Image /Width 4 /Height 4 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /AHx")]
+                "q 400 0 0 600 0 0 cm /Im Do Q",
+                "/XObject << /Im 6 0 R >>",
+                more:
+                [
+                    Stream(pixels + ">", "/Type /XObject /Subtype /Image /Width 4 /Height 4 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /ASCIIHexDecode /SMask 7 0 R"),
+                    Stream(pixels + ">", "/Type /XObject /Subtype /Image /Width 4 /Height 4 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /AHx")
+                ]
             )
         );
 
@@ -191,10 +211,12 @@ public sealed class RedactionLeakTests : PdfTestBase
             StreamFilters.Decode(s).ToArray().ShouldBe([0, 0, 0, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
     }
 
-    [Theory]
-    [InlineData("q 100 0 0 30 100 485 cm BI /W 2 /H 1 /CS /RGB /BPC 8 /F /AHx ID AB0000CD0000> EI Q", 0)]
-    [InlineData("q 400 0 0 30 100 485 cm BI /W 2 /H 1 /CS /RGB /BPC 8 /F /AHx ID AB0000CD0000> EI Q", 1)]
-    [InlineData("q 400 0 0 30 0 85 cm BI /W 2 /H 1 /CS /RGB /BPC 8 /F /AHx ID AB0000CD0000> EI Q", 2)]
+    [
+        Theory,
+        InlineData("q 100 0 0 30 100 485 cm BI /W 2 /H 1 /CS /RGB /BPC 8 /F /AHx ID AB0000CD0000> EI Q", 0),
+        InlineData("q 400 0 0 30 100 485 cm BI /W 2 /H 1 /CS /RGB /BPC 8 /F /AHx ID AB0000CD0000> EI Q", 1),
+        InlineData("q 400 0 0 30 0 85 cm BI /W 2 /H 1 /CS /RGB /BPC 8 /F /AHx ID AB0000CD0000> EI Q", 2)
+    ]
     public async Task InlineImage_IsRemovedCutOrKept(string content, int kept)
     {
         var pdf = await RedactAsync(Pdf(content));
@@ -219,9 +241,14 @@ public sealed class RedactionLeakTests : PdfTestBase
     {
         var (_, ops) = await ReadPageAsync(await RedactAsync(Pdf("0.5 0 0 0.5 0 0 cm q Q Q")));
 
-        var depth = 0;
-        foreach (var op in ops.TakeWhile(static o => o.Name != "re"))
-            depth += op.Name == "q" ? 1 : op.Name == "Q" ? -1 : 0;
+        var depth = ops.TakeWhile(static o => o.Name != "re")
+            .Sum(static op => op.Name switch
+                {
+                    "q" => 1,
+                    "Q" => -1,
+                    _ => 0
+                }
+            );
         depth.ShouldBe(1); // only the q of the cover itself is open
     }
 
@@ -243,7 +270,7 @@ public sealed class RedactionLeakTests : PdfTestBase
         const string cjk = "<< /Type /Font /Subtype /Type0 /BaseFont /X /Encoding /GBK-EUC-H /DescendantFonts [<< /Type /Font /Subtype /CIDFontType0 /BaseFont /X >>] >>";
         const string res = "/Dummy << >> /Font << /F1 4 0 R /F2 6 0 R >>";
 
-        await Should.ThrowAsync<PdfException>(() => RedactAsync(Pdf("BT /F2 24 Tf 20 500 Td (abcdef) Tj ET", res, more: [cjk])));
+        await Should.ThrowAsync<PdfException>(static () => RedactAsync(Pdf("BT /F2 24 Tf 20 500 Td (abcdef) Tj ET", res, more: [cjk])));
         _ = await RedactAsync(Pdf("BT /F2 24 Tf 20 100 Td (abcdef) Tj ET", res, more: [cjk]));
     }
 

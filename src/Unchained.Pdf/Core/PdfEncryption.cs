@@ -45,12 +45,19 @@ internal static class PdfEncryption
 
         var found = v == 5
             ? FindKeyV5(encryptDict, password, r)
-            : FindKeyV2V4(encryptDict, fileId, password, v, r, permissionFlags, encryptMetadata);
-        if (found is not var (fileKey, isOwner))
-            throw new PdfEncryptedException("Incorrect password for encrypted PDF.");
-
-        // The owner is not bound by the permissions (§7.6.3.1).
-        return new PdfEncryptionContext(fileKey, encryptDict, isOwner ? PdfPermissions.All : DecodePermissions(permissionFlags));
+            : FindKeyV2V4(
+                encryptDict,
+                fileId,
+                password,
+                v,
+                r,
+                permissionFlags,
+                encryptMetadata
+            );
+        return found is not var (fileKey, isOwner)
+            ? throw new PdfEncryptedException("Incorrect password for encrypted PDF.")
+            : // The owner is not bound by the permissions (§7.6.3.1).
+            new PdfEncryptionContext(fileKey, encryptDict, isOwner ? PdfPermissions.All : DecodePermissions(permissionFlags));
     }
 
     private static (byte[] Key, bool IsOwner)? FindKeyV5(PdfDictionary encryptDict, string password, int revision)
@@ -387,7 +394,7 @@ internal static class PdfEncryption
     private static byte[] PreparePasswordV5(string password) => TruncateV5(
         string.Concat(
                 password
-                    .Where(static c => c is not ('\u00AD' or '\u034F' or '\u1806' or (>= '\u180B' and <= '\u180D') or (>= '\u200B' and <= '\u200D') or '\u2060' or (>= '\uFE00' and <= '\uFE0F') or '\uFEFF'))
+                    .Where(static c => c is not ('\u00AD' or '\u034F' or '\u1806' or >= '\u180B' and <= '\u180D' or (>= '\u200B' and <= '\u200D') or '\u2060' or >= '\uFE00' and <= '\uFE0F' or '\uFEFF'))
                     .Select(static c => char.GetUnicodeCategory(c) == UnicodeCategory.SpaceSeparator ? ' ' : c)
             )
             .Normalize(NormalizationForm.FormKC)

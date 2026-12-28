@@ -32,8 +32,7 @@ internal sealed partial class SimpleEncoding
         CodePagesEncodingProvider.Instance.GetEncoding(1252)!
     );
 
-    private static readonly string?[] Symbol = Fill(
-        static (code, table) => table[code] = code switch
+    private static readonly string?[] Symbol = Fill(static (code, table) => table[code] = code switch
         {
             >= 0x20 and <= 0x7E => SymbolLow[code - 0x20],
             >= 0xA0 and <= 0xFE => SymbolHigh[code - 0xA0],

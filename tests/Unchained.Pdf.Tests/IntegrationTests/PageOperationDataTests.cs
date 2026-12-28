@@ -81,9 +81,11 @@ public sealed class PageOperationDataTests : PdfTestBase
         return await SaveAsync(merged);
     }
 
-    [Theory]
-    [InlineData("rotate")]
-    [InlineData("reorder")]
+    [
+        Theory,
+        InlineData("rotate"),
+        InlineData("reorder")
+    ]
     public async Task ChangingPages_KeepsEverything(string operation)
     {
         var view = await EditAsync(

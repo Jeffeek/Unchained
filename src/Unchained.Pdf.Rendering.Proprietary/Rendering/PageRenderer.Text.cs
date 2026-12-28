@@ -77,6 +77,7 @@ internal sealed partial class PageRenderer
                 var (x1, y1) = Matrix2D.Transform(matrix, contour[i].X, contour[i].Y);
                 var (x2, y2) = Matrix2D.Transform(matrix, contour[i + 1].X, contour[i + 1].Y);
                 var (x3, y3) = Matrix2D.Transform(matrix, contour[i + 2].X, contour[i + 2].Y);
+                // ReSharper disable once BadListLineBreaks
                 path.CurveTo(x1, y1, x2, y2, x3, y3);
             }
 

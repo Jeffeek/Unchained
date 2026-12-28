@@ -2,7 +2,6 @@ using Unchained.Pdf.Content;
 using Unchained.Pdf.Core;
 using Unchained.Pdf.Document;
 using Unchained.Pdf.Models;
-using Unchained.Pdf.Parsing.Filters;
 
 namespace Unchained.Pdf.Engine.PageResources;
 

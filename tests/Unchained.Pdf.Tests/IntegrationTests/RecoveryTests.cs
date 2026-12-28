@@ -79,8 +79,7 @@ public sealed class RecoveryTests : PdfTestBase
         }
     }
 
-    [Theory]
-    [MemberData(nameof(DamagedFiles), DisableDiscoveryEnumeration = true)]
+    [Theory,MemberData(nameof(DamagedFiles), DisableDiscoveryEnumeration = true)]
     public async Task DamagedFile_OpensAndIsReported(string damage, string pdf) =>
         (await ReadAsync(Bytes(pdf), true)).ShouldBe("Hello", damage);
 
@@ -88,11 +87,13 @@ public sealed class RecoveryTests : PdfTestBase
     public async Task ManyBytesAfterTheEnd_AreIgnored() =>
         (await ReadAsync(Bytes(Intact() + new string('\0', 3000)), false)).ShouldBe("Hello");
 
-    [Theory]
-    [InlineData("<< /Type /Pages /Kids [3 0 R] /Count 7 >>", "Hello")]
-    [InlineData("<< /Type /Pages /Kids [3 0 R] /Count 0 >>", "Hello")]
-    [InlineData("<< /Type /Pages /Kids [99 0 R 3 0 R null 2 0 R] /Count 1 >>", "Hello")]
-    [InlineData("<< /Type /Pages /Kids [3 0 R 3 0 R] /Count 2 >>", "Hello|Hello")]
+    [
+        Theory,
+        InlineData("<< /Type /Pages /Kids [3 0 R] /Count 7 >>", "Hello"),
+        InlineData("<< /Type /Pages /Kids [3 0 R] /Count 0 >>", "Hello"),
+        InlineData("<< /Type /Pages /Kids [99 0 R 3 0 R null 2 0 R] /Count 1 >>", "Hello"),
+        InlineData("<< /Type /Pages /Kids [3 0 R 3 0 R] /Count 2 >>", "Hello|Hello")
+    ]
     public async Task PageTree_CountsTheReachablePages(string pages, string expected) =>
         (await ReadAsync(Bytes(Intact(pages)), false)).ShouldBe(expected);
 
@@ -170,10 +171,12 @@ public sealed class RecoveryTests : PdfTestBase
         await Should.ThrowAsync<PdfEncryptedException>(() => Processor.LoadAsync(new MemoryStream(damaged), Ct));
     }
 
-    [Theory]
-    [InlineData("")]
-    [InlineData("This is not a PDF file at all.")]
-    [InlineData("%PDF-1.7\n1 0 obj\n<< /Type /Other >>\nendobj\n")]
+    [
+        Theory,
+        InlineData(""),
+        InlineData("This is not a PDF file at all."),
+        InlineData("%PDF-1.7\n1 0 obj\n<< /Type /Other >>\nendobj\n")
+    ]
     public async Task NotAPdf_IsAClearError(string file) =>
         await Should.ThrowAsync<PdfException>(() => Processor.LoadAsync(new MemoryStream(Bytes(file)), Ct));
 
@@ -185,11 +188,13 @@ public sealed class RecoveryTests : PdfTestBase
         await Should.ThrowAsync<PdfException>(() => Processor.SaveAsync(doc, saved, new SaveOptions { Incremental = true }, Ct));
     }
 
-    [Theory]
-    [InlineData("1 0 obj (")]
-    [InlineData("1 0 obj <<>> stream\n")]
-    [InlineData("1 0 obj [")]
-    [InlineData("trailer << ")]
+    [
+        Theory,
+        InlineData("1 0 obj ("),
+        InlineData("1 0 obj <<>> stream\n"),
+        InlineData("1 0 obj ["),
+        InlineData("trailer << ")
+    ]
     public void ManyBrokenObjects_FailQuickly(string piece)
     {
         var clock = Stopwatch.StartNew();

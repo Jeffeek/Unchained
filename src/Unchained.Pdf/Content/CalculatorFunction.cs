@@ -40,10 +40,10 @@ internal static class CalculatorFunction
     }
 
     // An item is a number, the name of an operator, or a nested block.
-    private static List<object>? ReadBlock(string[] tokens, ref int position, int depth)
+    private static List<object>? ReadBlock(IReadOnlyList<string> tokens, ref int position, int depth)
     {
         var block = new List<object>();
-        while (position < tokens.Length && depth < MaxDepth)
+        while (position < tokens.Count && depth < MaxDepth)
         {
             var token = tokens[position++];
             switch (token)
@@ -64,7 +64,7 @@ internal static class CalculatorFunction
         return null;
     }
 
-    private static void Run(List<object> program, Stack stack)
+    private static void Run(IReadOnlyList<object> program, Stack stack)
     {
         for (var i = 0; i < program.Count; i++)
         {

@@ -37,18 +37,15 @@ internal sealed class TextExtractor
         return [.. extractor._spans.OrderByDescending(static s => s.Y).ThenBy(static s => s.X)];
     }
 
-    private void Walk(IReadOnlyList<ContentOperator> operators, PdfDictionary? resources, ContentState.Values initial, int depth)
+    private void Walk(IEnumerable<ContentOperator> operators, PdfDictionary? resources, ContentState.Values initial, int depth)
     {
         var state = new ContentState(_core, resources, initial);
         var marked = 0;
         var replacedAt = 0; // depth of the marked content whose text is replaced
         var inText = false;
 
-        foreach (var op in operators)
+        foreach (var op in operators.TakeWhile(_ => _budget-- > 0))
         {
-            if (_budget-- <= 0)
-                break;
-
             state.Apply(op);
             switch (op.Name)
             {
@@ -97,10 +94,12 @@ internal sealed class TextExtractor
 
         if (replacedAt > 0)
             EndReplacement();
+        return;
 
         void EndReplacement()
         {
             if (_replacement is { First: { } first } replacement)
+                // ReSharper disable once BadListLineBreaks
                 Add(replacement.Text, first.Start, replacement.End, first.Size, first.Font, first.IsTurned);
             _replacement = null;
             replacedAt = 0;
@@ -165,9 +164,11 @@ internal sealed class TextExtractor
             _replacement.End = end;
         }
         else if (text.Length > 0)
+            // ReSharper disable once BadListLineBreaks
             Add(ToLogicalOrder(text.ToString()), start, end, size, fontName, isTurned);
     }
 
+    // ReSharper disable once BadListLineBreaks
     private void Add(string text, (double X, double Y) start, (double X, double Y) end, double size, string fontName, bool isTurned)
     {
         if (text.Length == 0)

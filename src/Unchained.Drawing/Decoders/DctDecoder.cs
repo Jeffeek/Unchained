@@ -79,9 +79,7 @@ internal static class DctDecoder
             var crPlane = planes[2];
 
             for (var i = 0; i < width * height; i++)
-            {
                 (rgb[i * 3], rgb[(i * 3) + 1], rgb[(i * 3) + 2]) = ToRgb(yPlane[i], cbPlane[i] - 128, crPlane[i] - 128);
-            }
         }
 
         return rgb;

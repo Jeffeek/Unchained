@@ -41,7 +41,9 @@ internal sealed class Layer
     internal Mask Bounds { get; }
 
     /// <summary>Paints one pixel. <paramref name="shape" /> is how much of it the object covers.</summary>
+    // ReSharper disable BadListLineBreaks
     internal void Paint(int x, int y, (byte R, byte G, byte B) color, double shape, double opacity, string blendMode)
+        // ReSharper restore BadListLineBreaks
     {
         var i = IndexOf(x, y);
         var pixel = _data.AsSpan(i, 4);
@@ -56,7 +58,20 @@ internal sealed class Layer
             var total = before + (over * shape);
             var initialColor = initial.IsEmpty ? default : (initial[0], initial[1], initial[2]);
             for (var c = 0; c < 3 && total > 0; c++)
-                pixel[c] = Round(((before * pixel[c]) + (over * shape * Blend(initialColor, under, color, opacity, blendMode, isNormal, c))) / total);
+            {
+                pixel[c] = Round(
+                    ((before * pixel[c]) + (over * shape * Blend(
+                        initialColor,
+                        under,
+                        color,
+                        opacity,
+                        blendMode,
+                        isNormal,
+                        c
+                    ))) / total
+                );
+            }
+
             pixel[3] = ToByte(((1 - shape) * pixel[3] / 255.0) + (shape * opacity));
             return;
         }
@@ -70,7 +85,9 @@ internal sealed class Layer
             var backdrop = (pixel[0], pixel[1], pixel[2]);
             var under = AlphaWithBackdrop(i);
             for (var c = 0; c < 3; c++)
+                // ReSharper disable BadListLineBreaks
                 pixel[c] = Round(Blend(backdrop, under, color, alpha, blendMode, isNormal, c));
+            // ReSharper restore BadListLineBreaks
             pixel[3] = ToByte(Union(pixel[3] / 255.0, alpha));
             return;
         }
@@ -102,7 +119,7 @@ internal sealed class Layer
             (r, g, b, a) = (r + (_data[i] * alpha), g + (_data[i + 1] * alpha), b + (_data[i + 2] * alpha), a + alpha);
         }
 
-        return a > 0 ? (Round(r / a), Round(g / a), Round(b / a), a / 255 / (_data.Length / 4)) : default;
+        return a > 0 ? (Round(r / a), Round(g / a), Round(b / a), a / 255 / (_data.Length / 4d)) : default;
     }
 
     private int IndexOf(int x, int y) => (((y - Bounds.Top) * Bounds.Width) + x - Bounds.Left) * 4;
@@ -110,13 +127,17 @@ internal sealed class Layer
     private double AlphaWithBackdrop(int i) => _backdrop is null ? _data[i + 3] / 255.0 : Union(_backdrop[i + 3] / 255.0, _data[i + 3] / 255.0);
 
     // The basic compositing formula (§11.3.6), for one channel.
+    // ReSharper disable BadListLineBreaks
     private static double Blend((byte R, byte G, byte B) backdrop, double under, (byte R, byte G, byte B) source, double alpha, string mode, bool isNormal, int channel)
+        // ReSharper restore BadListLineBreaks
     {
         var b = Channel(backdrop, channel);
         var s = Channel(source, channel);
         if (!isNormal && under > 0)
         {
+            // ReSharper disable BadListLineBreaks
             RasterBuffer.Blend(mode, backdrop.R, backdrop.G, backdrop.B, source.R, source.G, source.B, 255, out var red, out var green, out var blue);
+            // ReSharper restore BadListLineBreaks
             s = ((1 - under) * s) + (under * Channel((red, green, blue), channel));
         }
 

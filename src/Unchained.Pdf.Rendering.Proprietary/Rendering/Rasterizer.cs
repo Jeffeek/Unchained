@@ -119,7 +119,7 @@ internal static class Rasterizer
         }
     }
 
-    private static void AddSpans(List<Edge> active, bool evenOdd, int width, float[] delta)
+    private static void AddSpans(List<Edge> active, bool evenOdd, int width, IList<float> delta)
     {
         var winding = 0;
         foreach (ref readonly var edge in CollectionsMarshal.AsSpan(active))

@@ -85,7 +85,7 @@ internal static class MeshShadingDecoder
         int bitsPerCoordinate,
         int bitsPerComponent,
         int bitsPerFlag,
-        double[] decode,
+        IReadOnlyList<double> decode,
         int components,
         Func<double[], (byte R, byte G, byte B)> toRgb,
         int divisions
@@ -99,15 +99,22 @@ internal static class MeshShadingDecoder
             Vertex? a = null, b = null, c = null;
             while (ReadVertex(out var flag) is { } vertex)
             {
-                if (flag is 1 or 2 && c is not null)
-                    (a, b, c) = (flag == 1 ? b : a, c, vertex);
-                else if (flag == 0)
-                    (a, b, c) = (vertex, ReadVertex(out _), ReadVertex(out _));
-                else
-                    continue;
+                switch (flag)
+                {
+                    case 1 or 2 when c is not null:
+                        (a, b, c) = (flag == 1 ? b : a, c, vertex);
+                    break;
+                    case 0:
+                        (a, b, c) = (vertex, ReadVertex(out _), ReadVertex(out _));
+                    break;
+                    default:
+                        continue;
+                }
 
+                // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
                 if (a is null || b is null || c is null)
                     return;
+
                 AddTriangle(a, b, c);
             }
         }
@@ -173,7 +180,7 @@ internal static class MeshShadingDecoder
             }
         }
 
-        private void AddPatch((double X, double Y)[] points, double[][] colors, bool isTensor)
+        private void AddPatch(IReadOnlyList<(double X, double Y)> points, IReadOnlyList<double[]> colors, bool isTensor)
         {
             var x = new double[4, 4];
             var y = new double[4, 4];
@@ -244,6 +251,8 @@ internal static class MeshShadingDecoder
                 }
             }
 
+            return;
+
             Vertex At(int i, int j)
             {
                 var (u, v) = ((double)i / divisions, (double)j / divisions);
@@ -258,7 +267,9 @@ internal static class MeshShadingDecoder
             var (ra, ga, ba) = toRgb(a.Color);
             var (rb, gb, bb) = toRgb(b.Color);
             var (rc, gc, bc) = toRgb(c.Color);
+            // ReSharper disable BadListLineBreaks
             Triangles.Add(new ShadingTriangle(a.X, a.Y, ra, ga, ba, b.X, b.Y, rb, gb, bb, c.X, c.Y, rc, gc, bc));
+            // ReSharper restore BadListLineBreaks
         }
 
         // Every vertex takes a whole number of bytes. Null at the end of the data.

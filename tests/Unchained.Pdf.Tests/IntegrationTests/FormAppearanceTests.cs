@@ -101,10 +101,12 @@ public sealed class FormAppearanceTests : PdfTestBase
         doc.Pages[1].GetAnnotations().Count.ShouldBe(1);
     }
 
-    [Theory]
-    [InlineData("Žluťoučký (kůň)")]
-    [InlineData("Łódź, €5 – “ok”")]
-    [InlineData("Привет 漢字")]
+    [
+        Theory,
+        InlineData("Žluťoučký (kůň)"),
+        InlineData("Łódź, €5 – “ok”"),
+        InlineData("Привет 漢字")
+    ]
     public async Task Fill_AnyText_IsStoredWhole(string value)
     {
         await using var doc = await LoadAsync(TextField(""), Ct);
@@ -251,8 +253,10 @@ public sealed class FormAppearanceTests : PdfTestBase
         ((double)spans[2].X).ShouldBe(20, 0.01);
     }
 
-    [Theory]
-    [InlineData("€ – “ä”", "\u0080 \u0096 \u0093\u00E4\u0094")]
+    [
+        Theory,
+        InlineData("€ – “ä”", "\u0080 \u0096 \u0093\u00E4\u0094")
+    ]
     public async Task DrawText_UsesTheCodesOfTheDeclaredEncoding(string text, string codes)
     {
         await using var doc = await LoadAsync(PdfFixtures.SinglePage(), Ct);
@@ -262,10 +266,12 @@ public sealed class FormAppearanceTests : PdfTestBase
         reloaded.Pages[1].GetContentOperators().ShouldContain(o => o.Name == "Tj" && Encoding.Latin1.GetString(((PdfString)o.Operands[0]).Bytes.ToArray()) == codes);
     }
 
-    [Theory]
-    [InlineData("Привет")]
-    [InlineData("漢字")]
-    [InlineData("😀")]
+    [
+        Theory,
+        InlineData("Привет"),
+        InlineData("漢字"),
+        InlineData("😀")
+    ]
     public async Task DrawText_TextTheFontCannotShow_IsAnError(string text)
     {
         await using var doc = await LoadAsync(PdfFixtures.SinglePage(), Ct);

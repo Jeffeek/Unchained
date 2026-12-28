@@ -139,10 +139,12 @@ public sealed class SignatureTests : PdfTestBase
         signatures.Select(static s => (s.IsSignatureValid, s.IsSignedRevisionValid)).ShouldBe([(false, true), (true, true)]);
     }
 
-    [Theory]
-    [InlineData("rotate")]
-    [InlineData("annotation")]
-    [InlineData("metadata")]
+    [
+        Theory,
+        InlineData("rotate"),
+        InlineData("annotation"),
+        InlineData("metadata")
+    ]
     public async Task AnyOtherChange_IsReported(string change)
     {
         var changed = await ChangedAsync(
@@ -161,9 +163,11 @@ public sealed class SignatureTests : PdfTestBase
         signature.CoversWholeDocument.ShouldBeFalse();
     }
 
-    [Theory]
-    [InlineData("<< /Fields [4 0 R] >>")]
-    [InlineData("6 0 R")]
+    [
+        Theory,
+        InlineData("<< /Fields [4 0 R] >>"),
+        InlineData("6 0 R")
+    ]
     public async Task PreparedField_IsUsed_AndExistingFieldsStay(string form)
     {
         // Object 7 is an indirect /Fields array, object 5 a field that already has the wanted name of a text field.

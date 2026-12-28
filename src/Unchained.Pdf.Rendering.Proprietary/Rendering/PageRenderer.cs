@@ -82,6 +82,7 @@ internal sealed partial class PageRenderer
             {
                 var (r, g, b, a) = _layer.GetResult(x, y);
                 if (a > 0)
+                    // ReSharper disable once BadListLineBreaks
                     _buffer.SetPixel(x, y, r, g, b, a);
             }
         }

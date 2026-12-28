@@ -30,7 +30,7 @@ internal sealed class OptionalContent
         if (_core.ResolveAny(dict["VE"]) is PdfArray expression)
             return Evaluate(expression, 0);
 
-        IReadOnlyList<PdfObject> groups = _core.ResolveAny(dict["OCGs"]) is PdfArray array ? array.Elements : dict["OCGs"] is { } single ? [single] : [];
+        var groups = _core.ResolveAny(dict["OCGs"]) is PdfArray array ? array.Elements : dict["OCGs"] is { } single ? [single] : [];
         var states = groups.Where(g => _core.ResolveDict(g) is not null).Select(IsOn).ToList();
         return states.Count == 0 || (_core.ResolveAny(dict[PdfName.P]) as PdfName)?.Value switch
         {

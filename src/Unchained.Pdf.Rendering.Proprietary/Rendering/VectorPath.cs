@@ -29,6 +29,7 @@ internal sealed class VectorPath(double scale)
             MoveTo(x, y);
     }
 
+    // ReSharper disable once BadListLineBreaks
     internal void CurveTo(double? x1, double? y1, double x2, double y2, double x3, double y3)
     {
         if (Continue() is not { } points)

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using Shouldly;
 using Unchained.Pdf.Abstractions;
@@ -37,23 +38,25 @@ public sealed class ConversionFidelityTests : PdfTestBase
         return (xfdf, core.ResolveDict(core.ResolveAnnots(core.GetPage(1))?[0]));
     }
 
-    [Theory]
-    [InlineData("Line", "/L [20 20 100 60] /LE [/OpenArrow /None]", "L", "LE")]
-    [InlineData("Polygon", "/Vertices [20 20 60 60 100 20] /IC [0 1 0]", "Vertices", "IC")]
-    [InlineData("PolyLine", "/Vertices [20 20 60 60 100 20]", "Vertices")]
-    [InlineData("Highlight", "/QuadPoints [20 60 120 60 20 30 120 30] /CA 0.5", "QuadPoints", "CA")]
-    [InlineData("Underline", "/QuadPoints [20 60 120 60 20 30 120 30]", "QuadPoints")]
-    [InlineData("Squiggly", "/QuadPoints [20 60 120 60 20 30 120 30]", "QuadPoints")]
-    [InlineData("StrikeOut", "/QuadPoints [20 60 120 60 20 30 120 30]", "QuadPoints")]
-    [InlineData("Stamp", "/Name /Draft", "Name")]
-    [InlineData("Caret", "/RD [1 2 3 4]", "RD")]
-    [InlineData("Ink", "/InkList [[20 20 50 60 90 30] [1 2 3 4]]", "InkList")]
-    [InlineData("FreeText", "/DA (/F1 12 Tf 0 g) /Q 2", "DA", "Q")]
-    [InlineData("Square", "/BS << /W 3 >> /F 4", "BS", "F")]
-    [InlineData("Link", "/A << /S /URI /URI (http://example.com) >>", "A")]
+    [
+        Theory,
+        InlineData("Line", "/L [20 20 100 60] /LE [/OpenArrow /None]", "L", "LE"),
+        InlineData("Polygon", "/Vertices [20 20 60 60 100 20] /IC [0 1 0]", "Vertices", "IC"),
+        InlineData("PolyLine", "/Vertices [20 20 60 60 100 20]", "Vertices"),
+        InlineData("Highlight", "/QuadPoints [20 60 120 60 20 30 120 30] /CA 0.5", "QuadPoints", "CA"),
+        InlineData("Underline", "/QuadPoints [20 60 120 60 20 30 120 30]", "QuadPoints"),
+        InlineData("Squiggly", "/QuadPoints [20 60 120 60 20 30 120 30]", "QuadPoints"),
+        InlineData("StrikeOut", "/QuadPoints [20 60 120 60 20 30 120 30]", "QuadPoints"),
+        InlineData("Stamp", "/Name /Draft", "Name"),
+        InlineData("Caret", "/RD [1 2 3 4]", "RD"),
+        InlineData("Ink", "/InkList [[20 20 50 60 90 30] [1 2 3 4]]", "InkList"),
+        InlineData("FreeText", "/DA (/F1 12 Tf 0 g) /Q 2", "DA", "Q"),
+        InlineData("Square", "/BS << /W 3 >> /F 4", "BS", "F"),
+        InlineData("Link", "/A << /S /URI /URI (http://example.com) >>", "A")
+    ]
     public async Task Xfdf_KeepsTypeAndShape(string type, string entries, params string[] keys)
     {
-        var texts = "/T (Ann) /NM (id-1) /Contents <FEFF017D006C00750165>";
+        const string texts = "/T (Ann) /NM (id-1) /Contents <FEFF017D006C00750165>";
         var (_, copy) = await RoundTripAsync($"/Subtype /{type} {Colour} {texts} {entries}");
         copy.ShouldNotBeNull();
         copy.GetName("Subtype").ShouldBe(type);
@@ -69,18 +72,20 @@ public sealed class ConversionFidelityTests : PdfTestBase
     // Numbers compare by value: 20 and 20.0 are the same.
     private static string Plain(PdfObject value) => value switch
     {
-        PdfInteger or PdfReal => value.ReadIntOrReal().ToString("F3"),
+        PdfInteger or PdfReal => value.ReadIntOrReal().ToString("F3", CultureInfo.InvariantCulture),
         PdfArray a => $"[{string.Join(' ', a.Elements.Select(Plain))}]",
-        PdfDictionary d => string.Join(' ', d.Entries.Where(static e => e.Key != "Type").OrderBy(static e => e.Key).Select(static e => $"{e.Key}={Plain(e.Value)}")),
+        PdfDictionary d => string.Join(' ', d.Entries.Where(static e => e.Key != "Type").OrderBy(static e => e.Key, StringComparer.Ordinal).Select(static e => $"{e.Key}={Plain(e.Value)}")),
         PdfString s => s.ToText(),
         PdfName n => n.Value,
         _ => value.ToString()!
     };
 
-    [Theory]
-    [InlineData("Widget")]
-    [InlineData("FileAttachment")]
-    [InlineData("Movie")]
+    [
+        Theory,
+        InlineData("Widget"),
+        InlineData("FileAttachment"),
+        InlineData("Movie")
+    ]
     public async Task Xfdf_TypesItCannotExpress_AreLeftOut(string type)
     {
         var (xfdf, copy) = await RoundTripAsync($"/Subtype /{type}");
@@ -96,11 +101,13 @@ public sealed class ConversionFidelityTests : PdfTestBase
         doc.Pages[1].GetAnnotations().ShouldHaveSingleItem().Subtype.ShouldBe(AnnotationSubtype.Line);
     }
 
-    [Theory]
-    [InlineData("Line", AnnotationSubtype.Line)]
-    [InlineData("StrikeOut", AnnotationSubtype.StrikeOut)]
-    [InlineData("Widget", AnnotationSubtype.Widget)]
-    [InlineData("3D", AnnotationSubtype.Text)]
+    [
+        Theory,
+        InlineData("Line", AnnotationSubtype.Line),
+        InlineData("StrikeOut", AnnotationSubtype.StrikeOut),
+        InlineData("Widget", AnnotationSubtype.Widget),
+        InlineData("3D", AnnotationSubtype.Text)
+    ]
     public async Task GetAnnotations_ReportsTheType(string type, AnnotationSubtype expected)
     {
         await using var doc = await LoadAsync(WithAnnotation($"/Subtype /{type}"), Ct);

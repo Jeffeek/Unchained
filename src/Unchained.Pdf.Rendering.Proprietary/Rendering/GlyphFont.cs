@@ -154,7 +154,16 @@ internal sealed class GlyphFont
         var slant = isItalic ? ObliqueSlant : 0;
         if ((flags & FixedPitchFlag) != 0 || Has("courier", "mono", "consol", "typewriter"))
             return (isBold ? FontFallbackNames.CourierBold : FontFallbackNames.Courier, slant);
-        if (((flags & SerifFlag) != 0 || Has("times", "georgia", "garamond", "palatino", "cambria", "bookman", "century", "minion")) && !Has("helvetica", "arial", "sans"))
+        if (((flags & SerifFlag) != 0 || Has(
+                "times",
+                "georgia",
+                "garamond",
+                "palatino",
+                "cambria",
+                "bookman",
+                "century",
+                "minion"
+            )) && !Has("helvetica", "arial", "sans"))
             return (isBold ? FontFallbackNames.TimesBold : FontFallbackNames.TimesRoman, slant);
 
         return (isBold ? isItalic ? FontFallbackNames.HelveticaBoldOblique : FontFallbackNames.HelveticaBold : isItalic ? FontFallbackNames.HelveticaOblique : FontFallbackNames.Helvetica, 0);

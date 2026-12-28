@@ -106,18 +106,15 @@ internal static class GlyphNames
             return rune.ToString();
 
         // Russian letters, without io, which has a number of its own.
-        if (name.Length == 9 && name.StartsWith("afii100", StringComparison.Ordinal) && int.TryParse(name.AsSpan(7), out var n))
-        {
-            switch (n)
-            {
-                case >= 17 and <= 49:
-                    return ((char)(0x410 + n - (n > 23 ? 18 : 17))).ToString();
-                case >= 65 and <= 97:
-                    return ((char)(0x430 + n - (n > 71 ? 66 : 65))).ToString();
-            }
-        }
+        if (name.Length != 9 || !name.StartsWith("afii100", StringComparison.Ordinal) || !int.TryParse(name.AsSpan(7), out var n))
+            return null;
 
-        return null;
+        return n switch
+        {
+            >= 17 and <= 49 => ((char)(0x410 + n - (n > 23 ? 18 : 17))).ToString(),
+            >= 65 and <= 97 => ((char)(0x430 + n - (n > 71 ? 66 : 65))).ToString(),
+            _ => null
+        };
     }
 
     private static string? ReadUnits(ReadOnlySpan<char> hex)

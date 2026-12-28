@@ -3,7 +3,6 @@ using System.Text;
 using Shouldly;
 using Unchained.Pdf.Abstractions;
 using Unchained.Pdf.Core;
-using Unchained.Pdf.Engine;
 using Unchained.Pdf.Models;
 using Unchained.Pdf.Parsing.Filters;
 using Unchained.Pdf.Tests.Shared;
@@ -33,16 +32,18 @@ public sealed class EncryptionInteropTests : PdfTestBase
         return ms.ToArray();
     }
 
-    [Theory]
-    [InlineData("rc4-40", PdfEncryptionAlgorithm.Rc4_128)]
-    [InlineData("rc4-128", PdfEncryptionAlgorithm.Rc4_128)]
-    [InlineData("aes-128", PdfEncryptionAlgorithm.Aes128)]
-    [InlineData("aes-128-cleartext-meta", PdfEncryptionAlgorithm.Aes128)]
-    [InlineData("aes-256", PdfEncryptionAlgorithm.Aes256)]
-    [InlineData("aes-256-r5", PdfEncryptionAlgorithm.Aes256)]
-    [InlineData("aes-256-objstm", PdfEncryptionAlgorithm.Aes256)]
-    [InlineData("pdfbox-aes256", PdfEncryptionAlgorithm.Aes256)]
-    [InlineData("legacy-r6", PdfEncryptionAlgorithm.Aes256)]
+    [
+        Theory,
+        InlineData("rc4-40", PdfEncryptionAlgorithm.Rc4_128),
+        InlineData("rc4-128", PdfEncryptionAlgorithm.Rc4_128),
+        InlineData("aes-128", PdfEncryptionAlgorithm.Aes128),
+        InlineData("aes-128-cleartext-meta", PdfEncryptionAlgorithm.Aes128),
+        InlineData("aes-256", PdfEncryptionAlgorithm.Aes256),
+        InlineData("aes-256-r5", PdfEncryptionAlgorithm.Aes256),
+        InlineData("aes-256-objstm", PdfEncryptionAlgorithm.Aes256),
+        InlineData("pdfbox-aes256", PdfEncryptionAlgorithm.Aes256),
+        InlineData("legacy-r6", PdfEncryptionAlgorithm.Aes256)
+    ]
     public async Task EitherPassword_OpensTheFile(string name, PdfEncryptionAlgorithm algorithm)
     {
         foreach (var password in (string[])["user", "owner"])
@@ -64,14 +65,18 @@ public sealed class EncryptionInteropTests : PdfTestBase
         doc.Pages[1].ExtractText().ShouldContain("A page 1");
     }
 
-    [Theory]
-    [InlineData(PdfEncryptionAlgorithm.Rc4_128, 2, 3)]
-    [InlineData(PdfEncryptionAlgorithm.Aes128, 4, 4)]
-    [InlineData(PdfEncryptionAlgorithm.Aes256, 5, 6)]
+    [
+        Theory,
+        InlineData(PdfEncryptionAlgorithm.Rc4_128, 2, 3),
+        InlineData(PdfEncryptionAlgorithm.Aes128, 4, 4),
+        InlineData(PdfEncryptionAlgorithm.Aes256, 5, 6)
+    ]
     public async Task RequestedAlgorithm_IsUsed_AndStringsSurvive(PdfEncryptionAlgorithm algorithm, int version, int revision)
     {
         await using var source = await LoadAsync(PdfFixtures.WithTextContent("Body text"), Ct);
+        // ReSharper disable BadListLineBreaks
         await Processor.SetMetadataAsync(source, new DocumentMetadata("Title (1) €", null, null, null, null, null, null, null), Ct);
+        // ReSharper restore BadListLineBreaks
         using var ms = new MemoryStream();
         await Processor.SaveAsync(source, ms, new SaveOptions(Encryption: new EncryptionOptions("user", "owner", algorithm, PdfPermissions.Print)), Ct);
 
@@ -88,10 +93,12 @@ public sealed class EncryptionInteropTests : PdfTestBase
         byOwner.Permissions.ShouldBe(PdfPermissions.All);
     }
 
-    [Theory]
-    [InlineData(PdfEncryptionAlgorithm.Rc4_128)]
-    [InlineData(PdfEncryptionAlgorithm.Aes128)]
-    [InlineData(PdfEncryptionAlgorithm.Aes256)]
+    [
+        Theory,
+        InlineData(PdfEncryptionAlgorithm.Rc4_128),
+        InlineData(PdfEncryptionAlgorithm.Aes128),
+        InlineData(PdfEncryptionAlgorithm.Aes256)
+    ]
     public async Task NonAsciiPasswords_OpenTheFile(PdfEncryptionAlgorithm algorithm)
     {
         foreach (var password in (string[])["pässwörd", "пароль€", "e\u0301"])
@@ -104,7 +111,7 @@ public sealed class EncryptionInteropTests : PdfTestBase
         if (algorithm != PdfEncryptionAlgorithm.Aes256)
             return;
 
-        // Revision 6 compares normalised passwords.
+        // Revision 6 compares normalized passwords.
         var composed = await EncryptAsync(PdfFixtures.SinglePage(), new EncryptionOptions("\u00E9"));
         await using var decomposed = await OpenAsync(composed, "e\u0301");
         decomposed.PageCount.ShouldBe(1);
@@ -113,20 +120,22 @@ public sealed class EncryptionInteropTests : PdfTestBase
     [Fact]
     public async Task Repair_OfAnEncryptedFile_KeepsItEncryptedOrFails()
     {
-        _ = await Should.ThrowAsync<PdfEncryptedException>(() => Processor.RepairAsync(ReadFile("aes-128"), Ct));
+        _ = await Should.ThrowAsync<PdfEncryptedException>(static () => Processor.RepairAsync(ReadFile("aes-128"), Ct));
 
         await using var doc = await Processor.RepairAsync(ReadFile("aes-256-emptyuser"), Ct);
         doc.IsEncrypted.ShouldBeTrue();
         doc.Pages[1].ExtractText().ShouldContain("A page 1");
     }
 
-    [Theory]
-    [InlineData("/StmF /StdCF /StrF /Identity", "", true, false)]
-    [InlineData("/StmF /StdCF", "", true, false)]
-    [InlineData("/StrF /StdCF", "", false, true)]
-    [InlineData("/StmF /StdCF /StrF /StdCF", "/Filter [/Crypt]", false, true)]
-    [InlineData("/StmF /StdCF /StrF /StdCF", "/Filter /Crypt /DecodeParms << /Name /Identity >>", false, true)]
-    [InlineData("/StrF /StdCF", "/Filter [/Crypt] /DecodeParms [<< /Name /StdCF >>]", true, true)]
+    [
+        Theory,
+        InlineData("/StmF /StdCF /StrF /Identity", "", true, false),
+        InlineData("/StmF /StdCF", "", true, false),
+        InlineData("/StrF /StdCF", "", false, true),
+        InlineData("/StmF /StdCF /StrF /StdCF", "/Filter [/Crypt]", false, true),
+        InlineData("/StmF /StdCF /StrF /StdCF", "/Filter /Crypt /DecodeParms << /Name /Identity >>", false, true),
+        InlineData("/StrF /StdCF", "/Filter [/Crypt] /DecodeParms [<< /Name /StdCF >>]", true, true)
+    ]
     public void CryptFilters_DecideWhatIsEncrypted(string filters, string streamFilter, bool streamIsEncrypted, bool stringIsEncrypted)
     {
         var key = RandomNumberGenerator.GetBytes(32);
@@ -139,11 +148,13 @@ public sealed class EncryptionInteropTests : PdfTestBase
         ((PdfString)context.DecryptObject(new PdfIndirectObject(7, 0, new PdfString(stringIsEncrypted ? secret : plain))).Value).Bytes.ToArray().ShouldBe(plain);
     }
 
-    [Theory]
-    [InlineData(0)]
-    [InlineData(5)]
-    [InlineData(16)]
-    [InlineData(40)]
+    [
+        Theory,
+        InlineData(0),
+        InlineData(5),
+        InlineData(16),
+        InlineData(40)
+    ]
     public void DamagedAesData_DoesNotThrow(int length)
     {
         var context = new PdfEncryptionContext(new byte[32], PdfEncryptionAlgorithm.Aes256);

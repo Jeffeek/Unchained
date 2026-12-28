@@ -61,21 +61,25 @@ public sealed class HostileFileTests : PdfTestBase
     public void PngPredictor_IncompleteLastRow_KeepsWhatIsThere() =>
         Decode([0, 1, 2, 3, 0, 4, 5], ("Predictor", 12), ("Columns", 3)).ShouldBe([1, 2, 3, 4, 5]);
 
-    [Theory]
-    [InlineData(8, 1, new byte[] { 1, 1, 1, 5, 1, 1 }, new byte[] { 1, 2, 3, 5, 6, 7 })]
-    [InlineData(8, 3, new byte[] { 1, 2, 3, 1, 1, 1, 1, 1, 1 }, new byte[] { 1, 2, 3, 2, 3, 4, 3, 4, 5 })]
-    [InlineData(16, 1, new byte[] { 0, 255, 0, 1, 0, 1 }, new byte[] { 0, 255, 1, 0, 1, 1 })]
-    [InlineData(4, 1, new byte[] { 0x11, 0x10 }, new byte[] { 0x12, 0x30 })]
-    [InlineData(1, 1, new byte[] { 0b1010_0000 }, new byte[] { 0b1100_0000 })]
+    [
+        Theory,
+        InlineData(8, 1, new byte[] { 1, 1, 1, 5, 1, 1 }, new byte[] { 1, 2, 3, 5, 6, 7 }),
+        InlineData(8, 3, new byte[] { 1, 2, 3, 1, 1, 1, 1, 1, 1 }, new byte[] { 1, 2, 3, 2, 3, 4, 3, 4, 5 }),
+        InlineData(16, 1, new byte[] { 0, 255, 0, 1, 0, 1 }, new byte[] { 0, 255, 1, 0, 1, 1 }),
+        InlineData(4, 1, new byte[] { 0x11, 0x10 }, new byte[] { 0x12, 0x30 }),
+        InlineData(1, 1, new byte[] { 0b1010_0000 }, new byte[] { 0b1100_0000 })
+    ]
     public void TiffPredictor_AddsTheLeftNeighbour(int bits, int colors, byte[] encoded, byte[] expected) =>
         Decode(encoded, ("Predictor", 2), ("Columns", 3), ("Colors", colors), ("BitsPerComponent", bits)).ShouldBe(expected);
 
-    [Theory]
-    [InlineData(12, 0, 1, 8)]
-    [InlineData(12, int.MaxValue, 32, 16)]
-    [InlineData(12, 3, 1, 7)]
-    [InlineData(12, 3, 0, 8)]
-    [InlineData(7, 3, 1, 8)]
+    [
+        Theory,
+        InlineData(12, 0, 1, 8),
+        InlineData(12, int.MaxValue, 32, 16),
+        InlineData(12, 3, 1, 7),
+        InlineData(12, 3, 0, 8),
+        InlineData(7, 3, 1, 8)
+    ]
     public void Predictor_ImpossibleParameters_AreAClearError(int predictor, int columns, int colors, int bits) =>
         Should.Throw<PdfException>(() => Decode(
                 [0, 1, 2, 3],
@@ -123,9 +127,11 @@ public sealed class HostileFileTests : PdfTestBase
         );
     }
 
-    [Theory]
-    [InlineData("[", "]")]
-    [InlineData("<</A ", ">>")]
+    [
+        Theory,
+        InlineData("[", "]"),
+        InlineData("<</A ", ">>")
+    ]
     public void DeeplyNestedObject_IsRejectedWithoutEndingTheProcess(string open, string close)
     {
         var deep = string.Concat(Enumerable.Repeat(open, 60_000)) + "null" + string.Concat(Enumerable.Repeat(close, 60_000));
@@ -135,11 +141,13 @@ public sealed class HostileFileTests : PdfTestBase
         Should.Throw<PdfException>(() => core.ResolveIndirect(4)).Message.ShouldContain("nested");
     }
 
-    [Theory]
-    [InlineData("} ) { > ] >> BT")]
-    [InlineData("BT \n ")]
-    [InlineData("<< /A ] >> BT")]
-    [InlineData("[ 1 2 > 3 ] TJ BT")]
+    [
+        Theory,
+        InlineData("} ) { > ] >> BT"),
+        InlineData("BT \n "),
+        InlineData("<< /A ] >> BT"),
+        InlineData("[ 1 2 > 3 ] TJ BT")
+    ]
     public void StrayDelimitersInContent_DoNotStopTheParser(string content) =>
         RunWithinSeconds(() => ContentStreamParser.Parse(Encoding.Latin1.GetBytes(content)).ShouldContain(static o => o.Name == "BT"));
 

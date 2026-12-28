@@ -51,15 +51,17 @@ public sealed class LosslessSaveTests : PdfTestBase
         Regex.Matches(table[header.Length..], @"\d{10} \d{5} [nf]( \n|\r\n)").Count.ShouldBe(count);
     }
 
-    [Theory]
-    [InlineData("<416461>", "Ada")]
-    [InlineData("<41 64\n6>", "Ad`")]
-    [InlineData(@"(a \(b\))", "a (b)")]
-    [InlineData(@"(a (b) c)", "a (b) c")]
-    [InlineData(@"(\q\53\0053)", "q+\u00053")]
-    [InlineData("(x\\\r\ny)", "xy")]
-    [InlineData("(x\r\ny\rz)", "x\ny\nz")]
-    [InlineData(@"(\n\r\t\b\f\\)", "\n\r\t\b\f\\")]
+    [
+        Theory,
+        InlineData("<416461>", "Ada"),
+        InlineData("<41 64\n6>", "Ad`"),
+        InlineData(@"(a \(b\))", "a (b)"),
+        InlineData(@"(a (b) c)", "a (b) c"),
+        InlineData(@"(\q\53\0053)", "q+\u00053"),
+        InlineData("(x\\\r\ny)", "xy"),
+        InlineData("(x\r\ny\rz)", "x\ny\nz"),
+        InlineData(@"(\n\r\t\b\f\\)", "\n\r\t\b\f\\")
+    ]
     public async Task Strings_AreDecodedOnceAndSurviveFourSaves(string token, string expected)
     {
         var source = RawPdfBuilder.Build(["<< /Type /Catalog /Pages 2 0 R /PieceInfo 4 0 R >>", Pages, Page, $"<< /V {token} >>"]);
@@ -86,10 +88,12 @@ public sealed class LosslessSaveTests : PdfTestBase
         reloaded.Metadata.Author.ShouldBe("Žluťoučký €");
     }
 
-    [Theory]
-    [InlineData(PdfVersion.Pdf14, "%PDF-1.4")]
-    [InlineData(PdfVersion.Pdf15, "%PDF-1.5")]
-    [InlineData(PdfVersion.Pdf17, "%PDF-1.7")]
+    [
+        Theory,
+        InlineData(PdfVersion.Pdf14, "%PDF-1.4"),
+        InlineData(PdfVersion.Pdf15, "%PDF-1.5"),
+        InlineData(PdfVersion.Pdf17, "%PDF-1.7")
+    ]
     public async Task Save_WritesRequestedVersion(PdfVersion version, string header)
     {
         var source = RawPdfBuilder.Build(["<< /Type /Catalog /Version /1.6 /Pages 2 0 R >>", Pages, Page]);
@@ -164,14 +168,16 @@ public sealed class LosslessSaveTests : PdfTestBase
         }
     }
 
-    [Theory]
-    [InlineData(0.00001, "0.00001")]
-    [InlineData(-0.5, "-0.5")]
-    [InlineData(595.276, "595.276")]
+    [
+        Theory,
+        InlineData(0.00001, "0.00001"),
+        InlineData(-0.5, "-0.5"),
+        InlineData(595.276, "595.276")
+    ]
     public void Real_IsNeverWrittenWithAnExponent(double value, string expected)
     {
         var buffer = new System.Buffers.ArrayBufferWriter<byte>();
-        using var writer = new Unchained.Pdf.Writing.PdfWriter(buffer);
+        using var writer = new Writing.PdfWriter(buffer);
         writer.WriteValue(new PdfReal(value));
         Encoding.ASCII.GetString(buffer.WrittenSpan).ShouldBe(expected);
     }

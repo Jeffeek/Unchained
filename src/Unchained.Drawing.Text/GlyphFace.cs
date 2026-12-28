@@ -143,7 +143,9 @@ internal sealed unsafe class GlyphFace : IDisposable
     /// </summary>
     public GlyphOutline? GetOutline(uint glyphIndex)
     {
+        // ReSharper disable BitwiseOperatorOnEnumWithoutFlags
         const FT_LOAD flags = FT_LOAD_NO_BITMAP | FT_LOAD_NO_HINTING | FT_LOAD_NO_SCALE;
+        // ReSharper restore BitwiseOperatorOnEnumWithoutFlags
         if (FT_Load_Glyph(_face, glyphIndex, flags) != FT_Error.FT_Err_Ok)
             return null;
 

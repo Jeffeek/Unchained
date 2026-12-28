@@ -26,7 +26,7 @@ internal static class FlateDecoder
     }
 
     // A wrong checksum or a fault part-way: skips the zlib header and keeps every byte up to the fault.
-    private static bool TryDecodeDamaged(MemoryStream input, MemoryStream output)
+    private static bool TryDecodeDamaged(Stream input, Stream output)
     {
         input.Position = 2;
         output.SetLength(0);
