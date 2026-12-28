@@ -19,7 +19,7 @@
     <PackageVersion Include="JpegLibrary" Version="0.4.32" />
     <PackageVersion Include="JBig2Decoder.NETStandard" Version="1.5.2" />
     <PackageVersion Include="Markdig" Version="1.4.2" />
-    <PackageVersion Include="CoreJ2K" Version="2.4.2.112" />
+    <PackageVersion Include="CoreJ2K" Version="2.4.3.116" />
     <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
   </ItemGroup>
   <!-- ── Unchained.Drawing.Text — glyph rasterization (FreeType2) ──────────── -->
