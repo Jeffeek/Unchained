@@ -1,8 +1,11 @@
 using Unchained.Drawing;
 using Unchained.Drawing.Encoders;
+using Unchained.Drawing.Primitives;
 using Unchained.Drawing.Text;
 using Unchained.Pdf.Abstractions;
+using Unchained.Pdf.Core;
 using Unchained.Pdf.Engine;
+using Unchained.Pdf.Engine.PageResources;
 using Unchained.Pdf.Models;
 using Unchained.Pdf.Rendering.Abstractions;
 using Unchained.Pdf.Rendering.Proprietary.Rendering;
@@ -26,6 +29,9 @@ public sealed class UnchainedPdfRenderer : IPdfRenderer
 {
     private readonly SemaphoreSlim _lock = new(1, 1);
     private int _disposed;
+
+    // Four bytes per pixel have to fit into one array.
+    private const long MaxPixels = int.MaxValue / 4;
 
 
     /// <summary>
@@ -135,91 +141,40 @@ public sealed class UnchainedPdfRenderer : IPdfRenderer
     {
         ObjectDisposedException.ThrowIf(_disposed == 1, this);
 
-        var scale = options.Dpi / 72.0;
-        var rotate = page.Rotate; // 0 / 90 / 180 / 270
+        var source = page as PdfPageAdapter;
+        // One unit of the page may be larger than 1/72 inch (§14.11.2, Table 30).
+        var unit = source is null ? 1 : source.Core.ResolveAny(source.Dictionary["UserUnit"]).ReadIntOrReal(1);
+        var scale = options.Dpi / 72.0 * (unit > 0 && double.IsFinite(unit) ? unit : 1);
+        // The size is cut to whole pixels, as PDFium does, but a rounding error must not cost a pixel.
+        var width = Math.Max(1, Math.Floor((page.Width * scale) + 1e-6));
+        var height = Math.Max(1, Math.Floor((page.Height * scale) + 1e-6));
+        if (width * height > MaxPixels)
+            throw new PdfException($"Page {page.PageNumber} would be {width} x {height} pixels, which is more than can be drawn. Use a lower resolution.");
 
-        // For rotated pages the pixel canvas dimensions are swapped.
-        // Width/Height on IPdfPage already account for rotation (logical dimensions).
-        // Use rounding consistent with common rasterizers (Pdfium): the device pixel
-        // count is the truncated point×scale product, so a 3.8pt page at 96 DPI yields
-        // 5 px, not 6. Ceiling would add a stray white row/column that mismatches.
-        var pixW = Math.Max(1, (int)(page.Width * scale));
-        var pixH = Math.Max(1, (int)(page.Height * scale));
-
-        var buffer = new RasterBuffer(pixW, pixH);
+        var buffer = new RasterBuffer((int)width, (int)height);
         buffer.Clear();
 
-        // UToPixel in PageRenderer does:  px = ctm_x * scale,  py = (pageHeightPt - ctm_y) * scale
-        // We choose pageHeightPt and the initial CTM so that content rendered in the
-        // unrotated coordinate space lands at the correct pixel.
-        //
-        // CropBox visible dimensions (before rotation swap).
-        // Width/Height are already CropBox-based; we also need the origin offset
-        // to translate content-stream coordinates (MediaBox space) into CropBox space.
-        var cropLlx = page.CropOriginX;
-        var cropLly = page.CropOriginY;
-
-        var rawW = rotate is 90 or 270 ? page.Height : page.Width;
-        var rawH = rotate is 90 or 270 ? page.Width : page.Height;
-
-        // ReSharper disable BadListLineBreaks
-        // The initial CTM maps content-stream points to the pixel canvas.
-        // For each rotation, the CropBox lower-left corner (cropLlx, cropLly) is
-        // subtracted so that point (cropLlx, cropLly) maps to pixel (0, 0).
-        double[] initialCtm = rotate switch
+        // The visible box covers the image exactly, turned clockwise by /Rotate.
+        var (x, y) = (page.CropOriginX, page.CropOriginY);
+        var isTurned = page.Rotate is 90 or 270;
+        var (scaleX, scaleY) = (width / page.Width, height / page.Height);
+        var (boxWidth, boxHeight) = isTurned ? (page.Height, page.Width) : (page.Width, page.Height);
+        double[] turn = page.Rotate switch
         {
-            // 90° CW: (x,y) → pixel (y-cropLly, rawW-(x-cropLlx))
-            //   = [0,1,1,0,-cropLly, rawW+cropLlx]? Simplification: shift before rotate
-            90 => [0, 1, 1, 0, -cropLly, cropLlx],
-
-            // 180°: flip both axes around crop origin, then shift to pixel origin
-            180 => [-1, 0, 0, -1, rawW + cropLlx, rawH + cropLly],
-
-            // 270° CW (= 90° CCW)
-            270 => [0, -1, -1, 0, rawH + cropLly, rawW - cropLlx],
-
-            // 0°: translate by -cropLlx, -cropLly so crop origin maps to pixel (0,0)
-            _ => [1, 0, 0, 1, -cropLlx, -cropLly]
+            90 => [0, 1, 1, 0, 0, 0],
+            180 => [-1, 0, 0, 1, boxWidth, 0],
+            270 => [0, -1, -1, 0, boxHeight, boxWidth],
+            _ => [1, 0, 0, -1, 0, boxHeight]
         };
-        // ReSharper restore BadListLineBreaks
+        var matrix = Matrix2D.Multiply(Matrix2D.Multiply(Matrix2D.Translate(-x, -y), turn), [scaleX, 0, 0, scaleY, 0, 0]);
 
-        // pageHeightPt is the Y reference used by UToPixel for the Y-flip.
-        // For rotation 0/180 this is the CropBox height; for 90/270 it's the CropBox width.
-        var pageHeightPt = rotate is 90 or 270 ? rawW : rawH;
-
-        var fontMap = page.GetFontNameMap();
-        var embeddedFontBytes = page.GetEmbeddedFontBytes();
-        var imageXObjects = page.GetImageXObjects();
-        var toUnicodeMaps = page.GetToUnicodeMaps();
-        var compositeFonts = page.GetCompositeFonts();
-        var extGStateAlphas = page.GetExtGStateAlphas();
-        var shadings = page.GetShadings();
-        var tilingPatterns = page.GetTilingPatterns();
-        var softMasks = page.GetSoftMasks(pixW, pixH);
-        // GetColorSpaces() is an internal method on PdfPageAdapter — access via cast.
-        var colorSpaces = (page as PdfPageAdapter)?.GetColorSpaces()
-                          ?? new Dictionary<string, ColorSpaceInfo>();
-        var type3Fonts = (page as PdfPageAdapter)?.GetType3Fonts()
-                         ?? new Dictionary<string, Type3FontInfo>();
-
-        var renderer = new PageRenderer(
-            buffer,
-            FontsForDiagnostics,
-            scale,
-            pageHeightPt,
-            embeddedFontBytes,
-            imageXObjects,
-            initialCtm,
-            toUnicodeMaps,
-            compositeFonts,
-            extGStateAlphas,
-            shadings,
-            tilingPatterns,
-            softMasks,
-            colorSpaces,
-            type3Fonts
+        var resources = source?.Core.ResolveDict(source.Core.GetInherited(source.Dictionary, PdfName.Resources));
+        var renderer = new PageRenderer(buffer, FontsForDiagnostics, matrix, source?.Core, resources);
+        renderer.Render(
+            source is null ? page.GetContentOperators() : PageContentReader.GetPageOperators(source.Dictionary, source.Core),
+            page.GetFontNameMap(),
+            options.DrawAnnotations ? source?.Core.ResolveAnnots(source.Dictionary)?.Elements.Select(source.Core.ResolveDict).OfType<PdfDictionary>() : null
         );
-        renderer.Render(page.GetContentOperators(), fontMap);
 
         LastTextErrors = renderer.TextErrorCount;
         LastGlyphsAttempted = renderer.GlyphsAttempted;

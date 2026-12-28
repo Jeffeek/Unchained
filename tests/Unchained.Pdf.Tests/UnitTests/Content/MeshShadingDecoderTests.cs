@@ -149,11 +149,10 @@ public sealed class MeshShadingDecoderTests
     // ── Type4 fan tessellation (flags 1 and 2) ─────────────────────────────
 
     [Fact]
-    public void Type4_Flag1_ShareVbWithPreviousTriangle()
+    public void Type4_Flag1_SharesSideBcWithPreviousTriangle()
     {
-        // [flag=0, v0, v1, v2] then [flag=1, v3] → triangle(vb, GetPrev(tris), v).
-        // Tri0: v0=(0,0) red, v1=(10,0) green, v2=(0,10) blue → va=v1=(10,0), vb=v2=(0,10)
-        // Flag1: Tri(vb, GetPrev(tris)=v2, v3) = Tri((0,10), (0,10), (10,10))
+        // §8.7.4.5.5: after (va, vb, vc), a vertex with flag 1 makes the triangle (vb, vc, new).
+        // va=(0,0) red, vb=(10,0) green, vc=(0,10) blue
         byte[] data =
         [
             0, 0, 0, 255, 0, 0,
@@ -165,9 +164,9 @@ public sealed class MeshShadingDecoderTests
         triangles.Count.ShouldBe(2);
 
         var t1 = triangles[1];
-        t1.X0.ShouldBe(0, 0.001); // vb.x
-        t1.Y0.ShouldBe(10, 0.001);
-        t1.X1.ShouldBe(0, 0.001); // GetPrev(tris) = v2.x
+        t1.X0.ShouldBe(10, 0.001); // vb
+        t1.Y0.ShouldBe(0, 0.001);
+        t1.X1.ShouldBe(0, 0.001); // vc
         t1.Y1.ShouldBe(10, 0.001);
         t1.X2.ShouldBe(10, 0.001); // v3.x
         t1.Y2.ShouldBe(10, 0.001);
@@ -177,11 +176,10 @@ public sealed class MeshShadingDecoderTests
     }
 
     [Fact]
-    public void Type4_Flag2_ShareVaAndVbWithPreviousTriangle()
+    public void Type4_Flag2_SharesSideAcWithPreviousTriangle()
     {
-        // [flag=0, v0, v1, v2] then [flag=2, v3] → triangle(va, vb, v).
-        // Tri0: v0=(0,0) red, v1=(10,0) green, v2=(0,10) blue → va=v1=(10,0), vb=v2=(0,10)
-        // Flag2: Tri(va, vb, v3) = Tri((10,0), (0,10), (10,10))
+        // §8.7.4.5.5: after (va, vb, vc), a vertex with flag 2 makes the triangle (va, vc, new).
+        // va=(0,0) red, vb=(10,0) green, vc=(0,10) blue
         byte[] data =
         [
             0, 0, 0, 255, 0, 0,
@@ -193,9 +191,9 @@ public sealed class MeshShadingDecoderTests
         triangles.Count.ShouldBe(2);
 
         var t1 = triangles[1];
-        t1.X0.ShouldBe(10, 0.001); // va.x
+        t1.X0.ShouldBe(0, 0.001); // va
         t1.Y0.ShouldBe(0, 0.001);
-        t1.X1.ShouldBe(0, 0.001); // vb.x
+        t1.X1.ShouldBe(0, 0.001); // vc
         t1.Y1.ShouldBe(10, 0.001);
         t1.X2.ShouldBe(10, 0.001); // v3.x
         t1.Y2.ShouldBe(10, 0.001);

@@ -56,47 +56,21 @@ internal sealed class PdfPageAdapter(PdfDictionary page, int pageNumber, PdfDocu
     public int PageNumber { get; } = pageNumber;
 
     /// <inheritdoc />
-    public double CropOriginX => GetArrayBoxValue("CropBox", 0) ?? GetArrayBoxValue(PdfName.MediaBox.Value, 0) ?? 0;
+    public double CropOriginX => VisibleBox[0];
 
     /// <inheritdoc />
-    public double CropOriginY => GetArrayBoxValue("CropBox", 1) ?? GetArrayBoxValue(PdfName.MediaBox.Value, 1) ?? 0;
+    public double CropOriginY => VisibleBox[1];
 
     /// <inheritdoc />
-    // CropBox (if present) defines the visible area; fall back to MediaBox.
-    // [llx lly urx ury]; width = |urx - llx|, height = |ury - lly|.
-    // Rotation swaps the meaning: for Rotate 90/270 the logical width = ury-lly.
-    public double Width
-    {
-        get
-        {
-            var rotate = Rotate;
-            return rotate is 90 or 270
-                ? Math.Abs(GetBoxValue(3) - GetBoxValue(1))
-                : Math.Abs(GetBoxValue(2) - GetBoxValue(0));
-        }
-    }
+    // Rotation swaps the sides.
+    public double Width => Rotate is 90 or 270 ? VisibleBox[3] - VisibleBox[1] : VisibleBox[2] - VisibleBox[0];
 
     /// <inheritdoc />
-    public double Height
-    {
-        get
-        {
-            var rotate = Rotate;
-            return rotate is 90 or 270
-                ? Math.Abs(GetBoxValue(2) - GetBoxValue(0))
-                : Math.Abs(GetBoxValue(3) - GetBoxValue(1));
-        }
-    }
+    public double Height => Rotate is 90 or 270 ? VisibleBox[2] - VisibleBox[0] : VisibleBox[3] - VisibleBox[1];
 
     /// <inheritdoc />
-    public int Rotate
-    {
-        get
-        {
-            var val = GetInheritedInteger(PdfName.Rotate, 0);
-            return ((val % 360) + 360) % 360; // normalise to 0/90/180/270
-        }
-    }
+    // Only multiples of 90 are valid; anything else counts as 0, as in other readers.
+    public int Rotate => core.GetInherited(page, PdfName.Rotate).ReadInt() is var angle && angle % 90 == 0 ? ((angle % 360) + 360) % 360 : 0;
 
     /// <inheritdoc />
     public IReadOnlyList<ContentOperator> GetContentOperators() =>
@@ -104,7 +78,7 @@ internal sealed class PdfPageAdapter(PdfDictionary page, int pageNumber, PdfDocu
 
     /// <inheritdoc />
     public IReadOnlyList<TextSpan> GetTextSpans() =>
-        TextExtractor.Extract(GetContentOperators(), PageFontResolver.ResolveFontNames(page, core), PageFontResolver.GetToUnicodeMaps(page, core));
+        TextExtractor.Extract(core, PageContentReader.GetPageOperators(page, core), core.ResolveDict(core.GetInherited(page, PdfName.Resources)));
 
     /// <inheritdoc />
     public string ExtractText() =>
@@ -173,73 +147,32 @@ internal sealed class PdfPageAdapter(PdfDictionary page, int pageNumber, PdfDocu
     internal IReadOnlyDictionary<string, ColorSpaceInfo> GetColorSpaces() =>
         PageColorSpaceResolver.GetColorSpaces(page, core);
 
+    internal PdfDocumentCore Core => core;
+    internal PdfDictionary Dictionary => page;
+
     // ── Page geometry ─────────────────────────────────────────────────────────
 
-    // Walk up the page tree to find an inherited integer value.
-    private int GetInheritedInteger(PdfName key, int defaultValue)
+    // The CropBox is limited to the MediaBox (§14.11.2.1). Without a usable MediaBox the page is US Letter, as in other readers.
+    private double[] VisibleBox
     {
-        PdfObject? current = page;
-        while (current is not null)
+        get
         {
-            var dict = core.ResolveDict(current);
-            if (dict is null)
-                break;
+            var media = ReadBox(PdfName.MediaBox) ?? [0, 0, 612, 792];
+            if (ReadBox(PdfName.Get("CropBox")) is not { } crop)
+                return media;
 
-            var obj = dict[key];
-
-            switch (obj)
-            {
-                case PdfInteger n:
-                    return (int)n.Value;
-                case PdfReal r2:
-                    return (int)r2.Value;
-                default:
-                    // Climb to parent
-                    current = dict[PdfName.Parent];
-                break;
-            }
+            double[] visible = [Math.Max(media[0], crop[0]), Math.Max(media[1], crop[1]), Math.Min(media[2], crop[2]), Math.Min(media[3], crop[3])];
+            return visible[2] > visible[0] && visible[3] > visible[1] ? visible : media;
         }
-
-        return defaultValue;
     }
 
-    // Returns the raw value at the given index from /CropBox if present,
-    // otherwise from /MediaBox. Both follow [llx lly urx ury] order.
-    private double GetBoxValue(int index) =>
-        GetArrayBoxValue("CropBox", index) ??
-        GetArrayBoxValue(PdfName.MediaBox.Value, index) ??
-        0;
-
-    private double? GetArrayBoxValue(string name, int index)
+    // Any two opposite corners are valid (§7.9.5).
+    private double[]? ReadBox(PdfName name)
     {
-        // /MediaBox and /CropBox are inheritable page attributes (§7.7.3.4): a page leaf
-        // may omit them and inherit from an ancestor /Pages node. Walk up /Parent until
-        // the entry is found. Also resolve indirect references on both the array and its
-        // elements.
-        var key = PdfName.Get(name);
-        PdfObject? current = page;
-        var depth = 0;
-        while (current is not null && depth++ < 64)
-        {
-            var dict = core.ResolveDict(current);
-            if (dict is null)
-                break;
+        if ((core.GetInherited(page, name) as PdfArray)?.Elements.Select(e => core.ResolveAny(e).ReadIntOrReal()).ToArray() is not { Length: >= 4 } box || !box.All(double.IsFinite))
+            return null;
 
-            var boxObj = dict[key];
-            if (boxObj is PdfIndirectReference br)
-                boxObj = core.ResolveIndirect(br.ObjectNumber).Value;
-
-            if (boxObj is PdfArray { Count: >= 4 } box)
-            {
-                var elem = box[index];
-                if (elem is PdfIndirectReference er)
-                    elem = core.ResolveIndirect(er.ObjectNumber).Value;
-                return elem.ReadIntOrRealNullable();
-            }
-
-            current = dict[PdfName.Parent];
-        }
-
-        return null;
+        double[] sorted = [Math.Min(box[0], box[2]), Math.Min(box[1], box[3]), Math.Max(box[0], box[2]), Math.Max(box[1], box[3])];
+        return sorted[2] > sorted[0] && sorted[3] > sorted[1] ? sorted : null;
     }
 }

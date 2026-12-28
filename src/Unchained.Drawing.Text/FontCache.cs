@@ -1,6 +1,7 @@
 using FreeTypeSharp;
 using HarfBuzzSharp;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using Unchained.Drawing.Constants;
 using Buffer = HarfBuzzSharp.Buffer;
 using Face = HarfBuzzSharp.Face;
@@ -52,19 +53,17 @@ internal sealed class FontCache : IDisposable
     /// </summary>
     public (GlyphFace Face, Font HbFont) GetFonts(string fontName, byte[]? embeddedBytes = null)
     {
-        // Use a cache key that includes the embedded byte length when present.
-        // This prevents collisions when two different resource names share the same
-        // /BaseFont name (common with CFF subsets — e.g. "ABCDEF+Helvetica").
+        // Subsets of one font often share the /BaseFont name, and may even have the same length,
+        // so the content itself has to be part of the key.
         var cacheKey = embeddedBytes is { Length: > 0 }
-            ? $"{fontName}:{embeddedBytes.Length}"
+            ? $"{fontName}:{Convert.ToHexString(SHA256.HashData(embeddedBytes))}"
             : fontName;
 
         if (_fonts.TryGetValue(cacheKey, out var cached))
             return (cached.Face, cached.HbFont);
 
-        var bytes = embeddedBytes is { Length: > 0 }
-            ? embeddedBytes
-            : LoadSubstituteFont(fontName);
+        var isSubstitute = embeddedBytes is not { Length: > 0 };
+        var bytes = isSubstitute ? LoadSubstituteFont(fontName) : embeddedBytes!;
 
         // CreatePair may throw if the font bytes are malformed (truncated CFF, corrupt
         // TrueType, etc.). Fall back to the substitute font so glyph rendering continues.
@@ -75,8 +74,11 @@ internal sealed class FontCache : IDisposable
         }
         catch
         {
+            isSubstitute = true;
             pair = CreatePair(LoadSubstituteFont(fontName));
         }
+
+        pair.Face.IsSubstitute = isSubstitute;
 
         _fonts[cacheKey] = pair;
         return (pair.Face, pair.HbFont);
@@ -119,16 +121,16 @@ internal sealed class FontCache : IDisposable
 
     private static string SelectResourceName(string fontName) => fontName switch
     {
-        FontFallbackNames.HelveticaBold or FontFallbackNames.HelveticaBoldOblique
-            or FontFallbackNames.FallbackArialBold or FontFallbackNames.FallbackArialBoldItalic => "DejaVuSans-Bold.ttf",
+        FontFallbackNames.HelveticaBold or FontFallbackNames.FallbackArialBold => "DejaVuSans-Bold.ttf",
+        FontFallbackNames.HelveticaBoldOblique or FontFallbackNames.FallbackArialBoldItalic => "DejaVuSans-BoldOblique.ttf",
         FontFallbackNames.HelveticaOblique or FontFallbackNames.FallbackArialItalic => "DejaVuSans-Oblique.ttf",
         FontFallbackNames.Helvetica or "Helvetica-Regular"
             or FontFallbackNames.FallbackArial or "Arial-Regular"
             or FontFallbackNames.FallbackCalibri or "Calibri-Regular" => "DejaVuSans-Regular.ttf",
         FontFallbackNames.TimesBold or FontFallbackNames.FallbackTimesBoldItalic => "DejaVuSerif-Bold.ttf",
         FontFallbackNames.TimesRoman or FontFallbackNames.FallbackTimesItalic => "DejaVuSerif-Regular.ttf",
-        FontFallbackNames.Courier or FontFallbackNames.CourierBold or FontFallbackNames.CourierOblique or FontFallbackNames.CourierBoldOblique
-            => "DejaVuSansMono-Regular.ttf",
+        FontFallbackNames.CourierBold or FontFallbackNames.CourierBoldOblique => "DejaVuSansMono-Bold.ttf",
+        FontFallbackNames.Courier or FontFallbackNames.CourierOblique => "DejaVuSansMono-Regular.ttf",
         _ => "NotoSans-Regular.ttf"
     };
 

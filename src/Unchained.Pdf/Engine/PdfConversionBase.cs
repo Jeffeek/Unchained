@@ -12,6 +12,9 @@ namespace Unchained.Pdf.Engine;
 /// </summary>
 internal abstract class PdfConversionBase
 {
+    /// <summary>The version of the file header.</summary>
+    protected virtual string Version => "1.7";
+
     /// <summary>
     ///     Produces the XMP payload for this profile.
     /// </summary>
@@ -113,7 +116,7 @@ internal abstract class PdfConversionBase
 
         var buf = new ArrayBufferWriter<byte>();
         using var writer = new PdfWriter(buf);
-        writer.Write(objects, new PdfDictionary(trailerEntries));
+        writer.Write(objects, new PdfDictionary(trailerEntries), Version);
         return buf.WrittenMemory.ToArray();
 
         static PdfIndirectReference CreateMetadataObject(ICollection<PdfIndirectObject> objects, int metaObjNum, ReadOnlySpan<byte> xmpBytes)

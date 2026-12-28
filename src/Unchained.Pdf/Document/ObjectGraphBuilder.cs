@@ -69,7 +69,7 @@ internal sealed class ObjectGraphBuilder
     /// </summary>
     internal static IPdfDocument SerializeToDocument(IEnumerable<PdfIndirectObject> objects, PdfDictionary trailer)
     {
-        var sorted = objects.OrderBy(static o => o.ObjectNumber).ToList();
+        var sorted = PdfReachability.Prune([.. objects.OrderBy(static o => o.ObjectNumber)], trailer);
         var buffer = new ArrayBufferWriter<byte>();
         using var writer = new PdfWriter(buffer);
         writer.Write(sorted, trailer);

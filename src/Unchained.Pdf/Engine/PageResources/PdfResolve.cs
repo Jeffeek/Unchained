@@ -1,5 +1,6 @@
 using Unchained.Pdf.Core;
 using Unchained.Pdf.Document;
+using Unchained.Pdf.Parsing.Filters;
 
 namespace Unchained.Pdf.Engine.PageResources;
 
@@ -31,6 +32,41 @@ internal static class PdfResolve
 
         internal PdfObject? ResolveAny(PdfObject? obj) =>
             obj is PdfIndirectReference r ? core.ResolveIndirect(r.ObjectNumber).Value : obj;
+
+        /// <summary>Decodes a stream whose filter entries may be indirect references (§7.3.8.2).</summary>
+        internal ReadOnlyMemory<byte> DecodeStream(PdfStream stream)
+        {
+            var entries = new Dictionary<string, PdfObject>(stream.Dictionary.Entries);
+            foreach (var key in (ReadOnlySpan<string>)[PdfName.Filter.Value, PdfName.DecodeParms.Value])
+            {
+                if (entries.TryGetValue(key, out var value))
+                    entries[key] = ResolveFilterEntry(core, value);
+            }
+
+            return StreamFilters.Decode(new PdfStream(new PdfDictionary(entries), stream.Data));
+        }
+
+        private PdfObject ResolveFilterEntry(PdfObject value) => ResolveAny(core, value) switch
+        {
+            PdfArray a => new PdfArray([.. a.Elements.Select(e => ResolveFilterEntry(core, e))]),
+            PdfDictionary d => new PdfDictionary(d.Entries.ToDictionary(static e => e.Key, e => ResolveAny(core, e.Value)!)),
+            var other => other!
+        };
+
+        /// <summary>Reads a page attribute, from an ancestor when the page does not have it (§7.7.3.4).</summary>
+        internal PdfObject? GetInherited(PdfDictionary page, PdfName key)
+        {
+            var node = page;
+            for (var depth = 0; node is not null && depth < 64; depth++)
+            {
+                if (ResolveAny(core, node[key]) is { } value and not PdfNull)
+                    return value;
+
+                node = ResolveDict(core, node[PdfName.Parent]);
+            }
+
+            return null;
+        }
 
         internal PdfDictionary? ResolveDictOrStreamDict(PdfObject? obj) =>
             ResolveAny(core, obj) switch

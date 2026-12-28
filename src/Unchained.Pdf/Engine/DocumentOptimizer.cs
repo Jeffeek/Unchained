@@ -1,7 +1,10 @@
+using System.Buffers;
 using System.IO.Compression;
+using System.Security.Cryptography;
 using Unchained.Pdf.Abstractions;
 using Unchained.Pdf.Core;
 using Unchained.Pdf.Document;
+using Unchained.Pdf.Writing;
 
 namespace Unchained.Pdf.Engine;
 
@@ -62,42 +65,48 @@ public sealed class DocumentOptimizer : IDocumentOptimizer
             MutationHelper.SerializeAndReplace(adapter, finalObjects);
     }
 
-    // ── OptimizeResources — deduplicate identical streams ────────────────────
+    // ── OptimizeResources — deduplicate identical streams and shared resources ────
 
     private static void OptimizeResources(IPdfDocument document)
     {
         var adapter = MutationHelper.Cast(nameof(document), document);
-        var existing = adapter.Core.CollectObjects();
+        IReadOnlyList<PdfIndirectObject> objects = [.. adapter.Core.CollectObjects()];
+        var changed = false;
 
-        // Group streams by their byte content; keep the lowest object number as canonical.
-        var seenHashes = new Dictionary<string, int>(StringComparer.Ordinal); // hash → canonical objNum
-        var remapping = new Dictionary<int, int>();                           // old objNum → canonical objNum
-
-        foreach (var obj in existing.Where(static o => o.Value is PdfStream))
+        // Fonts become equal only after their descriptors did, and those after their font files, so repeat.
+        while (true)
         {
-            var stream = (PdfStream)obj.Value;
-            var key = ComputeKey(stream);
-            if (seenHashes.TryGetValue(key, out var canonical))
-                remapping[obj.ObjectNumber] = canonical;
-            else
-                seenHashes[key] = obj.ObjectNumber;
+            var canonical = new Dictionary<string, int>(StringComparer.Ordinal);
+            var remapping = new Dictionary<int, int>();
+            foreach (var obj in objects.Where(static o => IsShareable(o.Value)))
+            {
+                var key = ComputeKey(obj.Value);
+                if (!canonical.TryAdd(key, obj.ObjectNumber))
+                    remapping[obj.ObjectNumber] = canonical[key];
+            }
+
+            if (remapping.Count == 0)
+                break;
+
+            changed = true;
+            objects = [.. objects.Where(o => !remapping.ContainsKey(o.ObjectNumber)).Select(o => (PdfIndirectObject)PdfObjectRemapper.RemapSelective(o, remapping))];
         }
 
-        if (remapping.Count == 0)
-            return;
-
-        // Remap all indirect references and drop duplicate stream objects.
-        var finalObjects = existing
-            .Where(o => !remapping.ContainsKey(o.ObjectNumber))
-            .Select(o => RemapObject(o, remapping))
-            .ToList();
-
-        MutationHelper.SerializeAndReplace(adapter, finalObjects);
+        if (changed)
+            MutationHelper.SerializeAndReplace(adapter, objects);
     }
+
+    // Pages, annotations, fields and layers have an identity of their own, even when they look the same.
+    private static bool IsShareable(PdfObject value) => value switch
+    {
+        PdfStream => true,
+        PdfDictionary d => d.IsType(PdfName.Font.Value) || d.IsType("FontDescriptor") || d.IsType("ExtGState"),
+        _ => false
+    };
 
     // ── Helpers ───────────────────────────────────────────────────────────────
 
-    private static byte[] Compress(ReadOnlySpan<byte> data)
+    internal static byte[] Compress(ReadOnlySpan<byte> data)
     {
         using var ms = new MemoryStream();
         using (var zlib = new ZLibStream(ms, CompressionLevel.Optimal, true))
@@ -105,18 +114,11 @@ public sealed class DocumentOptimizer : IDocumentOptimizer
         return ms.ToArray();
     }
 
-    private static string ComputeKey(PdfStream stream)
+    private static string ComputeKey(PdfObject value)
     {
-        // Use a cheap content hash: Length + first/last 64 bytes + total length.
-        var data = stream.Data.Span;
-        var prefix = data.Length > 64 ? data[..64] : data;
-        var suffix = data.Length > 128 ? data[^64..] : [];
-        return $"{data.Length}:{Convert.ToBase64String(prefix)}{Convert.ToBase64String(suffix)}";
-    }
-
-    private static PdfIndirectObject RemapObject(PdfIndirectObject obj, IReadOnlyDictionary<int, int> remapping)
-    {
-        var remapped = PdfObjectRemapper.RemapSelective(obj, remapping);
-        return remapped as PdfIndirectObject ?? obj;
+        var buffer = new ArrayBufferWriter<byte>();
+        using var writer = new PdfWriter(buffer);
+        writer.WriteValue(value);
+        return Convert.ToHexString(SHA256.HashData(buffer.WrittenSpan));
     }
 }

@@ -7,6 +7,7 @@ using Unchained.Pdf.Core;
 using Unchained.Pdf.Document;
 using Unchained.Pdf.Engine.PageResources;
 using Unchained.Pdf.Models;
+using Unchained.Pdf.Parsing;
 
 namespace Unchained.Pdf.Engine;
 
@@ -25,34 +26,30 @@ internal static class PdfSignatureVerifier
         if (acroForm is null)
             return results;
 
-        var fields = acroForm.Get<PdfArray>("Fields");
-        if (fields is null)
-            return results;
-
-        foreach (var fieldDict in fields.Elements
-                     .Select(fieldElement => Resolve<PdfDictionary>(fieldElement, core))
-                     .OfType<PdfDictionary>()
-                     .Where(static fieldDict => fieldDict.GetName("FT") == "Sig"))
-        {
-            var fieldName = fieldDict.Get<PdfString>("T") is { } t
-                ? Encoding.Latin1.GetString(t.Bytes.Span)
-                : string.Empty;
-
-            var sigValue = Resolve<PdfDictionary>(fieldDict["V"], core);
-            if (sigValue is null)
-                continue;
-
-            results.Add(VerifySignature(pdfBytes, sigValue, fieldName));
-        }
-
+        Collect(acroForm[PdfName.Fields], string.Empty, false, 0);
         return results;
+
+        // /FT and /V are inheritable, and a field may be the child of another one (§12.7.3.1).
+        void Collect(PdfObject? list, string prefix, bool isSignature, int depth)
+        {
+            foreach (var field in (core.ResolveAny(list) as PdfArray)?.Elements.Select(core.ResolveDict).OfType<PdfDictionary>() ?? [])
+            {
+                var name = (core.ResolveAny(field[PdfName.T]) as PdfString)?.ToText();
+                var fullName = name is null ? prefix : prefix.Length > 0 ? $"{prefix}.{name}" : name;
+                var isSignatureField = field.GetName(PdfName.FT.Value) is { } type ? type == PdfName.Sig.Value : isSignature;
+                if (isSignatureField && core.ResolveDict(field[PdfName.V]) is { } value)
+                    results.Add(VerifySignature(pdfBytes, value, fullName, core));
+                else if (depth < 64)
+                    Collect(field[PdfName.Kids], fullName, isSignatureField, depth + 1);
+            }
+        }
     }
 
-    private static PdfSignatureInfo VerifySignature(byte[] pdfBytes, PdfDictionary sigValue, string fieldName)
+    private static PdfSignatureInfo VerifySignature(byte[] pdfBytes, PdfDictionary sigValue, string fieldName, PdfDocumentCore core)
     {
         // Extract /ByteRange: [off0 len0 off1 len1]
         var byteRange = sigValue.Get<PdfArray>("ByteRange");
-        if (byteRange is null || byteRange.Count < 4)
+        if (byteRange is not { Count: 4 })
             return Invalid(fieldName, "Missing or malformed /ByteRange.");
 
         var off0 = byteRange[0].ReadInt(-1);
@@ -61,7 +58,7 @@ internal static class PdfSignatureVerifier
         var len1 = byteRange[3].ReadInt(-1);
 
         if (off0 < 0 || len0 <= 0 || off1 < 0 || len1 <= 0 ||
-            off0 + len0 > pdfBytes.Length || off1 + len1 > pdfBytes.Length)
+            (long)off0 + len0 > off1 || (long)off1 + len1 > pdfBytes.Length)
             return Invalid(fieldName, "ByteRange values are out of bounds.");
 
         // Extract /Contents (the PKCS#7 DER blob stored as a hex string)
@@ -69,9 +66,9 @@ internal static class PdfSignatureVerifier
         if (contentsStr is null)
             return Invalid(fieldName, "Missing /Contents.");
 
-        var contentsBytes = DecodeContentsBytes(contentsStr);
-        if (contentsBytes is null)
-            return Invalid(fieldName, "Cannot decode /Contents hex string.");
+        // The value is zero-padded to fill the reserved space. A real DER signature can itself end
+        // in 0x00, so the padding is removed by the length the DER structure declares.
+        var contentsBytes = TrimDerPadding(contentsStr.Bytes.ToArray());
 
         // Reconstruct the signed byte ranges (everything except the /Contents hex literal)
         var signedContent = new byte[len0 + len1];
@@ -83,6 +80,19 @@ internal static class PdfSignatureVerifier
         var location = ReadString(sigValue, "Location");
         var signingTime = ReadPdfDate(ReadString(sigValue, "M"));
 
+        // Anything besides this signature's own value in the gap would be unsigned content.
+        if (off0 != 0 || !GapHoldsOnlyContents(pdfBytes, len0, off1, contentsStr))
+        {
+            return new PdfSignatureInfo
+            {
+                FieldName = fieldName,
+                Reason = reason,
+                Location = location,
+                SigningTime = signingTime,
+                ValidationError = "The /ByteRange leaves bytes other than the signature value unsigned."
+            };
+        }
+
         // Cryptographic verification
         return VerifyCms(
             signedContent,
@@ -90,8 +100,38 @@ internal static class PdfSignatureVerifier
             fieldName,
             reason,
             location,
-            signingTime
+            signingTime,
+            (long)off1 + len1 == pdfBytes.Length,
+            () => SignatureUpdates.OnlyAddSignatures(pdfBytes.AsMemory(0, off1 + len1), core)
         );
+    }
+
+    /// <summary>Whether any object of the file is a signature.</summary>
+    internal static bool HasSignature(ReadOnlyMemory<byte> file)
+    {
+        try
+        {
+            return PdfDocumentCore.Parse(file).CollectObjects().Any(static o => o.Value is PdfDictionary d && d[PdfName.ByteRange] is not null);
+        }
+        catch (PdfException)
+        {
+            return false; // a damaged file has to be rewritten anyway
+        }
+    }
+
+    private static bool GapHoldsOnlyContents(byte[] pdfBytes, int start, int end, PdfString contents)
+    {
+        try
+        {
+            var lexer = new Lexer(pdfBytes, start);
+            var value = new PdfParser(pdfBytes).ReadValue(lexer);
+            return pdfBytes[start] is (byte)'<' or (byte)'(' && lexer.Position == end &&
+                   value is PdfString s && s.Bytes.Span.SequenceEqual(contents.Bytes.Span);
+        }
+        catch (PdfException)
+        {
+            return false;
+        }
     }
 
     private static PdfSignatureInfo VerifyCms(
@@ -100,7 +140,9 @@ internal static class PdfSignatureVerifier
         string fieldName,
         string? reason,
         string? location,
-        DateTimeOffset? signingTime
+        DateTimeOffset? signingTime,
+        bool coversWholeDocument,
+        Func<bool> onlySignaturesAdded
     )
     {
         X509Certificate2? signerCert = null;
@@ -136,6 +178,7 @@ internal static class PdfSignatureVerifier
                 certValid = false;
             }
 
+            var isUnchanged = coversWholeDocument || onlySignaturesAdded();
             return new PdfSignatureInfo
             {
                 FieldName = fieldName,
@@ -143,7 +186,10 @@ internal static class PdfSignatureVerifier
                 Reason = reason,
                 Location = location,
                 SigningTime = signingTime,
-                IsSignatureValid = true,
+                IsSignatureValid = isUnchanged,
+                IsSignedRevisionValid = true,
+                CoversWholeDocument = coversWholeDocument,
+                ValidationError = isUnchanged ? null : "The file was changed after this signature was applied.",
                 IsCertificateValid = certValid,
                 Certificate = signerCert
             };
@@ -157,6 +203,7 @@ internal static class PdfSignatureVerifier
                 Location = location,
                 SigningTime = signingTime,
                 IsSignatureValid = false,
+                CoversWholeDocument = coversWholeDocument,
                 IsCertificateValid = false,
                 ValidationError = ex.Message,
                 Certificate = signerCert
@@ -200,31 +247,8 @@ internal static class PdfSignatureVerifier
 
     private static string? ReadString(PdfDictionary dict, string key) =>
         dict.Get<PdfString>(key) is { } s
-            ? Encoding.Latin1.GetString(s.Bytes.Span)
+            ? s.ToText()
             : null;
-
-    // Decode /Contents — parser stores hex strings as raw hex ASCII chars; decode to binary.
-    private static byte[]? DecodeContentsBytes(PdfString str)
-    {
-        if (!str.IsHex)
-            return str.Bytes.ToArray();
-
-        var hex = str.Bytes.Span;
-        if (hex.Length % 2 != 0)
-            return null;
-
-        var result = new byte[hex.Length / 2];
-        for (var i = 0; i < result.Length; i++)
-            result[i] = (byte)((HexNibble(hex[i * 2]) << 4) | HexNibble(hex[(i * 2) + 1]));
-
-        // The /Contents hex literal is zero-padded to fill the reserved space, so the
-        // genuine PKCS#7 blob is followed by trailing 0x00 bytes that must be removed
-        // before CMS decoding. A real DER signature can itself legitimately END in 0x00
-        // (≈1-in-256 of random RSA/ECDSA output), so naively trimming all trailing zeros
-        // truncates a valid blob and breaks verification intermittently. Instead, read the
-        // self-describing length of the top-level DER SEQUENCE and slice to exactly that.
-        return TrimDerPadding(result);
-    }
 
     // Returns the bytes up to the end of the first top-level DER/BER structure, discarding
     // only the zero padding that follows it. Falls back to legacy trailing-zero trimming if
@@ -250,14 +274,6 @@ internal static class PdfSignatureVerifier
 
         return result[..len];
     }
-
-    private static int HexNibble(byte b) => b switch
-    {
-        >= (byte)'0' and <= (byte)'9' => b - '0',
-        >= (byte)'a' and <= (byte)'f' => b - 'a' + 10,
-        >= (byte)'A' and <= (byte)'F' => b - 'A' + 10,
-        _ => 0
-    };
 
     // ReSharper disable once CommentTypo
     // Parse PDF date string D:YYYYMMDDHHmmSSZ

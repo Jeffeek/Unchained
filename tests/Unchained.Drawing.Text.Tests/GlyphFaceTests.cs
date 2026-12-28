@@ -161,4 +161,21 @@ public sealed class GlyphFaceTests : IDisposable
 
         redFound.ShouldBeTrue("a red glyph should leave reddish pixels");
     }
+
+    [Fact]
+    public void GetOutline_IsInEmUnits_AndMissingGlyphsHaveNone()
+    {
+        var face = Face();
+        var outline = face.GetOutline(face.GetCharIndex('H'))!;
+
+        // One contour of 12 straight sides, each written as a curve of three points.
+        outline.Contours.ShouldHaveSingleItem().Length.ShouldBe(1 + (12 * 3));
+        outline.Contours[0].Min(static p => p.Y).ShouldBe(0, 0.001);
+        outline.Contours[0].Max(static p => p.Y).ShouldBe(0.729, 0.001);
+        outline.Advance.ShouldBe(0.752, 0.001);
+        face.GetOutline(face.GetCharIndex(' '))!.Contours.ShouldBeEmpty();
+        face.GetOutline(uint.MaxValue).ShouldBeNull();
+        face.GetNameIndex("H").ShouldBe(face.GetCharIndex('H'));
+        face.GetNameIndex("nothing").ShouldBe(0u);
+    }
 }

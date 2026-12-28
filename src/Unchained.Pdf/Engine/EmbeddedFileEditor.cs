@@ -95,7 +95,7 @@ public sealed class EmbeddedFileEditor : IEmbeddedFileEditor
             (_, arr, i, _) =>
             {
                 var key = arr[i] is PdfString ks
-                    ? Encoding.Latin1.GetString(ks.Bytes.Span)
+                    ? ks.ToText()
                     : (arr[i] as PdfName)?.Value ?? string.Empty;
                 if (key.Length == 0)
                     return null;
@@ -112,13 +112,13 @@ public sealed class EmbeddedFileEditor : IEmbeddedFileEditor
     )
     {
         var fileName = fileSpec[PdfName.UF] is PdfString uf
-            ? Encoding.BigEndianUnicode.GetString(uf.Bytes.Span).TrimStart('﻿')
+            ? uf.ToText()
             : fileSpec[PdfName.F] is PdfString f
-                ? Encoding.Latin1.GetString(f.Bytes.Span)
+                ? f.ToText()
                 : name;
 
         var desc = fileSpec[PdfName.Desc] is PdfString ds
-            ? Encoding.Latin1.GetString(ds.Bytes.Span)
+            ? ds.ToText()
             : null;
 
         var efDict = core.ResolveDict(fileSpec[PdfName.EF]);
@@ -187,12 +187,8 @@ public sealed class EmbeddedFileEditor : IEmbeddedFileEditor
         var fileSpecEntries = new Dictionary<string, PdfObject>
         {
             [PdfName.Type.Value] = PdfName.Filespec,
-            [PdfName.F.Value] = PdfString.FromLatin1(file.FileName),
-            ["UF"] = new PdfString(
-                new[] { PdfConstants.Utf16BeBomByte0, PdfConstants.Utf16BeBomByte1 }
-                    .Concat(Encoding.BigEndianUnicode.GetBytes(file.FileName))
-                    .ToArray()
-            ),
+            [PdfName.F.Value] = PdfString.FromText(file.FileName),
+            ["UF"] = PdfString.FromText(file.FileName),
             ["EF"] = new PdfDictionary(
                 new Dictionary<string, PdfObject>
                 {
@@ -201,7 +197,7 @@ public sealed class EmbeddedFileEditor : IEmbeddedFileEditor
             )
         };
         if (file.Description is not null)
-            fileSpecEntries["Desc"] = PdfString.FromLatin1(file.Description);
+            fileSpecEntries["Desc"] = PdfString.FromText(file.Description);
 
         var fileSpecRef = builder.Add(new PdfDictionary(fileSpecEntries)).ToReference();
 
@@ -232,7 +228,7 @@ public sealed class EmbeddedFileEditor : IEmbeddedFileEditor
             for (var i = 0; i + 1 < oldNames.Count; i += 2)
             {
                 var existingKey = oldNames[i] is PdfString eks
-                    ? Encoding.Latin1.GetString(eks.Bytes.Span)
+                    ? eks.ToText()
                     : (oldNames[i] as PdfName)?.Value ?? string.Empty;
                 if (existingKey == file.Name)
                 {
@@ -245,7 +241,7 @@ public sealed class EmbeddedFileEditor : IEmbeddedFileEditor
             }
         }
 
-        existingPairs.Add(PdfString.FromLatin1(file.Name));
+        existingPairs.Add(PdfString.FromText(file.Name));
         existingPairs.Add(fileSpecRef);
 
         var newEfTreeRef = builder.Add(
@@ -289,7 +285,7 @@ public sealed class EmbeddedFileEditor : IEmbeddedFileEditor
         for (var i = 0; i + 1 < oldNames.Count; i += 2)
         {
             var key = oldNames[i] is PdfString ks
-                ? Encoding.Latin1.GetString(ks.Bytes.Span)
+                ? ks.ToText()
                 : (oldNames[i] as PdfName)?.Value ?? string.Empty;
             if (key == name)
                 continue;

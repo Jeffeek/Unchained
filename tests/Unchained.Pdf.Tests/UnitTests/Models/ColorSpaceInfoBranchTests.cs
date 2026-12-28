@@ -96,12 +96,13 @@ public sealed class ColorSpaceInfoBranchTests
     }
 
     [Fact]
-    public void CalGray_NonUnitGamma_AppliesPower()
+    public void CalGray_NonUnitGamma_LeadsToLinearLight()
     {
         var info = ColorSpaceInfo.CalGrayInfo(2.2);
-        // 0.5 ^ 2.2 ≈ 0.217 → ~55.
-        var (r, _, _) = info.ToRgb([0.5]);
-        r.ShouldBeLessThan((byte)128);
+        // 0.5 ^ 2.2 ≈ 0.218 is a CIE luminance (§8.6.5.2). sRGB stores that light as about 128.
+        var (r, g, b) = info.ToRgb([0.5]);
+        r.ShouldBeInRange((byte)127, (byte)129);
+        (g, b).ShouldBe((r, r));
     }
 
     [Fact]

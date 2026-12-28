@@ -176,7 +176,7 @@ public sealed class DocumentProcessor : IDocumentProcessor
         ArgumentNullException.ThrowIfNull(outputStream);
 
         var adapter = CastAdapter(document);
-        var signed = await Task.Run(() => PdfSigner.Sign(adapter.Core, certificate, options ?? SignatureOptions.Default), cancellationToken).ConfigureAwait(false);
+        var signed = await Task.Run(() => PdfSigner.Sign(adapter, certificate, options ?? SignatureOptions.Default), cancellationToken).ConfigureAwait(false);
         await outputStream.WriteAsync(signed, cancellationToken).ConfigureAwait(false);
     }
 
@@ -194,7 +194,7 @@ public sealed class DocumentProcessor : IDocumentProcessor
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
 
         var adapter = CastAdapter(document);
-        var signed = await Task.Run(() => PdfSigner.Sign(adapter.Core, certificate, options ?? SignatureOptions.Default), cancellationToken).ConfigureAwait(false);
+        var signed = await Task.Run(() => PdfSigner.Sign(adapter, certificate, options ?? SignatureOptions.Default), cancellationToken).ConfigureAwait(false);
         await File.WriteAllBytesAsync(filePath, signed, cancellationToken).ConfigureAwait(false);
     }
 
@@ -357,24 +357,7 @@ public sealed class DocumentProcessor : IDocumentProcessor
     public async Task<IPdfDocument> RepairAsync(byte[] bytes, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(bytes);
-        try
-        {
-            return await ParseAsync(bytes, null, cancellationToken).ConfigureAwait(false);
-        }
-        catch
-        {
-            // Normal parse failed — try byte-scan recovery.
-            await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-            try
-            {
-                var core = await Task.Run(() => PdfDocumentCore.Repair(bytes), cancellationToken).ConfigureAwait(false);
-                return new PdfDocumentAdapter(core);
-            }
-            finally
-            {
-                _ = _gate.Release();
-            }
-        }
+        return await ParseAsync(bytes, null, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -401,7 +384,7 @@ public sealed class DocumentProcessor : IDocumentProcessor
             {
                 try
                 {
-                    return adapter.Core.ResolveIndirect(objectNumber).Value;
+                    return adapter.Core.ResolveIndirect(objectNumber).Value is var value and not PdfNull ? value : null;
                 }
                 catch
                 {
@@ -517,8 +500,8 @@ public sealed class DocumentProcessor : IDocumentProcessor
             var core = await Task.Run(
                     () =>
                     {
-                        var c = PdfDocumentCore.Parse(bytes, password);
-                        c.IgnoreCorruptedObjects = _ignoreCorruptedObjects;
+                        var c = PdfDocumentCore.Load(bytes, password);
+                        c.IgnoreCorruptedObjects |= _ignoreCorruptedObjects;
                         return c;
                     },
                     ct

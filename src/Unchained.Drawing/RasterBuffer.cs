@@ -263,7 +263,7 @@ internal sealed class RasterBuffer(int width, int height)
     // Applies a PDF blend mode (ISO 32000-1 §11.3.5) to a source colour over a backdrop.
     // For separable modes: result = Normal-composite(BlendFn(Cb, Cs), Cs, alpha).
     // For non-separable modes: operates on all three channels simultaneously.
-    private static void Blend(
+    internal static void Blend(
         string mode,
         byte br,
         byte bg,
@@ -488,152 +488,17 @@ internal sealed class RasterBuffer(int width, int height)
                 );
                 break;
             }
-            case BlendModes.Hue:
+            case BlendModes.Hue or BlendModes.Saturation or BlendModes.Color or BlendModes.Luminosity:
             {
-                RgbToHsl(
-                    br,
-                    bg,
-                    bb,
-                    out _,
-                    out var sl,
-                    out var ll
-                );
-                RgbToHsl(
-                    sr,
-                    sg,
-                    sb,
-                    out var hs,
-                    out _,
-                    out _
-                );
-                HslToRgb(
-                    hs,
-                    sl,
-                    ll,
-                    out var mr,
-                    out var mg,
-                    out var mb
-                );
-                AlphaComposite(
-                    br,
-                    bg,
-                    bb,
-                    mr,
-                    mg,
-                    mb,
-                    a,
-                    out or,
-                    out og,
-                    out ob
-                );
-                break;
-            }
-            case BlendModes.Saturation:
-            {
-                RgbToHsl(
-                    br,
-                    bg,
-                    bb,
-                    out var hb,
-                    out _,
-                    out var lb
-                );
-                RgbToHsl(
-                    sr,
-                    sg,
-                    sb,
-                    out _,
-                    out var ss,
-                    out _
-                );
-                HslToRgb(
-                    hb,
-                    ss,
-                    lb,
-                    out var mr,
-                    out var mg,
-                    out var mb
-                );
-                AlphaComposite(
-                    br,
-                    bg,
-                    bb,
-                    mr,
-                    mg,
-                    mb,
-                    a,
-                    out or,
-                    out og,
-                    out ob
-                );
-                break;
-            }
-            case BlendModes.Color:
-            {
-                RgbToHsl(
-                    br,
-                    bg,
-                    bb,
-                    out _,
-                    out _,
-                    out var lb
-                );
-                RgbToHsl(
-                    sr,
-                    sg,
-                    sb,
-                    out var hs,
-                    out var ss,
-                    out _
-                );
-                HslToRgb(
-                    hs,
-                    ss,
-                    lb,
-                    out var mr,
-                    out var mg,
-                    out var mb
-                );
-                AlphaComposite(
-                    br,
-                    bg,
-                    bb,
-                    mr,
-                    mg,
-                    mb,
-                    a,
-                    out or,
-                    out og,
-                    out ob
-                );
-                break;
-            }
-            case BlendModes.Luminosity:
-            {
-                RgbToHsl(
-                    br,
-                    bg,
-                    bb,
-                    out var hb,
-                    out var sb2,
-                    out _
-                );
-                RgbToHsl(
-                    sr,
-                    sg,
-                    sb,
-                    out _,
-                    out _,
-                    out var ls
-                );
-                HslToRgb(
-                    hb,
-                    sb2,
-                    ls,
-                    out var mr,
-                    out var mg,
-                    out var mb
-                );
+                (int R, int G, int B) backdrop = (br, bg, bb);
+                (int R, int G, int B) source = (sr, sg, sb);
+                var (mr, mg, mb) = mode switch
+                {
+                    BlendModes.Hue => WithLuminosity(WithSaturation(source, Saturation(backdrop)), Luminosity(backdrop)),
+                    BlendModes.Saturation => WithLuminosity(WithSaturation(backdrop, Saturation(source)), Luminosity(backdrop)),
+                    BlendModes.Color => WithLuminosity(source, Luminosity(backdrop)),
+                    _ => WithLuminosity(backdrop, Luminosity(source))
+                };
                 AlphaComposite(
                     br,
                     bg,
@@ -710,75 +575,34 @@ internal sealed class RasterBuffer(int width, int height)
         return (byte)Math.Clamp((int)Math.Round(result * 255), 0, 255);
     }
 
-    // Converts 0-255 RGB to HSL (H in [0,1), S in [0,1], L in [0,1]).
-    private static void RgbToHsl(
-        byte r,
-        byte g,
-        byte b,
-        out double h,
-        out double s,
-        out double l
-    )
-    {
-        var rf = r / 255.0;
-        var gf = g / 255.0;
-        var bf = b / 255.0;
-        var max = Math.Max(rf, Math.Max(gf, bf));
-        var min = Math.Min(rf, Math.Min(gf, bf));
-        l = (max + min) / 2.0;
-        var delta = max - min;
-        if (delta < 1e-10)
-        {
-            h = 0;
-            s = 0;
-            return;
-        }
+    // The functions Lum, Sat, SetLum with ClipColor, and SetSat of ISO 32000-1 §11.3.5.3.
+    private static double Luminosity((int R, int G, int B) c) => (0.3 * c.R) + (0.59 * c.G) + (0.11 * c.B);
 
-        s = l > 0.5 ? delta / (2 - max - min) : delta / (max + min);
-        h = Math.Abs(max - rf) < 0.05
-            ? (((gf - bf) / delta) + (gf < bf ? 6 : 0)) / 6.0
-            : Math.Abs(max - gf) < 0.05
-                ? (((bf - rf) / delta) + 2) / 6.0
-                : (((rf - gf) / delta) + 4) / 6.0;
+    private static int Saturation((int R, int G, int B) c) => Math.Max(c.R, Math.Max(c.G, c.B)) - Math.Min(c.R, Math.Min(c.G, c.B));
+
+    private static (byte R, byte G, byte B) WithLuminosity((int R, int G, int B) c, double luminosity)
+    {
+        var shift = luminosity - Luminosity(c);
+        var low = Math.Min(c.R, Math.Min(c.G, c.B)) + shift;
+        var high = Math.Max(c.R, Math.Max(c.G, c.B)) + shift;
+        return (Clip(c.R), Clip(c.G), Clip(c.B));
+
+        byte Clip(int channel)
+        {
+            var value = channel + shift;
+            if (low < 0)
+                value = luminosity + ((value - luminosity) * luminosity / (luminosity - low));
+            if (high > 255)
+                value = luminosity + ((value - luminosity) * (255 - luminosity) / (high - luminosity));
+            return (byte)Math.Clamp(Math.Round(value), 0, 255);
+        }
     }
 
-    // Converts HSL (H in [0,1), S in [0,1], L in [0,1]) to 0-255 RGB.
-    private static void HslToRgb(
-        double h,
-        double s,
-        double l,
-        out byte r,
-        out byte g,
-        out byte b
-    )
+    private static (int R, int G, int B) WithSaturation((int R, int G, int B) c, int saturation)
     {
-        if (s < 1e-10)
-        {
-            var v = (byte)Math.Clamp((int)Math.Round(l * 255), 0, 255);
-            r = g = b = v;
-            return;
-        }
-
-        var q = l < 0.5 ? l * (1 + s) : l + s - (l * s);
-        var p = (2 * l) - q;
-        r = (byte)Math.Clamp((int)Math.Round(HueToRgb(p, q, h + (1.0 / 3)) * 255), 0, 255);
-        g = (byte)Math.Clamp((int)Math.Round(HueToRgb(p, q, h) * 255), 0, 255);
-        b = (byte)Math.Clamp((int)Math.Round(HueToRgb(p, q, h - (1.0 / 3)) * 255), 0, 255);
-    }
-
-    private static double HueToRgb(double p, double q, double t)
-    {
-        if (t < 0)
-            t += 1;
-        if (t > 1)
-            t -= 1;
-        return t switch
-        {
-            < 1.0 / 6 => p + ((q - p) * 6 * t),
-            < 1.0 / 2 => q,
-            < 2.0 / 3 => p + ((q - p) * ((2.0 / 3) - t) * 6),
-            _ => p
-        };
+        var low = Math.Min(c.R, Math.Min(c.G, c.B));
+        var range = Saturation(c);
+        return range == 0 ? (0, 0, 0) : ((c.R - low) * saturation / range, (c.G - low) * saturation / range, (c.B - low) * saturation / range);
     }
 
     internal void FillRect(

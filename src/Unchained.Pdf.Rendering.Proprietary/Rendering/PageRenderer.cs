@@ -1,681 +1,378 @@
 using Unchained.Drawing;
 using Unchained.Drawing.Primitives;
 using Unchained.Drawing.Text;
+using Unchained.Pdf.Content;
 using Unchained.Pdf.Core;
+using Unchained.Pdf.Document;
+using Unchained.Pdf.Engine;
 using Unchained.Pdf.Engine.PageResources;
 using Unchained.Pdf.Models;
 
 namespace Unchained.Pdf.Rendering.Proprietary.Rendering;
 
 /// <summary>
-///     Walks a list of <see cref="ContentOperator" /> records and rasterizes them
-///     into a <see cref="RasterBuffer" /> using the PDF graphics model (ISO 32000-1 §8–9).
+///     Draws content streams into a <see cref="RasterBuffer" /> following the imaging model of ISO 32000-1 §8 to §11.
+///     Forms, patterns, Type 3 glyphs, soft masks and annotations run through the same interpreter as the page, each
+///     with its own resources.
 /// </summary>
-/// <remarks>
-///     The renderer is a state machine centred on a single mutable <see cref="GraphicsState" />
-///     (<see cref="_gs" />) that is threaded through every operator, so its responsibilities
-///     cannot be cleanly separated into independent injected collaborators. Instead, the
-///     implementation is split across cohesive <c>partial</c> files that share that state:
-///     <list type="bullet">
-///         <item><c>PageRenderer.cs</c> — operator dispatch, graphics-state stack, color state and coordinate helpers.</item>
-///         <item>
-///             <c>PageRenderer.Text.cs</c> — text-showing pipeline (HarfBuzz shaping, direct, composite and Type3
-///             glyphs).
-///         </item>
-///         <item><c>PageRenderer.Paths.cs</c> — path construction, filling, stroking and clipping.</item>
-///         <item><c>PageRenderer.Shading.cs</c> — axial/radial/mesh shadings and tiling patterns.</item>
-///         <item><c>PageRenderer.Images.cs</c> — image XObject / inline-image blitting and soft masks.</item>
-///     </list>
-///     The genuinely state-free gradient mathematics live in <see cref="ShadingMath" />.
-/// </remarks>
-internal sealed partial class PageRenderer(
-    RasterBuffer buffer,
-    FontCache fonts,
-    double scale,
-    double pageHeightPt,
-    IReadOnlyDictionary<string, byte[]?>? embeddedFontBytes = null,
-    IReadOnlyDictionary<string, ImageXObject>? imageXObjects = null,
-    double[]? initialCtm = null,
-    IReadOnlyDictionary<string, IReadOnlyDictionary<uint, string>>? toUnicodeMaps = null,
-    IReadOnlyDictionary<string, CompositeFontInfo>? compositeFonts = null,
-    IReadOnlyDictionary<string, (double Fill, double Stroke, string BlendMode, string? SoftMaskName)>? extGStateAlphas = null,
-    IReadOnlyDictionary<string, ShadingInfo>? shadings = null,
-    IReadOnlyDictionary<string, TilingPatternInfo>? tilingPatterns = null,
-    IReadOnlyDictionary<string, SoftMaskInfo>? softMasks = null,
-    IReadOnlyDictionary<string, ColorSpaceInfo>? colorSpaces = null,
-    IReadOnlyDictionary<string, Type3FontInfo>? type3Fonts = null
-)
+internal sealed partial class PageRenderer
 {
-    private static readonly IReadOnlyDictionary<string, string> EmptyFontMap = new Dictionary<string, string>();
+    private const int MaxDepth = 20;
 
-    private readonly Stack<GraphicsState> _gsStack = new();
-    // Current path as a list of subpaths, each a polyline of user-space points. A new `m`
-    // (or `re`) starts a new subpath; `l`/`c`/`v`/`y` append to the current one. This
-    // preserves multiple subpaths (needed for polygon fills with holes and for stroking
-    // disjoint figures) — the previous segment-pair model kept only the last subpath.
-    private readonly List<List<(double X, double Y)>> _subpaths = [];
-    private (double X, double Y) _currentPoint;
-    private List<(double X, double Y)>? _curSub;
-    // Apply the initial CTM from the renderer (encodes page rotation + coordinate origin).
-    private GraphicsState _gs = new()
+    // Bounds the work of hostile files. One unit is an operator, or a hundred pixels of a group.
+    private const long MaxWork = 20_000_000;
+
+    private readonly RasterBuffer _buffer;
+    private readonly PdfDocumentCore _core;
+    private readonly FontCache _fonts;
+    private readonly Dictionary<TextFont, GlyphFont> _glyphFonts = [];
+    private readonly OptionalContent? _layers;
+    private readonly double[] _pageMatrix;
+    private readonly PdfDictionary? _resources;
+    private readonly Dictionary<PdfStream, IReadOnlyList<ContentOperator>> _streams = [];
+    private readonly Dictionary<PdfDictionary, TextFont> _textFonts = [];
+
+    private int _depth;
+    private IReadOnlyDictionary<string, string> _fontNames = new Dictionary<string, string>();
+    private GraphicsState _gs;
+    private Layer _layer;
+    private Scope _scope;
+    private long _work = MaxWork;
+
+    /// <param name="buffer">Where to draw. It already shows the paper.</param>
+    /// <param name="fonts">The font programs in use.</param>
+    /// <param name="pageMatrix">Maps the default user space of the page to pixels.</param>
+    /// <param name="core">The document, which resolves references.</param>
+    /// <param name="resources">The resources of the page.</param>
+    internal PageRenderer(RasterBuffer buffer, FontCache fonts, double[] pageMatrix, PdfDocumentCore? core, PdfDictionary? resources)
     {
-        Ctm = initialCtm ?? [1, 0, 0, 1, 0, 0]
-    };
-    private bool _inPath;
-    private (double X, double Y) _pathStart;
-    // Set by W/W*; the clip is applied when the current path is next cleared.
-    // _pendingClipEvenOdd distinguishes W* (even-odd) from W (nonzero winding).
-    private bool _pendingClip;
-    private bool _pendingClipEvenOdd;
-    // Nesting depth for tiling-pattern cell rendering; bounds pattern-in-pattern recursion.
-    private int _tilingDepth;
+        _buffer = buffer;
+        // Without a document there are no references, so nothing asks for it.
+        (_fonts, _pageMatrix, _core, _resources) = (fonts, pageMatrix, core!, resources);
+        var bounds = new Mask(0, 0, buffer.Width, buffer.Height);
+        _layer = new Layer(bounds);
+        _gs = new GraphicsState { Clip = bounds };
+        _layers = core is null ? null : new OptionalContent(core);
+        _scope = CreateScope(resources, pageMatrix, false);
+    }
 
-    // Count of text operators that produced no glyphs due to font-loading errors.
+    /// <summary>Text operators that failed.</summary>
     internal int TextErrorCount { get; private set; }
 
-    // Total glyph bitmaps successfully passed to BlitGlyphBitmap (glyph not skipped by catch).
+    /// <summary>Glyphs with an outline.</summary>
     internal int GlyphsAttempted { get; private set; }
 
-    // Total glyph bitmaps whose LoadGlyph failed (inner catch { continue; }).
+    /// <summary>Visible characters for which no font had a glyph.</summary>
     internal int GlyphsSkipped { get; private set; }
 
-    // Whether a soft mask is active — if so, fills must apply per-pixel alpha modulation.
-    private bool HasSoftMask => _gs.SoftMask is not null;
-
-    internal void Render(
-        IEnumerable<ContentOperator> operators,
-        IReadOnlyDictionary<string, string> fontMap
-    )
+    /// <summary>
+    ///     Draws the content and then the annotations. The page is a transparency group, which goes onto the paper as a
+    ///     whole (§11.4.7), so blend modes do not see the colour of the paper.
+    /// </summary>
+    internal void Render(IEnumerable<ContentOperator> operators, IReadOnlyDictionary<string, string> fontMap, IEnumerable<PdfDictionary>? annotations = null)
     {
-        foreach (var op in operators)
+        _fontNames = fontMap;
+        Run(operators);
+        foreach (var annotation in annotations ?? [])
+            RenderAnnotation(annotation);
+
+        for (var y = 0; y < _buffer.Height; y++)
         {
-            // Per-operator guard: one bad operator must not kill the whole page.
-            try
+            for (var x = 0; x < _buffer.Width; x++)
             {
-                Execute(op, fontMap);
-            }
-            catch (Exception ex)
-            {
-                // Count text-operator failures for diagnostics, then continue.
-                if (op.Name is "Tj" or "TJ" or "'" or "\"")
-                    TextErrorCount++;
-                // Non-text operators: swallow silently; layout can still continue.
-                _ = ex; // suppress unused-variable warning
+                var (r, g, b, a) = _layer.GetResult(x, y);
+                if (a > 0)
+                    _buffer.SetPixel(x, y, r, g, b, a);
             }
         }
     }
 
-    private void Execute(ContentOperator op, IReadOnlyDictionary<string, string> fontMap)
+    // The appearance lies on top of the page (§12.5.5).
+    private void RenderAnnotation(PdfDictionary annotation)
     {
+        const int hidden = 1 << 1, noRotate = 1 << 4, noView = 1 << 5;
+        var flags = _core.ResolveAny(annotation["F"]).ReadInt();
+        if ((flags & (hidden | noView)) != 0 || annotation.IsSubtype("Popup") || _layers?.IsVisible(annotation["OC"]) == false ||
+            AnnotationAppearance.GetRect(_core, annotation) is not { } rect)
+            return;
+
+        var appearance = _core.ResolveStream(AnnotationAppearance.GetNormal(_core, annotation));
+        var placement = appearance is null ? Matrix2D.Identity() : AnnotationAppearance.GetPlacement(appearance, rect);
+        if (appearance is null && annotation[PdfName.AP] is null)
+            appearance = AnnotationShape.Create(_core, annotation);
+        if (appearance is null || placement is null)
+            return;
+
+        // The upper left corner stays, the rest turns back against the rotation of the page (§12.5.3).
+        if ((flags & noRotate) != 0 && double.Hypot(_pageMatrix[0], _pageMatrix[1]) is > 0 and var scale)
+        {
+            var (cos, sin) = (_pageMatrix[0] / scale, _pageMatrix[1] / scale);
+            placement = Matrix2D.Multiply(Matrix2D.Multiply(placement, Matrix2D.Translate(-rect[0], -rect[3])), [cos, sin, -sin, cos, rect[0], rect[3]]);
+        }
+
+        _gs = new GraphicsState { Clip = _layer.Bounds };
+        _scope = CreateScope(_resources, _pageMatrix, false);
+        PaintForm(appearance, Matrix2D.Multiply(placement, _pageMatrix));
+    }
+
+    // Seeds the colour of an uncoloured tiling pattern.
+    internal void SetInitialFillColor(byte r, byte g, byte b)
+    {
+        var color = PaintColor.Black with { Rgb = (r, g, b) };
+        _gs = _gs with { Fill = color, Stroke = color };
+    }
+
+    private Scope CreateScope(PdfDictionary? resources, double[] matrix, bool ignoresColor) =>
+        new(resources, matrix, ignoresColor, new ContentState(_core, resources, (_scope?.Content.Current ?? new ContentState.Values()) with { Ctm = matrix }, _textFonts));
+
+    /// <summary>Runs a content stream of its own. Whatever it does to the state ends with it.</summary>
+    private void RunNested(PdfStream stream, PdfDictionary? resources, double[] matrix, GraphicsState gs, bool ignoresColor = false)
+    {
+        if (_depth >= MaxDepth)
+            return;
+
+        var (outerScope, outerState) = (_scope, _gs);
+        _depth++;
+        try
+        {
+            var operators = Parse(stream);
+            _scope = CreateScope(resources ?? outerScope.Resources, matrix, ignoresColor);
+            _gs = gs;
+            Run(operators);
+        }
+        finally
+        {
+            _depth--;
+            (_scope, _gs) = (outerScope, outerState);
+        }
+    }
+
+    private IReadOnlyList<ContentOperator> Parse(PdfStream stream)
+    {
+        if (!_streams.TryGetValue(stream, out var operators))
+            _streams[stream] = operators = ContentStreamParser.Parse(_core.DecodeStream(stream));
+        return operators;
+    }
+
+    private void Run(IEnumerable<ContentOperator> operators)
+    {
+        foreach (var op in operators)
+        {
+            if (--_work < 0)
+                return;
+
+            // One bad operator must not cost the rest of the page.
+            try
+            {
+                Execute(op);
+            }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                if (op.Name is "Tj" or "TJ" or "'" or "\"")
+                    TextErrorCount++;
+            }
+        }
+    }
+
+    private void Execute(ContentOperator op)
+    {
+        var n = op.Operands;
+        _scope.Content.Apply(op);
         switch (op.Name)
         {
             // ── Graphics state ────────────────────────────────────────────────
             case "q":
-            {
-                // Save the current clip mask into the graphics state snapshot before pushing.
-                _gs.SavedClipMask = buffer.SaveClipMask();
-                _gsStack.Push(_gs.Clone());
-                break;
-            }
-            case "Q":
-            {
-                if (_gsStack.Count > 0)
-                    _gs = _gsStack.Pop();
-                // Restore the buffer clip to match the restored graphics state.
-                SyncClip();
-                break;
-            }
-            case "cm" when op.Operands.Count >= 6:
-            {
-                double[] m = [Num(op, 0), Num(op, 1), Num(op, 2), Num(op, 3), Num(op, 4), Num(op, 5)];
-                // The cm operator pre-concatenates: CTM_new = m × CTM_old (ISO 32000-1
-                // §8.3.4). The new matrix transforms points first, then the existing CTM.
-                // Using the reverse order corrupts translation whenever the CTM is not the
-                // identity (nested cm, or a rotated/cropped base CTM).
-                _gs.Ctm = GraphicsState.MultiplyMatrix(m, _gs.Ctm);
-                break;
-            }
-
-            // ── Colour — DeviceGray ───────────────────────────────────────────
-            case "g" when op.Operands.Count >= 1:
-                SetFillGray(Num(op, 0));
+                _scope.Saved.Push(_gs);
             break;
-            case "G" when op.Operands.Count >= 1:
-                SetStrokeGray(Num(op, 0));
+            case "Q" when _scope.Saved.Count > 0:
+                _gs = _scope.Saved.Pop();
+            break;
+            case "J" when n.Count >= 1:
+                _gs = _gs with { LineCap = n[0].ReadInt() };
+            break;
+            case "j" when n.Count >= 1:
+                _gs = _gs with { LineJoin = n[0].ReadInt() };
+            break;
+            case "M" when n.Count >= 1:
+                _gs = _gs with { MiterLimit = n[0].ReadIntOrReal() };
+            break;
+            case "d" when n.Count >= 1:
+                SetDashes(n[0], n.Count > 1 ? n[1].ReadIntOrReal() : 0);
+            break;
+            case "gs" when n is [PdfName name, ..] && _scope.Content.Resource(PdfName.ExtGState, name.Value) is PdfDictionary parameters:
+                ApplyParameters(parameters);
             break;
 
-            // ── Colour — DeviceRGB ────────────────────────────────────────────
-            case "rg" when op.Operands.Count >= 3:
-                SetFillRgb(Num(op, 0), Num(op, 1), Num(op, 2));
+            // ── Colour ────────────────────────────────────────────────────────
+            case "g" or "rg" or "k" or "cs" or "sc" or "scn" when !_scope.IgnoresColor:
+                _gs = _gs with { Fill = ReadColor(op, _gs.Fill) };
             break;
-            case "RG" when op.Operands.Count >= 3:
-                SetStrokeRgb(Num(op, 0), Num(op, 1), Num(op, 2));
-            break;
-
-            // ── Colour — DeviceCMYK ───────────────────────────────────────────
-            case "k" when op.Operands.Count >= 4:
-            {
-                var (r, g, b) = CmykToRgb(Num(op, 0), Num(op, 1), Num(op, 2), Num(op, 3));
-                SetFillRgb(r, g, b);
-                break;
-            }
-            case "K" when op.Operands.Count >= 4:
-            {
-                var (r, g, b) = CmykToRgb(Num(op, 0), Num(op, 1), Num(op, 2), Num(op, 3));
-                SetStrokeRgb(r, g, b);
-                break;
-            }
-
-            // ── Color — color-space selection (cs/CS) and setting (sc/SC/scn/SCN) ──
-            // We only handle DeviceGray/DeviceRGB/DeviceCMYK here; others are ignored.
-            // The operators still need to be consumed so the graphics state stays in sync.
-            case "cs" when op.Operands.Count >= 1:
-                _gs.FillColorSpace = (op.Operands[0] as PdfName)?.Value ?? RenderingConstants.DeviceGray;
-            break;
-            case "CS" when op.Operands.Count >= 1:
-                _gs.StrokeColorSpace = (op.Operands[0] as PdfName)?.Value ?? RenderingConstants.DeviceGray;
-            break;
-            case "cs" or "CS":
-            break; // no operand — consume
-
-            case "sc" or "SC" when op.Operands.Count >= 1:
-            {
-                var nums = op.Operands.Where(static o => o is PdfInteger or PdfReal)
-                    .Select(static o => o.ReadIntOrReal())
-                    .ToArray();
-                var csName = op.Name == "sc" ? _gs.FillColorSpace : _gs.StrokeColorSpace;
-                var (r2, g2, b2) = ResolveColorComponents(nums, csName);
-                if (op.Name == "sc")
-                    SetFillRgb(r2, g2, b2);
-                else
-                    SetStrokeRgb(r2, g2, b2);
-                break;
-            }
-
-            case "scn" or "SCN" when op.Operands.Count >= 1:
-            {
-                // scn/SCN may carry a trailing name operand naming a tiling/shading pattern.
-                // We don't render patterns; flag fills so DrawFill can skip them rather than
-                // painting a solid block (which appears as a large wrong dark area).
-                var isPattern = op.Operands.Any(static o => o is PdfName);
-
-                var nums = op.Operands.Where(static o => o is PdfInteger or PdfReal).ToList();
-                switch (nums.Count)
-                {
-                    case > 0 when !isPattern:
-                    {
-                        var csName = op.Name == "scn" ? _gs.FillColorSpace : _gs.StrokeColorSpace;
-                        var components = nums.Select(static o => o.ReadIntOrReal()).ToArray();
-                        var (r2, g2, b2) = ResolveColorComponents(components, csName);
-                        if (op.Name == "scn")
-                            SetFillRgb(r2, g2, b2);
-                        else
-                            SetStrokeRgb(r2, g2, b2);
-                        break;
-                    }
-                    case > 0:
-                        // Pattern with color components — fall back to heuristic.
-                        switch (nums.Count)
-                        {
-                            case 1:
-                            {
-                                var v = nums[0].ReadIntOrReal();
-                                if (op.Name == "scn")
-                                    SetFillGray(v);
-                                else
-                                    SetStrokeGray(v);
-                                break;
-                            }
-                            case 3:
-                            {
-                                var (r2, g2, b2) = (nums[0].ReadIntOrReal(), nums[1].ReadIntOrReal(), nums[2].ReadIntOrReal());
-                                if (op.Name == "scn")
-                                    SetFillRgb(r2, g2, b2);
-                                else
-                                    SetStrokeRgb(r2, g2, b2);
-                                break;
-                            }
-                            case 4:
-                            {
-                                var (r2, g2, b2) = CmykToRgb(
-                                    nums[0].ReadIntOrReal(),
-                                    nums[1].ReadIntOrReal(),
-                                    nums[2].ReadIntOrReal(),
-                                    nums[3].ReadIntOrReal()
-                                );
-                                if (op.Name == "scn")
-                                    SetFillRgb(r2, g2, b2);
-                                else
-                                    SetStrokeRgb(r2, g2, b2);
-                                break;
-                            }
-                        }
-
-                    break;
-                }
-
-                // Set after the numeric setters above (which clear the flag).
-                if (op.Name == "scn")
-                {
-                    _gs.FillIsPattern = isPattern;
-                    // If the named pattern is a known axial/radial shading or tiling pattern,
-                    // remember it so DrawFill renders it rather than the gray approximation.
-                    var patName = op.Operands.OfType<PdfName>().LastOrDefault()?.Value;
-                    _gs.FillShadingName = patName is not null && shadings is not null && shadings.ContainsKey(patName)
-                        ? patName
-                        : null;
-                    _gs.FillTilingName = patName is not null && tilingPatterns is not null && tilingPatterns.ContainsKey(patName)
-                        ? patName
-                        : null;
-                }
-
-                break;
-            }
-
-            // ── Misc graphics state ───────────────────────────────────────────
-            case "w" when op.Operands.Count >= 1:
-                _gs.LineWidth = Num(op, 0);
-            break;
-            case "d" when op.Operands.Count >= 1:
-            {
-                // d [dashArray] dashPhase — store the on/off lengths (phase ignored).
-                _gs.DashLengths = op.Operands[0] is PdfArray da
-                    ? [.. da.Elements.Select(static o => o.ReadIntOrReal()).Where(static v => v >= 0)]
-                    : [];
-                break;
-            }
-            case "J" when op.Operands.Count >= 1:
-                _gs.LineCap = (int)Num(op, 0);
-            break;
-            case "j" when op.Operands.Count >= 1:
-                _gs.LineJoin = (int)Num(op, 0);
-            break;
-            case "M" when op.Operands.Count >= 1:
-                _gs.MiterLimit = Num(op, 0);
-            break;
-            case "J" or "j" or "M" or "ri" or "i":
-            break; // consume; not rendered
-            case "gs" when op.Operands.Count >= 1:
-            {
-                // Apply the named /ExtGState's constant alpha (/ca fill, /CA stroke),
-                // blend mode (/BM), and soft mask (/SMask).
-                var name = (op.Operands[0] as PdfName)?.Value;
-                if (name is not null && extGStateAlphas is not null
-                                     && extGStateAlphas.TryGetValue(name, out var a))
-                {
-                    _gs.FillA = (byte)Math.Clamp((int)Math.Round(a.Fill * RenderingConstants.ByteMax), 0, RenderingConstants.ByteMax);
-                    _gs.StrokeA = (byte)Math.Clamp((int)Math.Round(a.Stroke * RenderingConstants.ByteMax), 0, RenderingConstants.ByteMax);
-                    _gs.BlendMode = a.BlendMode;
-                    // Activate soft mask if present.
-                    if (a.SoftMaskName is { } smName && softMasks is not null
-                                                     && softMasks.TryGetValue(smName, out var smInfo))
-                    {
-                        _gs.SoftMask = RenderSoftMask(smInfo);
-                        _gs.SoftMaskWidth = smInfo.WidthPx;
-                        _gs.SoftMaskHeight = smInfo.HeightPx;
-                    }
-                    else
-                        _gs.SoftMask = null;
-                }
-
-                break;
-            }
-            case "gs":
+            case "G" or "RG" or "K" or "CS" or "SC" or "SCN" when !_scope.IgnoresColor:
+                _gs = _gs with { Stroke = ReadColor(op, _gs.Stroke) };
             break;
 
-            // ── Path construction ─────────────────────────────────────────────
-            case "m" when op.Operands.Count >= 2:
-                PathMoveTo(Num(op, 0), Num(op, 1));
+            // ── Paths ─────────────────────────────────────────────────────────
+            case "m" or "l" or "c" or "v" or "y" or "h" or "re":
+                BuildPath(op);
             break;
-            case "l" when op.Operands.Count >= 2:
-                PathLineTo(Num(op, 0), Num(op, 1));
+            case "S" or "s" or "f" or "F" or "f*" or "B" or "B*" or "b" or "b*" or "n":
+                PaintPath(op.Name);
             break;
-            case "c" when op.Operands.Count >= 6:
-                PathCurveTo(
-                    Num(op, 0),
-                    Num(op, 1),
-                    Num(op, 2),
-                    Num(op, 3),
-                    Num(op, 4),
-                    Num(op, 5)
-                );
-            break;
-            case "v" when op.Operands.Count >= 4:
-                PathCurveTo(
-                    _currentPoint.X,
-                    _currentPoint.Y,
-                    Num(op, 0),
-                    Num(op, 1),
-                    Num(op, 2),
-                    Num(op, 3)
-                );
-            break;
-            case "y" when op.Operands.Count >= 4:
-                PathCurveTo(
-                    Num(op, 0),
-                    Num(op, 1),
-                    Num(op, 2),
-                    Num(op, 3),
-                    Num(op, 2),
-                    Num(op, 3)
-                );
-            break;
-            case "h":
-            {
-                PathClose();
-                break;
-            }
-            case "re" when op.Operands.Count >= 4:
-                PathRect(Num(op, 0), Num(op, 1), Num(op, 2), Num(op, 3));
+            case "W" or "W*":
+                _scope.PendingClip = op.Name;
             break;
 
-            // ── Path painting ─────────────────────────────────────────────────
-            case "S":
-                DrawStroke();
-                ClearPath();
-            break;
-            case "s":
-                PathClose();
-                DrawStroke();
-                ClearPath();
-            break;
-            case "f" or "F":
-                DrawFill(false);
-                ClearPath();
-            break;
-            case "f*":
-                DrawFill(true);
-                ClearPath();
-            break;
-            case "B":
-                DrawFill(false);
-                DrawStroke();
-                ClearPath();
-            break;
-            case "B*":
-                DrawFill(true);
-                DrawStroke();
-                ClearPath();
-            break;
-            case "b":
-                PathClose();
-                DrawFill(false);
-                DrawStroke();
-                ClearPath();
-            break;
-            case "b*":
-                PathClose();
-                DrawFill(true);
-                DrawStroke();
-                ClearPath();
-            break;
-            case "n":
-                ClearPath();
-            break;
-
-
-            // ── Clip ──────────────────────────────────────────────────────────
-            // W/W* set the clip to the current path; it takes effect AFTER the next
-            // painting operator (ISO 32000-1 §8.5.4). We record a pending clip and apply it
-            // when the path is cleared. W* uses the even-odd rule; W uses nonzero winding.
-            case "W":
-                _pendingClip = true;
-                _pendingClipEvenOdd = false;
-            break;
-            case "W*":
-                _pendingClip = true;
-                _pendingClipEvenOdd = true;
-            break;
-
-            // ── Marked content (consume) ──────────────────────────────────────
-            case "BMC" or "BDC" or "EMC" or "MP" or "DP":
-            break;
-
-            // ── Text object ───────────────────────────────────────────────────
+            // ── Text ──────────────────────────────────────────────────────────
             case "BT":
-                _gs.TextMatrix = [1, 0, 0, 1, 0, 0];
-                _gs.TextLineMatrix = [1, 0, 0, 1, 0, 0];
+                _scope.TextClip = null;
             break;
-            case "ET":
+            case "ET" when _scope.TextClip is { } glyphs:
+                _gs = _gs with { Clip = _gs.Clip.Intersect(Rasterizer.Fill(glyphs, false, _gs.Clip)) };
+                _scope.TextClip = null;
+            break;
+            case "Tr" when n.Count >= 1:
+                _gs = _gs with { TextMode = n[0].ReadInt() };
+            break;
+            case "Tj" or "'" or "TJ" when n.Count >= 1:
+                ShowText(n[0]);
+            break;
+            case "\"" when n.Count >= 3:
+                ShowText(n[2]);
             break;
 
-            // ── Text state ────────────────────────────────────────────────────
-            case "Tf" when op.Operands.Count >= 2:
+            // ── Images, forms, shadings ───────────────────────────────────────
+            case "Do" when n is [PdfName name, ..] && _scope.Content.Resource(PdfName.XObject, name.Value) is PdfStream xObject && _layers?.IsVisible(xObject.Dictionary["OC"]) != false:
+                if (xObject.Dictionary.IsSubtype("Form"))
+                    PaintForm(xObject, _scope.Content.Current.Ctm);
+                else if (xObject.Dictionary.IsSubtype("Image"))
+                    PaintImage(xObject);
+            break;
+            case "BI" when n is [.., PdfStream image]:
+                PaintImage(image);
+            break;
+            case "sh" when n is [PdfName name, ..] && CreateShading(_scope.Content.Resource(PdfName.Shading, name.Value), _scope.Content.Current.Ctm, _gs.Clip, false) is { } shading:
+                Paint(_gs.Clip, shading, _gs.FillAlpha);
+            break;
+
+            // ── Marked content, which may belong to a hidden layer ────────────
+            case "BMC" or "BDC":
+                _scope.Marked.Push(n is [PdfName { Value: "OC" }, PdfName group, ..] && _layers?.IsVisible(_core.ResolveDict(_scope.Resources?["Properties"])?[group.Value]) == false);
+            break;
+            case "EMC" when _scope.Marked.Count > 0:
+                _ = _scope.Marked.Pop();
+            break;
+        }
+    }
+
+    // An array of zeros or with a negative number is an error; the line is solid then (§8.4.3.6).
+    private void SetDashes(PdfObject? value, double phase)
+    {
+        var dashes = value.ReadDoubleArray() ?? [];
+        _gs = _gs with { Dashes = Array.TrueForAll(dashes, static d => d >= 0 && double.IsFinite(d)) && dashes.Sum() > 0 ? dashes : [], DashPhase = phase };
+    }
+
+    private void ApplyParameters(PdfDictionary parameters)
+    {
+        foreach (var (key, entry) in parameters.Entries)
+        {
+            var value = _core.ResolveAny(entry);
+            switch (key)
             {
-                var resName = (op.Operands[0] as PdfName)?.Value ?? string.Empty;
-                _gs.FontResourceName = resName;
-                _gs.FontName = fontMap.GetValueOrDefault(resName, resName);
-                _gs.FontSize = Num(op, 1);
+                case "LC":
+                    _gs = _gs with { LineCap = value.ReadInt() };
+                break;
+                case "LJ":
+                    _gs = _gs with { LineJoin = value.ReadInt() };
+                break;
+                case "ML":
+                    _gs = _gs with { MiterLimit = value.ReadIntOrReal(10) };
+                break;
+                case "D" when value is PdfArray { Count: >= 2 } dash:
+                    SetDashes(_core.ResolveAny(dash[0]), dash[1].ReadIntOrReal());
+                break;
+                case "ca":
+                    _gs = _gs with { FillAlpha = Math.Clamp(value.ReadIntOrReal(1), 0, 1) };
+                break;
+                case "CA":
+                    _gs = _gs with { StrokeAlpha = Math.Clamp(value.ReadIntOrReal(1), 0, 1) };
+                break;
+                case "BM":
+                    // The first known name of an array counts (§11.6.3).
+                    _gs = _gs with
+                    {
+                        BlendMode = (value is PdfArray modes ? modes.Elements : [value!]).OfType<PdfName>().Select(static m => m.Value).FirstOrDefault(RenderingConstants.BlendModes.Contains) is { } mode and not "Compatible"
+                            ? mode
+                            : RenderingConstants.BlendNormal
+                    };
+                break;
+                case "SMask":
+                    _gs = _gs with { SoftMask = value is PdfDictionary mask ? CreateSoftMask(mask) : null };
                 break;
             }
-            case "Tc" when op.Operands.Count >= 1:
-                _gs.CharSpace = Num(op, 0);
-            break;
-            case "Tw" when op.Operands.Count >= 1:
-                _gs.WordSpace = Num(op, 0);
-            break;
-            case "Tz" when op.Operands.Count >= 1:
-                _gs.HorizontalScale = Num(op, 0);
-            break;
-            case "TL" when op.Operands.Count >= 1:
-                _gs.Leading = Num(op, 0);
-            break;
-            case "Tr" when op.Operands.Count >= 1:
-                _gs.TextRenderMode = (int)Num(op, 0);
-            break;
-            case "Ts" when op.Operands.Count >= 1:
-                _gs.TextRise = Num(op, 0);
-            break;
-
-            // ── Text positioning ──────────────────────────────────────────────
-            case "Tm" when op.Operands.Count >= 6:
-                _gs.TextMatrix = [Num(op, 0), Num(op, 1), Num(op, 2), Num(op, 3), Num(op, 4), Num(op, 5)];
-                _gs.TextLineMatrix = (double[])_gs.TextMatrix.Clone();
-            break;
-            case "Td" when op.Operands.Count >= 2:
-                MoveTextLine(Num(op, 0), Num(op, 1));
-            break;
-            case "TD" when op.Operands.Count >= 2:
-                _gs.Leading = -Num(op, 1);
-                MoveTextLine(Num(op, 0), Num(op, 1));
-            break;
-            case "T*":
-                MoveTextLine(0, -_gs.Leading);
-            break;
-
-            // ── Text showing ──────────────────────────────────────────────────
-            case "Tj" when op.Operands.Count >= 1:
-                if (op.Operands[0] is PdfString tj)
-                    ShowString(tj.GetBinaryBytes().Span);
-            break;
-            case "'":
-                MoveTextLine(0, -_gs.Leading);
-                if (op.Operands is [PdfString sq, ..])
-                    ShowString(sq.GetBinaryBytes().Span);
-            break;
-            case "\"" when op.Operands.Count >= 3:
-                _gs.WordSpace = Num(op, 0);
-                _gs.CharSpace = Num(op, 1);
-                MoveTextLine(0, -_gs.Leading);
-                if (op.Operands[2] is PdfString sdq)
-                    ShowString(sdq.GetBinaryBytes().Span);
-            break;
-            case "TJ" when op.Operands.Count >= 1:
-                if (op.Operands[0] is PdfArray arr)
-                    ShowArray(arr);
-            break;
-
-            // ── XObject ───────────────────────────────────────────────────────
-            case "Do" when op.Operands.Count >= 1:
-                if (op.Operands[0] is PdfName xName)
-                    PaintXObject(xName.Value);
-            break;
-
-            // ── Inline image — decoded at parse time into PdfInlineImage ─────
-            case "BI" when op.Operands is [PdfInlineImage inlineImg, ..]:
-                PaintInlineImage(inlineImg);
-            break;
-            case "BI":
-            break; // parser produced no image (unsupported format)
-
-            // ── Shading (sh) — paints an axial/radial gradient over the current clip ──
-            case "sh" when op.Operands.Count >= 1:
-            {
-                var name = (op.Operands[0] as PdfName)?.Value;
-                if (name is not null && shadings is not null && shadings.TryGetValue(name, out var sh))
-                    PaintShadingInClip(sh);
-                break;
-            }
-            case "sh":
-            break;
         }
     }
 
-    // ── Path lifecycle ──────────────────────────────────────────────────────────
-
-    private void ClearPath()
+    private PaintColor ReadColor(ContentOperator op, PaintColor current)
     {
-        if (_pendingClip)
+        var values = op.Operands.Where(static o => o is PdfInteger or PdfReal).Select(static o => o.ReadIntOrReal()).ToArray();
+        switch (op.Name)
         {
-            ApplyPendingClip(_pendingClipEvenOdd);
-            _pendingClip = false;
-            _pendingClipEvenOdd = false;
-        }
-
-        _subpaths.Clear();
-        _curSub = null;
-        _inPath = false;
-    }
-
-    // Re-applies the current graphics-state clip to the buffer (after a Q restore).
-    private void SyncClip() => buffer.RestoreClipMask(_gs.SavedClipMask);
-
-    // ── Coordinate helpers ────────────────────────────────────────────────────
-
-    private (double Px, double Py) UToPixel(double x, double y)
-    {
-        var (ux, uy) = _gs.Transform(x, y);
-        return (ux * scale, (pageHeightPt - uy) * scale);
-    }
-
-    // Average linear scale of the current CTM (geometric mean of the two basis-vector
-    // magnitudes). Used to map user-space line widths into device space.
-    private double CtmAverageScale()
-    {
-        var a = _gs.Ctm[0];
-        var b = _gs.Ctm[1];
-        var c = _gs.Ctm[2];
-        var d = _gs.Ctm[3];
-        var sx = Vector2D.Magnitude(a, b);
-        var sy = Vector2D.Magnitude(c, d);
-        var s = Math.Sqrt(sx * sy);
-        return s > RenderingConstants.Epsilon ? s : 1.0;
-    }
-
-    private static double Num(ContentOperator op, int i) => op.Operands[i].ReadIntOrReal();
-
-    // Maps a PDF color component in [0,1] to an 8-bit channel value. Truncates (matches the
-    // historic renderer behavior) rather than rounding — do not change without re-baselining
-    // the pixel-agreement tests.
-    private static byte ToByteColor(double value) =>
-        (byte)Math.Clamp((int)(value * RenderingConstants.ByteMax), 0, RenderingConstants.ByteMax);
-
-    // ReSharper disable once BadListLineBreaks
-    private static (double R, double G, double B) CmykToRgb(
-        double c,
-        double m,
-        double y,
-        double k
-    ) =>
-        ColorMath.CmykToRgb(c, m, y, k);
-
-    // Seeds the initial fill color — used when rendering an uncolored (PaintType 2)
-    // tiling pattern cell, which paints in the parent's current fill color.
-    internal void SetInitialFillColor(byte r, byte g, byte b)
-    {
-        _gs.FillR = r;
-        _gs.FillG = g;
-        _gs.FillB = b;
-        _gs.StrokeR = r;
-        _gs.StrokeG = g;
-        _gs.StrokeB = b;
-    }
-
-    // ── Colour state ──────────────────────────────────────────────────────────
-
-    // Converts color component values (0–1 range) using the named color space.
-    // Falls back gracefully for unknown or unresolvable spaces.
-    private (double R, double G, double B) ResolveColorComponents(double[] components, string csName)
-    {
-        // Device spaces — fast path, no lookup needed.
-        switch (csName)
-        {
-            case RenderingConstants.DeviceGray:
+            case "g" or "G":
+                return ToColor(GetColorSpace(PdfConstants.DeviceGray), values);
+            case "rg" or "RG":
+                return ToColor(GetColorSpace(PdfConstants.DeviceRgb), values);
+            case "k" or "K":
+                return ToColor(GetColorSpace(PdfConstants.DeviceCmyk), values);
+            case "cs" or "CS":
             {
-                var v = components.Length > 0 ? components[0] : 0;
-                return (v, v, v);
+                var space = op.Operands is [PdfName name, ..] ? GetColorSpace(name.Value) : PaintColor.Black.Space;
+                return space is null || space.Kind == "Pattern" ? new PaintColor(space, default) : ToColor(space, space.InitialColor);
             }
-            case RenderingConstants.DeviceRgb:
-                return components.Length >= 3
-                    ? (components[0], components[1], components[2])
-                    : (0, 0, 0);
-            case RenderingConstants.DeviceCmyk:
-            {
-                if (components.Length < 4)
-                    return (0, 0, 0);
+            default:
+                if (op.Operands.LastOrDefault() is not PdfName pattern)
+                    return ToColor(current.Space, values);
 
-                var (r, g, b) = CmykToRgb(components[0], components[1], components[2], components[3]);
-                return (r, g, b);
-            }
+                // Grey stands in for a pattern that does not exist.
+                return _scope.Content.Resource(PdfName.Pattern, pattern.Value) is not { } resource
+                    ? new PaintColor(null, (160, 160, 160))
+                    : ToColor(current.IsPattern ? current.Space!.Base : null, values) with { Space = new ColorSpaceInfo { Kind = "Pattern", Base = current.Space?.Base }, Pattern = resource };
         }
-
-        // Named color space from /Resources /ColorSpace.
-        if (colorSpaces is null || !colorSpaces.TryGetValue(csName, out var info))
-        {
-            return components.Length switch
-            {
-                1 => (components[0], components[0], components[0]),
-                >= 4 => CmykToRgb(components[0], components[1], components[2], components[3]),
-                >= 3 => (components[0], components[1], components[2]),
-                _ => (0, 0, 0)
-            };
-        }
-
-        var (r2, g2, b2) = info.ToRgb(components);
-        return (r2 / 255.0, g2 / 255.0, b2 / 255.0);
-
-        // Unknown space — fall back to component-count heuristic.
     }
 
-    private void SetFillGray(double gray)
+    // Without a usable colour space, the number of values tells what they mean.
+    private static PaintColor ToColor(ColorSpaceInfo? space, double[] values)
     {
-        var v = ToByteColor(gray);
-        _gs.FillR = _gs.FillG = _gs.FillB = v;
-        _gs.FillIsPattern = false;
-        _gs.FillShadingName = null;
-        _gs.FillTilingName = null;
+        var usable = space ?? ColorSpaceInfo.Device(values.Length switch { 1 => PdfConstants.DeviceGray, >= 4 => PdfConstants.DeviceCmyk, _ => PdfConstants.DeviceRgb });
+        return new PaintColor(space, values.Length < usable.Components ? default : usable.ToRgb(values, null, CmykColor.ToRgb));
     }
 
-    private void SetStrokeGray(double gray)
+    private ColorSpaceInfo? GetColorSpace(string name)
     {
-        var v = ToByteColor(gray);
-        _gs.StrokeR = _gs.StrokeG = _gs.StrokeB = v;
+        if (!_scope.ColorSpaces.TryGetValue(name, out var space))
+            _scope.ColorSpaces[name] = space = PageColorSpaceResolver.Resolve(_core, PdfName.Get(name), _scope.Resources);
+        return space;
     }
 
-    private void SetFillRgb(double r, double g, double b)
+    /// <summary>One content stream while it runs.</summary>
+    private sealed class Scope(PdfDictionary? resources, double[] matrix, bool ignoresColor, ContentState content)
     {
-        _gs.FillR = ToByteColor(r);
-        _gs.FillG = ToByteColor(g);
-        _gs.FillB = ToByteColor(b);
-        _gs.FillIsPattern = false;
-        _gs.FillShadingName = null;
-        _gs.FillTilingName = null;
-    }
+        internal PdfDictionary? Resources { get; } = resources;
 
-    private void SetStrokeRgb(double r, double g, double b)
-    {
-        _gs.StrokeR = ToByteColor(r);
-        _gs.StrokeG = ToByteColor(g);
-        _gs.StrokeB = ToByteColor(b);
+        /// <summary>The initial matrix of the stream, to which its patterns are anchored (§8.7.3.1).</summary>
+        internal double[] Matrix { get; } = matrix;
+
+        /// <summary>Uncoloured patterns and glyphs take the colour of whoever uses them (§8.7.3.3, §9.6.5).</summary>
+        internal bool IgnoresColor { get; } = ignoresColor;
+
+        internal ContentState Content { get; } = content;
+        internal Dictionary<string, ColorSpaceInfo?> ColorSpaces { get; } = [];
+        internal Stack<GraphicsState> Saved { get; } = new();
+
+        /// <summary>For every open marked-content section, whether it is hidden.</summary>
+        internal Stack<bool> Marked { get; } = new();
+
+        internal VectorPath? Path { get; set; }
+        internal string? PendingClip { get; set; }
+        internal List<(double X, double Y)[]>? TextClip { get; set; }
     }
 }

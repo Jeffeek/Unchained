@@ -1,5 +1,6 @@
 using System.Buffers;
 using Unchained.Pdf.Abstractions;
+using Unchained.Pdf.Content;
 using Unchained.Pdf.Core;
 using Unchained.Pdf.Document;
 using Unchained.Pdf.Engine.PageResources;
@@ -36,7 +37,7 @@ public sealed class StampApplier : IStampApplier
         var (existing, builder) = MutationHelper.CollectWithBuilder(adapter);
 
         // Build one shared font object for all pages.
-        var fontObj = builder.Add(MakeFontDict(stamp.FontName));
+        var fontObj = builder.Add(StandardFont.Create(stamp.FontName));
         var contentBytes = BuildStampBytes(stamp);
 
         // Find pages (by reference equality with GetPage results when pageFilter set,
@@ -110,7 +111,7 @@ public sealed class StampApplier : IStampApplier
         csw.Float(stamp.X);
         csw.Float(stamp.Y);
         csw.Op("Tm"u8);
-        csw.LiteralString(stamp.Text);
+        csw.LiteralString(stamp.Text, stamp.FontName);
         csw.Op("Tj"u8);
         csw.Op("ET"u8);
         csw.Op("Q"u8);
@@ -133,14 +134,4 @@ public sealed class StampApplier : IStampApplier
         [(PdfName.Font.Value, StampFontKey, fontRef)],
         core
     );
-
-    private static PdfDictionary MakeFontDict(string baseFontName) =>
-        new(
-            new Dictionary<string, PdfObject>
-            {
-                [PdfName.Type.Value] = PdfName.Font,
-                [PdfName.Subtype.Value] = PdfName.Type1,
-                [PdfName.BaseFont.Value] = PdfName.Get(baseFontName)
-            }
-        );
 }

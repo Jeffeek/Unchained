@@ -57,18 +57,17 @@ public sealed class PdfDocumentCoreHardeningTests
     {
         using var core = PdfDocumentCore.Parse(PdfFixtures.SinglePage());
         core.IgnoreCorruptedObjects = true;
-        // Object number well beyond the xref table → GetEntry throws (not swallowed), but a
-        // structurally-present-yet-corrupt object would return PdfNull. Confirm the flag is set
-        // and normal resolution still succeeds.
+        // Confirm the flag is set and normal resolution still succeeds.
         core.IgnoreCorruptedObjects.ShouldBeTrue();
         core.ResolveIndirect(1).Value.ShouldBeOfType<PdfDictionary>();
     }
 
     [Fact]
-    public void ResolveIndirect_BeyondXref_Throws()
+    public void ResolveIndirect_BeyondXref_IsNull()
     {
+        // ISO 32000-1 §7.3.10: a reference to an undefined object is a reference to the null object.
         using var core = PdfDocumentCore.Parse(PdfFixtures.SinglePage());
-        Should.Throw<PdfException>(() => core.ResolveIndirect(9999));
+        core.ResolveIndirect(9999).Value.ShouldBe(PdfNull.Instance);
     }
 
     [Fact]

@@ -64,7 +64,7 @@ public sealed class NamedDestinationEditor : INamedDestinationEditor
                     var namesList = new List<PdfObject>();
                     foreach (var (k, v) in existingDests.OrderBy(static kvp => kvp.Key, StringComparer.Ordinal))
                     {
-                        namesList.Add(PdfString.FromLatin1(k));
+                        namesList.Add(PdfString.FromText(k));
                         namesList.Add(v);
                     }
 
@@ -101,7 +101,7 @@ public sealed class NamedDestinationEditor : INamedDestinationEditor
         for (var i = 0; i + 1 < namesArr.Count; i += 2)
         {
             var key = namesArr[i] is PdfString ks
-                ? Encoding.Latin1.GetString(ks.Bytes.Span)
+                ? ks.ToText()
                 : (namesArr[i] as PdfName)?.Value ?? string.Empty;
             if (key.Length > 0)
                 result[key] = namesArr[i + 1];

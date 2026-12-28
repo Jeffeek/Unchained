@@ -19,6 +19,9 @@ namespace Unchained.Pdf.Engine;
 /// </summary>
 internal sealed class PdfAConverter(PdfAProfile profile) : PdfConversionBase
 {
+    // PDF/A-1 is based on PDF 1.4.
+    protected override string Version => profile is PdfAProfile.PdfA1A or PdfAProfile.PdfA1B ? "1.4" : base.Version;
+
     protected override ReadOnlySpan<byte> BuildXmp(PdfDocumentCore core, IReadOnlyDictionary<string, PdfObject> catalogEntries)
     {
         var existing = XmpDocumentHelper.ReadExistingXmp(catalogEntries, core);

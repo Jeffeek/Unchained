@@ -38,5 +38,43 @@ public enum AnnotationSubtype
     /// <summary>Rectangle outline.</summary>
     Square,
     /// <summary>Ellipse outline.</summary>
-    Circle
+    Circle,
+    /// <summary>Straight line.</summary>
+    Line,
+    /// <summary>Closed polygon.</summary>
+    Polygon,
+    /// <summary>Open polyline.</summary>
+    PolyLine,
+    /// <summary>Text underline.</summary>
+    Underline,
+    /// <summary>Jagged text underline.</summary>
+    Squiggly,
+    /// <summary>Text strike-out.</summary>
+    StrikeOut,
+    /// <summary>Rubber stamp.</summary>
+    Stamp,
+    /// <summary>Mark for an insertion.</summary>
+    Caret,
+    /// <summary>Freehand drawing.</summary>
+    Ink,
+    /// <summary>Window with the text of another annotation.</summary>
+    Popup,
+    /// <summary>Attached file.</summary>
+    FileAttachment,
+    /// <summary>Sound.</summary>
+    Sound,
+    /// <summary>Movie.</summary>
+    Movie,
+    /// <summary>Form field on a page.</summary>
+    Widget,
+    /// <summary>Area that plays media.</summary>
+    Screen,
+    /// <summary>Printer's mark.</summary>
+    PrinterMark,
+    /// <summary>Trapping information.</summary>
+    TrapNet,
+    /// <summary>Watermark.</summary>
+    Watermark,
+    /// <summary>Area marked for redaction.</summary>
+    Redact
 }

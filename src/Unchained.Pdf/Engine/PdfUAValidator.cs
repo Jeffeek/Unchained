@@ -191,7 +191,7 @@ internal static class PdfUAValidator
 
         var langStr = lang switch
         {
-            PdfString s => Encoding.Latin1.GetString(s.Bytes.Span),
+            PdfString s => s.ToText(),
             _ => null
         };
 
@@ -422,7 +422,7 @@ internal static class PdfUAValidator
         for (var page = 1; page <= core.PageCount; page++)
         {
             var pageDict = core.GetPage(page);
-            var contentsObj = pageDict[PdfName.Contents];
+            var contentsObj = core.ResolveAny(pageDict[PdfName.Contents]);
 
             IEnumerable<PdfObject> contentStreams = contentsObj switch
             {

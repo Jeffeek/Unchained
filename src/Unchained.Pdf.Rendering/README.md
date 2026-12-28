@@ -59,6 +59,9 @@ new RenderOptions(Dpi: 150)
 
 // 300 DPI — print quality
 new RenderOptions(Dpi: 300)
+
+// Annotations and form fields are drawn by default; leave them out
+new RenderOptions(Dpi: 150) { DrawAnnotations = false }
 ```
 
 ### Check FreeType availability

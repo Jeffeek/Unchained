@@ -222,6 +222,14 @@ public sealed class XfdfTests : PdfTestBase
         xfdf.ShouldContain("page=\"2\"");
     }
 
+    [Fact]
+    public async Task ImportAnnotationsFromXfdf_UnknownElement_IsLeftOut()
+    {
+        await using var doc = await LoadAsync(PdfFixtures.SinglePage(), TestContext.Current.CancellationToken);
+        await new XfdfEditor().ImportAnnotationsFromXfdfAsync(doc, "<xfdf xmlns='http://ns.adobe.com/xfdf/'><annots><unknown_element page='0' rect='10,20,110,40'/></annots></xfdf>", TestContext.Current.CancellationToken);
+        doc.Pages[1].GetAnnotations().ShouldBeEmpty();
+    }
+
     // ── Import subtype coverage ───────────────────────────────────────────────
 
     [
@@ -231,9 +239,8 @@ public sealed class XfdfTests : PdfTestBase
         InlineData("freetext", AnnotationSubtype.FreeText),
         InlineData("square", AnnotationSubtype.Square),
         InlineData("circle", AnnotationSubtype.Circle),
-        InlineData("unknown_element", AnnotationSubtype.Text)
+        InlineData("text", AnnotationSubtype.Text)
     ]
-    // default branch
     public async Task ImportAnnotationsFromXfdf_AllSubtypes_SetsCorrectSubtype(string elementName, AnnotationSubtype expectedSubtype)
     {
         await using var doc = await LoadAsync(PdfFixtures.SinglePage(), TestContext.Current.CancellationToken);

@@ -3,6 +3,7 @@ using Unchained.Pdf.Abstractions;
 using Unchained.Pdf.Engine;
 using Unchained.Pdf.Models;
 using Unchained.Pdf.Rendering.Engine;
+using Unchained.Pdf.Tests.Shared;
 using Xunit;
 
 namespace Unchained.Pdf.Rendering.Tests.UnitTests.Engine;
@@ -251,5 +252,25 @@ public sealed class PdfiumPdfRendererTests
 
         result.ShouldNotBeNull();
         result.ShouldNotBeEmpty();
+    }
+
+    [Theory, InlineData(true), InlineData(false)]
+    public async Task RenderPageAsync_DrawsAnnotations_UnlessSwitchedOff(bool isDrawn)
+    {
+        var pdf = RawPdfBuilder.Build(
+            [
+                "<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 50 50] /Resources << >> /Annots [4 0 R] >>",
+                "<< /Type /Annot /Subtype /Stamp /F 4 /Rect [10 10 40 40] /AP << /N 5 0 R >> >>",
+                "<< /Type /XObject /Subtype /Form /BBox [0 0 30 30] /Length 14 >>\nstream\n0 0 30 30 re f\nendstream"
+            ]
+        );
+        await using var doc = await Processor.LoadAsync(new MemoryStream(pdf), TestContext.Current.CancellationToken);
+        using var renderer = new PdfiumPdfRenderer();
+
+        var drawn = await renderer.RenderPageAsync(doc.Pages[1], new RenderOptions(72) { DrawAnnotations = isDrawn }, TestContext.Current.CancellationToken);
+        var blank = await renderer.RenderPageAsync(doc.Pages[1], new RenderOptions(72) { DrawAnnotations = false }, TestContext.Current.CancellationToken);
+
+        drawn.SequenceEqual(blank).ShouldBe(!isDrawn);
     }
 }

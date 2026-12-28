@@ -14,20 +14,30 @@ internal static class MutationHelper
 {
     internal static void SerializeAndReplace(
         PdfDocumentAdapter adapter,
-        List<PdfIndirectObject> objects
-    )
+        IReadOnlyList<PdfIndirectObject> objects
+    ) => adapter.ReplaceCore(Serialize(adapter, objects).Core);
+
+    /// <summary>Writes the objects and reads them back, without changing <paramref name="adapter" />.</summary>
+    internal static PdfDocumentAdapter Serialize(PdfDocumentAdapter adapter, IReadOnlyList<PdfIndirectObject> objects, PdfIndirectReference? info = null)
     {
         var totalMax = objects.Max(static o => o.ObjectNumber);
         var rootRef = GetCatalogRef(adapter);
-        var trailer = new PdfDictionary(
-            new Dictionary<string, PdfObject>
-            {
-                [PdfName.Size.Value] = new PdfInteger(totalMax + 1),
-                [PdfName.Root.Value] = rootRef
-            }
-        );
-        var newDoc = (PdfDocumentAdapter)ObjectGraphBuilder.SerializeToDocument(objects, trailer);
-        adapter.ReplaceCore(newDoc.Core);
+        var entries = new Dictionary<string, PdfObject>
+        {
+            [PdfName.Size.Value] = new PdfInteger(totalMax + 1),
+            [PdfName.Root.Value] = rootRef
+        };
+        foreach (var key in (ReadOnlySpan<string>)[PdfName.Info.Value, PdfName.ID.Value])
+        {
+            if (adapter.Core.Trailer[key] is { } value)
+                entries[key] = value;
+        }
+
+        if (info is not null)
+            entries[PdfName.Info.Value] = info;
+
+        var trailer = new PdfDictionary(entries);
+        return (PdfDocumentAdapter)ObjectGraphBuilder.SerializeToDocument(objects, trailer);
     }
 
     internal static (int Index, PdfDictionary Dict) GetCatalogDict(

@@ -320,9 +320,10 @@ internal static class SvgToPdfConverter
         w.Name("F1");
         w.Float(fontSize);
         w.Op("Tf"u8);
-        w.Float(x);
-        w.Float(y);
-        w.Op("Td"u8);
+        // The page is flipped for SVG coordinates, so the text is flipped back.
+        foreach (var number in (ReadOnlySpan<float>)[1, 0, 0, -1, x, y])
+            w.Float(number);
+        w.Op("Tm"u8);
         w.LiteralString(text);
         w.Op("Tj"u8);
         w.Op("ET"u8);

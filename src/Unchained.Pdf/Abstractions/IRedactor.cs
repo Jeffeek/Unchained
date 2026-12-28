@@ -3,15 +3,17 @@ using Unchained.Pdf.Models;
 namespace Unchained.Pdf.Abstractions;
 
 /// <summary>
-///     Permanently removes page content within rectangular regions. Unlike a covering
-///     annotation, redaction deletes the underlying text-show and image-paint operators from the
-///     content stream so the data cannot be recovered, then paints the area with the region's
-///     fill colour.
+///     Permanently removes the content within rectangular regions, so that it cannot be recovered
+///     from the saved file, then paints the area with the region's fill colour.
 ///     <para>
-///         Text removal is per text-show operator: an operator is dropped when its drawing origin
-///         lies inside the region. Glyph-level partial redaction within a single show operator is not
-///         performed (the whole run is removed), so callers should sense-check regions against text
-///         runs. Image XObjects whose placement falls inside the region are removed.
+///         Every glyph that touches a region is removed as a whole; the rest of the line keeps its
+///         position. Image samples in a region are overwritten. Vector shapes are removed when they
+///         lie completely inside a region. The same applies inside form XObjects. Annotations that touch
+///         a region are deleted, form fields lose their value, and replacement texts for screen
+///         readers are cleared.
+///     </para>
+///     <para>
+///         Not covered: the same words in bookmarks, metadata, attachments or on other pages.
 ///     </para>
 /// </summary>
 public interface IRedactor

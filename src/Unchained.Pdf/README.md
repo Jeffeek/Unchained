@@ -138,7 +138,7 @@ await processor.SignAsync(doc, cert, "signed.pdf",
 // Verify
 var signatures = await processor.VerifySignaturesAsync(pdfBytes);
 foreach (var sig in signatures)
-    Console.WriteLine($"{sig.SignerName}: valid={sig.IsSignatureValid}");
+    Console.WriteLine($"{sig.SignerName}: valid={sig.IsSignatureValid}, covers whole file={sig.CoversWholeDocument}");
 ```
 
 ### Encryption
@@ -199,6 +199,9 @@ await processor.SaveAsync(doc, "fast.pdf", new SaveOptions(Linearize: true));
 
 // Via preset
 await processor.SaveAsync(doc, "fast.pdf", SaveOptions.WebOptimized);
+
+// Together with encryption
+await processor.SaveAsync(doc, "fast.pdf", new SaveOptions(Linearize: true, Encryption: new EncryptionOptions("user", "owner")));
 ```
 
 ### Tagged PDF (accessibility)
@@ -282,8 +285,9 @@ var optimizer = new DocumentOptimizer();
 await optimizer.OptimizeAsync(doc);          // compress uncompressed streams
 await optimizer.OptimizeResourcesAsync(doc); // deduplicate identical objects
 
-// Recover from corrupted files
-await using var repaired = await processor.RepairAsync(corruptedBytes);
+// Damaged files are recovered on load
+await using var doc = await processor.LoadAsync("damaged.pdf");
+if (doc.WasRepaired) { /* parts of the document may be missing */ }
 ```
 
 ---

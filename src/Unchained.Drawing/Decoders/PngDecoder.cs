@@ -107,7 +107,7 @@ internal static class PngDecoder
         if (raw.Length < (stride + 1) * h)
             return null;
 
-        var unfiltered = Unfilter(raw, w, h, channels, stride);
+        var unfiltered = Unfilter(raw.AsSpan(0, (stride + 1) * h), channels, stride);
         // ReSharper disable once BadListLineBreaks
         var rgb = ToRgb(
             unfiltered,
@@ -126,16 +126,17 @@ internal static class PngDecoder
         return rgb;
     }
 
-    // Reverses PNG scanline filters (None/Sub/Up/Average/Paeth) into raw channel bytes.
-    private static byte[] Unfilter(
-        byte[] raw,
-        int width,
-        int height,
-        int channels,
-        int stride
-    )
+    /// <summary>
+    ///     Reverses the PNG scanline filters (None/Sub/Up/Average/Paeth). Every row is one filter tag
+    ///     followed by <paramref name="stride" /> bytes; an incomplete last row yields the bytes it has.
+    /// </summary>
+    /// <param name="raw">The filtered rows.</param>
+    /// <param name="bytesPerPixel">Distance to the left neighbour, at least 1.</param>
+    /// <param name="stride">Bytes per row without the filter tag.</param>
+    internal static byte[] Unfilter(ReadOnlySpan<byte> raw, int bytesPerPixel, int stride)
     {
-        var output = new byte[width * height * channels];
+        var height = (int)((raw.Length + (long)stride) / (stride + 1L));
+        var output = new byte[raw.Length - height];
         var prevRow = new byte[stride];
         var curRow = new byte[stride];
         var inPos = 0;
@@ -143,14 +144,15 @@ internal static class PngDecoder
         for (var y = 0; y < height; y++)
         {
             var filter = raw[inPos++];
-            Array.Copy(raw, inPos, curRow, 0, stride);
-            inPos += stride;
+            var count = Math.Min(stride, raw.Length - inPos);
+            raw.Slice(inPos, count).CopyTo(curRow);
+            inPos += count;
 
-            for (var x = 0; x < stride; x++)
+            for (var x = 0; x < count; x++)
             {
-                var a = x >= channels ? curRow[x - channels] : (byte)0;  // left
+                var a = x >= bytesPerPixel ? curRow[x - bytesPerPixel] : (byte)0;  // left
                 var b = prevRow[x];                                      // up
-                var c = x >= channels ? prevRow[x - channels] : (byte)0; // up-left
+                var c = x >= bytesPerPixel ? prevRow[x - bytesPerPixel] : (byte)0; // up-left
                 var value = curRow[x];
 
                 curRow[x] = filter switch
@@ -164,7 +166,7 @@ internal static class PngDecoder
                 };
             }
 
-            Array.Copy(curRow, 0, output, y * stride, stride);
+            Array.Copy(curRow, 0, output, y * stride, count);
             (prevRow, curRow) = (curRow, prevRow);
         }
 

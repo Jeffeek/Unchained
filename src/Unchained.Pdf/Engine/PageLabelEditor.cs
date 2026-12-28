@@ -80,7 +80,7 @@ public sealed class PageLabelEditor : IPageLabelEditor
 
                 var style = ParseStyle(labelDict.GetName("S"));
                 var prefix = labelDict[PdfName.P] is PdfString ps
-                    ? Encoding.Latin1.GetString(ps.Bytes.Span)
+                    ? ps.ToText()
                     : null;
                 var first = (int)(labelDict.Get<PdfInteger>("St")?.Value ?? 1);
                 return new PageLabelRange(pageIdx, style, prefix, first);
@@ -135,7 +135,7 @@ public sealed class PageLabelEditor : IPageLabelEditor
         if (styleStr is not null)
             entries[PdfName.S.Value] = PdfName.Get(styleStr);
         if (!string.IsNullOrEmpty(range.Prefix))
-            entries["P"] = PdfString.FromLatin1(range.Prefix);
+            entries["P"] = PdfString.FromText(range.Prefix);
         if (range.FirstLabelNumber != 1)
             entries["St"] = new PdfInteger(range.FirstLabelNumber);
 

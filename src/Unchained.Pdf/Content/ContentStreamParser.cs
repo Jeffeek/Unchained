@@ -33,79 +33,151 @@ internal static class ContentStreamParser
 
         while (!lexer.AtEnd)
         {
-            var peek = lexer.Peek();
-
-            switch (peek.Kind)
+            var start = lexer.Position;
+            try
             {
-                case PdfTokenKind.EndOfFile:
-                    return operators;
-
-                // ── Operand types ──────────────────────────────────────────
-                case PdfTokenKind.Integer:
-                case PdfTokenKind.Real:
-                case PdfTokenKind.LiteralString:
-                case PdfTokenKind.HexString:
-                case PdfTokenKind.BooleanTrue:
-                case PdfTokenKind.BooleanFalse:
-                case PdfTokenKind.Null:
-                case PdfTokenKind.ArrayBegin:
-                case PdfTokenKind.DictionaryBegin:
-                {
-                    operands.Add(parser.ReadValue(lexer));
+                if (!ReadNext(lexer, parser, data, operands, operators))
                     break;
-                }
-
-                case PdfTokenKind.Name:
-                {
-                    var raw = peek.Raw.Span;
-                    if (raw.Length > 0 && raw[0] == (byte)'/')
-                        operands.Add(parser.ReadValue(lexer));
-                    else
-                    {
-                        _ = lexer.ReadNext();
-                        var opName = Encoding.Latin1.GetString(raw);
-
-                        if (opName == PdfName.ID.Value)
-                        {
-                            // The operands accumulated since `BI` are the image dict key-value
-                            // pairs (§8.9.7).  Decode the image and emit a BI operator.
-                            var inlineImage = DecodeInlineImage(operands, lexer, data);
-                            operands.Clear();
-                            if (inlineImage is not null)
-                                operators.Add(new ContentOperator("BI", [inlineImage]));
-                            break;
-                        }
-
-                        operators.Add(new ContentOperator(opName, operands.ToArray()));
-                        operands.Clear();
-                    }
-
-                    break;
-                }
-
-                case PdfTokenKind.DictionaryEnd:
-                case PdfTokenKind.ArrayEnd:
-                case PdfTokenKind.Stream:
-                case PdfTokenKind.EndStream:
-                case PdfTokenKind.Obj:
-                case PdfTokenKind.EndObj:
-                case PdfTokenKind.IndirectRef:
-                case PdfTokenKind.Xref:
-                case PdfTokenKind.Trailer:
-                case PdfTokenKind.StartXref:
-                case PdfTokenKind.Comment:
-                default:
-                {
-                    _ = lexer.ReadNext();
-                    break;
-                }
+            }
+            catch (PdfException)
+            {
+                // Damage stays local: drop the operator being read and go on behind the bad token.
+                operands.Clear();
+                lexer.Seek(Math.Max(lexer.Position, start) + 1);
             }
         }
 
         return operators;
     }
 
+    // Reads one operand or operator; false at the end of the data.
+    private static bool ReadNext(
+        Lexer lexer,
+        PdfParser parser,
+        ReadOnlyMemory<byte> data,
+        List<PdfObject> operands,
+        List<ContentOperator> operators
+    )
+    {
+        var peek = lexer.Peek();
+
+        switch (peek.Kind)
+        {
+            case PdfTokenKind.EndOfFile:
+                return false;
+
+            // ── Operand types ──────────────────────────────────────────
+            case PdfTokenKind.Integer:
+            case PdfTokenKind.Real:
+            case PdfTokenKind.LiteralString:
+            case PdfTokenKind.HexString:
+            case PdfTokenKind.BooleanTrue:
+            case PdfTokenKind.BooleanFalse:
+            case PdfTokenKind.Null:
+            case PdfTokenKind.ArrayBegin:
+            case PdfTokenKind.DictionaryBegin:
+            {
+                operands.Add(parser.ReadValue(lexer));
+                break;
+            }
+
+            case PdfTokenKind.Name:
+            {
+                var raw = peek.Raw.Span;
+                if (raw.Length > 0 && raw[0] == (byte)'/')
+                    operands.Add(parser.ReadValue(lexer));
+                else
+                {
+                    _ = lexer.ReadNext();
+                    var opName = Encoding.Latin1.GetString(raw);
+
+                    if (opName == PdfName.ID.Value)
+                    {
+                        // The operands accumulated since `BI` are the image dict key-value
+                        // pairs (§8.9.7).  Decode the image and emit a BI operator.
+                        var start = lexer.Position;
+                        var inlineImage = DecodeInlineImage(operands, lexer, data);
+                        var source = InlineImageSource(operands, data[start..lexer.Position]);
+                        operators.Add(new ContentOperator("BI", inlineImage is null ? [source] : [inlineImage, source]));
+                        operands.Clear();
+                        break;
+                    }
+
+                    operators.Add(new ContentOperator(opName, operands.ToArray()));
+                    operands.Clear();
+                }
+
+                break;
+            }
+
+            case PdfTokenKind.DictionaryEnd:
+            case PdfTokenKind.ArrayEnd:
+            case PdfTokenKind.Stream:
+            case PdfTokenKind.EndStream:
+            case PdfTokenKind.Obj:
+            case PdfTokenKind.EndObj:
+            case PdfTokenKind.IndirectRef:
+            case PdfTokenKind.Xref:
+            case PdfTokenKind.Trailer:
+            case PdfTokenKind.StartXref:
+            case PdfTokenKind.Comment:
+            default:
+            {
+                _ = lexer.ReadNext();
+                break;
+            }
+        }
+
+        return true;
+    }
+
     // ── Inline image decoding ─────────────────────────────────────────────────
+
+    // The image as a stream with full key names (§8.9.7, Table 93), so that it can be rewritten.
+    private static PdfStream InlineImageSource(IReadOnlyList<PdfObject> operands, ReadOnlyMemory<byte> data)
+    {
+        var entries = new Dictionary<string, PdfObject>();
+        for (var i = 0; i + 1 < operands.Count; i += 2)
+        {
+            if (operands[i] is PdfName key)
+                entries[InlineKey(key.Value)] = operands[i + 1];
+        }
+
+        if (entries.TryGetValue(PdfName.ColorSpace.Value, out var space))
+        {
+            entries[PdfName.ColorSpace.Value] = space is PdfArray { Count: > 1 } a
+                ? new PdfArray([InlineColorSpace(a[0]), InlineColorSpace(a[1]), .. a.Elements.Skip(2)])
+                : InlineColorSpace(space);
+        }
+
+        // One white-space byte follows ID; the last two bytes are EI.
+        var end = data.Span.EndsWith("EI"u8) ? data.Length - 2 : data.Length;
+        var first = end > 0 && data.Span[0].IsWhitespace() ? 1 : 0;
+        return new PdfStream(new PdfDictionary(entries), data[first..Math.Max(first, end)]);
+    }
+
+    private static string InlineKey(string key) => key switch
+    {
+        "BPC" => PdfName.BitsPerComponent.Value,
+        "CS" => PdfName.ColorSpace.Value,
+        "D" => PdfName.Decode.Value,
+        "DP" => PdfName.DecodeParms.Value,
+        "F" => PdfName.Filter.Value,
+        "H" => PdfName.Height.Value,
+        "IM" => "ImageMask",
+        "I" => "Interpolate",
+        "W" => PdfName.Width.Value,
+        _ => key
+    };
+
+    private static PdfObject InlineColorSpace(PdfObject space) => (space as PdfName)?.Value switch
+    {
+        "G" => PdfName.Get(PdfConstants.DeviceGray),
+        "RGB" => PdfName.Get(PdfConstants.DeviceRgb),
+        "CMYK" => PdfName.Get(PdfConstants.DeviceCmyk),
+        "I" => PdfName.Get(PdfConstants.Indexed),
+        _ => space
+    };
 
     // Decodes a BI…ID…EI block. The `operands` list contains the alternating
     // name/value pairs from the image parameter dictionary.

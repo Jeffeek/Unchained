@@ -156,11 +156,17 @@ public sealed class PageRendererPathsHardeningTests : RendererTestBase
     }
 
     [Fact]
-    public async Task SinglePointClipSubpath_IsIgnored()
+    public async Task SinglePointClip_HidesEverythingAfterIt()
     {
-        // A clip whose only subpath is a single moveto (count < 2) is skipped by ApplyPendingClip;
-        // since no polygons remain, the clip is a no-op and the later fill still paints.
+        // The new clip is what the old one and the path have in common (§8.5.4); a point has no area.
         var n = await NonWhiteAsync(Page100("50 50 m W n 0 0 0 rg 0 0 100 100 re f"));
+        n.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task ClipWithoutPath_IsIgnored()
+    {
+        var n = await NonWhiteAsync(Page100("W n 0 0 0 rg 0 0 100 100 re f"));
         n.ShouldBeGreaterThan(1000);
     }
 

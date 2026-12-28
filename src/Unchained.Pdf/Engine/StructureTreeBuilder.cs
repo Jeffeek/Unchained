@@ -131,7 +131,7 @@ internal static class StructureTreeBuilder
                 // Add /Alt for Figure elements.
                 var altText = group.FirstOrDefault(static i => i.AltText is not null)?.AltText;
                 if (altText is not null)
-                    elemEntries[PdfName.Alt.Value] = PdfString.FromUtf16(altText);
+                    elemEntries[PdfName.Alt.Value] = PdfString.FromText(altText);
 
                 _ = builder.AddAt(elemObjNum, new PdfDictionary(elemEntries));
                 elemRefs.Add(elemRef);

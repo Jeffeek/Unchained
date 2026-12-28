@@ -354,7 +354,7 @@ internal static class FontMutator
         if (obj is not PdfString ps)
             return;
 
-        var bytes = ps.GetBinaryBytes();
+        var bytes = ps.Bytes;
 
         if (compFonts.TryGetValue(fontResName, out var cfi) && cfi.IdentityEncoding)
         {

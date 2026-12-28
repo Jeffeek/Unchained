@@ -3,6 +3,8 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
+using Unchained.Pdf.Abstractions;
+using Unchained.Pdf.Core;
 using Unchained.Pdf.Engine;
 using Unchained.Pdf.Models;
 using Unchained.Pdf.Tests.Shared;
@@ -32,6 +34,205 @@ public sealed class SignatureTests : PdfTestBase
                                ? X509KeyStorageFlags.MachineKeySet
                                : X509KeyStorageFlags.EphemeralKeySet);
         return X509CertificateLoader.LoadPkcs12(cert.Export(X509ContentType.Pfx), null, storageFlags);
+    }
+
+    private static async Task<byte[]> SignedAsync(byte[] pdf)
+    {
+        using var cert = CreateSelfSignedCert();
+        await using var doc = await LoadAsync(pdf, TestContext.Current.CancellationToken);
+        using var ms = new MemoryStream();
+        await Processor.SignAsync(doc, cert, ms, cancellationToken: TestContext.Current.CancellationToken);
+        return ms.ToArray();
+    }
+
+    // ── Coverage (ISO 32000-1 §12.8.1) ────────────────────────────────────────
+
+    [Fact]
+    public async Task Verify_UntouchedFile_ReportsFullCoverage()
+    {
+        var sig = (await Processor.VerifySignaturesAsync(await SignedAsync(PdfFixtures.SinglePage()), TestContext.Current.CancellationToken)).ShouldHaveSingleItem();
+
+        sig.IsSignatureValid.ShouldBeTrue();
+        sig.IsSignedRevisionValid.ShouldBeTrue();
+        sig.CoversWholeDocument.ShouldBeTrue();
+        sig.ValidationError.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Verify_PageReplacedByAppendedUpdate_IsNotValidButSignedRevisionIs()
+    {
+        var signed = await SignedAsync(PdfFixtures.SinglePage());
+        var text = Encoding.Latin1.GetString(signed);
+        var pageNumber = int.Parse(System.Text.RegularExpressions.Regex.Match(text, @"\n(\d+) 0 obj\n<<\n/Type /Page\n").Groups[1].Value);
+        var prev = System.Text.RegularExpressions.Regex.Match(text, @"startxref\n(\d+)").Groups[1].Value;
+        var root = System.Text.RegularExpressions.Regex.Match(text, @"/Root (\d+) 0 R").Groups[1].Value;
+        var body = $"{pageNumber} 0 obj\n<< /Type /Page /MediaBox [0 0 10 10] >>\nendobj\n";
+        var update = $"{body}xref\n{pageNumber} 1\n{signed.Length:D10} 00000 n\r\ntrailer\n<< /Size 99 /Root {root} 0 R /Prev {prev} >>\n" +
+                     $"startxref\n{signed.Length + body.Length}\n%%EOF\n";
+
+        var sig = (await Processor.VerifySignaturesAsync([.. signed, .. Encoding.Latin1.GetBytes(update)], TestContext.Current.CancellationToken)).ShouldHaveSingleItem();
+
+        sig.IsSignatureValid.ShouldBeFalse();
+        sig.IsSignedRevisionValid.ShouldBeTrue();
+        sig.CoversWholeDocument.ShouldBeFalse();
+        sig.ValidationError.ShouldNotBeNullOrEmpty();
+    }
+
+    [Fact]
+    public async Task Verify_GapWiderThanTheSignatureValue_IsRejected()
+    {
+        var signed = await SignedAsync(PdfFixtures.SinglePage());
+        var text = Encoding.Latin1.GetString(signed);
+        var range = System.Text.RegularExpressions.Regex.Match(text, @"(?<=/ByteRange )\[0 (\d+) (\d+) (\d+)\]");
+        var (len0, off1, len1) = (int.Parse(range.Groups[1].Value), int.Parse(range.Groups[2].Value), int.Parse(range.Groups[3].Value));
+        Encoding.ASCII.GetBytes($"[0 {len0} {off1 + 4} {len1 - 4}]").CopyTo(signed, range.Index);
+
+        var sig = (await Processor.VerifySignaturesAsync(signed, TestContext.Current.CancellationToken)).ShouldHaveSingleItem();
+
+        sig.IsSignatureValid.ShouldBeFalse();
+        sig.IsSignedRevisionValid.ShouldBeFalse();
+        sig.ValidationError!.ShouldContain("ByteRange");
+    }
+
+    // ── Appended updates (ISO 32000-1 §7.5.6) ─────────────────────────────────
+
+    // Signs a file, applies a change to the signed file and returns the result of the incremental save.
+    private static async Task<byte[]> ChangedAsync(byte[] signed, Func<IPdfDocument, Task> change)
+    {
+        await using var doc = await LoadAsync(signed, TestContext.Current.CancellationToken);
+        await change(doc);
+        using var ms = new MemoryStream();
+        await Processor.SaveAsync(doc, ms, new SaveOptions { Incremental = true }, TestContext.Current.CancellationToken);
+        return ms.ToArray();
+    }
+
+    private static string WithForm(string fields, string more = "") => $"<< /Type /Catalog /Pages 2 0 R /AcroForm {fields} {more} >>";
+
+    private static byte[] Raw(string catalog, params string[] more) =>
+        RawPdfBuilder.Build([catalog, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>", .. more]);
+
+    [Fact]
+    public async Task SecondSignature_IsAppended_AndKeepsTheName()
+    {
+        var once = await SignedAsync(PdfFixtures.SinglePage());
+        var twice = await SignedAsync(once);
+        var thrice = await SignedAsync(twice);
+
+        thrice.AsSpan(0, twice.Length).SequenceEqual(twice).ShouldBeTrue();
+        twice.AsSpan(0, once.Length).SequenceEqual(once).ShouldBeTrue();
+        var signatures = await Processor.VerifySignaturesAsync(thrice, TestContext.Current.CancellationToken);
+        signatures.Select(static s => (s.FieldName, s.IsSignatureValid, s.CoversWholeDocument))
+            .ShouldBe([("Signature1", true, false), ("Signature1_2", true, false), ("Signature1_3", true, true)]);
+    }
+
+    [Fact]
+    public async Task SecondSignature_AfterAnEdit_KeepsTheSignedRevision_ButReportsTheChange()
+    {
+        var once = await SignedAsync(PdfFixtures.SinglePage());
+        var edited = await ChangedAsync(once, static doc => new PageOrganizer().RotatePagesAsync(doc, [1], 90, true, TestContext.Current.CancellationToken));
+        edited.AsSpan(0, once.Length).SequenceEqual(once).ShouldBeTrue();
+        await using (var doc = await LoadAsync(edited, TestContext.Current.CancellationToken))
+            doc.Pages[1].Rotate.ShouldBe(90);
+
+        var signatures = await Processor.VerifySignaturesAsync(await SignedAsync(edited), TestContext.Current.CancellationToken);
+
+        signatures.Select(static s => (s.IsSignatureValid, s.IsSignedRevisionValid)).ShouldBe([(false, true), (true, true)]);
+    }
+
+    [Theory]
+    [InlineData("rotate")]
+    [InlineData("annotation")]
+    [InlineData("metadata")]
+    public async Task AnyOtherChange_IsReported(string change)
+    {
+        var changed = await ChangedAsync(
+            await SignedAsync(PdfFixtures.SinglePage()),
+            doc => change switch
+            {
+                "rotate" => new PageOrganizer().RotatePagesAsync(doc, [1], 90, true, TestContext.Current.CancellationToken),
+                "annotation" => new AnnotationEditor().AddAnnotationAsync(doc, 1, new Annotation(AnnotationSubtype.Square, 10, 10, 50, 50, "x"), TestContext.Current.CancellationToken),
+                _ => Processor.SetMetadataAsync(doc, DocumentMetadata.Empty with { Title = "New" }, TestContext.Current.CancellationToken)
+            }
+        );
+
+        var signature = (await Processor.VerifySignaturesAsync(changed, TestContext.Current.CancellationToken)).ShouldHaveSingleItem();
+        signature.IsSignatureValid.ShouldBeFalse();
+        signature.IsSignedRevisionValid.ShouldBeTrue();
+        signature.CoversWholeDocument.ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData("<< /Fields [4 0 R] >>")]
+    [InlineData("6 0 R")]
+    public async Task PreparedField_IsUsed_AndExistingFieldsStay(string form)
+    {
+        // Object 7 is an indirect /Fields array, object 5 a field that already has the wanted name of a text field.
+        var pdf = Raw(
+            WithForm(form), form[0] == '6' ? "<< /FT /Tx /T (name) >>" : "<< /FT /Sig /T (Signature1) >>",
+            "<< /FT /Sig /T (Signature1) /Type /Annot /Subtype /Widget /Rect [0 0 0 0] >>", "<< /Fields 7 0 R >>", "[4 0 R 5 0 R]"
+        );
+
+        var signed = await SignedAsync(pdf);
+        await using var doc = await LoadAsync(signed, TestContext.Current.CancellationToken);
+
+        doc.GetFormFields().Select(static f => f.Name).ShouldBe(form[0] == '6' ? ["name", "Signature1"] : ["Signature1"]);
+        (await Processor.VerifySignaturesAsync(signed, TestContext.Current.CancellationToken)).ShouldHaveSingleItem().IsSignatureValid.ShouldBeTrue();
+        var twice = await Processor.VerifySignaturesAsync(await SignedAsync(signed), TestContext.Current.CancellationToken);
+        twice.Select(static s => s.IsSignatureValid).ShouldBe([true, true]);
+    }
+
+    [Fact]
+    public async Task SigningARedactedFile_DoesNotKeepTheRemovedContent()
+    {
+        var once = await SignedAsync(PdfFixtures.WithRawContent("BT /F1 12 Tf 100 500 Td (SECRET) Tj ET"));
+        await using var doc = await LoadAsync(once, TestContext.Current.CancellationToken);
+        await new Redactor().RedactAsync(doc, [new RedactionRegion(1, 90, 490, 100, 30)], TestContext.Current.CancellationToken);
+        using var cert = CreateSelfSignedCert();
+        using var ms = new MemoryStream();
+        await Processor.SignAsync(doc, cert, ms, cancellationToken: TestContext.Current.CancellationToken);
+
+        Encoding.Latin1.GetString(once).ShouldContain("SECRET");
+        Encoding.Latin1.GetString(ms.ToArray()).ShouldNotContain("SECRET");
+        await Should.ThrowAsync<PdfException>(() => Processor.SaveAsync(doc, new MemoryStream(), new SaveOptions { Incremental = true }, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task IncrementalSave_KeepsGenerations_AndTheKindOfCrossReference()
+    {
+        // The font has generation 3; the second file uses a cross-reference stream.
+        const string body = "%PDF-1.5\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n" +
+                            "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /Font << /F1 4 3 R >> >> >>\nendobj\n4 3 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n";
+        int At(string header) => body.IndexOf(header, StringComparison.Ordinal);
+        var offsets = new[] { At("1 0 obj"), At("2 0 obj"), At("3 0 obj"), At("4 3 obj") };
+        var table = $"xref\n0 5\n0000000000 65535 f\r\n{offsets[0]:D10} 00000 n\r\n{offsets[1]:D10} 00000 n\r\n{offsets[2]:D10} 00000 n\r\n{offsets[3]:D10} 00003 n\r\n" +
+                    $"trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n{body.Length}\n%%EOF\n";
+        var rows = string.Concat(offsets.Append(body.Length).Select(static (o, i) => $"01{o:X4}{(i == 3 ? 3 : 0):X2}"));
+        var stream = $"5 0 obj\n<< /Type /XRef /Size 6 /Root 1 0 R /W [1 2 1] /Index [1 5] /Filter /ASCIIHexDecode /Length {rows.Length} >>\nstream\n{rows}\nendstream\nendobj\nstartxref\n{body.Length}\n%%EOF";
+
+        foreach (var (file, isStream) in (IEnumerable<(string, bool)>)[(body + table, false), (body + stream, true)])
+        {
+            var bytes = Encoding.Latin1.GetBytes(file);
+            (await ChangedAsync(bytes, static _ => Task.CompletedTask)).ShouldBe(bytes);
+
+            var changed = await ChangedAsync(bytes, static doc => new PageOrganizer().RotatePagesAsync(doc, [1], 90, true, TestContext.Current.CancellationToken));
+            var update = Encoding.Latin1.GetString(changed)[file.Length..];
+            update.ShouldContain("/F1 4 3 R");
+            update.ShouldNotContain("4 0 obj");
+            update.Contains("/Type /XRef").ShouldBe(isStream);
+            update.Contains("trailer").ShouldBe(!isStream);
+            await using var doc = await LoadAsync(changed, TestContext.Current.CancellationToken);
+            doc.Pages[1].Rotate.ShouldBe(90);
+            doc.Pages[1].GetFontNameMap()["F1"].ShouldBe("Helvetica");
+        }
+    }
+
+    [Fact]
+    public async Task IncrementalSave_WithEncryption_Throws()
+    {
+        await using var doc = await LoadAsync(PdfFixtures.SinglePage(), TestContext.Current.CancellationToken);
+        await Should.ThrowAsync<ArgumentException>(() =>
+            Processor.SaveAsync(doc, new MemoryStream(), new SaveOptions(Encryption: new EncryptionOptions("a", "b")) { Incremental = true }, TestContext.Current.CancellationToken)
+        );
     }
 
     // ── Sign ──────────────────────────────────────────────────────────────────
@@ -316,9 +517,8 @@ public sealed class SignatureTests : PdfTestBase
         signatures.Count.ShouldBe(2);
         // The second (most-recent) signature covers the full final byte range and is valid.
         signatures.ShouldContain(static s => s.FieldName == "Sig2" && s.IsSignatureValid);
-        // Sig1's ByteRange was computed before the second signing re-serialized the document,
-        // so it may no longer be valid — just verify the field is present.
-        signatures.ShouldContain(static s => s.FieldName == "Sig1");
+        // The second signature is appended, so the bytes of the first one are untouched (§7.5.6).
+        signatures.ShouldContain(static s => s.FieldName == "Sig1" && s.IsSignatureValid && !s.CoversWholeDocument);
     }
 
     [Fact]

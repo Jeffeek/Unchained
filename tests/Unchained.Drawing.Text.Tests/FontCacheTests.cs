@@ -98,4 +98,18 @@ public sealed class FontCacheTests
         var result = cache.DiagnoseGlyphRender("Courier", null, '\0', 12);
         result.ShouldNotBeNullOrEmpty();
     }
+
+    [Fact]
+    public void GetFonts_SameNameWithAnotherProgram_IsAnotherFont()
+    {
+        using var cache = new FontCache();
+        var sans = BundledFonts.DejaVuSansRegular();
+        var bold = BundledFonts.DejaVuSansBold();
+
+        var first = cache.GetFonts("Font", sans).Face;
+        cache.GetFonts("Font", bold).Face.ShouldNotBeSameAs(first);
+        cache.GetFonts("Font", [.. sans]).Face.ShouldBeSameAs(first);
+        first.IsSubstitute.ShouldBeFalse();
+        cache.GetFonts("Helvetica").Face.IsSubstitute.ShouldBeTrue();
+    }
 }

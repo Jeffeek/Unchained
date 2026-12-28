@@ -24,10 +24,24 @@ public sealed class PdfSignatureInfo
     public string FieldName { get; init; } = string.Empty;
 
     /// <summary>
-    ///     <see langword="true" /> when the cryptographic signature over the document byte ranges is valid.
-    ///     A <see langword="false" /> value means the document has been modified after signing.
+    ///     <see langword="true" /> when the signed bytes are intact and nothing was changed after signing,
+    ///     apart from further signatures that are not visible on a page.
+    ///     <see langword="false" /> when the signature does not verify, or when the file was extended afterwards;
+    ///     <see cref="IsSignedRevisionValid" /> and <see cref="CoversWholeDocument" /> tell these apart.
     /// </summary>
     public bool IsSignatureValid { get; init; }
+
+    /// <summary>
+    ///     <see langword="true" /> when the cryptographic signature over its own byte ranges is valid,
+    ///     regardless of anything that was appended to the file later.
+    /// </summary>
+    public bool IsSignedRevisionValid { get; init; }
+
+    /// <summary>
+    ///     <see langword="true" /> when the signed byte ranges cover the entire file except the signature
+    ///     value itself (ISO 32000-1 §12.8.1).
+    /// </summary>
+    public bool CoversWholeDocument { get; init; }
 
     /// <summary>
     ///     <see langword="true" /> when the signer's certificate chain validates successfully.

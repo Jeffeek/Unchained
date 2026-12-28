@@ -47,8 +47,8 @@ internal sealed class PdfXConverter(PdfXProfile profile, string outputConditionI
             {
                 [PdfName.Type.Value] = PdfName.OutputIntent,
                 [PdfName.S.Value] = PdfName.GTS_PDFX,
-                [PdfName.OutputConditionIdentifier.Value] = PdfString.FromLatin1(outputConditionIdentifier),
-                [PdfName.Info.Value] = PdfString.FromLatin1(outputConditionIdentifier),
+                [PdfName.OutputConditionIdentifier.Value] = PdfString.FromText(outputConditionIdentifier),
+                [PdfName.Info.Value] = PdfString.FromText(outputConditionIdentifier),
                 [PdfName.RegistryName.Value] = PdfString.FromLatin1("http://www.color.org")
             }
         );

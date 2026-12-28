@@ -69,15 +69,66 @@ internal sealed class ColorSpaceInfo
 
     internal static ColorSpaceInfo Lab() => new() { Kind = PdfConstants.Lab, AlternateSpace = PdfConstants.DeviceRgb };
 
+    // ── Structure ─────────────────────────────────────────────────────────────
+
+    /// <summary>The full alternate or base space, when it is more than the device space named by the other properties.</summary>
+    internal ColorSpaceInfo? Base { get; init; }
+
+    /// <summary>The colorant names of a Separation or DeviceN space.</summary>
+    internal IReadOnlyList<string> Colorants { get; init; } = [];
+
+    /// <summary>The highest index of an Indexed space.</summary>
+    internal int HighestIndex { get; init; } = 255;
+
+    /// <summary>The /Range of a Lab space: the limits of a* and b*.</summary>
+    internal double[] LabRange { get; init; } = [-100, 100, -100, 100];
+
+    /// <summary>The /WhitePoint of a CalRGB space.</summary>
+    internal double[]? WhitePoint { get; init; }
+
+    /// <summary>Number of values that make up a colour.</summary>
+    internal int Components => Kind switch
+    {
+        PdfConstants.DeviceCmyk => 4,
+        PdfConstants.DeviceGray or PdfConstants.CalGray or PdfConstants.Indexed or PdfConstants.Separation => 1,
+        PdfConstants.DeviceN => Math.Max(1, Colorants.Count),
+        PdfConstants.IccBased => (Base ?? Device(AlternateSpace)).Components,
+        _ => 3
+    };
+
+    /// <summary>A Separation or DeviceN space without a visible colorant leaves no marks (§8.6.6.4).</summary>
+    internal bool IsInvisible => Colorants.Count > 0 && Colorants.All(static c => c == "None");
+
+    /// <summary>The colour after the space is selected (§8.6.8).</summary>
+    internal double[] InitialColor => Kind switch
+    {
+        PdfConstants.DeviceCmyk => [0, 0, 0, 1],
+        PdfConstants.IccBased => (Base ?? Device(AlternateSpace)).InitialColor,
+        PdfConstants.Separation or PdfConstants.DeviceN => [.. Enumerable.Repeat(1.0, Components)],
+        PdfConstants.Lab => [0, Math.Clamp(0, LabRange[0], LabRange[1]), Math.Clamp(0, LabRange[2], LabRange[3])],
+        _ => new double[Components]
+    };
+
+    /// <summary>The /Decode array that an image in this space has by default (§8.9.5.2, Table 90).</summary>
+    internal double[] DefaultDecode(int bitsPerComponent) => Kind switch
+    {
+        PdfConstants.Indexed => [0, (1 << bitsPerComponent) - 1],
+        PdfConstants.Lab => [0, 100, .. LabRange],
+        _ => [.. Enumerable.Range(0, 2 * Components).Select(static i => (double)(i % 2))]
+    };
+
     // ── Conversion ────────────────────────────────────────────────────────────
 
     /// <summary>
-    ///     Converts component values (0–1 range) in this color space to sRGB bytes.
-    ///     Falls back to grey 128 when the conversion cannot be performed.
+    ///     Converts <paramref name="components" /> to sRGB. <paramref name="cmyk" /> replaces the plain
+    ///     DeviceCMYK conversion of §10.3.5.
     /// </summary>
-    public (byte R, byte G, byte B) ToRgb(double[] components, PdfFunction? overrideFn = null)
+    public (byte R, byte G, byte B) ToRgb(double[] components, PdfFunction? overrideFn = null, Func<double, double, double, double, (double R, double G, double B)>? cmyk = null)
     {
         static byte B255(double v) => ColorMath.ToByteRounded(v);
+
+        // From linear light to sRGB (IEC 61966-2-1).
+        static double CompressGamma(double v) => v <= 0.0031308 ? 12.92 * Math.Max(0, v) : (1.055 * Math.Pow(v, 1.0 / 2.4)) - 0.055;
 
         switch (Kind)
         {
@@ -85,8 +136,9 @@ internal sealed class ColorSpaceInfo
             case PdfConstants.CalGray:
             {
                 var v = components.Length > 0 ? components[0] : 0.5;
-                if (Kind == PdfConstants.CalGray && Math.Abs(CalGrayGamma - 1.0) > 0.05)
-                    v = Math.Pow(Math.Max(0, v), CalGrayGamma);
+                // The gamma leads to linear light, which sRGB stores with a gamma of its own.
+                if (Kind == PdfConstants.CalGray)
+                    v = CompressGamma(Math.Pow(Math.Clamp(v, 0, 1), CalGrayGamma));
                 var b = B255(v);
                 return (b, b, b);
             }
@@ -95,6 +147,9 @@ internal sealed class ColorSpaceInfo
                 return components.Length >= 3
                     ? (B255(components[0]), B255(components[1]), B255(components[2]))
                     : ((byte)128, (byte)128, (byte)128);
+
+            case PdfConstants.IccBased when Base is not null:
+                return Base.ToRgb(components, null, cmyk);
 
             case PdfConstants.DeviceCmyk:
             case PdfConstants.IccBased when AlternateSpace == PdfConstants.DeviceCmyk:
@@ -106,7 +161,7 @@ internal sealed class ColorSpaceInfo
                 var m = components[1];
                 var y = components[2];
                 var k = components[3];
-                var (r, g, b) = ColorMath.CmykToRgb(c, m, y, k);
+                var (r, g, b) = (cmyk ?? ColorMath.CmykToRgb)(c, m, y, k);
                 return (B255(r), B255(g), B255(b));
             }
 
@@ -114,7 +169,7 @@ internal sealed class ColorSpaceInfo
             {
                 // Use alternate space for conversion.
                 var alt = new ColorSpaceInfo { Kind = AlternateSpace };
-                return alt.ToRgb(components);
+                return alt.ToRgb(components, null, cmyk);
             }
 
             case PdfConstants.Separation:
@@ -123,11 +178,7 @@ internal sealed class ColorSpaceInfo
                 var fn = overrideFn ?? TintTransform;
                 if (fn is null)
                     return (128, 128, 128);
-                // Evaluation: single tint value for Separation, multi-component for DeviceN.
-                var tint = components.Length > 0 ? components[0] : 0.5;
-                var output = fn.Eval(tint);
-                var alt = new ColorSpaceInfo { Kind = AlternateSpace };
-                return alt.ToRgb(output);
+                return (Base ?? Device(AlternateSpace)).ToRgb(fn.Eval(components.Length > 0 ? components : [0.5]), null, cmyk);
             }
 
             case PdfConstants.Indexed:
@@ -135,12 +186,22 @@ internal sealed class ColorSpaceInfo
                 if (IndexedLookup is null || components.Length == 0)
                     return (128, 128, 128);
 
-                var idx = (int)Math.Clamp(Math.Round(components[0] * 255), 0, (IndexedLookup.Length / Math.Max(1d, IndexedBaseChannels)) - 1);
+                var idx = (int)Math.Clamp(Math.Round(components[0]), 0, (IndexedLookup.Length / Math.Max(1d, IndexedBaseChannels)) - 1);
                 var offset = idx * IndexedBaseChannels;
                 if (offset + IndexedBaseChannels > IndexedLookup.Length)
                     return (128, 128, 128);
 
                 var palette = IndexedLookup.AsSpan(offset, IndexedBaseChannels);
+                if (Base is { } space)
+                {
+                    // The bytes cover the range of every component of the base space (§8.6.6.3).
+                    var decode = space.DefaultDecode(8);
+                    var values = new double[palette.Length];
+                    for (var i = 0; i < values.Length; i++)
+                        values[i] = decode[2 * i] + (palette[i] / 255.0 * (decode[(2 * i) + 1] - decode[2 * i]));
+                    return space.ToRgb(values, null, cmyk);
+                }
+
                 return IndexedBaseChannels switch
                 {
                     1 => (palette[0], palette[0], palette[0]),
@@ -175,15 +236,19 @@ internal sealed class ColorSpaceInfo
                     zb = ab;
                 }
 
+                if (WhitePoint is [> 0, > 0, > 0])
+                {
+                    xr *= 0.9505 / WhitePoint[0];
+                    yg /= WhitePoint[1];
+                    zb *= 1.0890 / WhitePoint[2];
+                }
+
                 // D65 XYZ → linear sRGB (IEC 61966-2-1)
                 var lr = (3.2404542 * xr) + (-1.5371385 * yg) + (-0.4985314 * zb);
                 var lg = (-0.9692660 * xr) + (1.8760108 * yg) + (0.0415560 * zb);
                 var lb = (0.0556434 * xr) + (-0.2040259 * yg) + (1.0572252 * zb);
 
-                return (B255(Gamma(Math.Max(0, lr))), B255(Gamma(Math.Max(0, lg))), B255(Gamma(Math.Max(0, lb))));
-
-                // Gamma-compress sRGB
-                static double Gamma(double v) => v <= 0.0031308 ? 12.92 * v : (1.055 * Math.Pow(v, 1.0 / 2.4)) - 0.055;
+                return (B255(CompressGamma(lr)), B255(CompressGamma(lg)), B255(CompressGamma(lb)));
             }
 
             case PdfConstants.Lab:
@@ -192,8 +257,8 @@ internal sealed class ColorSpaceInfo
                     return (128, 128, 128);
                 // L*a*b* → XYZ D50 → linear sRGB (approximate)
                 var lStar = components[0];
-                var a = components[1];
-                var b2 = components[2];
+                var a = Math.Clamp(components[1], LabRange[0], LabRange[1]);
+                var b2 = Math.Clamp(components[2], LabRange[2], LabRange[3]);
                 var fy = (lStar + 16) / 116.0;
                 var fx = (a / 500.0) + fy;
                 var fz = fy - (b2 / 200.0);
@@ -203,9 +268,7 @@ internal sealed class ColorSpaceInfo
                 var lr2 = (3.2404542 * x) + (-1.5371385 * y) + (-0.4985314 * z);
                 var lg2 = (-0.9692660 * x) + (1.8760108 * y) + (0.0415560 * z);
                 var lb2 = (0.0556434 * x) + (-0.2040259 * y) + (1.0572252 * z);
-                return (B255(Gamma(Math.Max(0, lr2))), B255(Gamma(Math.Max(0, lg2))), B255(Gamma(Math.Max(0, lb2))));
-
-                static double Gamma(double v) => v <= 0.0031308 ? 12.92 * v : (1.055 * Math.Pow(v, 1.0 / 2.4)) - 0.055;
+                return (B255(CompressGamma(lr2)), B255(CompressGamma(lg2)), B255(CompressGamma(lb2)));
 
                 static double F(double t) => t > 0.206897 ? t * t * t : (t - (16.0 / 116.0)) / 7.787;
             }

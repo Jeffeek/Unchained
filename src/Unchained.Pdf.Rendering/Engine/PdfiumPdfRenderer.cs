@@ -62,9 +62,9 @@ internal sealed class PdfiumPdfRenderer : IPdfRenderer
 
         var bytes = page.Document.Bytes.ToArray() ?? throw new InvalidOperationException("Document bytes not available.");
         var pageNumber = page.PageNumber;
-        var dpi = options.Dpi;
+        var (dpi, drawAnnotations) = (options.Dpi, options.DrawAnnotations);
 
-        return Task.Run(() => RenderPage(bytes, pageNumber, dpi), ct);
+        return Task.Run(() => RenderPage(bytes, pageNumber, dpi, drawAnnotations), ct);
     }
 
     public Task<IReadOnlyList<byte[]>> RenderDocumentAsync(IPdfDocument document, RenderOptions options, CancellationToken ct = default) => throw new NotImplementedException();
@@ -76,7 +76,7 @@ internal sealed class PdfiumPdfRenderer : IPdfRenderer
 
     // ── Core render path ──────────────────────────────────────────────────────
 
-    private static byte[] RenderPage(IReadOnlyCollection<byte> pdfBytes, int pageNumber, int dpi)
+    private static byte[] RenderPage(IReadOnlyCollection<byte> pdfBytes, int pageNumber, int dpi, bool drawAnnotations)
     {
         lock (RenderLock)
         {
@@ -116,7 +116,7 @@ internal sealed class PdfiumPdfRenderer : IPdfRenderer
 
                 // FPDF_ANNOT = 0x01 — also render annotations (matches Chrome's default view)
                 // ReSharper disable BadListLineBreaks
-                fpdfview.FPDF_RenderPageBitmap(bitmap, fpage, 0, 0, pixW, pixH, 0, 0x01);
+                fpdfview.FPDF_RenderPageBitmap(bitmap, fpage, 0, 0, pixW, pixH, 0, drawAnnotations ? 0x01 : 0);
                 // ReSharper restore BadListLineBreaks
 
                 // Read BGRA pixel data and encode to PNG

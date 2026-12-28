@@ -21,10 +21,16 @@ internal sealed class PdfDocumentAdapter : IPdfDocument
     internal PdfDocumentAdapter(PdfDocumentCore core)
     {
         Core = core;
+        Original = core.Source;
         Pages = new PdfPageCollectionAdapter(core, this);
     }
 
     internal PdfDocumentCore Core { get; private set; }
+
+    /// <summary>The file as it was loaded, or empty when nothing of it may reach the output, as after a redaction.</summary>
+    internal ReadOnlyMemory<byte> Original { get; private set; }
+
+    internal void ForgetOriginal() => Original = default;
 
     /// <inheritdoc />
     public ReadOnlyMemory<byte> Bytes => Core.Source;
@@ -67,6 +73,9 @@ internal sealed class PdfDocumentAdapter : IPdfDocument
 
     /// <inheritdoc />
     public bool IsDisposed => _disposed == 1;
+
+    /// <inheritdoc />
+    public bool WasRepaired => Core.WasRepaired;
 
     /// <inheritdoc />
     public bool IsLinearized => Core.IsLinearized;
@@ -251,7 +260,7 @@ internal sealed class PdfDocumentAdapter : IPdfDocument
                 continue;
 
             var name = ocg[PdfName.Name] is PdfString s
-                ? Encoding.Latin1.GetString(s.Bytes.Span)
+                ? s.ToText()
                 : string.Empty;
             result.Add(new OptionalContentGroup(name, r.ObjectNumber, !off.Contains(r.ObjectNumber)));
         }
@@ -269,21 +278,8 @@ internal sealed class PdfDocumentAdapter : IPdfDocument
     }
 
     /// <inheritdoc />
-    public IReadOnlyList<FormField> GetFormFields()
-    {
-        var acroForm = Core.ResolveDict(Core.Catalog[PdfName.AcroForm]);
-        if (acroForm is null)
-            return [];
-
-        var fields = acroForm.Get<PdfArray>(PdfName.Fields);
-        if (fields is null)
-            return [];
-
-        var result = new List<FormField>();
-        CollectFields(fields, string.Empty, result);
-
-        return result;
-    }
+    public IReadOnlyList<FormField> GetFormFields() =>
+        [.. FormFieldNode.ReadAll(Core).Select(f => new FormField(f.Name, (Core.GetInherited(f.Dict, PdfName.FT) as PdfName)?.Value ?? string.Empty, f.GetValue(Core)))];
 
     /// <summary>
     ///     Disposes the current core and replaces it with <paramref name="newCore" />.
@@ -309,6 +305,16 @@ internal sealed class PdfDocumentAdapter : IPdfDocument
     /// </summary>
     internal byte[] Serialize(SaveOptions? options)
     {
+        if (options?.Incremental == true)
+        {
+            if (options.Encryption is not null || options.Linearize || options.OptimizeSize || options.AllowReusePageContent)
+                throw new ArgumentException("An incremental save cannot be combined with encryption, linearization or size optimization.", nameof(options));
+            if (Original.IsEmpty)
+                throw new PdfException("A redacted document cannot be saved incrementally: the original file still holds the removed content.");
+
+            return IncrementalUpdate.Write(Original, Core.CollectObjects(), Core.Trailer);
+        }
+
         var objects = Core.CollectObjects().ToList();
 
         // ── OptimizeSize — compress streams + deduplicate objects ─────────────
@@ -332,8 +338,21 @@ internal sealed class PdfDocumentAdapter : IPdfDocument
             [PdfName.Root.Value] = Core.Trailer[PdfName.Root] ?? throw new PdfException("Document trailer is missing required /Root entry.")
         };
 
+        var version = options?.Version switch
+        {
+            PdfVersion.Pdf14 or PdfVersion.PdfA1B => "1.4",
+            PdfVersion.Pdf15 => "1.5",
+            _ => "1.7"
+        };
+        NormalizeCatalog(objects, trailerEntries[PdfName.Root.Value]);
+
         if (Core.Trailer[PdfName.Info] is { } infoRef)
             trailerEntries[PdfName.Info.Value] = infoRef;
+
+        if (Core.Trailer[PdfName.ID] is { } fileIdentifier)
+            trailerEntries[PdfName.ID.Value] = fileIdentifier;
+
+        objects = PdfReachability.Prune(objects, new PdfDictionary(trailerEntries));
 
         // ── Encryption ───────────────────────────────────────────────────────
         if (options?.Encryption is { } encOpts)
@@ -348,16 +367,20 @@ internal sealed class PdfDocumentAdapter : IPdfDocument
             trailerEntries[PdfName.ID.Value] = new PdfArray([new PdfString(fileId), new PdfString(fileId)]);
             trailerEntries[PdfName.Size.Value] = new PdfInteger(encObjNum + 1);
 
+            var encryptObject = new PdfIndirectObject(encObjNum, 0, encryptDict);
+            var trailer = new PdfDictionary(trailerEntries);
+            if (options.Linearize && LinearizedWriter.Write([.. objects, encryptObject], trailer, Core, version, ctx) is { } linearized)
+                return linearized;
+
             // Encrypt all objects except the /Encrypt dict itself.
             var encryptedObjects = objects
                 .Select(ctx.EncryptObject)
-                .Append(new PdfIndirectObject(encObjNum, 0, encryptDict))
+                .Append(encryptObject)
                 .ToList();
 
-            var trailer = new PdfDictionary(trailerEntries);
             var buffer = new ArrayBufferWriter<byte>();
             using var writer = new PdfWriter(buffer);
-            writer.Write(encryptedObjects, trailer);
+            writer.Write(encryptedObjects, trailer, version);
             return buffer.WrittenMemory.ToArray();
         }
 
@@ -365,14 +388,26 @@ internal sealed class PdfDocumentAdapter : IPdfDocument
         {
             var trailer = new PdfDictionary(trailerEntries);
 
-            if (options?.Linearize == true)
-                return LinearizedWriter.Write(objects, trailer, Core);
+            if (options?.Linearize == true && LinearizedWriter.Write(objects, trailer, Core, version) is { } linearized)
+                return linearized;
 
             var buffer = new ArrayBufferWriter<byte>();
             using var writer = new PdfWriter(buffer);
-            writer.Write(objects, trailer);
+            writer.Write(objects, trailer, version);
             return buffer.WrittenMemory.ToArray();
         }
+    }
+
+    // The catalog must name its type (§7.7.2), and its /Version would override the header (§7.5.2).
+    private static void NormalizeCatalog(List<PdfIndirectObject> objects, PdfObject root)
+    {
+        var index = objects.FindIndex(o => o.ObjectNumber == (root as PdfIndirectReference)?.ObjectNumber);
+        if (index < 0 || objects[index].Value is not PdfDictionary catalog || (catalog.IsCatalog() && catalog["Version"] is null))
+            return;
+
+        var entries = new Dictionary<string, PdfObject>(catalog.Entries) { [PdfName.Type.Value] = PdfName.Catalog };
+        _ = entries.Remove("Version");
+        objects[index] = new PdfIndirectObject(objects[index].ObjectNumber, 0, new PdfDictionary(entries));
     }
 
     private static PageMode ParsePageMode(string? name) => (name ?? string.Empty) switch
@@ -395,7 +430,7 @@ internal sealed class PdfDocumentAdapter : IPdfDocument
             (_, arr, i, _) =>
             {
                 var key = arr[i] is PdfString ks
-                    ? Encoding.Latin1.GetString(ks.Bytes.Span)
+                    ? ks.ToText()
                     : (arr[i] as PdfName)?.Value ?? string.Empty;
                 if (key.Length == 0) return null;
 
@@ -414,7 +449,7 @@ internal sealed class PdfDocumentAdapter : IPdfDocument
         while (current is not null)
         {
             var title = current[PdfName.Title] is PdfString ts
-                ? Encoding.Latin1.GetString(ts.Bytes.Span)
+                ? ts.ToText()
                 : string.Empty;
 
             var pageNum = ResolveDestPage(current);
@@ -477,40 +512,6 @@ internal sealed class PdfDocumentAdapter : IPdfDocument
         return 0;
     }
 
-    private void CollectFields(PdfArray fields, string prefix, ICollection<FormField> result)
-    {
-        foreach (var dict in fields.Elements.Select(x => Core.ResolveDict(x)).Where(static x => x != null))
-        {
-            var partialName = dict![PdfName.T] is PdfString ts
-                ? Encoding.Latin1.GetString(ts.Bytes.Span)
-                : string.Empty;
-
-            var fullName = prefix.Length > 0 ? $"{prefix}.{partialName}" : partialName;
-            var ft = dict.GetName("FT");
-
-            // Non-terminal node (group field with /Kids but no /FT)
-            if (ft is null && dict.Get<PdfArray>(PdfName.Kids) is { } kids)
-            {
-                CollectFields(kids, fullName, result);
-                continue;
-            }
-
-            var value = DecodeFieldValue(dict);
-            result.Add(new FormField(fullName, ft ?? string.Empty, value));
-        }
-    }
-
-    private static string? DecodeFieldValue(PdfDictionary dict)
-    {
-        var v = dict[PdfName.V];
-        return v switch
-        {
-            PdfString s => Encoding.Latin1.GetString(s.Bytes.Span),
-            PdfName n => n.Value,
-            _ => null
-        };
-    }
-
     // Deduplicates identical content stream objects across pages.
     // Uses SHA256 of stream bytes as the hash key; canonical = lowest object number.
     private static List<PdfIndirectObject> DeduplicateContentStreams(
@@ -553,5 +554,5 @@ internal sealed class PdfDocumentAdapter : IPdfDocument
     private static string? GetInfoString(PdfDictionary info, string key) =>
         info[key] is not PdfString str
             ? null
-            : Encoding.Latin1.GetString(str.Bytes.Span);
+            : str.ToText();
 }

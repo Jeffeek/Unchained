@@ -209,7 +209,7 @@ internal static class PageFontResolver
 
                 try
                 {
-                    var cmap = ParseToUnicodeCmap(StreamFilters.Decode(tuStream).Span);
+                    var cmap = CMap.ReadToUnicode(core.DecodeStream(tuStream));
                     if (cmap.Count > 0)
                         result[key] = cmap;
                 }
@@ -348,7 +348,7 @@ internal static class PageFontResolver
 
     // Parses a CIDFont /W array (§9.7.4.3) into a CID->width map (glyph-space units).
     // Two forms: "c [w1 w2 ...]" (CIDs c, c+1, ...) and "cFirst cLast w" (range, same width).
-    private static IReadOnlyDictionary<int, double> ParseCidWidths(PdfDocumentCore core, PdfObject? wObj)
+    internal static IReadOnlyDictionary<int, double> ParseCidWidths(PdfDocumentCore core, PdfObject? wObj)
     {
         var result = new Dictionary<int, double>();
         if (wObj is PdfIndirectReference r)
@@ -390,131 +390,5 @@ internal static class PageFontResolver
         }
 
         return result;
-    }
-
-    // Parses a PDF ToUnicode CMap stream and returns a char-code → Unicode string mapping.
-    // Handles beginbfchar (individual mappings) and beginbfrange (range mappings).
-    private static IReadOnlyDictionary<uint, string> ParseToUnicodeCmap(ReadOnlySpan<byte> cmap)
-    {
-        var result = new Dictionary<uint, string>();
-        var text = Encoding.Latin1.GetString(cmap);
-        var lines = text.Split('\n');
-        var mode = 0; // 0=none, 1=bfchar, 2=bfrange
-
-        foreach (var line in lines.Select(static rawLine => rawLine.Trim()))
-        {
-            // The count is usually prefixed: "27 beginbfchar", so check EndsWith.
-            if (line.EndsWith("beginbfchar", StringComparison.OrdinalIgnoreCase))
-            {
-                mode = 1;
-                continue;
-            }
-
-            if (line == "endbfchar")
-            {
-                mode = 0;
-                continue;
-            }
-
-            if (line.EndsWith("beginbfrange", StringComparison.OrdinalIgnoreCase))
-            {
-                mode = 2;
-                continue;
-            }
-
-            if (line == "endbfrange")
-            {
-                mode = 0;
-                continue;
-            }
-
-            if (mode == 0)
-                continue;
-
-            var parts = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-
-            switch (mode)
-            {
-                case 1 when parts.Length >= 2:
-                {
-                    // <charCode> <unicodeValue>
-                    var charCode = ParseHexToken(parts[0]);
-                    var unicode = ParseHexToken(parts[1]);
-                    if (charCode.Length == 0 || unicode.Length == 0)
-                        continue;
-
-                    var key = charCode.Aggregate<byte, uint>(0, static (current, b) => (current << 8) | b);
-
-                    var uniStr = DecodeUtf16Be(unicode);
-                    if (uniStr.Length > 0)
-                        result[key] = uniStr;
-                    break;
-                }
-                case 2 when parts.Length >= 3:
-                {
-                    // <srcLo> <srcHi> <dstStart>   — maps a contiguous range
-                    var lo = ParseHexToken(parts[0]);
-                    var hi = ParseHexToken(parts[1]);
-                    var dst = ParseHexToken(parts[2]);
-                    if (lo.Length == 0 || hi.Length == 0 || dst.Length == 0)
-                        continue;
-
-                    uint loKey = 0, hiKey = 0;
-                    loKey = lo.Aggregate(loKey, static (current, b) => (current << 8) | b);
-                    hiKey = hi.Aggregate(hiKey, static (current, b) => (current << 8) | b);
-
-                    // dst is the starting Unicode code point (UTF-16BE big-endian)
-                    var dstCp = dst.Aggregate<byte, uint>(0, static (current, b) => (current << 8) | b);
-
-                    for (var key = loKey; key <= hiKey; key++)
-                    {
-                        var cp = dstCp + (key - loKey);
-                        result[key] = char.ConvertFromUtf32((int)cp);
-                    }
-
-                    break;
-                }
-            }
-        }
-
-        return result;
-    }
-
-    // Parses a <hexhex> token and returns the decoded bytes. Returns empty on failure.
-    private static byte[] ParseHexToken(string token)
-    {
-        token = token.Trim();
-        if (!token.StartsWith('<') || !token.EndsWith('>'))
-            return [];
-
-        var hex = token[1..^1];
-        if (hex.Length % 2 != 0)
-            hex += "0";
-        var bytes = new byte[hex.Length / 2];
-        for (var i = 0; i < bytes.Length; i++)
-        {
-            try
-            {
-                bytes[i] = Convert.ToByte(hex.Substring(i * 2, 2), 16);
-            }
-            catch
-            {
-                return [];
-            }
-        }
-
-        return bytes;
-    }
-
-    private static string DecodeUtf16Be(IReadOnlyList<byte> bytes)
-    {
-        if (bytes.Count % 2 != 0 || bytes.Count == 0)
-            return string.Empty;
-
-        var chars = new char[bytes.Count / 2];
-        for (var i = 0; i < chars.Length; i++)
-            chars[i] = (char)((bytes[i * 2] << 8) | bytes[(i * 2) + 1]);
-
-        return new string(chars);
     }
 }

@@ -1,585 +1,308 @@
 using System.Text;
+using Unchained.Drawing.Primitives;
 using Unchained.Pdf.Core;
+using Unchained.Pdf.Document;
 using Unchained.Pdf.Engine.PageResources;
 using Unchained.Pdf.Models;
 
 namespace Unchained.Pdf.Content;
 
 /// <summary>
-///     Walks a list of <see cref="ContentOperator" /> instances and extracts positioned text
-///     spans according to the PDF text object state machine (ISO 32000-1 §9.3–9.4).
-///     Tracks the CTM (via <c>q</c>/<c>Q</c>/<c>cm</c>) and maps each text origin through it, so
-///     translated / rotated / scaled coordinate systems position text correctly. Span widths and
-///     font sizes are reported in device space (scaled by the CTM's average linear scale).
+///     Walks the content of a page and its form XObjects and collects the shown text with its position
+///     (ISO 32000-1 §9.10, §14.8.2, §14.9.4).
 /// </summary>
-internal static class TextExtractor
+internal sealed class TextExtractor
 {
     // Spans whose Y coordinates differ by less than this threshold are merged into one line.
     private const double LineThreshold = 2.0;
 
-    /// <summary>
-    ///     Extracts text spans from <paramref name="operators" />, resolving font resource names
-    ///     from <paramref name="fontNameMap" /> (resource name → base font name).
-    ///     Returns spans sorted by reading order (Y descending, then X ascending).
-    /// </summary>
-    internal static IReadOnlyList<TextSpan> Extract(
-        IEnumerable<ContentOperator> operators,
-        IReadOnlyDictionary<string, string> fontNameMap,
-        IReadOnlyDictionary<string, IReadOnlyDictionary<uint, string>>? toUnicodeMaps = null
-    )
+    // A gap wider than this part of the font size separates words; smaller ones are kerning.
+    private const double SpaceThreshold = 0.2;
+
+    private const int MaxOperators = 1_000_000;
+
+    private readonly PdfDocumentCore _core;
+    private readonly List<TextSpan> _spans = [];
+    private int _budget = MaxOperators;
+    private Turned? _lastTurned;
+    private Replacement? _replacement;
+
+    private TextExtractor(PdfDocumentCore core) => _core = core;
+
+    /// <summary>Returns the text of a content stream, top to bottom and left to right.</summary>
+    internal static IReadOnlyList<TextSpan> Extract(PdfDocumentCore core, IReadOnlyList<ContentOperator> operators, PdfDictionary? resources)
     {
-        var spans = new List<TextSpan>();
+        var extractor = new TextExtractor(core);
+        extractor.Walk(operators, resources, new ContentState.Values(), 0);
+        return [.. extractor._spans.OrderByDescending(static s => s.Y).ThenBy(static s => s.X)];
+    }
 
-        // Text state
-        var tmA = 1.0;
-        var tmB = 0.0;
-        var tmC = 0.0;
-        var tmD = 1.0;
-        var tmE = 0.0;
-        var tmF = 0.0; // text matrix (a b c d e f)
-        var tlmA = 1.0;
-        var tlmB = 0.0;
-        var tlmC = 0.0;
-        var tlmD = 1.0;
-        var tlmE = 0.0;
-        var tlmF = 0.0; // text line matrix
-
-        var fontSize = 0.0;
-        var fontName = string.Empty;
-        var fontResourceName = string.Empty;
-        var tc = 0.0;   // character spacing
-        var tw = 0.0;   // word spacing
-        var th = 100.0; // horizontal scaling (%)
-        var tl = 0.0;   // leading
+    private void Walk(IReadOnlyList<ContentOperator> operators, PdfDictionary? resources, ContentState.Values initial, int depth)
+    {
+        var state = new ContentState(_core, resources, initial);
+        var marked = 0;
+        var replacedAt = 0; // depth of the marked content whose text is replaced
         var inText = false;
-
-        // Current transformation matrix [a b c d e f] and its save/restore stack.
-        // Text is positioned by Trm = TextMatrix × CTM, so the CTM must be tracked to place
-        // text correctly on rotated/scaled/translated pages (ISO 32000-1 §9.4.4).
-        var ctm = new[] { 1.0, 0, 0, 1, 0, 0 };
-        var ctmStack = new Stack<double[]>();
 
         foreach (var op in operators)
         {
+            if (_budget-- <= 0)
+                break;
+
+            state.Apply(op);
             switch (op.Name)
             {
-                // ── Graphics state save/restore — Q restores the CTM (and clip, colour…),
-                // but NOT the text state, which we track independently.
-                case "q":
-                    ctmStack.Push((double[])ctm.Clone());
-                break;
-                case "Q":
-                    if (ctmStack.Count > 0)
-                        ctm = ctmStack.Pop();
-                break;
-                case "cm" when op.Operands.Count >= 6:
-                {
-                    double[] m =
-                    [
-                        op.Operands[0].ReadIntOrReal(), op.Operands[1].ReadIntOrReal(),
-                        op.Operands[2].ReadIntOrReal(), op.Operands[3].ReadIntOrReal(),
-                        op.Operands[4].ReadIntOrReal(), op.Operands[5].ReadIntOrReal()
-                    ];
-                    ctm = MultiplyMatrix(m, ctm); // cm pre-concatenates: CTM = m × CTM
-                    break;
-                }
-
-                // ── Text object ──────────────────────────────────────────────
                 case "BT":
-                {
                     inText = true;
-                    // Reset text matrix to identity at start of each text object.
-                    tmA = 1;
-                    tmB = 0;
-                    tmC = 0;
-                    tmD = 1;
-                    tmE = 0;
-                    tmF = 0;
-                    tlmA = 1;
-                    tlmB = 0;
-                    tlmC = 0;
-                    tlmD = 1;
-                    tlmE = 0;
-                    tlmF = 0;
-                    break;
-                }
+                break;
                 case "ET":
-                {
                     inText = false;
-                    break;
-                }
-
-                // ── Font selection ────────────────────────────────────────────
-                case "Tf" when inText && op.Operands.Count >= 2:
-                {
-                    var resName = (op.Operands[0] as PdfName)?.Value ?? string.Empty;
-                    fontName = fontNameMap.GetValueOrDefault(resName, resName);
-                    fontResourceName = resName;
-                    fontSize = op.Operands[1].ReadIntOrReal();
-                    break;
-                }
-
-                // ── Text state parameters ─────────────────────────────────────
-                case "Tc" when op.Operands.Count >= 1:
-                {
-                    tc = op.Operands[0].ReadIntOrReal();
-                    break;
-                }
-                case "Tw" when op.Operands.Count >= 1:
-                {
-                    tw = op.Operands[0].ReadIntOrReal();
-                    break;
-                }
-                case "Tz" when op.Operands.Count >= 1:
-                {
-                    th = op.Operands[0].ReadIntOrReal();
-                    break;
-                }
-                case "TL" when op.Operands.Count >= 1:
-                {
-                    tl = op.Operands[0].ReadIntOrReal();
-                    break;
-                }
-
-                // ── Text positioning ──────────────────────────────────────────
-                case "Td" when inText && op.Operands.Count >= 2:
-                {
-                    var tx = op.Operands[0].ReadIntOrReal();
-                    var ty = op.Operands[1].ReadIntOrReal();
-                    MoveLine(
-                        tx,
-                        ty,
-                        ref tlmA,
-                        ref tlmB,
-                        ref tlmC,
-                        ref tlmD,
-                        ref tlmE,
-                        ref tlmF,
-                        ref tmA,
-                        ref tmB,
-                        ref tmC,
-                        ref tmD,
-                        ref tmE,
-                        ref tmF
-                    );
-                    break;
-                }
-                case "TD" when inText && op.Operands.Count >= 2:
-                {
-                    var tx = op.Operands[0].ReadIntOrReal();
-                    var ty = op.Operands[1].ReadIntOrReal();
-                    tl = -ty;
-                    MoveLine(
-                        tx,
-                        ty,
-                        ref tlmA,
-                        ref tlmB,
-                        ref tlmC,
-                        ref tlmD,
-                        ref tlmE,
-                        ref tlmF,
-                        ref tmA,
-                        ref tmB,
-                        ref tmC,
-                        ref tmD,
-                        ref tmE,
-                        ref tmF
-                    );
-                    break;
-                }
-                case "T*" when inText:
-                {
-                    MoveLine(
-                        0,
-                        -tl,
-                        ref tlmA,
-                        ref tlmB,
-                        ref tlmC,
-                        ref tlmD,
-                        ref tlmE,
-                        ref tlmF,
-                        ref tmA,
-                        ref tmB,
-                        ref tmC,
-                        ref tmD,
-                        ref tmE,
-                        ref tmF
-                    );
-                    break;
-                }
-                case "Tm" when inText && op.Operands.Count >= 6:
-                {
-                    // Tm a b c d e f — set both text and line matrix directly.
-                    tmA = op.Operands[0].ReadIntOrReal();
-                    tmB = op.Operands[1].ReadIntOrReal();
-                    tmC = op.Operands[2].ReadIntOrReal();
-                    tmD = op.Operands[3].ReadIntOrReal();
-                    tmE = op.Operands[4].ReadIntOrReal();
-                    tmF = op.Operands[5].ReadIntOrReal();
-                    tlmA = tmA;
-                    tlmB = tmB;
-                    tlmC = tmC;
-                    tlmD = tmD;
-                    tlmE = tmE;
-                    tlmF = tmF;
-                    break;
-                }
-
-                // ── Text showing ──────────────────────────────────────────────
-                case "Tj" when inText && op.Operands.Count >= 1:
-                {
-                    if (op.Operands[0] is PdfString s)
+                break;
+                case "Tj" or "'" or "\"" when inText && op.Operands is [.., PdfString text]:
+                    Show(state, text.Bytes.Span);
+                break;
+                case "TJ" when inText && op.Operands is [PdfArray items, ..]:
+                    foreach (var item in items.Elements)
                     {
-                        ShowString(
-                            s.GetBinaryBytes().Span,
-                            fontName,
-                            fontSize,
-                            tc,
-                            tw,
-                            th,
-                            ref tmE,
-                            ref tmF,
-                            ctm,
-                            spans,
-                            toUnicodeMaps?.GetValueOrDefault(fontResourceName)
-                        );
+                        if (item is PdfString part)
+                            Show(state, part.Bytes.Span);
+                        else
+                            state.AdvanceNumber(item.ReadIntOrReal());
                     }
 
-                    break;
-                }
-                case "'" when inText && op.Operands.Count >= 1:
-                {
-                    MoveLine(
-                        0,
-                        -tl,
-                        ref tlmA,
-                        ref tlmB,
-                        ref tlmC,
-                        ref tlmD,
-                        ref tlmE,
-                        ref tlmF,
-                        ref tmA,
-                        ref tmB,
-                        ref tmC,
-                        ref tmD,
-                        ref tmE,
-                        ref tmF
-                    );
-                    if (op.Operands[0] is PdfString s2)
+                break;
+                case "BMC" or "BDC":
+                    marked++;
+                    // The outermost replacement covers everything inside it.
+                    if (_replacement is null && ActualText(state, op) is { } actual)
                     {
-                        ShowString(
-                            s2.GetBinaryBytes().Span,
-                            fontName,
-                            fontSize,
-                            tc,
-                            tw,
-                            th,
-                            ref tmE,
-                            ref tmF,
-                            ctm,
-                            spans,
-                            toUnicodeMaps?.GetValueOrDefault(fontResourceName)
-                        );
+                        _replacement = new Replacement(actual);
+                        replacedAt = marked;
                     }
 
-                    break;
-                }
-                case "\"" when inText && op.Operands.Count >= 3:
-                {
-                    tw = op.Operands[0].ReadIntOrReal();
-                    tc = op.Operands[1].ReadIntOrReal();
-                    MoveLine(
-                        0,
-                        -tl,
-                        ref tlmA,
-                        ref tlmB,
-                        ref tlmC,
-                        ref tlmD,
-                        ref tlmE,
-                        ref tlmF,
-                        ref tmA,
-                        ref tmB,
-                        ref tmC,
-                        ref tmD,
-                        ref tmE,
-                        ref tmF
-                    );
-                    if (op.Operands[2] is PdfString s3)
-                    {
-                        ShowString(
-                            s3.GetBinaryBytes().Span,
-                            fontName,
-                            fontSize,
-                            tc,
-                            tw,
-                            th,
-                            ref tmE,
-                            ref tmF,
-                            ctm,
-                            spans,
-                            toUnicodeMaps?.GetValueOrDefault(fontResourceName)
-                        );
-                    }
-
-                    break;
-                }
-                case "TJ" when inText && op.Operands.Count >= 1:
-                {
-                    if (op.Operands[0] is PdfArray arr)
-                    {
-                        ShowArray(
-                            arr,
-                            fontName,
-                            fontSize,
-                            tc,
-                            tw,
-                            th,
-                            ref tmE,
-                            ref tmF,
-                            ctm,
-                            spans
-                        );
-                    }
-
-                    break;
-                }
-            }
-        }
-
-        return SortByReadingOrder(spans);
-    }
-
-    // ── Text matrix helpers ───────────────────────────────────────────────────
-
-    // Td tx ty: Tlm = [1 0 0 1 tx ty] × Tlm; Tm = Tlm
-    private static void MoveLine(
-        double tx,
-        double ty,
-        ref double tlmA,
-        ref double tlmB,
-        ref double tlmC,
-        ref double tlmD,
-        ref double tlmE,
-        ref double tlmF,
-        // ReSharper disable RedundantAssignment
-        ref double tmA,
-        ref double tmB,
-        ref double tmC,
-        ref double tmD,
-        ref double tmE,
-        ref double tmF
-        // ReSharper restore RedundantAssignment
-    )
-    {
-        // Multiply [1 0 0 1 tx ty] × Tlm (column-major 3×3)
-        // Result: a'=tlmA, b'=tlmB, c'=tlmC, d'=tlmD
-        //         e' = tx*tlmA + ty*tlmC + tlmE
-        //         f' = tx*tlmB + ty*tlmD + tlmF
-        var newE = (tx * tlmA) + (ty * tlmC) + tlmE;
-        var newF = (tx * tlmB) + (ty * tlmD) + tlmF;
-        tlmE = newE;
-        tlmF = newF;
-        tmA = tlmA;
-        tmB = tlmB;
-        tmC = tlmC;
-        tmD = tlmD;
-        tmE = tlmE;
-        tmF = tlmF;
-    }
-
-    // ── String rendering ──────────────────────────────────────────────────────
-
-    private static void ShowString(
-        ReadOnlySpan<byte> bytes,
-        string fontName,
-        double fontSize,
-        double tc,
-        double tw,
-        double th,
-        ref double tmE,
-        ref double tmF,
-        IReadOnlyList<double> ctm,
-        ICollection<TextSpan> spans,
-        IReadOnlyDictionary<uint, string>? toUnicodeMap = null
-    )
-    {
-        if (bytes.IsEmpty || fontSize <= 0)
-            return;
-
-        // Map char codes to Unicode using the ToUnicode CMap when available.
-        // Composite (Type0/CID) fonts use 2-byte big-endian codes; simple fonts use 1-byte.
-        // This mirrors the logic in PageRenderer.Text.cs to ensure consistent decoding.
-        string text;
-        if (toUnicodeMap is { Count: > 0 })
-        {
-            var sb = new StringBuilder();
-            var span = bytes;
-            while (!span.IsEmpty)
-            {
-                var code2 = span.Length >= 2 ? (uint)((span[0] << 8) | span[1]) : 0;
-                uint code1 = span[0];
-                if (span.Length >= 2 && toUnicodeMap.TryGetValue(code2, out var u2))
-                {
-                    _ = sb.Append(u2);
-                    span = span[2..];
-                }
-                else if (toUnicodeMap.TryGetValue(code1, out var u1))
-                {
-                    _ = sb.Append(u1);
-                    span = span[1..];
-                }
-                else
-                {
-                    _ = sb.Append((char)code1);
-                    span = span[1..];
-                }
+                break;
+                case "EMC" when marked > 0:
+                    if (marked-- == replacedAt)
+                        EndReplacement();
+                break;
+                case "Do" when depth < PdfConstants.MaxFormXObjectDepth && op.Operands is [PdfName name, ..] &&
+                               state.Resource(PdfName.XObject, name.Value) is PdfStream form && form.Dictionary.IsSubtype(PdfConstants.XObjectForm):
+                    WalkForm(state, form, resources, depth);
+                break;
             }
 
-            text = sb.ToString();
+            if (marked < replacedAt)
+                replacedAt = 0;
         }
-        else
-            text = Encoding.Latin1.GetString(bytes);
 
-        // Text origin (tmE, tmF) is in user space; map through the CTM to device space so
-        // translated / rotated / scaled coordinate systems position text correctly.
-        var startX = (tmE * ctm[0]) + (tmF * ctm[2]) + ctm[4];
-        var startY = (tmE * ctm[1]) + (tmF * ctm[3]) + ctm[5];
-        var totalAdvance = 0.0;
+        if (replacedAt > 0)
+            EndReplacement();
 
-        foreach (var ch in text)
+        void EndReplacement()
         {
-            var w = Standard14Widths.Get(fontName, ch);
-            var advance = ((w / 1000.0 * fontSize) + tc) * (th / 100.0);
-            if (ch == ' ')
-                advance += tw * (th / 100.0);
-            totalAdvance += advance;
+            if (_replacement is { First: { } first } replacement)
+                Add(replacement.Text, first.Start, replacement.End, first.Size, first.Font, first.IsTurned);
+            _replacement = null;
+            replacedAt = 0;
+        }
+    }
+
+    private void WalkForm(ContentState state, PdfStream form, PdfDictionary? resources, int depth)
+    {
+        ReadOnlyMemory<byte> data;
+        try
+        {
+            data = _core.DecodeStream(form);
+        }
+        catch (Exception e) when (e is PdfException or InvalidDataException or NotSupportedException)
+        {
+            return; // the text around a damaged form is still there
         }
 
-        tmE += totalAdvance;
-
-        if (text.Length <= 0)
-            return;
-
-        // Scale the reported width and font size by the CTM's average linear scale so
-        // downstream consumers see device-space magnitudes.
-        var ctmScale = CtmScale(ctm);
-        spans.Add(
-            new TextSpan(
-                text,
-                startX,
-                startY,
-                totalAdvance * ctmScale,
-                fontSize * ctmScale,
-                fontName
-            )
+        var matrix = _core.ResolveAny(form.Dictionary[PdfName.Matrix]).ReadDoubleArray() is { Length: >= 6 } m ? m : Matrix2D.Identity();
+        Walk(
+            ContentStreamParser.Parse(data),
+            _core.ResolveDict(form.Dictionary[PdfName.Resources]) ?? resources,
+            state.Current with { Ctm = Matrix2D.Multiply(matrix, state.Current.Ctm) },
+            depth + 1
         );
     }
 
-    private static void ShowArray(
-        PdfArray arr,
-        string fontName,
-        double fontSize,
-        double tc,
-        double tw,
-        double th,
-        ref double tmE,
-        ref double tmF,
-        IReadOnlyList<double> ctm,
-        ICollection<TextSpan> spans
-    )
+    private string? ActualText(ContentState state, ContentOperator op)
     {
-        foreach (var elem in arr.Elements)
-        {
-            switch (elem)
-            {
-                case PdfString s:
-                    ShowString(
-                        s.GetBinaryBytes().Span,
-                        fontName,
-                        fontSize,
-                        tc,
-                        tw,
-                        th,
-                        ref tmE,
-                        ref tmF,
-                        ctm,
-                        spans
-                    );
-                break;
-                case PdfInteger n:
-                    // Negative = kern (move text position); positive = gap.
-                    // Displacement is in 1/1000 em, moves in opposite direction to text flow.
-                    tmE -= n.Value / 1000.0 * fontSize * (th / 100.0);
-                break;
-                case PdfReal r:
-                    tmE -= r.Value / 1000.0 * fontSize * (th / 100.0);
-                break;
-            }
-        }
+        if (op.Operands is not [_, var properties, ..])
+            return null;
+
+        var dict = properties is PdfName name ? _core.ResolveDict(state.Resource(PdfName.Get("Properties"), name.Value)) : _core.ResolveDict(properties);
+        return (_core.ResolveAny(dict?["ActualText"]) as PdfString)?.ToText();
     }
 
-    // ── Reading order sort ────────────────────────────────────────────────────
-
-    private static IReadOnlyList<TextSpan> SortByReadingOrder(IEnumerable<TextSpan> spans) =>
-        spans
-            .OrderByDescending(static s => s.Y)
-            .ThenBy(static s => s.X)
-            .ToList();
-
-    // ── Utilities ─────────────────────────────────────────────────────────────
-
-    // Row-major [a b c d e f] affine matrix multiply: result = m1 × m2 (apply m1 first).
-    private static double[] MultiplyMatrix(IReadOnlyList<double> m1, IReadOnlyList<double> m2) =>
-    [
-        (m1[0] * m2[0]) + (m1[1] * m2[2]),
-        (m1[0] * m2[1]) + (m1[1] * m2[3]),
-        (m1[2] * m2[0]) + (m1[3] * m2[2]),
-        (m1[2] * m2[1]) + (m1[3] * m2[3]),
-        (m1[4] * m2[0]) + (m1[5] * m2[2]) + m2[4],
-        (m1[4] * m2[1]) + (m1[5] * m2[3]) + m2[5]
-    ];
-
-    // Average linear scale of a CTM (geometric mean of the two basis-vector magnitudes).
-    private static double CtmScale(IReadOnlyList<double> m)
+    private void Show(ContentState state, ReadOnlySpan<byte> bytes)
     {
-        var sx = Math.Sqrt((m[0] * m[0]) + (m[1] * m[1]));
-        var sy = Math.Sqrt((m[2] * m[2]) + (m[3] * m[3]));
-        var s = Math.Sqrt(sx * sy);
-        return s > 1e-6 ? s : 1.0;
+        var before = state.GlyphMatrix;
+        var size = Vector2D.Magnitude(before[2], before[3]);
+        if (bytes.IsEmpty || size < 1e-6)
+            return;
+
+        var font = state.Current.Font;
+        var text = new StringBuilder();
+        while (!bytes.IsEmpty)
+        {
+            var glyph = font.Next(bytes);
+            _ = text.Append(font.ToText(glyph));
+            _ = state.AdvanceGlyph(glyph);
+            bytes = bytes[glyph.Length..];
+        }
+
+        var after = state.GlyphMatrix;
+        var (start, end) = ((before[4], before[5]), (after[4], after[5]));
+        var isTurned = font.Vertical || before[0] <= 0 || Math.Abs(before[1]) > 0.01 * before[0];
+        var fontName = font.BaseFont.Length > 0 ? font.BaseFont : state.Current.FontName;
+
+        if (_replacement is not null)
+        {
+            _replacement.First ??= (start, size, fontName, isTurned);
+            _replacement.End = end;
+        }
+        else if (text.Length > 0)
+            Add(ToLogicalOrder(text.ToString()), start, end, size, fontName, isTurned);
+    }
+
+    private void Add(string text, (double X, double Y) start, (double X, double Y) end, double size, string fontName, bool isTurned)
+    {
+        if (text.Length == 0)
+            return;
+
+        var (dx, dy) = (end.X - start.X, end.Y - start.Y);
+        var width = Vector2D.Magnitude(dx, dy);
+
+        // Sorting by lines works for horizontal text only, so other text is put together in the order it is drawn.
+        if (isTurned && _lastTurned is { } last && last.Continues(start, size, fontName) is { } gap)
+        {
+            var previous = _spans[last.Index];
+            var space = gap > SpaceThreshold * size && !EndsWord(previous.Text, text) ? " " : string.Empty;
+            _spans[last.Index] = previous with { Text = previous.Text + space + text, Width = previous.Width + Math.Max(0, gap) + width };
+            _lastTurned = last with { End = end };
+            return;
+        }
+
+        _lastTurned = isTurned && width > 0 ? new Turned(_spans.Count, end, (dx / width, dy / width), size, fontName) : null;
+        _spans.Add(new TextSpan(text, start.X, start.Y, width, size, fontName));
     }
 
     // ── Plain text reconstruction from sorted spans ───────────────────────────
 
     /// <summary>
-    ///     Joins sorted <paramref name="spans" /> into a plain string, inserting
-    ///     newlines between distinct lines and spaces between spans on the same line.
+    ///     Joins sorted spans to plain text: a new line when the baseline changes, a space where there is a visible gap.
     /// </summary>
     internal static string SpansToText(IReadOnlyList<TextSpan> spans)
     {
-        if (spans.Count == 0)
-            return string.Empty;
-
-        var sb = new StringBuilder();
-        var prevY = spans[0].Y;
-        var prevEndX = spans[0].X + spans[0].Width;
-
-        for (var i = 0; i < spans.Count; i++)
+        var result = new StringBuilder();
+        for (var i = 0; i < spans.Count;)
         {
-            var span = spans[i];
+            var end = i + 1;
+            while (end < spans.Count && Math.Abs(spans[end].Y - spans[end - 1].Y) <= LineThreshold)
+                end++;
 
             if (i > 0)
-            {
-                if (Math.Abs(span.Y - prevY) > LineThreshold)
-                    _ = sb.Append('\n');
-                else if (span.X > prevEndX + 1.0)
-                    _ = sb.Append(' ');
-            }
-
-            _ = sb.Append(span.Text);
-            prevY = span.Y;
-            prevEndX = span.X + span.Width;
+                _ = result.Append('\n');
+            AppendLine(result, [.. spans.Skip(i).Take(end - i).OrderBy(static s => s.X)]);
+            i = end;
         }
 
-        return sb.ToString();
+        return result.ToString();
+    }
+
+    private static void AppendLine(StringBuilder result, List<TextSpan> line)
+    {
+        // Neighbouring spans of a right-to-left script are read from right to left.
+        var spaces = new bool[line.Count];
+        for (var i = 1; i < line.Count; i++)
+            spaces[i] = line[i].X - (line[i - 1].X + line[i - 1].Width) > SpaceThreshold * Math.Max(line[i].FontSize, line[i - 1].FontSize);
+
+        for (var i = 0; i < line.Count;)
+        {
+            var end = i + 1;
+            if (IsRightToLeft(line[i].Text))
+            {
+                while (end < line.Count && IsRightToLeft(line[end].Text))
+                    end++;
+            }
+
+            for (var k = i; k < end; k++)
+            {
+                var index = end - i > 1 ? end - 1 - (k - i) : k;
+                var text = line[index].Text;
+                var hasGap = k == i ? spaces[i] : end - i > 1 ? spaces[index + 1] : spaces[index];
+                if (hasGap && result.Length > 0 && !char.IsWhiteSpace(result[^1]) && !char.IsWhiteSpace(text[0]))
+                    _ = result.Append(' ');
+                _ = result.Append(text);
+            }
+
+            i = end;
+        }
+    }
+
+    private static bool EndsWord(string before, string after) => char.IsWhiteSpace(before[^1]) || char.IsWhiteSpace(after[0]);
+
+    // ── Right-to-left scripts ─────────────────────────────────────────────────
+
+    // Hebrew, Arabic and their neighbours, and the presentation forms.
+    private static bool IsRightToLeft(char c) => c is >= '\u0590' and <= '\u08FF' or >= '\uFB1D' and <= '\uFDFF' or >= '\uFE70' and <= '\uFEFC';
+
+    private static bool IsRightToLeft(string text) => text.Any(IsRightToLeft) && !text.Any(static c => char.IsLetter(c) && !IsRightToLeft(c));
+
+    // Glyphs are drawn from left to right, so such letters arrive in reverse (§14.8.2.3.3). Numbers do not.
+    private static string ToLogicalOrder(string text)
+    {
+        if (!text.Any(IsRightToLeft))
+            return text;
+
+        var chars = text.ToCharArray();
+        for (var i = 0; i < chars.Length; i++)
+        {
+            if (!IsRightToLeft(chars[i]))
+                continue;
+
+            var end = i; // the last such letter before the next letter of another script
+            for (var k = i + 1; k < chars.Length && (IsRightToLeft(chars[k]) || !char.IsLetter(chars[k])); k++)
+                end = IsRightToLeft(chars[k]) ? k : end;
+
+            Array.Reverse(chars, i, end - i + 1);
+            for (var k = i; k <= end; k++)
+            {
+                var digits = k;
+                while (digits <= end && char.IsAsciiDigit(chars[digits]))
+                    digits++;
+                if (digits - k > 1)
+                    Array.Reverse(chars, k, digits - k);
+                k = Math.Max(k, digits - 1);
+            }
+
+            i = end;
+        }
+
+        return new string(chars);
+    }
+
+    // Marked content whose text is given by /ActualText; it takes the place of the first glyph.
+    private sealed class Replacement(string text)
+    {
+        internal string Text { get; } = text;
+        internal ((double X, double Y) Start, double Size, string Font, bool IsTurned)? First { get; set; }
+        internal (double X, double Y) End { get; set; }
+    }
+
+    // The end of the latest text that does not run from left to right.
+    private sealed record Turned(int Index, (double X, double Y) End, (double X, double Y) Direction, double Size, string FontName)
+    {
+        /// <summary>Returns the gap in front of text at <paramref name="start" /> when it continues this one.</summary>
+        internal double? Continues((double X, double Y) start, double size, string fontName)
+        {
+            var (dx, dy) = (start.X - End.X, start.Y - End.Y);
+            var along = (dx * Direction.X) + (dy * Direction.Y);
+            var across = (dx * Direction.Y) - (dy * Direction.X);
+            return fontName == FontName && Math.Abs(across) < SpaceThreshold * size && along > -size && along < 2 * size ? along : null;
+        }
     }
 }

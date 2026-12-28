@@ -1,5 +1,6 @@
 using System.Buffers;
 using Unchained.Pdf.Abstractions;
+using Unchained.Pdf.Content;
 using Unchained.Pdf.Core;
 using Unchained.Pdf.Document;
 using Unchained.Pdf.Models;
@@ -266,7 +267,7 @@ public sealed class TableGenerator : ITableGenerator
             csw.Op("Tf"u8);
             var titleBaseline = curY - layout.TitleHeight + style.CellPaddingPt;
             SetTextMatrix(csw, margin + style.CellPaddingPt, titleBaseline);
-            csw.LiteralString(title);
+            csw.LiteralString(title, style.FontName + "-Bold");
             csw.Op("Tj"u8);
             csw.Op("ET"u8);
             curY -= layout.TitleHeight;
@@ -300,7 +301,7 @@ public sealed class TableGenerator : ITableGenerator
             csw.Float(style.HeaderFontSize);
             csw.Op("Tf"u8);
             SetTextMatrix(csw, cellX, headerBaseline);
-            csw.LiteralString(headers[c]);
+            csw.LiteralString(headers[c], style.FontName + "-Bold");
             csw.Op("Tj"u8);
             csw.Op("ET"u8);
 
@@ -348,7 +349,7 @@ public sealed class TableGenerator : ITableGenerator
                 csw.Float(style.CellFontSize);
                 csw.Op("Tf"u8);
                 SetTextMatrix(csw, cellX, rowBaseline);
-                csw.LiteralString(cellText);
+                csw.LiteralString(cellText, style.FontName);
                 csw.Op("Tj"u8);
                 csw.Op("ET"u8);
 
@@ -459,8 +460,8 @@ public sealed class TableGenerator : ITableGenerator
 
     private static PdfIndirectReference AddSharedResources(ObjectGraphBuilder builder, TableStyle style)
     {
-        var fontNormalObj = builder.Add(MakeFontDict(style.FontName));
-        var fontBoldObj = builder.Add(MakeFontDict(style.FontName + "-Bold"));
+        var fontNormalObj = builder.Add(StandardFont.Create(style.FontName));
+        var fontBoldObj = builder.Add(StandardFont.Create(style.FontName + "-Bold"));
         return builder.Add(
                 new PdfDictionary(
                     new Dictionary<string, PdfObject>
@@ -477,16 +478,6 @@ public sealed class TableGenerator : ITableGenerator
             )
             .ToReference();
     }
-
-    private static PdfDictionary MakeFontDict(string baseFontName) =>
-        new(
-            new Dictionary<string, PdfObject>
-            {
-                [PdfName.Type.Value] = PdfName.Font,
-                [PdfName.Subtype.Value] = PdfName.Type1,
-                [PdfName.BaseFont.Value] = PdfName.Get(baseFontName)
-            }
-        );
 
     private static PdfDictionary MakePageDict(
         PdfObject pagesRef,

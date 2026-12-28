@@ -1,5 +1,6 @@
 using System.Text;
 using Unchained.Pdf.Core;
+using Unchained.Pdf.Engine.PageResources;
 using Unchained.Pdf.Models;
 using Unchained.Pdf.Parsing;
 using Unchained.Pdf.Parsing.Filters;
@@ -18,6 +19,8 @@ namespace Unchained.Pdf.Document;
 /// </summary>
 internal sealed class PdfDocumentCore : IDisposable
 {
+    internal static readonly string[] InheritableKeys = [PdfName.MediaBox.Value, "CropBox", "Resources", "Rotate"];
+
     private readonly Dictionary<int, PdfIndirectObject> _cache = [];
     // Object stream cache: stream object number → (objectNumber → decoded PdfObject)
     // Avoids re-decompressing the same object stream when multiple objects are resolved from it.
@@ -26,6 +29,9 @@ internal sealed class PdfDocumentCore : IDisposable
 
     // ReSharper disable once NotAccessedField.Local
     private readonly CrossReferenceTable _xref;
+    private readonly HashSet<int> _untypedPages = [];
+    private (List<(int ObjNum, PdfDictionary Dict)> Leaves, HashSet<int> Nodes)? _pageTree;
+    private bool _isRebuilt;
     private bool _disposed;
 
     // ── Document properties ───────────────────────────────────────────────────
@@ -40,7 +46,7 @@ internal sealed class PdfDocumentCore : IDisposable
         Source = source;
         _xref = xref;
         Trailer = trailer;
-        _parser = new PdfParser(source);
+        _parser = new PdfParser(source) { ResolveReference = Dereference };
     }
 
     /// <summary>
@@ -95,7 +101,12 @@ internal sealed class PdfDocumentCore : IDisposable
 
     /// <summary>The raw trailer dictionary from the most-recent update section.</summary>
     // ReSharper disable once MemberCanBePrivate.Global
-    public PdfDictionary Trailer { get; }
+    public PdfDictionary Trailer { get; private set; }
+
+    /// <summary>
+    ///     <see langword="true" /> when the file is damaged and was read by recovering its structure or a stream length.
+    /// </summary>
+    public bool WasRepaired => _isRebuilt || _parser.FoundWrongLength;
 
     /// <summary>
     ///     The document catalog dictionary (<c>/Type /Catalog</c>), resolved from
@@ -114,18 +125,8 @@ internal sealed class PdfDocumentCore : IDisposable
             ? Resolve<PdfDictionary>(infoRef, "Info must be a dictionary.")
             : null;
 
-    /// <summary>
-    ///     The total number of pages declared in the root Pages tree node (<c>/Count</c>).
-    ///     Triggers resolution of the Catalog and root Pages objects on first access.
-    /// </summary>
-    public int PageCount
-    {
-        get
-        {
-            var pages = Resolve<PdfDictionary>(GetRefFromDict(Catalog, PdfName.Pages.Value), "Pages must be a dictionary.");
-            return (int)(pages.Get<PdfInteger>(PdfName.Count)?.Value ?? 0);
-        }
-    }
+    /// <summary>The number of pages the page tree leads to.</summary>
+    public int PageCount => PageTree.Leaves.Count;
 
     /// <summary>
     ///     Clears the object cache and marks the instance as disposed.
@@ -154,118 +155,135 @@ internal sealed class PdfDocumentCore : IDisposable
 
     // ── Factory ───────────────────────────────────────────────────────────────
     /// <summary>
+    ///     Opens a document and recovers it when its cross-reference data, object offsets, or root
+    ///     objects are damaged; <see cref="WasRepaired" /> tells whether that was necessary.
+    /// </summary>
+    /// <exception cref="PdfException">Thrown when no document can be recovered.</exception>
+    public static PdfDocumentCore Load(ReadOnlyMemory<byte> source, string? password = null)
+    {
+        (CrossReferenceTable Xref, PdfDictionary Trailer)? structure = null;
+        try
+        {
+            structure = new PdfParser(source).ParseStructure();
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            // recovered below
+        }
+
+        if (structure is { } s && s.Xref.InUseObjectNumbers.All(n => IsEntryRight(s.Xref, n)))
+        {
+            var core = new PdfDocumentCore(source, s.Xref, s.Trailer);
+            core.InitializeEncryption(password);
+            if (core.HasPageTree())
+                return core;
+        }
+
+        var repaired = Repair(source, structure, password);
+        return repaired.HasPageTree() ? repaired : throw new PdfException("The file is damaged and its page tree cannot be recovered.");
+
+        bool IsEntryRight(CrossReferenceTable xref, int number) => xref.GetEntry(number) is var e && (e.Type == CrossReferenceEntryType.Compressed || new PdfParser(source).HasHeaderAt(e.Offset, number));
+    }
+
+    /// <summary>
     ///     Rebuilds the cross-reference table from the found objects, and returns a
     ///     <see cref="PdfDocumentCore" /> suitable for reading recovered content.
     ///     Use this when <see cref="Parse" /> throws due to a corrupted xref.
     /// </summary>
-    public static PdfDocumentCore Repair(ReadOnlyMemory<byte> source)
+    public static PdfDocumentCore Repair(ReadOnlyMemory<byte> source) => Repair(source, null, null);
+
+    private static PdfDocumentCore Repair(ReadOnlyMemory<byte> source, (CrossReferenceTable Xref, PdfDictionary Trailer)? structure, string? password)
     {
-        var span = source.Span;
-        var entries = new Dictionary<int, CrossReferenceEntry>();
-
-        // Scan for patterns matching "N G obj" (object headers).
-        for (var i = 0; i < span.Length - 6; i++)
-        {
-            // Look for whitespace followed by digits
-            if (span[i] is not (byte)'\n' and not (byte)'\r' and not (byte)' ')
-                continue;
-
-            var start = i + 1;
-            if (start >= span.Length || !IsDigit(span[start]))
-                continue;
-
-            // Parse object number
-            var pos = start;
-            while (pos < span.Length && IsDigit(span[pos]))
-                pos++;
-            if (pos >= span.Length || span[pos] != ' ')
-                continue;
-
-            if (!int.TryParse(
-                    Encoding.ASCII.GetString(span[start..pos]),
-                    out var objNum
-                ) || objNum <= 0)
-                continue;
-
-            // Parse generation number
-            var genStart = pos + 1;
-            pos = genStart;
-            while (pos < span.Length && IsDigit(span[pos]))
-                pos++;
-            if (pos + 4 >= span.Length || span[pos] != ' ')
-                continue;
-
-            if (!int.TryParse(Encoding.ASCII.GetString(span[genStart..pos]), out var gen))
-                continue;
-
-            // Confirm " obj" follows
-            if (span[pos + 1] != 'o' || span[pos + 2] != 'b' || span[pos + 3] != 'j')
-                continue;
-            if (span[pos + 4] is not (byte)' ' and not (byte)'\n' and not (byte)'\r')
-                continue;
-
-            _ = entries.TryAdd(objNum, new CrossReferenceEntry(start - 1, gen, CrossReferenceEntryType.InUse));
-        }
-
-        if (entries.Count == 0)
-            throw new PdfException("Repair failed: no PDF objects found in the byte stream.");
-
-        // Add free head entry (object 0).
-        entries[0] = new CrossReferenceEntry(0, PdfConstants.XrefFreeGenerationNumber, CrossReferenceEntryType.Free);
-
-        // Build synthetic xref using the scanned offsets.
-        var syntheticXref = new CrossReferenceTable(entries, 0);
-
-        // Parse the recovered document. Trailer might be missing — synthesise one from the catalog.
         var parser = new PdfParser(source);
-        PdfDictionary? trailer = null;
-        try
+        var scanned = parser.ScanObjects();
+        if (scanned.Count == 0)
+            throw new PdfException("The file is not a PDF document, or is damaged beyond recovery: it contains no objects.");
+
+        var found = new Dictionary<int, CrossReferenceEntry>();
+        foreach (var (number, generation, offset, _) in scanned)
+            found[number] = new CrossReferenceEntry(offset, generation, CrossReferenceEntryType.InUse); // the newest definition wins
+
+        // A readable table still knows which objects are deleted or compressed, so only its wrong offsets are replaced.
+        if (structure is { } s)
         {
-            (_, trailer) = parser.ParseStructure();
-        }
-        catch
-        {
-            /* ignore if trailer is corrupt */
+            var entries = new Dictionary<int, CrossReferenceEntry>();
+            foreach (var number in s.Xref.InUseObjectNumbers)
+            {
+                var entry = s.Xref.GetEntry(number);
+                if (entry.Type == CrossReferenceEntryType.Compressed || parser.HasHeaderAt(entry.Offset, number) || found.TryGetValue(number, out entry))
+                    entries[number] = entry;
+            }
+
+            var core = Create(entries, s.Trailer);
+            if (core.HasPageTree() || core.FindCatalog())
+                return core;
         }
 
-        // Find catalog from scanned objects if trailer is missing.
-        if (trailer?["Root"] is not null)
-            return new PdfDocumentCore(source, syntheticXref, trailer);
+        var trailer = parser.ScanTrailer() ?? scanned.Where(static o => o.Type == "XRef")
+            .Select(o => (parser.ReadObject(o.Offset).Value as PdfStream)?.Dictionary)
+            .LastOrDefault(static d => d?[PdfName.Root] is not null);
+        var rebuilt = Create(found, trailer ?? new PdfDictionary());
+        rebuilt.AddCompressedObjects(scanned.Where(o => o.Type == "ObjStm" && found[o.Number].Offset == o.Offset).Select(static o => (o.Number, o.Offset)), found);
+        return rebuilt.HasPageTree() || rebuilt.FindCatalog() || trailer is not null ? rebuilt : throw new PdfException("Repair failed: could not locate document catalog.");
 
-        var tempCore = new PdfDocumentCore(source, syntheticXref, new PdfDictionary());
-        PdfIndirectReference? catalogRef = null;
-        foreach (var objNum in entries.Keys.Where(static n => n > 0))
+        PdfDocumentCore Create(Dictionary<int, CrossReferenceEntry> entries, PdfDictionary trailerDict)
+        {
+            var core = new PdfDocumentCore(source, new CrossReferenceTable(entries, 0), trailerDict) { _isRebuilt = true, IgnoreCorruptedObjects = true };
+            // A document that needs a password must not come back as unencrypted garbage.
+            core.InitializeEncryption(password);
+            return core;
+        }
+    }
+
+    // The members of each object stream count as defined where the stream is, so a later object replaces them.
+    private void AddCompressedObjects(IEnumerable<(int Number, int Offset)> streams, Dictionary<int, CrossReferenceEntry> entries)
+    {
+        foreach (var (stream, offset) in streams)
         {
             try
             {
-                var obj = tempCore.ResolveIndirect(objNum);
-                if (obj.Value is not PdfDictionary d || d.GetName(PdfName.Type.Value) != "Catalog")
-                    continue;
-
-                catalogRef = new PdfIndirectReference(objNum, 0);
-                break;
+                var members = _objectStreamCache[stream] = DecodeObjectStream(stream);
+                foreach (var number in members.Keys)
+                {
+                    if (!entries.TryGetValue(number, out var known) || known.Type == CrossReferenceEntryType.Compressed || known.Offset < offset)
+                        entries[number] = new CrossReferenceEntry(stream, 0, CrossReferenceEntryType.Compressed);
+                }
             }
-            catch
+            catch (PdfException)
             {
-                /* skip unreadable objects */
+                // the other streams may be intact
             }
         }
+    }
 
-        if (catalogRef is null)
-            throw new PdfException("Repair failed: could not locate document catalog.");
+    // Points /Root at a catalog that leads to a page tree.
+    private bool FindCatalog()
+    {
+        var damaged = Trailer;
+        foreach (var number in _xref.InUseObjectNumbers)
+        {
+            if (!(ResolveIndirect(number).Value as PdfDictionary).IsCatalog())
+                continue;
 
-        var size = entries.Keys.Max() + 1;
-        trailer = new PdfDictionary(
-            new Dictionary<string, PdfObject>
-            {
-                [PdfName.Root.Value] = catalogRef,
-                [PdfName.Size.Value] = new PdfInteger(size)
-            }
-        );
+            Trailer = new PdfDictionary(new Dictionary<string, PdfObject>(damaged.Entries) { [PdfName.Root.Value] = new PdfIndirectReference(number, 0) });
+            if (HasPageTree())
+                return true;
+        }
 
-        return new PdfDocumentCore(source, syntheticXref, trailer);
+        Trailer = damaged;
+        return false;
+    }
 
-        static bool IsDigit(byte b) => b is >= (byte)'0' and <= (byte)'9';
+    private bool HasPageTree()
+    {
+        try
+        {
+            return Resolve<PdfDictionary>(GetRefFromDict(Catalog, PdfName.Pages.Value), "Pages must be a dictionary.") is not null;
+        }
+        catch (PdfException)
+        {
+            return false;
+        }
     }
 
     /// <summary>
@@ -360,11 +378,10 @@ internal sealed class PdfDocumentCore : IDisposable
 
     /// <summary>
     ///     Resolves and parses the indirect object identified by <paramref name="objectNumber" />,
-    ///     caching it for subsequent requests.
+    ///     caching it for subsequent requests. A free or undefined object is null (ISO 32000-1 §7.3.10).
     /// </summary>
     /// <exception cref="PdfException">
-    ///     Thrown when the object is marked free in the xref table, when the xref entry
-    ///     is missing, or when the object body cannot be parsed.
+    ///     Thrown when the object cannot be parsed or its number differs from the requested one.
     /// </exception>
     /// <exception cref="NotImplementedException">
     ///     Thrown when the object lives in a compressed object stream (§7.5.7),
@@ -375,9 +392,8 @@ internal sealed class PdfDocumentCore : IDisposable
         if (_cache.TryGetValue(objectNumber, out var cached))
             return cached;
 
-        var entry = _xref.GetEntry(objectNumber);
-        if (entry.IsFree)
-            throw new PdfException($"Object {objectNumber} is marked free in the xref table.");
+        if (!_xref.TryGetEntry(objectNumber, out var entry) || entry.IsFree)
+            return new PdfIndirectObject(objectNumber, 0, PdfNull.Instance);
 
         PdfIndirectObject obj;
         try
@@ -385,6 +401,8 @@ internal sealed class PdfDocumentCore : IDisposable
             obj = entry.Type == CrossReferenceEntryType.Compressed
                 ? ResolveFromObjectStream(objectNumber, (int)entry.Offset)
                 : _parser.ReadObject(entry.Offset);
+            if (obj.ObjectNumber != objectNumber)
+                throw new PdfException($"The cross-reference entry of object {objectNumber} points at object {obj.ObjectNumber}.");
         }
         catch when (IgnoreCorruptedObjects)
         {
@@ -392,8 +410,12 @@ internal sealed class PdfDocumentCore : IDisposable
         }
 
         // Decrypt if the document is encrypted (skip the /Encrypt object itself).
-        if (_encryption is not null && objectNumber != _encryptObjNum)
+        // Objects from an object stream were decrypted together with that stream (§7.5.7).
+        if (_encryption is not null && objectNumber != _encryptObjNum && entry.Type != CrossReferenceEntryType.Compressed)
             obj = _encryption.DecryptObject(obj);
+
+        if (_untypedPages.Contains(objectNumber) && obj.Value is PdfDictionary page)
+            obj = new PdfIndirectObject(objectNumber, obj.Generation, new PdfDictionary(new Dictionary<string, PdfObject>(page.Entries) { [PdfName.Type.Value] = PdfName.Page }));
 
         _cache[objectNumber] = obj;
 
@@ -407,11 +429,16 @@ internal sealed class PdfDocumentCore : IDisposable
     ///     sorted by object number. Called by the serialization layer to collect
     ///     the full object graph for a full-rewrite save.
     /// </summary>
-    internal IReadOnlyList<PdfIndirectObject> CollectObjects() =>
-        _xref.InUseObjectNumbers
+    internal IReadOnlyList<PdfIndirectObject> CollectObjects()
+    {
+        if (HasPageTree())
+            _ = PageTree; // finds pages without /Type, which are completed when they are resolved
+
+        return _xref.InUseObjectNumbers
             .Select(ResolveIndirect)
             .OrderBy(static o => o.ObjectNumber)
             .ToList();
+    }
 
     // ── Object stream resolution (§7.5.7) ────────────────────────────────────
 
@@ -447,6 +474,8 @@ internal sealed class PdfDocumentCore : IDisposable
             throw new PdfException($"Object stream {streamObjNum} is itself compressed — nested object streams are not supported.");
 
         var streamIndirect = _parser.ReadObject(streamEntry.Offset);
+        if (_encryption is not null)
+            streamIndirect = _encryption.DecryptObject(streamIndirect);
         if (streamIndirect.Value is not PdfStream objStream)
             throw new PdfException($"Object {streamObjNum} is expected to be an object stream but is {streamIndirect.Value.GetType().Name}.");
 
@@ -493,65 +522,72 @@ internal sealed class PdfDocumentCore : IDisposable
     // ── Page access ───────────────────────────────────────────────────────────
 
     /// <summary>
+    ///     The pages in order, each with the attributes it inherits (ISO 32000-1 §7.7.3.4), and the object
+    ///     numbers of the other tree nodes. /Count is not used: damaged files get it wrong.
+    /// </summary>
+    internal (List<(int ObjNum, PdfDictionary Dict)> Leaves, HashSet<int> Nodes) PageTree => _pageTree ??= ReadPageTree();
+
+    private (List<(int ObjNum, PdfDictionary Dict)>, HashSet<int>) ReadPageTree()
+    {
+        var leaves = new List<(int, PdfDictionary)>();
+        var nodes = new HashSet<int>();
+        var pending = new Stack<(PdfIndirectReference Reference, Dictionary<string, PdfObject> Inherited)>();
+        pending.Push((GetRefFromDict(Catalog, PdfName.Pages.Value), []));
+        while (pending.TryPop(out var next))
+        {
+            var number = next.Reference.ObjectNumber;
+            // A page may be listed twice, as merging a page with itself does; following another node twice may never end.
+            if (nodes.Contains(number) || Dereference(next.Reference) is not PdfDictionary node)
+                continue;
+
+            var attributes = new Dictionary<string, PdfObject>(next.Inherited);
+            foreach (var key in InheritableKeys)
+            {
+                if (node[key] is { } value)
+                    attributes[key] = value;
+            }
+
+            var kids = Dereference(node[PdfName.Kids] ?? PdfNull.Instance) as PdfArray;
+            if (node.IsPage() || (kids is null && node[PdfName.Type] is null))
+            {
+                if (!node.IsPage())
+                {
+                    _ = _untypedPages.Add(number);
+                    _ = _cache.Remove(number);
+                    node = (PdfDictionary)ResolveIndirect(number).Value;
+                }
+
+                foreach (var (key, value) in node.Entries)
+                    attributes[key] = value;
+                leaves.Add((number, new PdfDictionary(attributes)));
+                continue;
+            }
+
+            _ = nodes.Add(number);
+            foreach (var kid in (kids?.Elements ?? []).OfType<PdfIndirectReference>().Reverse())
+                pending.Push((kid, attributes));
+        }
+
+        return (leaves, nodes);
+    }
+
+    /// <summary>
     ///     Returns the page dictionary for the given 1-based <paramref name="pageNumber" />
-    ///     by walking the page tree (ISO 32000-1 §7.7.3).
-    ///     Only the nodes on the direct path to the target page are resolved.
+    ///     (ISO 32000-1 §7.7.3).
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">
     ///     Thrown when <paramref name="pageNumber" /> is less than 1 or greater than <see cref="PageCount" />.
     /// </exception>
-    /// <exception cref="PdfException">Thrown when the page tree structure is malformed.</exception>
+    /// <exception cref="PdfException">Thrown when the page tree declares the page but does not lead to it.</exception>
     public PdfDictionary GetPage(int pageNumber)
     {
-        if (pageNumber < 1 || pageNumber > PageCount)
-            throw new ArgumentOutOfRangeException(nameof(pageNumber), pageNumber, $"Page number must be between 1 and {PageCount}.");
+        if (pageNumber >= 1 && pageNumber <= PageCount)
+            return (PdfDictionary)ResolveIndirect(PageTree.Leaves[pageNumber - 1].ObjNum).Value;
 
-        var pagesRef = GetRefFromDict(Catalog, PdfName.Pages.Value);
-
-        return FindPageInTree(pagesRef, pageNumber, ref pageNumber);
-    }
-
-    private PdfDictionary FindPageInTree(PdfIndirectReference nodeRef, int target, ref int remaining)
-    {
-        var node = Resolve<PdfDictionary>(nodeRef, "Page tree node must be a dictionary.");
-        var type = node.GetName(PdfName.Type.Value);
-
-        if (type == PdfName.Page.Value)
-        {
-            remaining--;
-            return remaining == 0
-                ? node
-                : throw new PdfException($"Page tree traversal error at node {nodeRef}.");
-        }
-
-        var kids = node.Get<PdfArray>(PdfName.Kids) ?? throw new PdfException("Pages node missing /Kids array.");
-
-        foreach (var kid in kids.Elements)
-        {
-            if (kid is not PdfIndirectReference kidRef)
-                throw new PdfException("Kids entry is not an indirect reference.");
-
-            var kidNode = Resolve<PdfDictionary>(kidRef, "Kid must be a dictionary.");
-            var kidType = kidNode.GetName(PdfName.Type.Value);
-
-            if (kidType == PdfName.Page.Value)
-            {
-                remaining--;
-                if (remaining == 0)
-                    return kidNode;
-            }
-            else
-            {
-                // Skip entire subtrees that don't contain the target page.
-                var subtreeCount = (int)(kidNode.Get<PdfInteger>(PdfName.Count)?.Value ?? 1);
-                if (remaining <= subtreeCount)
-                    return FindPageInTree(kidRef, target, ref remaining);
-
-                remaining -= subtreeCount;
-            }
-        }
-
-        throw new PdfException($"Could not find page {target} in page tree.");
+        var declared = this.ResolveDict(Catalog[PdfName.Pages])?.Get<PdfInteger>(PdfName.Count)?.Value ?? 0;
+        throw pageNumber >= 1 && pageNumber <= declared
+            ? new PdfException($"The page tree declares {declared} pages, but page {pageNumber} cannot be found.")
+            : new ArgumentOutOfRangeException(nameof(pageNumber), pageNumber, $"Page number must be between 1 and {PageCount}.");
     }
 
     // ── Utilities ─────────────────────────────────────────────────────────────

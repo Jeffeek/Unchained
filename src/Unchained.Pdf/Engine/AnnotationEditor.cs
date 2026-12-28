@@ -37,12 +37,15 @@ public sealed class AnnotationEditor : IAnnotationEditor
         CancellationToken ct = default
     ) => Task.Run(() => UpdateAnnotation(document, pageNumber, annotationIndex, annotation), ct);
 
-    private static void AddAnnotation(IPdfDocument document, int pageNumber, Annotation annotation)
+    private static void AddAnnotation(IPdfDocument document, int pageNumber, Annotation annotation) =>
+        AddAnnotations(document, pageNumber, [BuildAnnotationDict(annotation)]);
+
+    internal static void AddAnnotations(IPdfDocument document, int pageNumber, IEnumerable<PdfDictionary> annotations)
     {
         var adapter = MutationHelper.Cast(nameof(document), document);
         var (existing, builder) = MutationHelper.CollectWithBuilder(adapter);
 
-        var annotObj = builder.Add(BuildAnnotationDict(annotation));
+        var references = annotations.Select(a => builder.Add(a).ToReference()).ToList();
         var targetDict = adapter.Core.GetPage(pageNumber);
 
         CommitPageAnnots(
@@ -50,7 +53,7 @@ public sealed class AnnotationEditor : IAnnotationEditor
             existing,
             targetDict,
             builder.Objects,
-            current => [.. current, annotObj.ToReference()]
+            current => [.. current, .. references]
         );
     }
 
@@ -141,8 +144,12 @@ public sealed class AnnotationEditor : IAnnotationEditor
         MutationHelper.SerializeAndReplace(adapter, finalObjects);
     }
 
-    private static PdfDictionary BuildAnnotationDict(Annotation annotation)
+    internal static PdfDictionary BuildAnnotationDict(Annotation annotation)
     {
+        if (annotation.Subtype is AnnotationSubtype.Popup or AnnotationSubtype.FileAttachment or AnnotationSubtype.Sound or AnnotationSubtype.Movie or AnnotationSubtype.Widget
+            or AnnotationSubtype.Screen or AnnotationSubtype.PrinterMark or AnnotationSubtype.TrapNet or AnnotationSubtype.Watermark)
+            throw new ArgumentException($"An annotation of type {annotation.Subtype} needs more than a place and a text, so it cannot be created here.", nameof(annotation));
+
         var annotEntries = new Dictionary<string, PdfObject>
         {
             [PdfName.Type.Value] = PdfName.Annot,
@@ -157,11 +164,32 @@ public sealed class AnnotationEditor : IAnnotationEditor
             )
         };
         if (annotation.Contents is not null)
-            annotEntries[PdfName.Contents.Value] = PdfString.FromLatin1(annotation.Contents);
+            annotEntries[PdfName.Contents.Value] = PdfString.FromText(annotation.Contents);
         if (annotation.Color is { Length: 3 } c)
             annotEntries["C"] = new PdfArray([new PdfReal(c[0]), new PdfReal(c[1]), new PdfReal(c[2])]);
 
+        // The shape that these types must have (§12.5.6.7, .9, .10, .13), taken from the rectangle.
+        var (left, bottom, right, top) = (annotation.X, annotation.Y, annotation.X + annotation.Width, annotation.Y + annotation.Height);
+        (string Key, PdfObject Value)? shape = annotation.Subtype switch
+        {
+            AnnotationSubtype.Highlight or AnnotationSubtype.Underline or AnnotationSubtype.Squiggly or AnnotationSubtype.StrikeOut => ("QuadPoints", Numbers(left, top, right, top, left, bottom, right, bottom)),
+            AnnotationSubtype.Line => ("L", Numbers(left, bottom, right, top)),
+            AnnotationSubtype.Polygon or AnnotationSubtype.PolyLine => ("Vertices", Numbers(left, bottom, right, bottom, right, top, left, top)),
+            AnnotationSubtype.Ink => ("InkList", new PdfArray([Numbers(left, bottom, right, top)])),
+            _ => null
+        };
+        if (shape is var (key, value))
+            annotEntries[key] = value;
+
         return new PdfDictionary(annotEntries);
+
+        static PdfArray Numbers(params ReadOnlySpan<float> values)
+        {
+            var items = new List<PdfObject>(values.Length);
+            foreach (var number in values)
+                items.Add(new PdfReal(number));
+            return new PdfArray(items);
+        }
     }
 
     /// <summary>

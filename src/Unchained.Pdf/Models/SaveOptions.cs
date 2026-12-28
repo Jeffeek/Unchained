@@ -30,7 +30,8 @@ public enum PdfVersion
 /// </param>
 /// <param name="Linearize">
 ///     When <see langword="true" />, the output is linearized (web-optimized) so that PDF readers
-///     can render the first page before the full file is downloaded.
+///     can render the first page before the full file is downloaded. A document that lists the same page twice is
+///     saved in the ordinary way.
 /// </param>
 /// <param name="OptimizeImages">
 ///     When <see langword="true" />, embedded images are re-compressed to reduce file size.
@@ -73,6 +74,14 @@ public sealed record SaveOptions(
     bool AllowReusePageContent = false
 )
 {
+    /// <summary>
+    ///     When <see langword="true" />, changes are appended to the original file instead of rewriting it
+    ///     (ISO 32000-1 §7.5.6). This keeps the bytes that existing signatures cover, while a normal save makes
+    ///     them invalid. Everything that was replaced or deleted stays in the file.
+    ///     Cannot be combined with encryption, linearization or size optimization, and fails for a redacted document.
+    /// </summary>
+    public bool Incremental { get; init; }
+
     /// <summary>Default options: PDF 1.7, no linearization, no image optimization, no encryption.</summary>
     public static readonly SaveOptions Default = new();
 

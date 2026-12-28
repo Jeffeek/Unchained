@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.IO.Compression;
 using Unchained.Pdf.Abstractions;
+using Unchained.Pdf.Content;
 using Unchained.Pdf.Core;
 using Unchained.Pdf.Document;
 using Unchained.Pdf.Engine.PageResources;
@@ -86,7 +87,7 @@ public sealed class PageContentEditor : IPageContentEditor
         var targetDict = adapter.Core.GetPage(pageNumber);
 
         var fontKey = UniqueResourceKey(targetDict, PdfName.Font.Value, "F", adapter.Core);
-        var fontObj = builder.Add(MakeFontDict(options.FontName));
+        var fontObj = builder.Add(StandardFont.Create(options.FontName));
         var content = BuildTextBytes(text, x, y, fontKey, options);
 
         CommitPageContent(
@@ -116,7 +117,7 @@ public sealed class PageContentEditor : IPageContentEditor
         csw.Float((float)x);
         csw.Float((float)y);
         csw.Op("Td"u8);
-        csw.LiteralString(text);
+        csw.LiteralString(text, options.FontName);
         csw.Op("Tj"u8);
         csw.Op("ET"u8);
         csw.Op("Q"u8);
@@ -284,16 +285,6 @@ public sealed class PageContentEditor : IPageContentEditor
         }
     }
 
-    private static PdfDictionary MakeFontDict(string baseFontName) =>
-        new(
-            new Dictionary<string, PdfObject>
-            {
-                [PdfName.Type.Value] = PdfName.Font,
-                [PdfName.Subtype.Value] = PdfName.Type1,
-                [PdfName.BaseFont.Value] = PdfName.Get(baseFontName)
-            }
-        );
-
     private static byte[] Compress(ReadOnlySpan<byte> data)
     {
         using var ms = new MemoryStream();
@@ -312,7 +303,9 @@ public sealed class PageContentEditor : IPageContentEditor
                 [PdfName.Parent.Value] = pagesRef,
                 [PdfName.MediaBox.Value] = new PdfArray(
                     [new PdfReal(0), new PdfReal(0), new PdfReal(width), new PdfReal(height)]
-                )
+                ),
+                // Required, also when the page needs none (§7.7.3.3).
+                [PdfName.Resources.Value] = new PdfDictionary()
             }
         );
         var pagesDict = new PdfDictionary(

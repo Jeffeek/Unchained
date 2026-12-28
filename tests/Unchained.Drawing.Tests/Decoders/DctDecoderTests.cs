@@ -52,4 +52,31 @@ public sealed class DctDecoderTests
 
         anyChannelDiffers.ShouldBeTrue();
     }
+
+    // 8x8 pixels of cyan and a little yellow; the "Adobe" marker says that the colours were not transformed.
+    private const string CmykJpegBase64 =
+        "/9j/7gAOQWRvYmUAZAAAAAAA/9sAQwADAgIDAgIDAwMDBAMDBAUIBQUEBAUKBwcGCAwKDAwLCgsLDQ4SEA0OEQ4LCxAWEBETFBUVFQwPFxgWFBgSFBUU/8AAFAgACAAIBEMRAE0RAFkRAEsRAP/EAB8AAAEFAQEBAQEBAAAAAAAAAAABAgMEBQYHCAkKC//EALUQAAIBAwMCBAMFBQQEAAABfQECAwAEEQUSITFBBhNRYQcicRQygZGhCCNCscEVUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6g4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2drh4uPk5ebn6Onq8fLz9PX29/j5+v/aAA4EQwBNAFkASwAAPwD8qq/VOvqiv1Tr/9k=";
+
+    [Fact]
+    public void Decode_CmykJpeg_KeepsTheFourInks()
+    {
+        var data = Convert.FromBase64String(CmykJpegBase64);
+
+        var plain = DctDecoder.Decode(data);
+        plain.Length.ShouldBe(8 * 8 * 4);
+        // Adobe files store the complement; PDF turns it round with /Decode.
+        ShouldBeNear(plain.Span, [0, 255, 191, 255]);
+
+        // The marker wins over the caller; without it the caller decides (ISO 32000-1, Table 13).
+        DctDecoder.Decode(data, 1).ToArray().ShouldBe(plain.ToArray());
+        data[data.AsSpan().IndexOf("Adobe"u8)] = (byte)'X';
+        DctDecoder.Decode(data, 0).ToArray().ShouldBe(plain.ToArray());
+        DctDecoder.Decode(data, 1).ToArray().ShouldNotBe(plain.ToArray());
+
+        static void ShouldBeNear(ReadOnlySpan<byte> pixel, byte[] expected)
+        {
+            for (var i = 0; i < expected.Length; i++)
+                Math.Abs(pixel[i] - expected[i]).ShouldBeLessThanOrEqualTo(3);
+        }
+    }
 }

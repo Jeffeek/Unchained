@@ -118,9 +118,8 @@ public interface IDocumentProcessor : IDisposable
     );
 
     /// <summary>
-    ///     Attempts to load a PDF from <paramref name="bytes" />, falling back to a
-    ///     byte-scanning recovery pass if the normal parse fails due to a corrupted
-    ///     or missing cross-reference table.
+    ///     Loads a PDF from <paramref name="bytes" />, recovering a damaged file. The <c>LoadAsync</c> methods do
+    ///     the same; <see cref="IPdfDocument.WasRepaired" /> tells whether the file was damaged.
     /// </summary>
     /// <param name="bytes">Raw bytes of the PDF to repair.</param>
     /// <param name="cancellationToken">Token to cancel the operation.</param>
@@ -131,8 +130,9 @@ public interface IDocumentProcessor : IDisposable
     ///     writes the result to <paramref name="outputStream" />.
     ///     <para>
     ///         Fixes applied: pdfaid XMP metadata, /ID in trailer, removal of /AA from catalog,
-    ///         Print flag on annotations. Does not embed fonts, add output intents, or remove
-    ///         transparency — validate after conversion to see any remaining violations.
+    ///         Print flag on annotations, header version. Does not embed fonts, add output intents, or remove
+    ///         transparency, so the result may not conform. Use
+    ///         <see cref="DocumentProcessorExtensions.ConvertToPdfAWithReportAsync" /> to get the remaining violations.
     ///     </para>
     /// </summary>
     /// <param name="document">Source document (must not be encrypted).</param>

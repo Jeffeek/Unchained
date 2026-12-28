@@ -41,21 +41,7 @@ internal static class ShadingMath
             t = (((x - x0) * dx) + ((y - y0) * dy)) / len2;
         }
         else
-        {
-            // Radial: t such that the point lies on the interpolated circle. Approximate by
-            // normalised distance from centre 0 to centre 1 (handles the common concentric case).
-            var cx0 = sh.Coords[0];
-            var cy0 = sh.Coords[1];
-            var r0 = sh.Coords[2];
-            var cx1 = sh.Coords[3];
-            var cy1 = sh.Coords[4];
-            var r1 = sh.Coords[5];
-            var d = Vector2D.Distance(x, y, cx1, cy1);
-            var denom = r1 - r0;
-            t = Math.Abs(denom) > RenderingConstants.DeterminantEpsilon ? (d - r0) / denom : r1 > RenderingConstants.DeterminantEpsilon ? d / r1 : 0;
-            _ = cx0;
-            _ = cy0;
-        }
+            return RadialT(sh, x, y, out t);
 
         if (t < 0)
         {
@@ -85,32 +71,39 @@ internal static class ShadingMath
         out double[] inv
     )
     {
-        // Forward: user (x,y) → ctm → (ux,uy) → device (ux*scale, (H-uy)*scale).
-        // Compose forward affine D = [a b c d e f] mapping user→device:
-        var a = ctm[0] * scale;
-        var b = -ctm[1] * scale;
-        var cc = ctm[2] * scale;
-        var dd = -ctm[3] * scale;
-        var e = ctm[4] * scale;
-        var f = (pageHeightPt - ctm[5]) * scale;
-        var det = (a * dd) - (b * cc);
-        if (Math.Abs(det) < RenderingConstants.MatrixInverseEpsilon)
-        {
-            inv = [];
-            return false;
-        }
+        inv = Matrix2D.Invert(Matrix2D.Multiply(ctm, [scale, 0, 0, -scale, 0, pageHeightPt * scale])) ?? [];
+        return inv.Length > 0;
+    }
 
-        var id = 1.0 / det;
-        // Inverse affine.
-        inv =
-        [
-            dd * id, -b * id,
-            -cc * id, a * id,
-            ((cc * f) - (dd * e)) * id, ((b * e) - (a * f)) * id
-        ];
-        return true;
+    // The largest circle through the point wins, because later circles are painted over earlier ones (§8.7.4.5.4).
+    private static bool RadialT(ShadingInfo sh, double x, double y, out double t)
+    {
+        var (x0, y0, r0) = (sh.Coords[0], sh.Coords[1], sh.Coords[2]);
+        var (dx, dy, dr) = (sh.Coords[3] - x0, sh.Coords[4] - y0, sh.Coords[5] - r0);
+        var (px, py) = (x - x0, y - y0);
+        // |p - s·d| = r0 + s·dr, as a·s² - 2·b·s + c = 0.
+        var a = (dx * dx) + (dy * dy) - (dr * dr);
+        var b = (px * dx) + (py * dy) + (r0 * dr);
+        var c = (px * px) + (py * py) - (r0 * r0);
+        t = 0;
+        if (Math.Abs(a) < RenderingConstants.DeterminantEpsilon)
+            return Math.Abs(b) > RenderingConstants.DeterminantEpsilon && Accept(c / (2 * b), out t);
+
+        var root = (b * b) - (a * c);
+        if (root < 0)
+            return false;
+
+        root = Math.Sqrt(root);
+        var (first, second) = ((b + root) / a, (b - root) / a);
+        return Accept(Math.Max(first, second), out t) || Accept(Math.Min(first, second), out t);
+
+        bool Accept(double s, out double value)
+        {
+            value = Math.Clamp(s, 0, 1);
+            return r0 + (s * dr) >= 0 && (s >= 0 || sh.ExtendStart) && (s <= 1 || sh.ExtendEnd);
+        }
     }
 
     internal static (double X, double Y) ApplyInv(IReadOnlyList<double> m, double px, double py) =>
-        ((m[0] * px) + (m[2] * py) + m[4], (m[1] * px) + (m[3] * py) + m[5]);
+        Matrix2D.Transform([.. m], px, py);
 }

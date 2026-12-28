@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Globalization;
+using Unchained.Pdf.Content;
 
 namespace Unchained.Pdf.Engine;
 
@@ -31,25 +32,19 @@ internal sealed class ContentStreamWriter(IBufferWriter<byte> buffer)
         buffer.Write(" "u8);
     }
 
-    // Writes "(escaped text) " as a PDF literal string operand.
-    // Non-Latin-1 characters (code point > 0xFF) are silently replaced with '?'.
-    internal void LiteralString(string text)
+    // Writes "(escaped text) " for a standard font as StandardFont creates it; throws when the font has no such character.
+    internal void LiteralString(string text, string fontName = PdfConstants.FontHelvetica) => LiteralString(StandardFont.Encode(text, fontName));
+
+    // Writes "(escaped codes) " as a PDF literal string operand.
+    internal void LiteralString(ReadOnlySpan<byte> codes)
     {
         buffer.Write("("u8);
-        foreach (var b in text.Select(static ch => ch > '\xFF' ? (byte)'?' : (byte)ch))
+        foreach (var b in codes)
         {
-            switch (b)
-            {
-                case (byte)'(':
-                case (byte)')':
-                case (byte)'\\':
-                {
-                    buffer.Write("\\"u8);
-                    break;
-                }
-            }
+            if (b is (byte)'(' or (byte)')' or (byte)'\\' or (byte)'\r')
+                buffer.Write("\\"u8);
 
-            buffer.GetSpan(1)[0] = b;
+            buffer.GetSpan(1)[0] = b == '\r' ? (byte)'r' : b;
             buffer.Advance(1);
         }
 

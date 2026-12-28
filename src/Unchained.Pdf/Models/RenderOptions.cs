@@ -22,6 +22,12 @@ public sealed record RenderOptions(
 
     /// <summary>High-resolution rendering options: 300 DPI, PNG.</summary>
     public static readonly RenderOptions HighRes = new(300);
+
+    /// <summary>
+    ///     Whether annotations and form fields are drawn. Default <see langword="true" />. Hidden annotations, and those
+    ///     that are not for the screen, are never drawn.
+    /// </summary>
+    public bool DrawAnnotations { get; init; } = true;
 }
 
 /// <summary>Output format for rasterized PDF pages.</summary>

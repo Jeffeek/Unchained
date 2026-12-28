@@ -31,16 +31,8 @@ internal static class PageAnnotationReader
                 continue;
 
             var subtypeName = dict.GetName(PdfName.Subtype.Value) ?? string.Empty;
-            var subtype = subtypeName switch
-            {
-                "Text" => AnnotationSubtype.Text,
-                "Highlight" => AnnotationSubtype.Highlight,
-                "Link" => AnnotationSubtype.Link,
-                "FreeText" => AnnotationSubtype.FreeText,
-                "Square" => AnnotationSubtype.Square,
-                "Circle" => AnnotationSubtype.Circle,
-                _ => AnnotationSubtype.Text
-            };
+            // Types without a value of their own, such as 3D, count as Text.
+            var subtype = Enum.TryParse<AnnotationSubtype>(subtypeName, out var known) && known.ToString() == subtypeName ? known : AnnotationSubtype.Text;
 
             var rect = dict.Get<PdfArray>(PdfName.Rect);
             var x = rect is { Count: >= 4 } ? (float)rect[0].ReadIntOrReal() : 0f;
@@ -50,7 +42,7 @@ internal static class PageAnnotationReader
 
             string? contents = null;
             if (dict[PdfName.Contents] is PdfString cs)
-                contents = Encoding.Latin1.GetString(cs.Bytes.Span);
+                contents = cs.ToText();
 
             float[]? color = null;
             if (dict.Get<PdfArray>(PdfName.C) is { Count: 3 } cArr)

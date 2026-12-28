@@ -100,7 +100,7 @@ public sealed class BookmarkEditor : IBookmarkEditor
 
             var dict = new Dictionary<string, PdfObject>
             {
-                [PdfName.Title.Value] = PdfString.FromLatin1(bm.Title),
+                [PdfName.Title.Value] = PdfString.FromText(bm.Title),
                 [PdfName.Parent.Value] = parentRef,
                 [PdfName.Dest.Value] = destArr
             };

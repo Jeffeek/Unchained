@@ -7,8 +7,8 @@ namespace Unchained.Pdf.Models;
 /// </param>
 /// <param name="CopyNamedDestinations">
 ///     When <see langword="true" />, named destinations (<c>/Dests</c>) from each source
-///     document are merged into the output name tree. Duplicate names from later documents
-///     overwrite earlier ones.
+///     document are merged into the output name tree. When a later document uses a name
+///     again, its destination is renamed and its links follow.
 /// </param>
 /// <param name="OptimizeResources">
 ///     When <see langword="true" />, shared resources (fonts, images) that appear in multiple

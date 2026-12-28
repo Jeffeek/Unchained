@@ -53,8 +53,9 @@ internal static class PdfSigner
 
     // ── Public entry point ────────────────────────────────────────────────────
 
-    internal static byte[] Sign(PdfDocumentCore core, X509Certificate2 certificate, SignatureOptions opts)
+    internal static byte[] Sign(PdfDocumentAdapter document, X509Certificate2 certificate, SignatureOptions opts)
     {
+        var core = document.Core;
         if (core.IsEncrypted)
             throw new InvalidOperationException("Cannot sign an encrypted PDF. Sign before encrypting, or decrypt first.");
 
@@ -63,27 +64,34 @@ internal static class PdfSigner
 
         // ── Step 2: create signature objects ──────────────────────────────────
         var sigValueNum = maxObj + 1;
-        var sigFieldNum = maxObj + 2;
+        var sigFieldNum = FindUnsignedField(objects, core, opts.FieldName) ?? maxObj + 2;
         var sigValueRef = new PdfIndirectReference(sigValueNum, 0);
         var sigFieldRef = new PdfIndirectReference(sigFieldNum, 0);
 
         var now = opts.SigningTime ?? DateTimeOffset.UtcNow;
 
         var sigValueDict = BuildSignatureValueDict(opts, now);
-        var sigFieldDict = BuildSignatureFieldDict(sigValueRef, opts.FieldName);
 
-        // ── Step 3: update catalog (add AcroForm with sig field) ─────────────
-        UpdateCatalog(objects, core, sigFieldRef);
+        // ── Step 3: sign the prepared field, or add one to the form ───────────
+        if (objects.FindIndex(o => o.ObjectNumber == sigFieldNum) is var index and >= 0)
+            objects[index] = new PdfIndirectObject(sigFieldNum, 0, new PdfDictionary(new Dictionary<string, PdfObject>(((PdfDictionary)objects[index].Value).Entries) { [PdfName.V.Value] = sigValueRef }));
+        else
+        {
+            UpdateForm(objects, core, sigFieldRef);
+            objects.Add(new PdfIndirectObject(sigFieldNum, 0, BuildSignatureFieldDict(sigValueRef, UniqueFieldName(core, opts.FieldName))));
+        }
 
         // ── Step 4: assemble all objects and write first pass ─────────────────
         objects.Add(new PdfIndirectObject(sigValueNum, 0, sigValueDict));
-        objects.Add(new PdfIndirectObject(sigFieldNum, 0, sigFieldDict));
 
+        // Rewriting a signed file would destroy the signatures in it (§7.5.6, §12.8.1).
         var trailer = BuildTrailer(objects, core);
-        var buf = WriteObjects(objects, trailer);
+        var isUpdate = !document.Original.IsEmpty && PdfSignatureVerifier.HasSignature(document.Original);
+        var buf = isUpdate ? IncrementalUpdate.Write(document.Original, objects, trailer) : WriteObjects(objects, trailer);
+        var newBytes = isUpdate ? document.Original.Length : 0;
 
         // ── Step 5: locate the /Contents placeholder (<0000…0000>) ───────────
-        var contentsStart = FindContentsPlaceholder(buf);
+        var contentsStart = FindContentsPlaceholder(buf, newBytes);
         if (contentsStart < 0)
             throw new InvalidOperationException("Signature /Contents placeholder not found in serialized PDF.");
 
@@ -95,7 +103,7 @@ internal static class PdfSigner
         long len0 = contentsStart;
         long off1 = contentsEnd, len1 = buf.Length - contentsEnd;
 
-        PatchByteRange(buf, off0, len0, off1, len1);
+        PatchByteRange(buf.AsSpan(newBytes), off0, len0, off1, len1);
 
         // ── Step 7: hash the two byte ranges ──────────────────────────────────
         var hashInput = new byte[len0 + len1];
@@ -139,11 +147,11 @@ internal static class PdfSigner
         };
 
         if (opts.Reason is not null)
-            entries[PdfName.Reason.Value] = PdfString.FromLatin1(opts.Reason);
+            entries[PdfName.Reason.Value] = PdfString.FromText(opts.Reason);
         if (opts.Location is not null)
-            entries[PdfName.Location.Value] = PdfString.FromLatin1(opts.Location);
+            entries[PdfName.Location.Value] = PdfString.FromText(opts.Location);
         if (opts.ContactInfo is not null)
-            entries[PdfName.ContactInfo.Value] = PdfString.FromLatin1(opts.ContactInfo);
+            entries[PdfName.ContactInfo.Value] = PdfString.FromText(opts.ContactInfo);
 
         return new PdfDictionary(entries);
     }
@@ -155,7 +163,7 @@ internal static class PdfSigner
                 [PdfName.FT.Value] = PdfName.Sig,
                 [PdfName.Type.Value] = PdfName.Annot,
                 [PdfName.Subtype.Value] = PdfName.Widget,
-                [PdfName.T.Value] = PdfString.FromLatin1(fieldName),
+                [PdfName.T.Value] = PdfString.FromText(fieldName),
                 [PdfName.V.Value] = sigValueRef,
                 // Zero-size invisible widget — no visual appearance required
                 [PdfName.Rect.Value] = new PdfArray(
@@ -168,52 +176,59 @@ internal static class PdfSigner
             }
         );
 
-    // ── Catalog mutation ──────────────────────────────────────────────────────
+    // ── Form mutation ─────────────────────────────────────────────────────────
 
-    private static void UpdateCatalog(List<PdfIndirectObject> objects, PdfDocumentCore core, PdfObject sigFieldRef)
+    // A signature field that was prepared for this signature, on top level and without a value (§12.7.4.5).
+    private static int? FindUnsignedField(List<PdfIndirectObject> objects, PdfDocumentCore core, string name)
     {
-        if (core.Trailer[PdfName.Root] is not PdfIndirectReference catalogRef)
-            return;
+        foreach (var reference in RootFields(core).OfType<PdfIndirectReference>())
+        {
+            if (objects.Any(o => o.ObjectNumber == reference.ObjectNumber) && core.ResolveDict(reference) is { } field &&
+                field.GetName(PdfName.FT.Value) == PdfName.Sig.Value && core.ResolveAny(field[PdfName.V]) is null or PdfNull && ReadName(core, field) == name)
+                return reference.ObjectNumber;
+        }
 
-        var idx = objects.FindIndex(o => o.ObjectNumber == catalogRef.ObjectNumber);
-        if (idx < 0)
-            return;
-
-        if (objects[idx].Value is not PdfDictionary catalogDict)
-            return;
-
-        var catalogEntries = new Dictionary<string, PdfObject>(catalogDict.Entries);
-
-        // Build or update /AcroForm
-        var acroForm = BuildOrUpdateAcroForm(catalogEntries.GetValueOrDefault(PdfName.AcroForm.Value), sigFieldRef, core);
-        catalogEntries[PdfName.AcroForm.Value] = acroForm;
-
-        objects[idx] = new PdfIndirectObject(catalogRef.ObjectNumber, 0, new PdfDictionary(catalogEntries));
+        return null;
     }
 
-    private static PdfDictionary BuildOrUpdateAcroForm(PdfObject? existing, PdfObject sigFieldRef, PdfDocumentCore core)
+    // Two fields must not share a name (§12.7.3.2).
+    private static string UniqueFieldName(PdfDocumentCore core, string name)
     {
-        // Resolve existing AcroForm if it's an indirect reference
-        var existingDict = core.ResolveDict(existing);
+        var names = RootFields(core).Select(core.ResolveDict).OfType<PdfDictionary>().Select(f => ReadName(core, f)).ToHashSet();
+        var result = name;
+        for (var i = 2; names.Contains(result); i++)
+            result = $"{name}_{i}";
+        return result;
+    }
 
-        // Start from existing entries, or an empty dict
-        var entries = existingDict is not null
-            ? new Dictionary<string, PdfObject>(existingDict.Entries)
-            : [];
+    private static string? ReadName(PdfDocumentCore core, PdfDictionary field) => (core.ResolveAny(field[PdfName.T]) as PdfString)?.ToText();
 
-        // Append sig field to /Fields
-        var fields = entries.GetValueOrDefault("Fields") switch
+    private static IReadOnlyList<PdfObject> RootFields(PdfDocumentCore core) =>
+        (core.ResolveAny(core.ResolveDict(core.Catalog[PdfName.AcroForm])?["Fields"]) as PdfArray)?.Elements ?? [];
+
+    private static void UpdateForm(List<PdfIndirectObject> objects, PdfDocumentCore core, PdfObject sigFieldRef)
+    {
+        // Change the form where it is stored: in an object of its own or in the catalog.
+        var form = core.Catalog[PdfName.AcroForm];
+        var formDict = core.ResolveDict(form);
+        var entries = new Dictionary<string, PdfObject>(formDict?.Entries ?? new Dictionary<string, PdfObject>())
         {
-            PdfArray a => [.. a.Elements, sigFieldRef],
-            _ => new[] { sigFieldRef }
+            ["Fields"] = new PdfArray([.. RootFields(core), sigFieldRef]),
+            // Bit 1 = signatures exist, bit 2 = append only (Table 219).
+            ["SigFlags"] = new PdfInteger(core.ResolveAny(formDict?["SigFlags"]).ReadInt() | 3)
         };
-        entries["Fields"] = new PdfArray(fields);
 
-        // /SigFlags bit 1 = Append Only, bit 2 = Has Signatures → value 3
-        var existingSigFlags = (int)(entries.GetValueOrDefault("SigFlags") is PdfInteger sf ? sf.Value : 0);
-        entries["SigFlags"] = new PdfInteger(existingSigFlags | 3);
+        if (form is PdfIndirectReference reference && formDict is not null)
+            Replace(reference.ObjectNumber, new PdfDictionary(entries));
+        else
+        {
+            Replace(
+                MutationHelper.GetRootRef(core.Trailer).ObjectNumber,
+                new PdfDictionary(new Dictionary<string, PdfObject>(core.Catalog.Entries) { [PdfName.AcroForm.Value] = new PdfDictionary(entries) })
+            );
+        }
 
-        return new PdfDictionary(entries);
+        void Replace(int number, PdfObject value) => objects[objects.FindIndex(o => o.ObjectNumber == number)] = new PdfIndirectObject(number, 0, value);
     }
 
     // ── Serialization ─────────────────────────────────────────────────────────
@@ -228,6 +243,8 @@ internal static class PdfSigner
         };
         if (core.Trailer[PdfName.Info] is { } info)
             entries[PdfName.Info.Value] = info;
+        if (core.Trailer[PdfName.ID] is { } id)
+            entries[PdfName.ID.Value] = id;
 
         return new PdfDictionary(entries);
     }
@@ -245,11 +262,11 @@ internal static class PdfSigner
 
     // Searches for '<' followed by (SignatureReservedBytes * 2) hex zero chars followed by '>'.
     // Uses a short prefix scan to avoid full O(n²) search.
-    private static int FindContentsPlaceholder(byte[] buf)
+    private static int FindContentsPlaceholder(byte[] buf, int start)
     {
         // Search for '<' (0x3C) + at least 8 '0' chars (0x30) — unique enough as an anchor
         var anchor = "<00000000"u8;
-        for (var i = 0; i <= buf.Length - ContentsHexLen; i++)
+        for (var i = start; i <= buf.Length - ContentsHexLen; i++)
         {
             if (!buf.AsSpan(i, anchor.Length).SequenceEqual(anchor))
                 continue;
@@ -285,7 +302,7 @@ internal static class PdfSigner
     // Replaces the sentinel [1111111111 2222222222 3333333333 4444444444] with actual values.
     // ReSharper disable BadListLineBreaks
     private static void PatchByteRange(
-            byte[] buf,
+            Span<byte> buf,
             long off0,
             long len0,
             long off1,
@@ -302,11 +319,11 @@ internal static class PdfSigner
         var sentinel = $"[{ByteRangeSentinel0} {ByteRangeSentinel1} {ByteRangeSentinel2} {ByteRangeSentinel3}]";
         var sentinelBytes = Encoding.ASCII.GetBytes(sentinel);
 
-        var idx = buf.AsSpan().IndexOf(sentinelBytes);
+        var idx = buf.IndexOf(sentinelBytes);
         if (idx < 0)
             throw new InvalidOperationException("/ByteRange placeholder not found in serialized PDF.");
 
-        replacementBytes.CopyTo(buf, idx);
+        replacementBytes.CopyTo(buf[idx..]);
     }
 
     // Hex-encodes the signature bytes into the <0000...> placeholder.

@@ -143,7 +143,13 @@ internal static class PageShadingResolver
 
     // Builds a ShadingInfo (axial/radial only) from a shading dictionary, pre-sampling its
     // colour function into a 256-entry RGB ramp. Returns null for unsupported shading types.
-    private static ShadingInfo? BuildShading(PdfDocumentCore core, PdfObject? obj)
+    internal static ShadingInfo? BuildShading(
+        PdfDocumentCore core,
+        PdfObject? obj,
+        PdfDictionary? resources = null,
+        Func<double, double, double, double, (double R, double G, double B)>? cmyk = null,
+        int patchDivisions = 1
+    )
     {
         var dict = obj switch
         {
@@ -163,7 +169,7 @@ internal static class PageShadingResolver
             if (obj is not PdfStream meshStream)
                 return null;
 
-            var tris = MeshShadingDecoder.Decode(meshStream, core, type);
+            var tris = MeshShadingDecoder.Decode(meshStream, core, type, PageColorSpaceResolver.Resolve(core, dict[PdfName.ColorSpace], resources), cmyk, patchDivisions);
             return tris.Count == 0
                 ? null
                 : new ShadingInfo(
@@ -179,13 +185,13 @@ internal static class PageShadingResolver
         if (type is not (2 or 3))
             return null; // only axial/radial below
 
-        var coords = dict["Coords"].ReadFloatArray();
+        var coords = core.ResolveAny(dict["Coords"]).ReadFloatArray();
         if (coords is null || coords.Length < (type == 2 ? 4 : 6))
             return null;
 
-        var domain = dict["Domain"].ReadFloatArray() ?? [0, 1];
-        var (extStart, extEnd) = ReadExtend(dict["Extend"]);
-        var cs = core.ReadColorSpace(dict) ?? PdfConstants.DeviceRgb;
+        var domain = core.ResolveAny(dict["Domain"]).ReadFloatArray() is { Length: >= 2 } d2 ? d2 : [0, 1];
+        var (extStart, extEnd) = ReadExtend(core.ResolveAny(dict["Extend"]));
+        var space = PageColorSpaceResolver.Resolve(core, dict[PdfName.ColorSpace], resources) ?? ColorSpaceInfo.Device(PdfConstants.DeviceRgb);
 
         var fn = PdfFunction.Build(dict["Function"], core);
 
@@ -194,38 +200,13 @@ internal static class PageShadingResolver
         for (var i = 0; i < 256; i++)
         {
             var t = domain[0] + (i / 255.0 * (domain[1] - domain[0]));
-            var comps = fn?.Eval(t) ?? [0.5, 0.5, 0.5];
-            var (r, g, b) = ComponentsToRgb(comps, cs);
+            var (r, g, b) = fn is null ? ((byte)128, (byte)128, (byte)128) : space.ToRgb(fn.Eval(t), null, cmyk);
             ramp[i * 3] = r;
             ramp[(i * 3) + 1] = g;
             ramp[(i * 3) + 2] = b;
         }
 
         return new ShadingInfo(type, [.. coords.Select(static f => (double)f)], extStart, extEnd, ramp);
-    }
-
-    private static (byte R, byte G, byte B) ComponentsToRgb(IReadOnlyList<double> c, string cs)
-    {
-        return (cs, c.Count) switch
-        {
-            (PdfConstants.DeviceCmyk, >= 4) => CmykToBytes(c[0], c[1], c[2], c[3]),
-            (_, >= 3) => (B255(c[0]), B255(c[1]), B255(c[2])),
-            (_, 1) => (B255(c[0]), B255(c[0]), B255(c[0])),
-            _ => (128, 128, 128)
-        };
-
-        static byte B255(double v) => ColorMath.ToByteRounded(v);
-
-        static (byte R, byte G, byte B) CmykToBytes(
-            double c,
-            double m,
-            double y,
-            double k
-        )
-        {
-            var (r, g, b) = ColorMath.CmykToRgb(c, m, y, k);
-            return (B255(r), B255(g), B255(b));
-        }
     }
 
     private static (bool Start, bool End) ReadExtend(PdfObject? obj) =>
