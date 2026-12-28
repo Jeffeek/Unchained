@@ -21,8 +21,11 @@ public sealed class PdfAValidatorBranchTests
 
     private static PdfAValidationResult Validate(string catalog, params string[] extra)
     {
-        var bodies = new List<string> { catalog, Pages, PlainPage };
-        bodies.AddRange(extra);
+        List<string> bodies =
+        [
+            catalog, Pages, PlainPage,
+            .. extra
+        ];
         return PdfAValidator.Validate(RawPdfBuilder.Build(bodies, "1.4"), PdfAProfile.PdfA1B);
     }
 

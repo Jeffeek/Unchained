@@ -305,7 +305,7 @@ public sealed class PageFontResolverTests
             }
         );
         var info = PageFontResolver.GetType3Fonts(Page(FontDict(("F1", font))), Core())["F1"];
-        info.Encoding['A'].ShouldBe("A");
+        info.Encoding[65].ShouldBe("A");
     }
 
     [Fact]

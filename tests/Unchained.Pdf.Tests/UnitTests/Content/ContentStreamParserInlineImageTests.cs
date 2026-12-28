@@ -16,10 +16,12 @@ public sealed class ContentStreamParserInlineImageTests
 {
     private static byte[] Build(string header, IEnumerable<byte> imageData, string trailer)
     {
-        var bytes = new List<byte>();
-        bytes.AddRange(Encoding.Latin1.GetBytes(header));
-        bytes.AddRange(imageData);
-        bytes.AddRange(Encoding.Latin1.GetBytes(trailer));
+        List<byte> bytes =
+        [
+            .. Encoding.Latin1.GetBytes(header),
+            .. imageData,
+            .. Encoding.Latin1.GetBytes(trailer)
+        ];
         return [.. bytes];
     }
 

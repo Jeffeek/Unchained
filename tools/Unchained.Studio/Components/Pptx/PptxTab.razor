@@ -427,13 +427,8 @@
                 }
             );
 
-    private void NavigateToSlide(int slideNumber)
-    {
-        if (Session.Pptx is null)
-            return;
-
-        Session.Pptx.CurrentSlide = Math.Clamp(slideNumber, 1, Session.Pptx.Document.Slides.Count);
-    }
+    private void NavigateToSlide(int slideNumber) =>
+        Session.Pptx?.CurrentSlide = Math.Clamp(slideNumber, 1, Session.Pptx.Document.Slides.Count);
 
     private void GoToSlide(int slideNumber) => NavigateToSlide(slideNumber);
 

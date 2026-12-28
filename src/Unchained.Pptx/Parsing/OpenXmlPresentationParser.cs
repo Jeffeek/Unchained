@@ -283,8 +283,11 @@ internal static class OpenXmlPresentationParser
 
     private static IEnumerable<SlideLayout> ToList(SlideLayoutCollection layouts)
     {
-        var list = new List<SlideLayout>(layouts.Count);
-        list.AddRange(layouts);
+        List<SlideLayout> list =
+        [
+            with(layouts.Count),
+            .. layouts
+        ];
         return list;
     }
 

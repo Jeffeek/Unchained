@@ -177,11 +177,15 @@ public sealed class PageOrganizer : IPageOrganizer
         // Destination leaves (baked) keyed by their own object numbers, kept as-is.
         var destLeaves = CollectLeaves(adapter.Core);
 
-        // Compose the new ordered page list: dest[0..insert) + source + dest[insert..].
-        var ordered = new List<(int ObjNum, PdfDictionary Dict)>(destLeaves.Count + srcInserted.Count);
-        ordered.AddRange(destLeaves.Take(atPageNumber - 1));
-        ordered.AddRange(srcInserted);
-        ordered.AddRange(destLeaves.Skip(atPageNumber - 1));
+        // Compose the new ordered page list: dest[0…insert) + source + dest[insert…].
+        List<(int ObjNum, PdfDictionary Dict)> ordered =
+        [
+            with(destLeaves.Count + srcInserted.Count),
+            .. destLeaves.Take(atPageNumber - 1),
+            .. srcInserted,
+            .. destLeaves.Skip(atPageNumber - 1)
+            // Carry the remapped, non-leaf source objects into the destination object set.
+        ];
 
         // Carry the remapped, non-leaf source objects into the destination object set.
         var extraSourceObjects = remapped

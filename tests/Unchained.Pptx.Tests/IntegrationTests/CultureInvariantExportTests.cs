@@ -6,9 +6,7 @@ using Unchained.Ooxml;
 using Unchained.Ooxml.Drawing;
 using Unchained.Ooxml.Media;
 using Unchained.Pptx.Engine;
-using Unchained.Pptx.Media;
 using Unchained.Pptx.Models.Shapes;
-using Unchained.Pptx.Shapes;
 using Unchained.Pptx.Tests.Shared;
 using Xunit;
 
@@ -88,7 +86,7 @@ public sealed class CultureInvariantExportTests : PptxTestBase
         var html = await PresentationProcessor.ExportHtmlPlayerAsync(doc, cancellationToken: token);
         var odp = await Processor.ExportOdpAsync(doc, cancellationToken: token);
 
-        using var zip = new ZipArchive(new MemoryStream(odp), ZipArchiveMode.Read);
+        await using var zip = new ZipArchive(new MemoryStream(odp), ZipArchiveMode.Read);
         return (
             Encoding.Latin1.GetString(pdf.ToArray()),
             Encoding.UTF8.GetString(svg),

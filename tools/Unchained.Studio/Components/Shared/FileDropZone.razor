@@ -47,15 +47,15 @@
     private void OnDragEnter() => _isDragging = true;
     private void OnDragLeave() => _isDragging = false;
 
-    private async Task OnDrop(DragEventArgs e)
+    private Task OnDrop(DragEventArgs e)
     {
         _isDragging = false;
         // JS interop needed for DataTransfer files — trigger the file input instead
-        await JS.TryInvokeVoidAsync("unchainedStudio.clickElement", _inputId);
+        return JS.TryInvokeVoidAsync("unchainedStudio.clickElement", _inputId);
     }
 
-    private async Task OpenFilePicker() =>
-        await JS.TryInvokeVoidAsync("unchainedStudio.clickElement", _inputId);
+    private Task OpenFilePicker() =>
+        JS.TryInvokeVoidAsync("unchainedStudio.clickElement", _inputId);
 
     private async Task OnFileSelected(InputFileChangeEventArgs e)
     {

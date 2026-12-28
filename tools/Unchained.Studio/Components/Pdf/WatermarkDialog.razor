@@ -1,3 +1,4 @@
+@using System.Globalization
 @using Unchained.Pdf.Models
 <MudDialog Style="min-width:460px; max-width:560px;">
     <TitleContent>
@@ -27,7 +28,7 @@
             </div>
 
             <div>
-                <MudText Typo="Typo.caption" Style="opacity:.7;">Gray level: @_gray.ToString("F2") (0 = black, 1 = white)</MudText>
+                <MudText Typo="Typo.caption" Style="opacity:.7;">Gray level: @_gray.ToString("F2", CultureInfo.InvariantCulture) (0 = black, 1 = white)</MudText>
                 <MudSlider @bind-Value="_gray" Min="0f" Max="1f" Step="0.05f" Color="Color.Primary"/>
             </div>
 

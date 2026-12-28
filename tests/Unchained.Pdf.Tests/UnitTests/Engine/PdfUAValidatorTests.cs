@@ -28,8 +28,11 @@ public sealed class PdfUAValidatorTests
 
     private static PdfUAValidationResult Validate(params string[] bodiesAfterPage)
     {
-        var bodies = new List<string> { Catalog, Pages, PlainPage };
-        bodies.AddRange(bodiesAfterPage);
+        List<string> bodies =
+        [
+            Catalog, Pages, PlainPage,
+            .. bodiesAfterPage
+        ];
         return PdfUAValidator.Validate(RawPdfBuilder.Build(bodies));
     }
 

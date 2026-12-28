@@ -69,8 +69,11 @@ internal sealed class FormulaEvaluator(Worksheet sheet, HashSet<string>? evaluat
 
         var sheet1 = sheetName ?? sheet;
         var cellRange = new CellRange(start, end);
-        var values = new List<FormulaValue>(cellRange.CellCount);
-        values.AddRange(cellRange.Cells().Select(cell => ReadCell(sheet1, cell)));
+        List<FormulaValue> values =
+        [
+            with(cellRange.CellCount),
+            .. cellRange.Cells().Select(cell => ReadCell(sheet1, cell))
+        ];
         return FormulaValue.FromGrid(values, cellRange.RowCount, cellRange.ColumnCount);
     }
 

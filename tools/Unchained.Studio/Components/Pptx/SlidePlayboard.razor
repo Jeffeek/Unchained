@@ -86,7 +86,7 @@
                                  @ondblclick="() => OnShapeDoubleClick(sel)">
                                 @foreach (var handle in _handles)
                                 {
-                                    <div class="@($"playboard-handle playboard-handle--{handle.Kind.ToString().ToLower()}")"
+                                    <div class="@($"playboard-handle playboard-handle--{handle.Kind.ToString().ToLowerInvariant()}")"
                                          style="@HandleStyle(handle, sel)"
                                          @onpointerdown="e => OnHandlePointerDown(handle, e)"
                                          @onpointerdown:stopPropagation="true">
@@ -435,11 +435,11 @@
 
         // Only a real drag/resize commits: regenerate the backdrop and propagate dirty
         // (→ RefreshAsync → downloadable bytes). A plain click just keeps the selection.
-        if (committed)
-        {
-            RenderSlideSync();
-            State.InvokeDirty();
-        }
+        if (!committed)
+            return;
+
+        RenderSlideSync();
+        State.InvokeDirty();
     }
 
     // Adjusts position/size for the active handle, keeping each axis at a sensible minimum and

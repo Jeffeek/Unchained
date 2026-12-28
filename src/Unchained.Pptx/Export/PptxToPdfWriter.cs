@@ -39,8 +39,11 @@ internal static class PptxToPdfWriter
 
     private static List<Slide> CollectSlides(SlideCollection slides, PdfSaveOptions options)
     {
-        var result = new List<Slide>(slides.Count);
-        result.AddRange(slides.Where(slide => !slide.IsHidden || options.IncludeHiddenSlides));
+        List<Slide> result =
+        [
+            with(slides.Count),
+            .. slides.Where(slide => !slide.IsHidden || options.IncludeHiddenSlides)
+        ];
 
         return result;
     }

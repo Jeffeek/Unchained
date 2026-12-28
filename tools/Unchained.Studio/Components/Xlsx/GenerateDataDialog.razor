@@ -138,7 +138,7 @@
     {
         if (double.TryParse(_start, CultureInfo.InvariantCulture, out var v))
             return v;
-        if (DateTime.TryParse(_start, out var dt))
+        if (DateTime.TryParse(_start, CultureInfo.InvariantCulture, out var dt))
             return dt.ToOADate();
 
         return 1;

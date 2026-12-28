@@ -37,7 +37,7 @@ public sealed class ZipBuilderTests
         );
 
         using var archive = new ZipArchive(new MemoryStream(bytes));
-        var names = archive.Entries.OrderBy(static e => e.Name).Select(static e => e.Name).ToList();
+        var names = archive.Entries.OrderBy(static e => e.Name, StringComparer.OrdinalIgnoreCase).Select(static e => e.Name).ToList();
         names.ShouldBe(["a.txt", "b.txt", "c.txt"]);
     }
 

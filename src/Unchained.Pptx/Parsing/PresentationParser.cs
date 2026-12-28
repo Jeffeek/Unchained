@@ -557,8 +557,11 @@ internal sealed class PresentationParser
 
     private static IEnumerable<MasterSlide> ToList(MasterSlideCollection collection)
     {
-        var list = new List<MasterSlide>(collection.Count);
-        list.AddRange(collection);
+        List<MasterSlide> list =
+        [
+            with(collection.Count),
+            .. collection
+        ];
 
         return list;
     }

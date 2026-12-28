@@ -184,7 +184,15 @@ public sealed class CommentsTests : PptxTestBase
     {
         var doc = PptxFixtures.WithSlides(1);
         var author = doc.CommentAuthors.Add("Alice");
-        var createdAt = new DateTimeOffset(2024, 1, 2, 3, 4, 5, TimeSpan.FromHours(5));
+        var createdAt = new DateTimeOffset(
+            2024,
+            1,
+            2,
+            3,
+            4,
+            5,
+            TimeSpan.FromHours(5)
+        );
         doc.Slides[0].AddComment("Note", new SlidePosition(Emu.Zero, Emu.Zero), author, createdAt);
 
         using var ms = new MemoryStream();

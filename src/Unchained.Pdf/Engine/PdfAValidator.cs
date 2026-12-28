@@ -17,18 +17,20 @@ internal static class PdfAValidator
 {
     // ── §6.5 Annotations ─────────────────────────────────────────────────────
 
-    private static readonly HashSet<string> ProhibitedAnnotationTypes = new(StringComparer.Ordinal)
-    {
+    private static readonly HashSet<string> ProhibitedAnnotationTypes =
+    [
+        with(StringComparer.Ordinal),
         "Sound", "Movie", "Screen", "FileAttachment", "3D"
-    };
+    ];
 
     // ── §6.6 Actions ──────────────────────────────────────────────────────────
 
-    private static readonly HashSet<string> ProhibitedActionTypes = new(StringComparer.Ordinal)
-    {
+    private static readonly HashSet<string> ProhibitedActionTypes =
+    [
+        with(StringComparer.Ordinal),
         "Launch", "Sound", "Movie", "ResetForm", "ImportData",
         "JavaScript", "SetOCGState", "Trans", "GoTo3DView"
-    };
+    ];
     // ── Entry point ───────────────────────────────────────────────────────────
 
     internal static PdfAValidationResult Validate(byte[] pdfBytes, PdfAProfile profile)
@@ -90,7 +92,7 @@ internal static class PdfAValidator
             Profile = profile,
             Violations = v
                 .OrderBy(static x => x.Severity)
-                .ThenBy(static x => x.RuleId)
+                .ThenBy(static x => x.RuleId, StringComparer.OrdinalIgnoreCase)
                 .ToList()
         };
     }

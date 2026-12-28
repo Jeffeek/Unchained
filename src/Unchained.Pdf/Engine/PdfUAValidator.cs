@@ -22,8 +22,9 @@ namespace Unchained.Pdf.Engine;
 internal static class PdfUAValidator
 {
     // Standard PDF structure type names from ISO 32000-1 Table 333.
-    private static readonly HashSet<string> StandardStructureTypes = new(StringComparer.Ordinal)
-    {
+    private static readonly HashSet<string> StandardStructureTypes =
+    [
+        with(StringComparer.Ordinal),
         "Document", "Part", "Art", "Sect", "Div", "BlockQuote", "Caption",
         "TOC", "TOCI", "Index", "NonStruct", "Private",
         "H", "H1", "H2", "H3", "H4", "H5", "H6",
@@ -32,7 +33,7 @@ internal static class PdfUAValidator
         "Span", "Quote", "Note", "Reference", "BibEntry", "Code", "Link", "Annot",
         "Ruby", "Warichu",
         "Figure", "Formula", "Form"
-    };
+    ];
     // ── Entry point ───────────────────────────────────────────────────────────
 
     internal static PdfUAValidationResult Validate(byte[] pdfBytes)
@@ -100,7 +101,7 @@ internal static class PdfUAValidator
         {
             Violations = v
                 .OrderBy(static x => x.Severity)
-                .ThenBy(static x => x.RuleId)
+                .ThenBy(static x => x.RuleId, StringComparer.OrdinalIgnoreCase)
                 .ToList()
         };
     }

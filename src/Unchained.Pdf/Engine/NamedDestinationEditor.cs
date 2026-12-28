@@ -79,7 +79,7 @@ public sealed class NamedDestinationEditor : INamedDestinationEditor
                 if (namesEntries.Count > 0)
                     catEntries[PdfName.Names.Value] = new PdfDictionary(namesEntries);
                 else
-                    _ =catEntries.Remove(PdfName.Names.Value);
+                    _ = catEntries.Remove(PdfName.Names.Value);
             }
         );
 

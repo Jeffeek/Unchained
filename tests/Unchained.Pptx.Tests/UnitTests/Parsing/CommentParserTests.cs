@@ -75,6 +75,7 @@ public sealed class CommentParserTests
 
         var createdAt = slide.GetComments().ShouldHaveSingleItem().CreatedAt;
         createdAt.Offset.ShouldBe(TimeSpan.Zero);
+        // ReSharper disable once BadListLineBreaks
         createdAt.DateTime.ShouldBe(new DateTime(2024, 1, 2, 3, 4, 5));
     }
 

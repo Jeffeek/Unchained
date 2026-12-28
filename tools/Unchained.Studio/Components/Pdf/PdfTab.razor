@@ -491,11 +491,15 @@
             using var _ = _busyScope.Begin("Merging…");
 
             // Combine the current document's bytes with the uploaded ones, in order.
-            var streams = new List<Stream> { new MemoryStream(Session.Pdf.CurrentBytes) };
-            streams.AddRange(extraDocs.Select(static Stream (b) => new MemoryStream(b)));
+            List<Stream> streams =
+            [
+                new MemoryStream(Session.Pdf.CurrentBytes),
+                .. extraDocs.Select(static Stream (b) => new MemoryStream(b))
+            ];
 
             var merged = await new DocumentMerger().MergeAsync(streams, MergeOptions.Default);
-            foreach (var s in streams) await s.DisposeAsync();
+            foreach (var s in streams)
+              await s.DisposeAsync();
 
             using var ms = new MemoryStream();
             await Session.Pdf!.Processor.SaveAsync(merged, ms);

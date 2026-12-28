@@ -1,4 +1,5 @@
 @using System.Collections
+@using System.Globalization
 @using System.Text
 @using Unchained.Pdf.Abstractions
 @using Unchained.Pdf.Engine
@@ -282,8 +283,8 @@
 
     // ── File management ────────────────────────────────────────────────────────
 
-    private async Task TriggerFilePicker() =>
-        await JS.TryInvokeVoidAsync("unchainedStudio.clickElement", "batch-file-input");
+    private Task TriggerFilePicker() =>
+        JS.TryInvokeVoidAsync("unchainedStudio.clickElement", "batch-file-input");
 
     private void ClearFiles() => _files.Clear();
 
@@ -569,7 +570,7 @@
         sb.AppendLine($"| Size | {FormatBytes(f.SizeBytes)} |");
         sb.AppendLine($"| Pages (PDF) | {f.TotalPages} |");
         sb.AppendLine($"| Resolution | {dpi} DPI |");
-        sb.AppendLine($"| Rendered at | {utc:yyyy-MM-dd HH:mm:ss} UTC |");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"| Rendered at | {utc:yyyy-MM-dd HH:mm:ss} UTC |");
         sb.AppendLine("| Unchained.Pdf | v0.1.0 |");
         sb.AppendLine("| Pdfium | 3.11.174 |");
 
@@ -614,7 +615,7 @@
         sb.AppendLine();
         sb.AppendLine("| Property | Value |");
         sb.AppendLine("|---|---|");
-        sb.AppendLine($"| Generated | {utc:yyyy-MM-dd HH:mm:ss} UTC |");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"| Generated | {utc:yyyy-MM-dd HH:mm:ss} UTC |");
         sb.AppendLine($"| Files | {files.Count} |");
         sb.AppendLine($"| Resolution | {dpi} DPI |");
         sb.AppendLine("| Unchained.Pdf | v0.1.0 |");
