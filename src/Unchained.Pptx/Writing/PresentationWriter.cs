@@ -307,19 +307,39 @@ internal sealed class PresentationWriter
 
             // Pre-assign all relationship IDs before generating the slide XML,
             // so that shape writers can embed the correct rId values.
-            var rId = 2; // rId1 is reserved for the layout relationship
+            // Charts and SmartArt keep the IDs they were loaded with, because their preserved XML refers to them.
+            // rId1 is reserved for the layout relationship.
+            var usedIds = new HashSet<string>(
+                [
+                    "rId1",
+                    .. slide.Shapes.OfType<ChartShape>().Select(static c => c.RelationshipId),
+                    .. slide.Shapes.OfType<SmartArtShape>()
+                        .SelectMany(static s => new[]
+                            {
+                                s.DataRelationshipId, s.LayoutRelationshipId, s.QuickStyleRelationshipId, s.ColorsRelationshipId, s.DrawingRelationshipId
+                            }
+                        )
+                ],
+                StringComparer.Ordinal
+            );
+            var rId = 2;
 
-            foreach (var shape in slide.Shapes.OfType<PictureShape>()
-                         .Where(static p => p.Image is { PartUri.Length: > 0 })
-                         .Where(static shape => string.IsNullOrEmpty(shape.Image!.RelationshipId)))
-                shape.Image!.RelationshipId = $"rId{rId++}";
+            // An image can be on several slides, so its ID is only valid for the slide that is written now.
+            var images = slide.Shapes.OfType<PictureShape>()
+                .Select(static p => p.Image)
+                .OfType<EmbeddedImage>()
+                .Where(static image => image.PartUri.Length > 0)
+                .Distinct()
+                .ToList();
+            foreach (var image in images)
+                image.RelationshipId = NextId();
 
             foreach (var chartShape in slide.Shapes.OfType<ChartShape>())
             {
                 if (string.IsNullOrEmpty(chartShape.PartUri))
                     chartShape.PartUri = $"/ppt/charts/chart{chartPartIndex++}.xml";
                 if (string.IsNullOrEmpty(chartShape.RelationshipId))
-                    chartShape.RelationshipId = $"rId{rId++}";
+                    chartShape.RelationshipId = NextId();
             }
 
             // Cloned SmartArt shapes arrive with their relationship identity cleared (see
@@ -327,21 +347,20 @@ internal sealed class PresentationWriter
             // relationship IDs and part URIs here, and the graphic frame's <dgm:relIds> are patched.
             foreach (var smartArt in slide.Shapes.OfType<SmartArtShape>()
                          .Where(static s => string.IsNullOrEmpty(s.DataRelationshipId) && s.DataPartData is not null))
-                AssignClonedSmartArtIdentity(smartArt, ref rId, ref clonedDiagramIndex);
+                AssignClonedSmartArtIdentity(smartArt, NextId, ref clonedDiagramIndex);
 
             // Assign relationship IDs for shape click-hyperlinks (recursing through groups).
             foreach (var shape in ShapeTextWalker.EnumerateAllShapes(slide.Shapes)
                          .Where(static shape =>
                              shape.ClickAction is { } action &&
-                             NeedsRelationship(action) &&
-                             string.IsNullOrEmpty(action.RelationshipId)
+                             NeedsRelationship(action)
                          ))
-                shape.ClickAction!.RelationshipId = $"rId{rId++}";
+                shape.ClickAction!.RelationshipId = NextId();
 
             // Assign relationship IDs for run-level hyperlinks across all text frames.
             foreach (var link in ShapeTextWalker.EnumerateRunHyperlinks(slide.Shapes)
-                         .Where(static link => RunLinkNeedsRelationship(link) && string.IsNullOrEmpty(link.RelationshipId)))
-                link.RelationshipId = $"rId{rId++}";
+                         .Where(RunLinkNeedsRelationship))
+                link.RelationshipId = NextId();
 
             // Write slide XML (all relationship IDs now set)
             contentTypes.Register(slideUri, PmlNames.ContentTypeSlide);
@@ -360,14 +379,13 @@ internal sealed class PresentationWriter
                 OpcPackage.GetRelativeUri(slideUri, slide.Layout.PartUri)
             );
 
-            foreach (var shape in slide.Shapes.OfType<PictureShape>()
-                         .Where(static p => p.Image is { PartUri.Length: > 0 }))
+            foreach (var image in images)
             {
                 package.AddRelationship(
                     slideUri,
-                    shape.Image!.RelationshipId,
+                    image.RelationshipId,
                     PmlNames.RelTypeImage,
-                    OpcPackage.GetRelativeUri(slideUri, shape.Image.PartUri)
+                    OpcPackage.GetRelativeUri(slideUri, image.PartUri)
                 );
             }
 
@@ -427,7 +445,7 @@ internal sealed class PresentationWriter
                     contentTypes.Register(notesUri, PmlNames.ContentTypeNotesSlide);
                     package.AddRelationship(
                         slideUri,
-                        $"rId{rId++}",
+                        NextId(),
                         PmlNames.RelTypeNotesSlide,
                         OpcPackage.GetRelativeUri(slideUri, notesUri)
                     );
@@ -449,11 +467,21 @@ internal sealed class PresentationWriter
                 contentTypes.Register(commentsUri, PmlNames.ContentTypeComments);
                 package.AddRelationship(
                     slideUri,
-                    // ReSharper disable once RedundantAssignment
-                    $"rId{rId++}",
+                    NextId(),
                     PmlNames.RelTypeComments,
                     OpcPackage.GetRelativeUri(slideUri, commentsUri)
                 );
+            }
+
+            continue;
+
+            string NextId()
+            {
+                string id;
+                do
+                    id = $"rId{rId++}";
+                while (!usedIds.Add(id));
+                return id;
             }
         }
     }
@@ -668,37 +696,37 @@ internal sealed class PresentationWriter
     ///     diagram parts (only those actually present), then patches the graphic frame's
     ///     <c>&lt;dgm:relIds&gt;</c> and drawing-extension references so they resolve on save.
     /// </summary>
-    private static void AssignClonedSmartArtIdentity(SmartArtShape shape, ref int rId, ref int diagramIndex)
+    private static void AssignClonedSmartArtIdentity(SmartArtShape shape, Func<string> nextId, ref int diagramIndex)
     {
         var index = diagramIndex++;
 
         if (shape.DataPartData is not null)
         {
-            shape.DataRelationshipId = $"rId{rId++}";
+            shape.DataRelationshipId = nextId();
             shape.DataPartUri = $"/ppt/diagrams/importedData{index}.xml";
         }
 
         if (shape.LayoutPartData is not null)
         {
-            shape.LayoutRelationshipId = $"rId{rId++}";
+            shape.LayoutRelationshipId = nextId();
             shape.LayoutPartUri = $"/ppt/diagrams/importedLayout{index}.xml";
         }
 
         if (shape.QuickStylePartData is not null)
         {
-            shape.QuickStyleRelationshipId = $"rId{rId++}";
+            shape.QuickStyleRelationshipId = nextId();
             shape.QuickStylePartUri = $"/ppt/diagrams/importedQuickStyle{index}.xml";
         }
 
         if (shape.ColorsPartData is not null)
         {
-            shape.ColorsRelationshipId = $"rId{rId++}";
+            shape.ColorsRelationshipId = nextId();
             shape.ColorsPartUri = $"/ppt/diagrams/importedColors{index}.xml";
         }
 
         if (shape.DrawingPartData is not null)
         {
-            shape.DrawingRelationshipId = $"rId{rId++}";
+            shape.DrawingRelationshipId = nextId();
             shape.DrawingPartUri = $"/ppt/diagrams/importedDrawing{index}.xml";
         }
 

@@ -1,3 +1,4 @@
+using Unchained.Pdf.Core;
 using Shouldly;
 using System.Text;
 using Unchained.Pdf.Engine;
@@ -387,6 +388,25 @@ public sealed class DocumentPropertiesTests : PdfTestBase
     {
         var processor = new DocumentProcessor(ignoreCorruptedObjects: true);
         await using var doc = await processor.LoadAsync(new MemoryStream(PdfFixtures.SinglePage()), TestContext.Current.CancellationToken);
+        doc.PageCount.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task SetOpenAction_UnrelatedObjectIsCorrupt_ThrowsAndLeavesTheDocumentAsItWas()
+    {
+        var bodies = new[]
+        {
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>",
+            "<< /Broken >>" // a key without a value
+        };
+        var ct = TestContext.Current.CancellationToken;
+        await using var doc = await LoadAsync(RawPdfBuilder.Build(bodies), ct);
+
+        await Should.ThrowAsync<PdfException>(() => Processor.SetOpenActionAsync(doc, 1, ct));
+
+        ((PdfDocumentAdapter)doc).Core.Catalog[PdfName.OpenAction].ShouldBeNull();
         doc.PageCount.ShouldBe(1);
     }
 }

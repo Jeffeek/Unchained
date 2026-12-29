@@ -144,7 +144,7 @@ internal static class PptxToHtmlWriter
             {
                 FillType.None when shape.StyleFillColor.HasValue => style.Append($"background:{ToCssColor(shape.StyleFillColor.Value.Resolve(colorScheme))};"),
                 FillType.None => style.Append("background:transparent;"),
-                _ => throw new ArgumentOutOfRangeException()
+                _ => style.Append("background:#f0f0f0;") // the same stand-in as the SVG export
             };
 
         // Border

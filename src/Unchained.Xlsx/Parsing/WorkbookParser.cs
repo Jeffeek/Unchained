@@ -42,6 +42,8 @@ internal static class WorkbookParser
         ReadSheets(document, root, workbookPart);
         ReadDefinedNames(document, root);
         ReadWorkbookProtection(document, root);
+        foreach (var cache in root.Descendants(SmlNames.X + "pivotCache"))
+            document.ObservePivotCacheId(cache.GetAttrInt("cacheId", 0));
         ReadProperties(document, package);
 
         return document;

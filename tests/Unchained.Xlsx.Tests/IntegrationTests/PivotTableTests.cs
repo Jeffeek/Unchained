@@ -1,3 +1,6 @@
+using Unchained.Xlsx.Core.Xml;
+using Unchained.Ooxml.Xml;
+using Unchained.Ooxml.Opc;
 using Shouldly;
 using System.IO.Compression;
 using Unchained.Xlsx.Engine;
@@ -118,5 +121,95 @@ public class PivotTableTests
         var dataField = pivot.AddDataField("Amount", PivotDataFunction.Average);
         dataField.Name.ShouldBe("Average of Amount");
         dataField.Function.ShouldBe(PivotDataFunction.Average);
+    }
+
+    // The cache definitions that workbook.xml registers, resolved through its relationships, by cacheId.
+    private static Dictionary<string, string> RegisteredCaches(byte[] xlsx)
+    {
+        var package = OpcPackage.Open(xlsx);
+        var workbook = package.GetPart("/xl/workbook.xml");
+        return OoXmlHelper.ParseXml(workbook.Data)
+            .Descendants(SmlNames.X + "pivotCache")
+            .ToDictionary(
+                static e => (string)e.Attribute("cacheId")!,
+                e => package.GetPart(workbook.ResolveUri(workbook.FindRelationshipById((string)e.Attribute(SmlNames.R + "id")!)!.TargetUri)).Uri
+            );
+    }
+
+    private static async Task<SpreadsheetDocument> LoadAsync(byte[] bytes)
+    {
+        using var processor = new SpreadsheetProcessor();
+        return await processor.LoadAsync(bytes, cancellationToken: TestContext.Current.CancellationToken);
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public async Task LoadAndSave_KeepsTheCacheRegistered(bool readPivots)
+    {
+        using var document = WithSourceData();
+        document.Sheets[0].AddPivotTable(CellRange.FromA1("A1:C5"), CellReference.FromA1("E1"), "P");
+        var saved = await XlsxFixtures.SaveBytesAsync(document);
+        var before = RegisteredCaches(saved);
+        before.ShouldHaveSingleItem().Value.ShouldBe("/xl/pivotCache/pivotCacheDefinition1.xml");
+
+        using var reloaded = await LoadAsync(saved);
+        if (readPivots)
+            reloaded.Sheets[0].PivotTables.Count.ShouldBe(1);
+
+        RegisteredCaches(await XlsxFixtures.SaveBytesAsync(reloaded)).ShouldBe(before);
+        RegisteredCaches(await XlsxFixtures.SaveBytesAsync(reloaded)).ShouldBe(before, "a second save must not add entries");
+    }
+
+    [Fact]
+    public async Task AddPivotTable_ToLoadedWorkbook_KeepsTheExistingPivot()
+    {
+        using var document = WithSourceData();
+        document.Sheets.Add("Other");
+        document.Sheets[0].AddPivotTable(CellRange.FromA1("A1:C5"), CellReference.FromA1("E1"), "First");
+
+        using var reloaded = await LoadAsync(await XlsxFixtures.SaveBytesAsync(document));
+        _ = reloaded.Sheets[1].PivotTables.Add(CellRange.FromA1("A1:B5"), CellReference.FromA1("A1"), "Second", reloaded.Sheets[0]);
+        var saved = await XlsxFixtures.SaveBytesAsync(reloaded);
+
+        RegisteredCaches(saved).Values.ShouldBe(["/xl/pivotCache/pivotCacheDefinition1.xml", "/xl/pivotCache/pivotCacheDefinition2.xml"], true);
+        using var result = await LoadAsync(saved);
+        var first = result.Sheets[0].PivotTables.ShouldHaveSingleItem();
+        var second = result.Sheets[1].PivotTables.ShouldHaveSingleItem();
+        (first.Name, first.Fields.Count).ShouldBe(("First", 3));
+        (second.Name, second.Fields.Count).ShouldBe(("Second", 2));
+        first.CacheId.ShouldNotBe(second.CacheId);
+    }
+
+    [Fact]
+    public async Task LoadAndSave_KeepsUnmodelledWorkbookRelationships()
+    {
+        const string type = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme";
+        using var document = WithSourceData();
+        var package = OpcPackage.Open(await XlsxFixtures.SaveBytesAsync(document));
+        _ = package.AddOrReplacePart("/xl/theme/theme1.xml", "application/vnd.openxmlformats-officedocument.theme+xml", [.. "<theme/>"u8]);
+        package.AddRelationship("/xl/workbook.xml", "rId77", type, "theme/theme1.xml");
+
+        using var reloaded = await LoadAsync(package.Save());
+        var saved = OpcPackage.Open(await XlsxFixtures.SaveBytesAsync(reloaded)).GetPart("/xl/workbook.xml");
+
+        saved.FindRelationship(type).ShouldNotBeNull().TargetUri.ShouldBe("theme/theme1.xml");
+        saved.Relationships.Select(static r => r.Id).ShouldBeUnique();
+    }
+
+    [Fact]
+    public async Task LoadAndSave_DropsTheCalculationChain()
+    {
+        using var document = WithSourceData();
+        var package = OpcPackage.Open(await XlsxFixtures.SaveBytesAsync(document));
+        _ = package.AddOrReplacePart("/xl/calcChain.xml", "application/vnd.openxmlformats-officedocument.spreadsheetml.calcChain+xml", [.. "<calcChain/>"u8]);
+        package.AddRelationship("/xl/workbook.xml", "rId78", SmlNames.RelTypeCalcChain, "calcChain.xml");
+
+        using var reloaded = await LoadAsync(package.Save());
+        reloaded.Sheets.Add("New");
+        var saved = OpcPackage.Open(await XlsxFixtures.SaveBytesAsync(reloaded));
+
+        saved.TryGetPart("/xl/calcChain.xml").ShouldBeNull();
+        var ids = saved.GetPart("/xl/workbook.xml").Relationships;
+        ids.ShouldNotContain(static r => r.RelationshipType == SmlNames.RelTypeCalcChain);
+        ids.Select(static r => r.Id).ShouldBeUnique();
     }
 }

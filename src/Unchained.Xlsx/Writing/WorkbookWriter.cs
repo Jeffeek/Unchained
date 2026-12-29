@@ -41,8 +41,8 @@ internal static partial class WorkbookWriter
         WritePivotParts(package, document);
         RemoveOrphanedWorksheetParts(package, document);
         WriteSharedStrings(package, document);
-        WriteWorkbookPart(package, document, options);
         WriteWorkbookRelationships(package, document);
+        WriteWorkbookPart(package, document, options);
         WriteProperties(package, document);
         WriteStylesPart(package, document);
 
@@ -61,7 +61,9 @@ internal static partial class WorkbookWriter
         var nextSheet = 1;
         var nextRel = 1;
         var usedRelIds = new HashSet<string>(
-            document.Sheets.Where(static s => !string.IsNullOrEmpty(s.RelationshipId)).Select(static s => s.RelationshipId),
+            document.Sheets.Where(static s => !string.IsNullOrEmpty(s.RelationshipId))
+                .Select(static s => s.RelationshipId)
+                .Concat(package.GetRelationships(WorkbookUri).Select(static r => r.Id)),
             StringComparer.Ordinal
         );
 
@@ -196,10 +198,8 @@ internal static partial class WorkbookWriter
 
     private static void WriteWorkbookPart(OpcPackage package, ISpreadsheetDocument document, XlsxSaveOptions options)
     {
-        var existing = package.TryGetPart(WorkbookUri);
-        var root = existing != null
-            ? new XElement(OoXmlHelper.ParseXml(existing.Data).Root!)
-            : CreateWorkbookRoot();
+        var workbookPart = package.GetPart(WorkbookUri);
+        var root = new XElement(OoXmlHelper.ParseXml(workbookPart.Data).Root!);
 
         WriteDateSystem(root, document);
         WriteSheetList(root, document);
@@ -207,12 +207,15 @@ internal static partial class WorkbookWriter
         WriteWorkbookProtection(root, document);
         WriteCalcPr(root, options);
 
-        // <pivotCaches> registers each pivot cache + adds workbook → cacheDefinition relationships
-        // (preserved by WriteWorkbookRelationships, which runs next). Per CT_Workbook, pivotCaches
+        // <pivotCaches> registers each pivot cache + adds workbook → cacheDefinition relationships, whose
+        // IDs must not repeat those of WriteWorkbookRelationships, which ran before. Per CT_Workbook, pivotCaches
         // comes AFTER calcPr (…definedNames → calcPr → oleSize → customWorkbookViews → pivotCaches…).
-        root.Child(SmlNames.X + "pivotCaches")?.Remove();
-        var pivotCaches = PivotCaches(package, document);
-        if (pivotCaches != null)
+        var existingCaches = root.Child(SmlNames.X + "pivotCaches");
+        var pivotCaches = existingCaches ?? new XElement(SmlNames.X + "pivotCaches");
+        UpdatePivotCaches(pivotCaches, package, document);
+        if (!pivotCaches.HasElements)
+            existingCaches?.Remove();
+        else if (existingCaches == null)
         {
             var afterAnchor = root.Child(SmlNames.CalcPr)
                               ?? root.Child(SmlNames.DefinedNames)
@@ -223,8 +226,8 @@ internal static partial class WorkbookWriter
                 root.Add(pivotCaches);
         }
 
-        var bytes = root.ToPartBytes();
-        _ = package.AddOrReplacePart(WorkbookUri, SmlNames.ContentTypeWorkbook, bytes);
+        // Replacing the part would drop its relationships.
+        workbookPart.Data = root.ToPartBytes();
     }
 
     private static XElement CreateWorkbookRoot() =>
@@ -364,11 +367,18 @@ internal static partial class WorkbookWriter
     {
         var workbookPart = package.GetPart(WorkbookUri);
 
-        // Preserve every relationship that is not a worksheet relationship (styles, sharedStrings,
-        // theme, pivotCache, …); worksheet rels are rebuilt from the live sheet list.
+        // Preserve every relationship that is not written here (theme, pivotCache, externalLink, …);
+        // worksheet rels are rebuilt from the live sheet list. A calculation chain that names a cell
+        // without a formula makes the file corrupt; spreadsheet applications rebuild a missing one.
+        var sheetRelIds = document.Sheets.Select(static s => s.RelationshipId).ToHashSet(StringComparer.Ordinal);
         var preserved = workbookPart.Relationships
-            .Where(static r => !r.RelationshipType.Equals(SmlNames.RelTypeWorksheet, StringComparison.Ordinal))
+            .Where(r => !sheetRelIds.Contains(r.Id))
+            .Where(static r => r.RelationshipType
+                is not (SmlNames.RelTypeWorksheet or SmlNames.RelTypeStyles or SmlNames.RelTypeSharedStrings or SmlNames.RelTypeCalcChain)
+            )
             .ToList();
+        if (workbookPart.FindRelationship(SmlNames.RelTypeCalcChain) is { } calcChain)
+            package.RemovePart(workbookPart.ResolveUri(calcChain.TargetUri));
 
         package.ClearRelationships(WorkbookUri);
 

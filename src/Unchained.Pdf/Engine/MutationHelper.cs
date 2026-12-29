@@ -191,4 +191,26 @@ internal static class MutationHelper
         foreach (var childDict in kids.Elements.Select(core.ResolveDict).Where(static x => x != null))
             CollectTree(childDict!, core, result, leafKey, extract, seen);
     }
+
+    /// <summary>The entries of a whole name tree, without those called <paramref name="name" />.</summary>
+    internal static List<(PdfObject Key, PdfObject Value)> NameTreeEntriesWithout(PdfDictionary? tree, PdfDocumentCore core, string name)
+    {
+        var entries = new List<(PdfObject Key, PdfObject Value)>();
+        if (tree is not null)
+            CollectTree(tree, core, entries, PdfName.Names.Value, static (_, leaf, i, _) => (leaf[i], leaf[i + 1]));
+
+        _ = entries.RemoveAll(e => e.Key.ReadText() == name);
+        return entries;
+    }
+
+    /// <summary>A name tree of one node; its names must be sorted (ISO 32000-1 §7.9.6).</summary>
+    internal static PdfDictionary BuildNameTree(IEnumerable<(PdfObject Key, PdfObject Value)> entries) =>
+        new(
+            new Dictionary<string, PdfObject>
+            {
+                [PdfName.Names.Value] = new PdfArray(
+                    [.. entries.OrderBy(static e => e.Key.ReadText(), StringComparer.Ordinal).SelectMany(static e => new[] { e.Key, e.Value })]
+                )
+            }
+        );
 }

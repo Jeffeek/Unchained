@@ -3,11 +3,14 @@ using System.Buffers.Binary;
 namespace Unchained.Drawing.Decoders;
 
 /// <summary>
-///     Minimal GIF decoder supporting single-frame, non-interlaced images
-///     with a global colour table. Transparency is mapped to black.
+///     Minimal GIF89a decoder that returns the first frame. Transparent pixels keep their palette colour,
+///     and the screen area outside the frame is black.
 /// </summary>
 internal static class GifDecoder
 {
+    private static readonly (int FirstRow, int Step)[] SequentialPass = [(0, 1)];
+    private static readonly (int FirstRow, int Step)[] InterlacedPasses = [(0, 8), (4, 8), (2, 4), (1, 2)];
+
     internal static bool IsGif(ReadOnlySpan<byte> bytes) =>
         bytes.Length >= 6
         && bytes[0] == 'G' && bytes[1] == 'I' && bytes[2] == 'F' && bytes[3] == '8'
@@ -69,6 +72,10 @@ internal static class GifDecoder
         if (pos + 10 > bytes.Length)
             return null;
 
+        var left = BinaryPrimitives.ReadUInt16LittleEndian(bytes[pos..]);
+        var top = BinaryPrimitives.ReadUInt16LittleEndian(bytes[(pos + 2)..]);
+        var frameWidth = BinaryPrimitives.ReadUInt16LittleEndian(bytes[(pos + 4)..]);
+        var frameHeight = BinaryPrimitives.ReadUInt16LittleEndian(bytes[(pos + 6)..]);
         pos += 8;
         var imgFlags = bytes[pos++];
         var hasLct = (imgFlags & 0x80) != 0;
@@ -79,31 +86,27 @@ internal static class GifDecoder
             return null;
 
         pos += lctSize * 3;
-        pos++;
-        var data = ReadSubBlocks(bytes, ref pos);
-
-        // GIF LZW: code size starts at min_code_size + 1 but floored at 9.
-        // The LzwDecoder defaults to earlyChange=1 which shifts threshold,
-        // but GIF requires the GIF-specific variant. Decode inline.
-        var pixels = DecodeGifLzw(data, width, height);
-        if (pixels.Length != width * height)
+        if (pos >= bytes.Length)
             return null;
 
+        int minCodeSize = bytes[pos++];
+        if (minCodeSize is < 1 or > 8 || (long)frameWidth * frameHeight > Array.MaxLength)
+            return null;
+
+        var pixels = DecodeLzw(ReadSubBlocks(bytes, ref pos), minCodeSize, frameWidth * frameHeight);
         var rgb = new byte[width * height * 3];
-        for (var i = 0; i < pixels.Length; i++)
+        var source = 0;
+        foreach (var (firstRow, step) in (imgFlags & 0x40) != 0 ? InterlacedPasses : SequentialPass)
         {
-            var c = pixels[i];
-            if (c < pal.Length / 3)
+            for (var row = firstRow; row < frameHeight; row += step)
             {
-                rgb[i * 3] = pal[c * 3];
-                rgb[(i * 3) + 1] = pal[(c * 3) + 1];
-                rgb[(i * 3) + 2] = pal[(c * 3) + 2];
-            }
-            else
-            {
-                rgb[i * 3] = 0;
-                rgb[(i * 3) + 1] = 0;
-                rgb[(i * 3) + 2] = 0;
+                for (var column = 0; column < frameWidth && source < pixels.Length; column++)
+                {
+                    var color = pixels[source++] * 3;
+                    var (x, y) = (left + column, top + row);
+                    if (x < width && y < height && color < pal.Length)
+                        pal.AsSpan(color, 3).CopyTo(rgb.AsSpan(((y * width) + x) * 3));
+                }
             }
         }
 
@@ -151,87 +154,77 @@ internal static class GifDecoder
         return pos;
     }
 
-    // GIF LZW decoder — GIF uses a minimum code size of 9 bits.
-    private static byte[] DecodeGifLzw(ReadOnlySpan<byte> data, int width, int height)
+    // GIF LZW: codes start one bit wider than the minimum code size and grow when the table fills them (GIF89a Appendix F).
+    // Returns the pixels up to the first damaged or missing code.
+    private static ReadOnlySpan<byte> DecodeLzw(ReadOnlySpan<byte> data, int minCodeSize, int pixelCount)
     {
-        const int clearCode = 256;
-        const int eoiCode = 257;
-        const int minCodeSize = 9;
+        const int maxTableSize = 4096;
+        var clearCode = 1 << minCodeSize;
+        var endCode = clearCode + 1;
 
-        var prefix = new int[4096];
-        var suffix = new byte[4096];
-        for (var i = 0; i < 256; i++)
-        {
-            prefix[i] = -1;
+        var prefix = new int[maxTableSize];
+        var suffix = new byte[maxTableSize];
+        for (var i = 0; i < clearCode; i++)
             suffix[i] = (byte)i;
-        }
 
-        var output = new byte[width * height];
+        var stack = new byte[maxTableSize];
+        var output = new byte[pixelCount];
         var outPos = 0;
         var bitPos = 0;
-        var codeWidth = minCodeSize;
-        var nextCode = clearCode + 1;
+        var codeWidth = minCodeSize + 1;
+        var nextCode = endCode + 1;
         var lastCode = -1;
+        byte firstByte = 0;
 
-        while (true)
+        while (outPos < output.Length)
         {
             var code = ReadBits(data, ref bitPos, codeWidth);
-            if (code is < 0 or eoiCode)
+            if (code < 0 || code == endCode)
                 break;
 
             if (code == clearCode)
             {
-                nextCode = clearCode + 1;
-                codeWidth = minCodeSize;
+                codeWidth = minCodeSize + 1;
+                nextCode = endCode + 1;
                 lastCode = -1;
                 continue;
             }
 
-            if (code > nextCode)
+            if (code > nextCode || (code >= clearCode && lastCode < 0))
                 break;
 
-            if (code == nextCode && lastCode >= 0)
+            // The code being defined right now is the last string followed by its own first byte.
+            var depth = 0;
+            var current = code;
+            if (code == nextCode)
             {
-                var root = lastCode;
-                while (root >= clearCode)
-                    root = prefix[root];
-                prefix[lastCode] = lastCode;
-                suffix[lastCode] = suffix[root];
+                stack[depth++] = firstByte;
+                current = lastCode;
             }
 
-            var sp = 0;
-            var stack = new byte[4096];
-            var tmp = code;
-            while (tmp >= clearCode)
+            for (; current >= clearCode; current = prefix[current])
+                stack[depth++] = suffix[current];
+
+            firstByte = suffix[current];
+            stack[depth++] = firstByte;
+            while (depth > 0 && outPos < output.Length)
+                output[outPos++] = stack[--depth];
+
+            if (lastCode >= 0 && nextCode < maxTableSize)
             {
-                stack[sp++] = suffix[tmp];
-                tmp = prefix[tmp];
-            }
-
-            stack[sp++] = suffix[tmp];
-
-            for (var i = sp - 1; i >= 0; i--)
-                output[outPos++] = stack[i];
-
-            if (lastCode >= 0 && nextCode < 4096)
-            {
-                if (code != nextCode)
-                {
-                    prefix[nextCode] = lastCode;
-                    suffix[nextCode] = stack[sp - 1];
-                }
-
-                nextCode++;
-                if (codeWidth < 12 && nextCode >= 1 << codeWidth)
+                prefix[nextCode] = lastCode;
+                suffix[nextCode++] = firstByte;
+                if (nextCode == 1 << codeWidth && codeWidth < 12)
                     codeWidth++;
             }
 
             lastCode = code;
         }
 
-        return output;
+        return output.AsSpan(0, outPos);
     }
 
+    // The codes are packed from the least significant bit on.
     private static int ReadBits(ReadOnlySpan<byte> data, ref int bitPos, int count)
     {
         var result = 0;
@@ -241,7 +234,7 @@ internal static class GifDecoder
             if (byteIdx >= data.Length)
                 return -1;
 
-            result = (result << 1) | ((data[byteIdx] >> (7 - (bitPos & 7))) & 1);
+            result |= ((data[byteIdx] >> (bitPos & 7)) & 1) << i;
             bitPos++;
         }
 

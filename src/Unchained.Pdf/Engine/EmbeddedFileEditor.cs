@@ -195,18 +195,15 @@ public sealed class EmbeddedFileEditor : IEmbeddedFileEditor
         var namesRef = catalogEntries.GetValueOrDefault(PdfName.Names.Value);
         var namesDict = adapter.Core.ResolveDict(namesRef) is { } nd ? new Dictionary<string, PdfObject>(nd.Entries) : [];
 
-        // Build a flat /EmbeddedFiles name tree leaf — collect existing + new.
+        // Build a flat /EmbeddedFiles name tree — collect existing + new.
         var efTree = namesDict.GetValueOrDefault("EmbeddedFiles");
         var efDict = adapter.Core.ResolveDict(efTree);
 
-        var existingPairs = efDict?.Get<PdfArray>(PdfName.Names) is { } oldNames
-            ? PairsWithout(oldNames, file.Name) // replaces any entry with the same name
-            : [];
+        // replaces any entry with the same name
+        var files = MutationHelper.NameTreeEntriesWithout(efDict, adapter.Core, file.Name);
+        files.Add((PdfString.FromText(file.Name), fileSpecRef));
 
-        existingPairs.Add(PdfString.FromText(file.Name));
-        existingPairs.Add(fileSpecRef);
-
-        ReplaceNameTree(adapter, existing, builder, catalogIdx, catalogEntries, namesDict, existingPairs);
+        ReplaceNameTree(adapter, existing, builder, catalogIdx, catalogEntries, namesDict, files);
     }
 
     private static void RemoveEmbeddedFile(PdfDocumentAdapter adapter, string name)
@@ -223,10 +220,10 @@ public sealed class EmbeddedFileEditor : IEmbeddedFileEditor
 
         var efObj = namesDict[PdfName.EmbeddedFiles];
         var efDict = adapter.Core.ResolveDict(efObj);
-        if (efDict?.Get<PdfArray>(PdfName.Names) is not { } oldNames)
+        if (efDict is null)
             return;
 
-        var newPairs = PairsWithout(oldNames, name);
+        var files = MutationHelper.NameTreeEntriesWithout(efDict, adapter.Core, name);
 
         // Rebuild catalog with updated name tree.
         var maxObj = existing.Max(static o => o.ObjectNumber);
@@ -239,27 +236,11 @@ public sealed class EmbeddedFileEditor : IEmbeddedFileEditor
             catalogIdx,
             new Dictionary<string, PdfObject>(catalogDict.Entries),
             new Dictionary<string, PdfObject>(namesDict.Entries),
-            newPairs
+            files
         );
     }
 
-    // The key/value pairs of a /Names array without the entries called name.
-    private static List<PdfObject> PairsWithout(PdfArray names, string name)
-    {
-        var pairs = new List<PdfObject>();
-        for (var i = 0; i + 1 < names.Count; i += 2)
-        {
-            if (names[i].ReadText() == name)
-                continue;
-
-            pairs.Add(names[i]);
-            pairs.Add(names[i + 1]);
-        }
-
-        return pairs;
-    }
-
-    // Writes pairs as the new /EmbeddedFiles leaf under a new /Names dictionary and saves the document.
+    // Writes files as the new /EmbeddedFiles tree under a new /Names dictionary and saves the document.
     private static void ReplaceNameTree(
         PdfDocumentAdapter adapter,
         List<PdfIndirectObject> existing,
@@ -267,18 +248,10 @@ public sealed class EmbeddedFileEditor : IEmbeddedFileEditor
         int catalogIdx,
         Dictionary<string, PdfObject> catalogEntries,
         Dictionary<string, PdfObject> namesEntries,
-        List<PdfObject> pairs
+        List<(PdfObject Key, PdfObject Value)> files
     )
     {
-        var treeRef = builder.Add(
-                new PdfDictionary(
-                    new Dictionary<string, PdfObject>
-                    {
-                        [PdfName.Names.Value] = new PdfArray(pairs)
-                    }
-                )
-            )
-            .ToReference();
+        var treeRef = builder.Add(MutationHelper.BuildNameTree(files)).ToReference();
 
         namesEntries["EmbeddedFiles"] = treeRef;
         catalogEntries[PdfName.Names.Value] = builder.Add(new PdfDictionary(namesEntries)).ToReference();

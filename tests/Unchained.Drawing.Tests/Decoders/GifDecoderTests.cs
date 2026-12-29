@@ -114,5 +114,94 @@ public sealed class GifDecoderTests
 
         Should.Throw<ArgumentOutOfRangeException>(() => GifDecoder.TryDecodeToRgb(bytes, out _, out _));
     }
-}
 
+    // A 10×10 picture of four colours (minimum code size 2), whose codes grow from 3 to 5 bits.
+    private static readonly byte[] TenByTenGif = Convert.FromHexString(
+        "4749463839610A000A00910000FFFFFFFF00000000FF00000021F90400000000002C000000000A000A0000"
+        + "02168C2D99872A1CDC33A00275EC95FAA8DE608C04914C01003B"
+    );
+
+    private const string TenByTenPixels =
+        "RRRRRBBBBB" + "RRRRRBBBBB" + "RRRRRBBBBB" + "RRRWWWWBBB" + "RRRWWWWBBB"
+        + "BBBWWWWRRR" + "BBBWWWWRRR" + "BBBBBRRRRR" + "BBBBBRRRRR" + "BBBBBRRRRR";
+
+    // Written by Pillow: 32×32, interlaced, minimum code size 8, codes grow from 9 to 10 bits.
+    private const string InterlacedGif =
+        "R0lGODlhIAAgAIEAAP8AAAD/AAAA////ACH+AXgALAAAAAAgACAAQAj/AAUICDCgoIABAAYiBECwocCDBgcEEACAoUCEDgcCkEhQ4MSF"
+        + "ExsiVJiRY8UBBz1CTHiw4kaVCgsWfLkxwMaXDSt+DMDTZsWBEykyPMmQY0uRBXky7FnzocChPAdSnClR5tKnPZmiZEkxKEqIE096rSrx"
+        + "50aEMxNKpHgwbEiqF68+ZHkVpc+kUG2W5blWr0e0creqHRk2YdaTewmetXlXatKtbEeuBXoRsMKlhMUC9dpRKVbDPhWfLUq4ZcqfaHO2"
+        + "3WqzLU6ikHfeDekT6FK6lVPaXVuWpFKXDw3+Jq3Q48ngfA0eTflR6vKwXVlGlTn568+YdwUTLIuS+2K1Qnemih0d16j1nhAdFy46lCrv"
+        + "uIa7YgW6+3zCmvertu5pNznZzRxh1FVHGmG1kG963QRSaxoZtlZR+/m20nZRuTXUXPSBhdR2U0V1k26KpdYdaaJtt9R00U1lW2tlgRYi"
+        + "Y/ydNRVIU7G0UFq5uZSUUut9RxRbFQr1FG7y8cWWR0H9xRd0iaUUF5KUSRViQAA7";
+
+    private static string Letters(byte[] rgb) =>
+        string.Concat(
+            rgb.Chunk(3).Select(static c => (c[0], c[1], c[2]) switch
+                {
+                    (255, 255, 255) => 'W',
+                    (255, 0, 0) => 'R',
+                    (0, 0, 255) => 'B',
+                    _ => '.'
+                }
+            )
+        );
+
+    [Fact]
+    public void TryDecodeToRgb_SmallMinimumCodeSize_ReturnsEveryPixel()
+    {
+        var rgb = GifDecoder.TryDecodeToRgb(TenByTenGif, out _, out _);
+
+        Letters(rgb.ShouldNotBeNull()).ShouldBe(TenByTenPixels);
+    }
+
+    [Fact]
+    public void TryDecodeToRgb_InterlacedImage_PutsRowsInOrder()
+    {
+        byte[][] palette = [[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0]];
+        var expected = new List<byte>();
+        var value = 1;
+        for (var i = 0; i < 32 * 32; i++)
+        {
+            value = unchecked((value * 1103515245) + 12345) & 0x7FFFFFFF;
+            expected.AddRange(palette[(value >> 16) & 3]);
+        }
+
+        GifDecoder.TryDecodeToRgb(Convert.FromBase64String(InterlacedGif), out _, out _).ShouldBe(expected.ToArray());
+    }
+
+    [Fact]
+    public void TryDecodeToRgb_FrameSmallerThanScreen_IsPlacedAtItsOffset()
+    {
+        var bytes = TenByTenGif.ToArray();
+        bytes[6] = 12; // screen 12×11; the frame stays 10×10
+        bytes[8] = 11;
+        bytes[34] = 2; // frame left; its top stays 0
+
+        var letters = Letters(GifDecoder.TryDecodeToRgb(bytes, out var width, out var height).ShouldNotBeNull());
+
+        (width, height).ShouldBe((12, 11));
+        letters[..12].ShouldBe("..RRRRRBBBBB");
+        letters[^12..].ShouldBe("............");
+    }
+
+    [Fact]
+    public void TryDecodeToRgb_FrameOutsideScreen_IsClipped()
+    {
+        var bytes = TenByTenGif.ToArray();
+        bytes[34] = 7;
+        bytes[36] = 7;
+
+        var letters = Letters(GifDecoder.TryDecodeToRgb(bytes, out _, out _).ShouldNotBeNull());
+
+        letters[^10..].ShouldBe(".......RRR");
+    }
+
+    [Fact]
+    public void TryDecodeToRgb_TruncatedPixelData_KeepsTheDecodedRows()
+    {
+        // The only data block is cut to 8 of its 22 bytes.
+        byte[] bytes = [.. TenByTenGif.AsSpan(0, 44), 8, .. TenByTenGif.AsSpan(45, 8), 0, 0x3B];
+
+        Letters(GifDecoder.TryDecodeToRgb(bytes, out _, out _).ShouldNotBeNull()).ShouldStartWith("RRRRRBBBBB");
+    }
+}

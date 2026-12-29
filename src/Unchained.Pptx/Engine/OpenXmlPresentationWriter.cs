@@ -381,7 +381,7 @@ internal static class OpenXmlPresentationWriter
     private static string EnsureHyperlinkRelationship(OpenXmlPartContainer part, HyperlinkAction action, string url)
     {
         if (!string.IsNullOrEmpty(action.RelationshipId)
-            && part.HyperlinkRelationships.Any(r => r.Id == action.RelationshipId))
+            && part.HyperlinkRelationships.Any(r => r.Id == action.RelationshipId && r.Uri.ToString() == url))
             return action.RelationshipId;
 
         var relationship = part.AddHyperlinkRelationship(new Uri(url, UriKind.RelativeOrAbsolute), true);

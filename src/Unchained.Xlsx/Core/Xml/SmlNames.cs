@@ -41,6 +41,7 @@ internal static class SmlNames
     public const string RelTypeTable = RelBase + "table";
     public const string RelTypePivotTable = RelBase + "pivotTable";
     public const string RelTypePivotCacheDefinition = RelBase + "pivotCacheDefinition";
+    public const string RelTypeCalcChain = RelBase + "calcChain";
     public const string RelTypePivotCacheRecords = RelBase + "pivotCacheRecords";
     public const string RelTypeImage = RelBase + OoxmlNamespaces.RelImage;
     public const string RelTypeComments = RelBase + OoxmlNamespaces.RelComments;
