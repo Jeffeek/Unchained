@@ -43,10 +43,7 @@ internal static class PageColorSpaceResolver
                 if (result.ContainsKey(name))
                     continue;
 
-                var csObj = value is PdfIndirectReference r
-                    ? core.ResolveIndirect(r.ObjectNumber).Value
-                    : value;
-                var info = BuildColorSpaceInfo(core, csObj);
+                var info = BuildColorSpaceInfo(core, core.ResolveAny(value));
                 if (info is not null)
                     result[name] = info;
             }
@@ -97,8 +94,7 @@ internal static class PageColorSpaceResolver
 
     private static ColorSpaceInfo? BuildColorSpaceInfo(PdfDocumentCore core, PdfObject? csObj, int depth = 0)
     {
-        if (csObj is PdfIndirectReference r)
-            csObj = core.ResolveIndirect(r.ObjectNumber).Value;
+        csObj = core.ResolveAny(csObj);
 
         // Direct name — only handle non-Device names as named resources.
         if (csObj is PdfName n)
@@ -129,9 +125,7 @@ internal static class PageColorSpaceResolver
 
             case PdfConstants.IccBased when arr.Count >= 2:
             {
-                var iccStream = arr[1] is PdfIndirectReference iccRef
-                    ? core.ResolveIndirect(iccRef.ObjectNumber).Value as PdfStream
-                    : arr[1] as PdfStream;
+                var iccStream = core.ResolveStream(arr[1]);
                 // Use /Alternate if present; otherwise infer from /N channel count.
                 var altObj = iccStream?.Dictionary[PdfName.Alternate];
                 var altName = (altObj as PdfName)?.Value;
@@ -180,10 +174,7 @@ internal static class PageColorSpaceResolver
             {
                 var baseName = core.ResolveBaseSpaceName(arr[1]) ?? PdfConstants.DeviceRgb;
                 var baseSpace = Resolve(core, arr[1], null, depth + 1) ?? ColorSpaceInfo.Device(baseName);
-                var lookupObj = arr[3];
-                if (lookupObj is PdfIndirectReference lr)
-                    lookupObj = core.ResolveIndirect(lr.ObjectNumber).Value;
-                var lookup = lookupObj switch
+                var lookup = core.ResolveAny(arr[3]) switch
                 {
                     PdfString s => s.Bytes.ToArray(),
                     PdfStream st => core.DecodeStream(st).ToArray(),

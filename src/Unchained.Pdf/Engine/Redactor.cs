@@ -136,7 +136,7 @@ public sealed class Redactor : IRedactor
             if (_core.Catalog[PdfName.AcroForm] is PdfIndirectReference formRef)
                 _changed[formRef.ObjectNumber] = withoutXfa;
             else
-                _changed[catalogRef.ObjectNumber] = new PdfDictionary(new Dictionary<string, PdfObject>(_core.Catalog.Entries) { [PdfName.AcroForm.Value] = withoutXfa });
+                _changed[catalogRef.ObjectNumber] = _core.Catalog.With(PdfName.AcroForm.Value, withoutXfa);
         }
 
         internal int Removed { get; private set; }

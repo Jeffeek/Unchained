@@ -118,7 +118,7 @@ internal sealed partial class PdfAConverter
 
                     // As in FixAnnotations: the shape has the coordinates of the page.
                     var box = CoverPoints(annotation, _core);
-                    look = new PdfStream(WithEntry(shape.Dictionary, PdfName.BBox.Value, box), shape.Data);
+                    look = new PdfStream(shape.Dictionary.With(PdfName.BBox.Value, box), shape.Data);
                     rect = [.. box.Elements.Select(static e => e.ReadIntOrReal())];
                 }
 
@@ -173,7 +173,7 @@ internal sealed partial class PdfAConverter
                 // The first operator, d0 or d1, tells the width (§9.6.5).
                 ? ContentRedactor.Serialize(ContentStreamParser.Parse(_core.DecodeStream(glyph)).Take(1).Where(static o => o.Name is "d0" or "d1"))
                 : [])));
-            return Add(WithEntry(ContentRedactor.Without(font, PdfName.Resources.Value) ?? font, "CharProcs", new PdfDictionary(empty)));
+            return Add((ContentRedactor.Without(font, PdfName.Resources.Value) ?? font).With("CharProcs", new PdfDictionary(empty)));
         }
 
         private bool IsTransparent(PdfStream drawn, PdfDictionary? resources, HashSet<PdfObject> seen)
@@ -234,7 +234,7 @@ internal sealed partial class PdfAConverter
                 {
                     var (look, placement, opacity) = page.Drawn[i];
                     var name = $"UnchainedAnnot{i}";
-                    var dict = WithEntry(WithEntry(look.Dictionary, PdfName.Type.Value, PdfName.XObject), PdfName.Subtype.Value, PdfName.Get(PdfConstants.XObjectForm));
+                    var dict = look.Dictionary.With(PdfName.Type.Value, PdfName.XObject).With(PdfName.Subtype.Value, PdfName.Get(PdfConstants.XObjectForm));
                     forms[name] = Append(new PdfStream(dict, look.Data));
                     var alpha = new PdfReal(opacity);
                     states[name] = new PdfDictionary(new Dictionary<string, PdfObject> { ["ca"] = alpha, ["CA"] = alpha });
@@ -447,7 +447,7 @@ internal sealed partial class PdfAConverter
                     }
                 ).Select(static e => e.Key).ToArray();
                 if (unused.Length > 0)
-                    resources = WithEntry(resources, category, ContentRedactor.Without(entries, unused)!);
+                    resources = resources.With(category, ContentRedactor.Without(entries, unused)!);
             }
 
             return resources;

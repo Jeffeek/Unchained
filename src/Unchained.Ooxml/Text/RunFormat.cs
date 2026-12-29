@@ -1,4 +1,5 @@
 using Unchained.Ooxml.Drawing;
+using Unchained.Ooxml.Media;
 
 namespace Unchained.Ooxml.Text;
 
@@ -104,4 +105,18 @@ public sealed class RunFormat
     ///     or <see langword="null" /> when the run is not a link.
     /// </summary>
     public RunHyperlink? Hyperlink { get; set; }
+
+    /// <summary>The embedded-font face matching the explicit bold and italic flags.</summary>
+    internal EmbeddedFontStyle ResolveStyle()
+    {
+        var bold = Bold == InheritableBool.True;
+        var italic = Italic == InheritableBool.True;
+        return (bold, italic) switch
+        {
+            (true, true) => EmbeddedFontStyle.BoldItalic,
+            (true, false) => EmbeddedFontStyle.Bold,
+            (false, true) => EmbeddedFontStyle.Italic,
+            _ => EmbeddedFontStyle.Regular
+        };
+    }
 }

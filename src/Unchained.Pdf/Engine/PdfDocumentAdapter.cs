@@ -233,10 +233,7 @@ internal sealed class PdfDocumentAdapter : IPdfDocument
 
         foreach (var (name, value) in legacyDests.Entries)
         {
-            var resolved = value is PdfIndirectReference r
-                ? Core.ResolveIndirect(r.ObjectNumber).Value
-                : value;
-            var pageNum = ResolveDestPageFromObject(resolved);
+            var pageNum = ResolveDestPageFromObject(Core.ResolveAny(value)!);
             if (pageNum > 0)
                 result.Add(new NamedDestination(name, pageNum));
         }
@@ -447,15 +444,10 @@ internal sealed class PdfDocumentAdapter : IPdfDocument
             PdfName.Names.Value,
             (_, arr, i, _) =>
             {
-                var key = arr[i] is PdfString ks
-                    ? ks.ToText()
-                    : (arr[i] as PdfName)?.Value ?? string.Empty;
+                var key = arr[i].ReadText();
                 if (key.Length == 0) return null;
 
-                var dest = arr[i + 1] is PdfIndirectReference nr
-                    ? Core.ResolveIndirect(nr.ObjectNumber).Value
-                    : arr[i + 1];
-                var pageNum = ResolveDestPageFromObject(dest);
+                var pageNum = ResolveDestPageFromObject(Core.ResolveAny(arr[i + 1])!);
                 return pageNum > 0 ? new NamedDestination(key, pageNum) : null;
             }
         );

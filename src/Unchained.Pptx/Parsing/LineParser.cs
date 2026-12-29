@@ -20,18 +20,7 @@ internal static class LineParser
         if (ln == null)
             return;
 
-        // Width in EMU → convert to points (1 pt = 12700 EMU)
-        var widthEmu = ln.GetAttrInt(DmlNames.AttributeLineWidth);
-        if (widthEmu.HasValue)
-            line.WidthPoints = widthEmu.Value / (double)Emu.EmusPerPoint;
-
-        // Dash style
-        var dash = ln.Element(DmlNames.PresetDash);
-        if (dash != null)
-            line.DashStyle = LineStyles.ParseDashStyle(dash.GetAttr(DmlNames.AttributeValue, LineStyles.DashSolid));
-
-        // Fill (colour of the line itself)
-        FillParser.Parse(ln, line.Fill);
+        ParseElement(ln, line);
 
         // Head arrowhead
         var head = ln.Element(DmlNames.HeadEnd);
@@ -58,14 +47,17 @@ internal static class LineParser
     /// </summary>
     public static void ParseElement(XElement lineEl, LineFormat line)
     {
+        // Width in EMU → convert to points (1 pt = 12700 EMU)
         var widthEmu = lineEl.GetAttrInt(DmlNames.AttributeLineWidth);
         if (widthEmu.HasValue)
             line.WidthPoints = widthEmu.Value / (double)Emu.EmusPerPoint;
 
+        // Dash style
         var dash = lineEl.Element(DmlNames.PresetDash);
         if (dash != null)
             line.DashStyle = LineStyles.ParseDashStyle(dash.GetAttr(DmlNames.AttributeValue, LineStyles.DashSolid));
 
+        // Fill (colour of the line itself)
         FillParser.Parse(lineEl, line.Fill);
     }
 }

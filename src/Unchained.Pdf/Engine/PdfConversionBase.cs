@@ -121,15 +121,7 @@ internal abstract class PdfConversionBase
 
         static PdfIndirectReference CreateMetadataObject(ICollection<PdfIndirectObject> objects, int metaObjNum, ReadOnlySpan<byte> xmpBytes)
         {
-            var metaDict = new PdfDictionary(
-                new Dictionary<string, PdfObject>
-                {
-                    [PdfName.Type.Value] = PdfName.Metadata,
-                    [PdfName.Subtype.Value] = PdfName.XML,
-                    [PdfName.Length.Value] = new PdfInteger(xmpBytes.Length)
-                }
-            );
-            objects.Add(new PdfIndirectObject(metaObjNum, 0, new PdfStream(metaDict, xmpBytes.ToArray())));
+            objects.Add(new PdfIndirectObject(metaObjNum, 0, XmpMetadataEditor.MetadataStream(xmpBytes.ToArray())));
             return new PdfIndirectReference(metaObjNum, 0);
         }
 

@@ -54,23 +54,13 @@ public sealed class StampApplier : IStampApplier
             if (targetPageDict is not null && !ReferenceEquals(pd, targetPageDict))
                 continue;
 
-            var streamObj = builder.Add(
-                new PdfStream(
-                    new PdfDictionary(
-                        new Dictionary<string, PdfObject>
-                        {
-                            [PdfName.Length.Value] = new PdfInteger(contentBytes.Length)
-                        }
-                    ),
-                    contentBytes
-                )
-            );
+            var streamObj = builder.Add(PdfStream.WithLength(contentBytes));
 
-            var rebuilt = RebuildPage(
+            var rebuilt = PageContentComposer.RebuildPage(
                 pd,
                 streamObj.ToReference(),
-                fontObj.ToReference(),
-                stamp.IsBackground,
+                prepend: stamp.IsBackground,
+                [(PdfName.Font.Value, StampFontKey, fontObj.ToReference())],
                 adapter.Core
             );
             swaps[obj.ObjectNumber] = new PdfIndirectObject(obj.ObjectNumber, obj.Generation, rebuilt);
@@ -118,20 +108,4 @@ public sealed class StampApplier : IStampApplier
 
         return buf.WrittenMemory.ToArray();
     }
-
-    // ── Page dict rebuilding ──────────────────────────────────────────────────
-
-    private static PdfDictionary RebuildPage(
-        PdfDictionary page,
-        PdfIndirectReference stampRef,
-        PdfObject fontRef,
-        bool isBackground,
-        PdfDocumentCore core
-    ) => PageContentComposer.RebuildPage(
-        page,
-        stampRef,
-        prepend: isBackground,
-        [(PdfName.Font.Value, StampFontKey, fontRef)],
-        core
-    );
 }

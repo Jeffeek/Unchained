@@ -247,7 +247,7 @@ internal static partial class PdfAValidator
     private static void CheckEmbeddedFiles(PdfDocumentCore core, ICollection<PdfAViolation> v)
     {
         // /Names /EmbeddedFiles must not be present (for PDF/A-1 and PDF/A-2)
-        var names = Resolve<PdfDictionary>(core.Catalog[PdfName.Names], core);
+        var names = core.ResolveAs<PdfDictionary>(core.Catalog[PdfName.Names]);
         if (names?[PdfName.EmbeddedFiles] is not null)
             v.Add(E("6.8", "Embedded file attachments (/Names /EmbeddedFiles) are not permitted in PDF/A-1/2."));
     }
@@ -259,15 +259,6 @@ internal static partial class PdfAValidator
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
-
-    private static T? Resolve<T>(PdfObject? obj, PdfDocumentCore core)
-        where T : PdfObject =>
-        obj switch
-        {
-            T direct => direct,
-            PdfIndirectReference r => core.ResolveIndirect(r.ObjectNumber).Value as T,
-            _ => null
-        };
 
     // ReSharper disable once BadListLineBreaks
     private static PdfAViolation E(

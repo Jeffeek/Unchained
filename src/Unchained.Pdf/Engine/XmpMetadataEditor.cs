@@ -27,19 +27,7 @@ public sealed class XmpMetadataEditor : IXmpMetadataEditor
         var (existing, builder) = MutationHelper.CollectWithBuilder(adapter);
 
         var xmpBytes = Encoding.UTF8.GetBytes(xmpXml);
-        var metaStream = builder.Add(
-            new PdfStream(
-                new PdfDictionary(
-                    new Dictionary<string, PdfObject>
-                    {
-                        [PdfName.Type.Value] = PdfName.Metadata,
-                        [PdfName.Subtype.Value] = PdfName.XML,
-                        [PdfName.Length.Value] = new PdfInteger(xmpBytes.Length)
-                    }
-                ),
-                xmpBytes.ToArray()
-            )
-        );
+        var metaStream = builder.Add(MetadataStream(xmpBytes));
 
         var finalObjects = MutationHelper.ModifyCatalog(
             adapter,
@@ -70,4 +58,18 @@ public sealed class XmpMetadataEditor : IXmpMetadataEditor
 
         MutationHelper.SerializeAndReplace(adapter, finalObjects);
     }
+
+    /// <summary>The <c>/Metadata</c> stream holding an XMP packet, unfiltered as ISO 32000-1 §14.3.2 advises.</summary>
+    internal static PdfStream MetadataStream(byte[] xmpBytes) =>
+        new(
+            new PdfDictionary(
+                new Dictionary<string, PdfObject>
+                {
+                    [PdfName.Type.Value] = PdfName.Metadata,
+                    [PdfName.Subtype.Value] = PdfName.XML,
+                    [PdfName.Length.Value] = new PdfInteger(xmpBytes.Length)
+                }
+            ),
+            xmpBytes
+        );
 }

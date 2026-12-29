@@ -130,8 +130,13 @@ internal sealed class ColorSpaceInfo
     {
         static byte B255(double v) => ColorMath.ToByteRounded(v);
 
-        // From linear light to sRGB (IEC 61966-2-1).
-        static double CompressGamma(double v) => v <= 0.0031308 ? 12.92 * Math.Max(0, v) : (1.055 * Math.Pow(v, 1.0 / 2.4)) - 0.055;
+        // D65 XYZ → linear sRGB → sRGB (IEC 61966-2-1)
+        static (byte R, byte G, byte B) XyzToRgb(double x, double y, double z) =>
+        (
+            B255(ColorMath.LinearToSrgb((ColorConversionConstants.XyzToSRgbM00 * x) + (ColorConversionConstants.XyzToSRgbM01 * y) + (ColorConversionConstants.XyzToSRgbM02 * z))),
+            B255(ColorMath.LinearToSrgb((ColorConversionConstants.XyzToSRgbM10 * x) + (ColorConversionConstants.XyzToSRgbM11 * y) + (ColorConversionConstants.XyzToSRgbM12 * z))),
+            B255(ColorMath.LinearToSrgb((ColorConversionConstants.XyzToSRgbM20 * x) + (ColorConversionConstants.XyzToSRgbM21 * y) + (ColorConversionConstants.XyzToSRgbM22 * z)))
+        );
 
         switch (Kind)
         {
@@ -141,7 +146,7 @@ internal sealed class ColorSpaceInfo
                 var v = components.Length > 0 ? components[0] : 0.5;
                 // The gamma leads to linear light, which sRGB stores with a gamma of its own.
                 if (Kind == PdfConstants.CalGray)
-                    v = CompressGamma(Math.Pow(Math.Clamp(v, 0, 1), CalGrayGamma));
+                    v = ColorMath.LinearToSrgb(Math.Pow(Math.Clamp(v, 0, 1), CalGrayGamma));
                 var b = B255(v);
                 return (b, b, b);
             }
@@ -244,17 +249,12 @@ internal sealed class ColorSpaceInfo
 
                 if (WhitePoint is [> 0, > 0, > 0])
                 {
-                    xr *= 0.9505 / WhitePoint[0];
+                    xr *= ColorConversionConstants.D65WhiteX / WhitePoint[0];
                     yg /= WhitePoint[1];
-                    zb *= 1.0890 / WhitePoint[2];
+                    zb *= ColorConversionConstants.D65WhiteZ / WhitePoint[2];
                 }
 
-                // D65 XYZ → linear sRGB (IEC 61966-2-1)
-                var lr = (3.2404542 * xr) + (-1.5371385 * yg) + (-0.4985314 * zb);
-                var lg = (-0.9692660 * xr) + (1.8760108 * yg) + (0.0415560 * zb);
-                var lb = (0.0556434 * xr) + (-0.2040259 * yg) + (1.0572252 * zb);
-
-                return (B255(CompressGamma(lr)), B255(CompressGamma(lg)), B255(CompressGamma(lb)));
+                return XyzToRgb(xr, yg, zb);
             }
 
             case PdfConstants.Lab:
@@ -265,18 +265,18 @@ internal sealed class ColorSpaceInfo
                 var lStar = components[0];
                 var a = Math.Clamp(components[1], LabRange[0], LabRange[1]);
                 var b2 = Math.Clamp(components[2], LabRange[2], LabRange[3]);
-                var fy = (lStar + 16) / 116.0;
+                var fy = (lStar + ColorConversionConstants.LabLinearOffsetNumerator) / ColorConversionConstants.LabLinearOffsetDenominator;
                 var fx = (a / 500.0) + fy;
                 var fz = fy - (b2 / 200.0);
-                var x = 0.9505 * F(fx);
-                var y = 1.0000 * F(fy);
-                var z = 1.0890 * F(fz);
-                var lr2 = (3.2404542 * x) + (-1.5371385 * y) + (-0.4985314 * z);
-                var lg2 = (-0.9692660 * x) + (1.8760108 * y) + (0.0415560 * z);
-                var lb2 = (0.0556434 * x) + (-0.2040259 * y) + (1.0572252 * z);
-                return (B255(CompressGamma(lr2)), B255(CompressGamma(lg2)), B255(CompressGamma(lb2)));
+                return XyzToRgb(
+                    ColorConversionConstants.D65WhiteX * F(fx),
+                    ColorConversionConstants.D65WhiteY * F(fy),
+                    ColorConversionConstants.D65WhiteZ * F(fz)
+                );
 
-                static double F(double t) => t > 0.206897 ? t * t * t : (t - (16.0 / 116.0)) / 7.787;
+                static double F(double t) => t > ColorConversionConstants.LabCubeRootThreshold
+                    ? t * t * t
+                    : (t - (ColorConversionConstants.LabLinearOffsetNumerator / ColorConversionConstants.LabLinearOffsetDenominator)) / ColorConversionConstants.LabLinearSlope;
             }
 
             default:

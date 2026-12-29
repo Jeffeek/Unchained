@@ -122,7 +122,7 @@ internal sealed partial class PdfAConverter
             ContentRedactor.Compress(new PdfDictionary(new Dictionary<string, PdfObject> { [PdfName.Type.Value] = PdfName.Get("CMap"), ["CMapName"] = PdfName.Get("Codes-H"), ["CIDSystemInfo"] = system, ["WMode"] = new PdfInteger(0) }), map)
         );
         if (IsPart1)
-            descriptor = WithEntry(descriptor, "CIDSet", add(CidSet(widths.Keys)));
+            descriptor = descriptor.With("CIDSet", add(CidSet(widths.Keys)));
         result[PdfName.DescendantFonts.Value] = new PdfArray(
             [
                 add(
@@ -152,7 +152,7 @@ internal sealed partial class PdfAConverter
         var descriptor = FontGlyphs.Descriptor(core, font)!;
         var descendant = FontGlyphs.Descendant(core, font);
         if (descendant.IsSubtype("CIDFontType2") && descendant!["CIDToGIDMap"] is null)
-            Replace(objects, descendant, WithEntry(descendant, "CIDToGIDMap", PdfName.Get("Identity"))); // the default (§9.7.4.2)
+            Replace(objects, descendant, descendant.With("CIDToGIDMap", PdfName.Get("Identity"))); // the default (§9.7.4.2)
         if (!IsPart1 && ContentRedactor.Without(descriptor, "CIDSet", "CharSet") is { } shorter)
             Replace(objects, descriptor, shorter); // later parts do not need these lists, and forbid wrong ones (ISO 19005-2 §6.2.11.4.2)
         if (!IsPart1 || !FontGlyphs.IsSubset(core, font) || core.ResolveStream(descriptor[FontGlyphs.ProgramKey(descriptor)!]) is not { } stream)
@@ -174,13 +174,13 @@ internal sealed partial class PdfAConverter
                         : Enumerable.Range(0, sfnt.GlyphCount).Where(sfnt.HasOutline);
                 }
 
-                Replace(objects, descriptor, WithEntry(descriptor, "CIDSet", add(CidSet(present.Concat(glyphs.Select(static g => g.Cid))))));
+                Replace(objects, descriptor, descriptor.With("CIDSet", add(CidSet(present.Concat(glyphs.Select(static g => g.Cid))))));
             }
             else if (info.SimpleEncoding is not null && !font.IsSubtype("TrueType"))
             {
                 var names = cff is { IsCid: false } ? Enumerable.Range(1, Math.Max(0, cff.GlyphCount - 1)).Select(cff.Name) : Type1Font.TryRead(data)?.GlyphNames.Where(static n => n != ".notdef");
                 if (names is not null)
-                    Replace(objects, descriptor, WithEntry(descriptor, "CharSet", new PdfString(Encoding.Latin1.GetBytes(string.Concat(names.Order(StringComparer.Ordinal).Select(static n => "/" + n))))));
+                    Replace(objects, descriptor, descriptor.With("CharSet", new PdfString(Encoding.Latin1.GetBytes(string.Concat(names.Order(StringComparer.Ordinal).Select(static n => "/" + n))))));
             }
         }
         catch (Exception e) when (e is ArgumentException or IndexOutOfRangeException or InvalidDataException or OverflowException or NotSupportedException or PdfException)
@@ -198,8 +198,6 @@ internal sealed partial class PdfAConverter
             bits[cid / 8] |= (byte)(0x80 >> (cid % 8));
         return ContentRedactor.Compress(new PdfDictionary(), bits);
     }
-
-    internal static PdfDictionary WithEntry(PdfDictionary dict, string key, PdfObject value) => new(new Dictionary<string, PdfObject>(dict.Entries) { [key] = value });
 
     // Does nothing for a dictionary that is not an object of its own.
     private static void Replace(List<PdfIndirectObject> objects, PdfObject old, PdfObject value)

@@ -37,11 +37,7 @@ public sealed class SpreadsheetProcessor : ISpreadsheetProcessor
     /// </param>
     public SpreadsheetProcessor(int? maxConcurrency = null)
     {
-        var limit = maxConcurrency ?? Environment.ProcessorCount;
-        if (limit < 1)
-            throw new ArgumentOutOfRangeException(nameof(maxConcurrency), "Concurrency limit must be at least 1.");
-
-        _gate = new ProcessorGate(limit);
+        _gate = new ProcessorGate(maxConcurrency);
     }
 
     /// <inheritdoc />
@@ -71,9 +67,8 @@ public sealed class SpreadsheetProcessor : ISpreadsheetProcessor
     )
     {
         ArgumentNullException.ThrowIfNull(stream);
-        using var ms = new MemoryStream();
-        await stream.CopyToAsync(ms, cancellationToken).ConfigureAwait(false);
-        return await ParseBytesAsync(ms.ToArray(), options, cancellationToken).ConfigureAwait(false);
+        var bytes = await ProcessorGate.ReadAllBytesAsync(stream, cancellationToken).ConfigureAwait(false);
+        return await ParseBytesAsync(bytes, options, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Loads a workbook from a raw byte array.</summary>
@@ -128,9 +123,8 @@ public sealed class SpreadsheetProcessor : ISpreadsheetProcessor
     )
     {
         ArgumentNullException.ThrowIfNull(stream);
-        using var ms = new MemoryStream();
-        await stream.CopyToAsync(ms, cancellationToken).ConfigureAwait(false);
-        return ImportCsv(ms.ToArray(), options);
+        var bytes = await ProcessorGate.ReadAllBytesAsync(stream, cancellationToken).ConfigureAwait(false);
+        return ImportCsv(bytes, options);
     }
 
     // ── Save ───────────────────────────────────────────────────────────────────

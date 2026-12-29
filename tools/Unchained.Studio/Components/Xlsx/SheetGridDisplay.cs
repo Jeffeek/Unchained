@@ -182,30 +182,27 @@ internal static class SheetGridDisplay
     /// <summary>Computes the absolute CSS box for a drawing from its anchor.</summary>
     public static string DrawingBox(Worksheet sheet, WorksheetDrawing drawing)
     {
+        var (left, top, width, height) = DrawingRect(sheet, drawing);
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"left:{left:0}px;top:{top:0}px;width:{width:0}px;height:{height:0}px;"
+        );
+    }
+
+    private static (double Left, double Top, double Width, double Height) DrawingRect(Worksheet sheet, WorksheetDrawing drawing)
+    {
         var anchor = drawing.Anchor;
         var (left, top) = CellOrigin(sheet, anchor.From.Row, anchor.From.Column);
         left += anchor.FromOffsetX.Value / EmusPerPixel;
         top += anchor.FromOffsetY.Value / EmusPerPixel;
 
-        double width, height;
-        if (anchor.AnchorType == DrawingAnchorType.TwoCell)
-        {
-            var (toLeft, toTop) = CellOrigin(sheet, anchor.To.Row, anchor.To.Column);
-            toLeft += anchor.ToOffsetX.Value / EmusPerPixel;
-            toTop += anchor.ToOffsetY.Value / EmusPerPixel;
-            width = Math.Max(20, toLeft - left);
-            height = Math.Max(20, toTop - top);
-        }
-        else
-        {
-            width = anchor.Width.Value / EmusPerPixel;
-            height = anchor.Height.Value / EmusPerPixel;
-        }
+        if (anchor.AnchorType != DrawingAnchorType.TwoCell)
+            return (left, top, anchor.Width.Value / EmusPerPixel, anchor.Height.Value / EmusPerPixel);
 
-        return string.Create(
-            CultureInfo.InvariantCulture,
-            $"left:{left:0}px;top:{top:0}px;width:{width:0}px;height:{height:0}px;"
-        );
+        var (toLeft, toTop) = CellOrigin(sheet, anchor.To.Row, anchor.To.Column);
+        toLeft += anchor.ToOffsetX.Value / EmusPerPixel;
+        toTop += anchor.ToOffsetY.Value / EmusPerPixel;
+        return (left, top, Math.Max(20, toLeft - left), Math.Max(20, toTop - top));
     }
 
     public static string ImageDataUri(PictureDrawing pic) =>
@@ -213,17 +210,8 @@ internal static class SheetGridDisplay
 
     public static (double Width, double Height) DrawingSize(Worksheet sheet, WorksheetDrawing drawing)
     {
-        var anchor = drawing.Anchor;
-        if (anchor.AnchorType != DrawingAnchorType.TwoCell)
-            return (anchor.Width.Value / EmusPerPixel, anchor.Height.Value / EmusPerPixel);
-
-        var (left, top) = CellOrigin(sheet, anchor.From.Row, anchor.From.Column);
-        left += anchor.FromOffsetX.Value / EmusPerPixel;
-        top += anchor.FromOffsetY.Value / EmusPerPixel;
-        var (toLeft, toTop) = CellOrigin(sheet, anchor.To.Row, anchor.To.Column);
-        toLeft += anchor.ToOffsetX.Value / EmusPerPixel;
-        toTop += anchor.ToOffsetY.Value / EmusPerPixel;
-        return (Math.Max(20, toLeft - left), Math.Max(20, toTop - top));
+        var (_, _, width, height) = DrawingRect(sheet, drawing);
+        return (width, height);
     }
 
     public static string DrawingClass(ChartDrawing chart, bool isSelected) =>

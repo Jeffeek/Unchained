@@ -1,4 +1,5 @@
 using System.Xml.Linq;
+using Unchained.Pptx.Core.Xml;
 using Unchained.Pptx.Slides;
 
 namespace Unchained.Pptx.Parsing;
@@ -20,9 +21,7 @@ internal static class SectionParser
     /// </summary>
     public static void Parse(XElement presentationRoot, SectionCollection sections)
     {
-        var pml = XNamespace.Get(
-            "http://schemas.openxmlformats.org/presentationml/2006/main"
-        );
+        var pml = PmlNames.Pml;
 
         var extLst = presentationRoot.Element(pml + "extLst");
         if (extLst == null)

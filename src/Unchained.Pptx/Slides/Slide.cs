@@ -1,4 +1,5 @@
 using System.Xml.Linq;
+using Unchained.Ooxml.Drawing;
 using Unchained.Pptx.Animations;
 using Unchained.Pptx.Comments;
 using Unchained.Pptx.Engine;
@@ -48,6 +49,16 @@ public sealed class Slide
 
     /// <summary>The slide background.</summary>
     public SlideBackground Background { get; } = new();
+
+    // Resolves the effective background fill by walking slide → layout → master.
+    internal FillFormat? ResolveBackgroundFill() =>
+        Background.Fill.Type != FillType.None
+            ? Background.Fill
+            : Layout.Background.Fill.Type != FillType.None
+                ? Layout.Background.Fill
+                : Master.Background.Fill.Type != FillType.None
+                    ? Master.Background.Fill
+                    : null;
 
     // ── Animations & Transitions ───────────────────────────────────────────────
 
@@ -194,23 +205,7 @@ public sealed class Slide
     /// </summary>
     public IEnumerable<HyperlinkReference> GetHyperlinks()
     {
-        foreach (var shape in EnumerateShapes(Shapes).Where(static shape => shape.ClickAction is not null))
+        foreach (var shape in ShapeTextWalker.EnumerateAllShapes(Shapes).Where(static shape => shape.ClickAction is not null))
             yield return new HyperlinkReference(this, shape, shape.ClickAction!);
-
-        yield break;
-
-        static IEnumerable<Shape> EnumerateShapes(IEnumerable<Shape> shapes)
-        {
-            foreach (var shape in shapes)
-            {
-                yield return shape;
-
-                if (shape is not GroupShape group)
-                    continue;
-
-                foreach (var child in EnumerateShapes(group.Children))
-                    yield return child;
-            }
-        }
     }
 }

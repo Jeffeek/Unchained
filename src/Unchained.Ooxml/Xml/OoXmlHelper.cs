@@ -20,6 +20,12 @@ internal static class OoXmlHelper
     }
 
     /// <summary>
+    ///     Serializes <paramref name="root" /> as a standalone UTF-8 XML part with a declaration.
+    /// </summary>
+    internal static byte[] ToPartBytes(this XElement root) =>
+        new XDocument(new XDeclaration("1.0", "UTF-8", "yes"), root).ToUtf8Bytes();
+
+    /// <summary>
     ///     Parses an XML byte array into an <see cref="XDocument" />.
     /// </summary>
     public static XDocument ParseXml(byte[] bytes) =>

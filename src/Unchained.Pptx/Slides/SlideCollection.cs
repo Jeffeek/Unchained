@@ -314,16 +314,23 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
 
         // The source layout was not part of its own master's layout list (detached); clone it
         // directly into the imported master so the slide still resolves to a valid layout.
-        var fallback = new SlideLayout
-        {
-            Name = sourceLayout.Name,
-            LayoutType = sourceLayout.LayoutType,
-            Master = importedMaster
-        };
-        CloneShapesInto(sourceLayout.Shapes, fallback.Shapes);
-        CopyBackground(sourceLayout.Background, fallback.Background);
+        var fallback = CloneLayout(sourceLayout, importedMaster);
         importedMaster.Layouts.Add(fallback);
         return fallback;
+    }
+
+    // Copies a foreign layout under the given master; the caller adds it to the layout list.
+    private SlideLayout CloneLayout(SlideLayout source, MasterSlide master)
+    {
+        var clone = new SlideLayout
+        {
+            Name = source.Name,
+            LayoutType = source.LayoutType,
+            Master = master
+        };
+        CloneShapesInto(source.Shapes, clone.Shapes);
+        CopyBackground(source.Background, clone.Background);
+        return clone;
     }
 
     private bool ContainsMaster(MasterSlide master)
@@ -364,17 +371,7 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
         CopyBackground(source.Background, clone.Background);
 
         foreach (var sourceLayout in source.Layouts)
-        {
-            var layoutClone = new SlideLayout
-            {
-                Name = sourceLayout.Name,
-                LayoutType = sourceLayout.LayoutType,
-                Master = clone
-            };
-            CloneShapesInto(sourceLayout.Shapes, layoutClone.Shapes);
-            CopyBackground(sourceLayout.Background, layoutClone.Background);
-            clone.Layouts.Add(layoutClone);
-        }
+            clone.Layouts.Add(CloneLayout(sourceLayout, clone));
 
         OwnerMasters!.Add(clone);
         _importedMasters[source] = clone;

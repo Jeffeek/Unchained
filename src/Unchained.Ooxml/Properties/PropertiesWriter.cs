@@ -60,7 +60,7 @@ internal static class PropertiesWriter
         AddDate(root, Dcterms + "modified", props.Modified);
         AddDate(root, Cp + "lastPrinted", props.LastPrinted);
 
-        var bytes = new XDocument(new XDeclaration("1.0", "UTF-8", "yes"), root).ToUtf8Bytes();
+        var bytes = root.ToPartBytes();
         _ = package.AddOrReplacePart(CoreUri, OoxmlContentTypes.CoreProperties, bytes);
         package.EnsurePackageRelationship(CoreRelType, "docProps/core.xml");
     }
@@ -101,7 +101,7 @@ internal static class PropertiesWriter
         AddIfPresent(root, Ep + "Company", props.Company);
         AddIfPresent(root, Ep + "Manager", props.Manager);
 
-        var bytes = new XDocument(new XDeclaration("1.0", "UTF-8", "yes"), root).ToUtf8Bytes();
+        var bytes = root.ToPartBytes();
         _ = package.AddOrReplacePart(AppUri, OoxmlContentTypes.ExtendedProperties, bytes);
         package.EnsurePackageRelationship(AppRelType, "docProps/app.xml");
     }

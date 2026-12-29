@@ -99,9 +99,7 @@ public sealed class NamedDestinationEditor : INamedDestinationEditor
 
         for (var i = 0; i + 1 < namesArr.Count; i += 2)
         {
-            var key = namesArr[i] is PdfString ks
-                ? ks.ToText()
-                : (namesArr[i] as PdfName)?.Value ?? string.Empty;
+            var key = namesArr[i].ReadText();
             if (key.Length > 0)
                 result[key] = namesArr[i + 1];
         }

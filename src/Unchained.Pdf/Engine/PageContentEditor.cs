@@ -1,5 +1,4 @@
 using System.Buffers;
-using System.IO.Compression;
 using Unchained.Pdf.Abstractions;
 using Unchained.Pdf.Content;
 using Unchained.Pdf.Core;
@@ -205,7 +204,7 @@ public sealed class PageContentEditor : IPageContentEditor
         PdfIndirectReference? softMask = null
     )
     {
-        var data = Compress(samples);
+        var data = DocumentOptimizer.Compress(samples);
         var entries = new Dictionary<string, PdfObject>
         {
             [PdfName.Type.Value] = PdfName.XObject,
@@ -234,17 +233,7 @@ public sealed class PageContentEditor : IPageContentEditor
         IReadOnlyList<(string Category, string Key, PdfObject Ref)> resources
     )
     {
-        var streamObj = builder.Add(
-            new PdfStream(
-                new PdfDictionary(
-                    new Dictionary<string, PdfObject>
-                    {
-                        [PdfName.Length.Value] = new PdfInteger(contentBytes.Length)
-                    }
-                ),
-                contentBytes
-            )
-        );
+        var streamObj = builder.Add(PdfStream.WithLength(contentBytes));
 
         var swaps = new Dictionary<int, PdfIndirectObject>();
         foreach (var obj in existing.Where(o => ReferenceEquals(o.Value, targetDict)))
@@ -283,14 +272,6 @@ public sealed class PageContentEditor : IPageContentEditor
             if (used.Add(key))
                 return key;
         }
-    }
-
-    private static byte[] Compress(ReadOnlySpan<byte> data)
-    {
-        using var ms = new MemoryStream();
-        using (var zlib = new ZLibStream(ms, CompressionLevel.Optimal, leaveOpen: true))
-            zlib.Write(data);
-        return ms.ToArray();
     }
 
     private static IPdfDocument CreateBlankDocument(double width, double height)

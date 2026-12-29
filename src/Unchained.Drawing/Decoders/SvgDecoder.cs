@@ -1038,7 +1038,7 @@ internal static class SvgDecoder
 
     // ── SVG path tokenizer ────────────────────────────────────────────────────
 
-    private static List<string> TokenizePath(string d)
+    internal static List<string> TokenizePath(string d)
     {
         var result = new List<string>();
         var i = 0;

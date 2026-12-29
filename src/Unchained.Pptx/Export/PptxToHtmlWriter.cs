@@ -114,23 +114,13 @@ internal static class PptxToHtmlWriter
         ColorScheme? colorScheme
     )
     {
-        var fill = ResolveBackground(slide);
+        var fill = slide.ResolveBackgroundFill();
         if (fill is null || fill.Type != FillType.Solid || fill.Solid == null)
             return;
 
         var color = ToCssColor(fill.Solid.Color.Resolve(colorScheme));
         _ = sb.AppendLine(CultureInfo.InvariantCulture, $"<div style=\"position:absolute;left:0;top:0;width:{w:F2}px;height:{h:F2}px;background:{color}\"></div>");
     }
-
-    // Resolves background fill walking slide → layout → master.
-    private static FillFormat? ResolveBackground(Slide slide) =>
-        slide.Background.Fill.Type != FillType.None
-            ? slide.Background.Fill
-            : slide.Layout.Background.Fill.Type != FillType.None
-                ? slide.Layout.Background.Fill
-                : slide.Master.Background.Fill.Type != FillType.None
-                    ? slide.Master.Background.Fill
-                    : null;
 
     private static void WriteShape(
         StringBuilder sb,
@@ -209,8 +199,8 @@ internal static class PptxToHtmlWriter
                     _ = runStyle.Append("font-weight:bold;");
                 if (run.Format.Italic.Value == true)
                     _ = runStyle.Append("font-style:italic;");
-                var fontFamily = ResolveFontFamily(run.Format.LatinFont, fontScheme);
-                _ = runStyle.Append($"font-family:\"{EscapeCssIdentifier(fontFamily)}\";");
+                var fontFamily = ExportText.ResolveFontFamily(run.Format.LatinFont, fontScheme);
+                _ = runStyle.Append($"font-family:\"{ExportText.EscapeCssIdentifier(fontFamily)}\";");
                 var textColor = run.Format.Fill?.Solid != null
                     ? ToCssColor(run.Format.Fill.Solid.Color.Resolve(colorScheme))
                     : defaultColor;
@@ -225,23 +215,6 @@ internal static class PptxToHtmlWriter
 
         _ = sb.AppendLine("</div>");
     }
-
-    private static string EscapeCssIdentifier(string value) =>
-        value.Replace("\\", @"\\").Replace("\"", "\\\"").Replace("'", "\\'");
-
-    /// <summary>
-    ///     Resolves the effective font family name for a run, expanding theme references
-    ///     and falling back to the configured default.
-    /// </summary>
-    private static string ResolveFontFamily(string? latinFont, FontScheme fontScheme) =>
-        !string.IsNullOrEmpty(latinFont)
-            ? latinFont switch
-            {
-                "+mj-lt" => fontScheme.MajorFont.LatinFont is { Length: > 0 } mj ? mj : TextConstants.FallbackLatinFont,
-                "+mn-lt" => fontScheme.MinorFont.LatinFont is { Length: > 0 } mn ? mn : TextConstants.FallbackLatinFont,
-                _ => latinFont
-            }
-            : TextConstants.FallbackLatinFont;
 
     private static void WritePicture(StringBuilder sb, PictureShape pic)
     {

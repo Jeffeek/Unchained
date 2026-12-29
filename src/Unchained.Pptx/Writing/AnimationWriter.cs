@@ -370,22 +370,8 @@ internal static class AnimationWriter
         var bldLst = new XElement(Pml + "bldLst");
         var grpId = 0;
 
-        foreach (var effect in timeline.MainSequence.Effects)
-        {
-            bldLst.Add(
-                new XElement(
-                    Pml + "bldP",
-                    new XAttribute("spid", effect.TargetShapeId),
-                    new XAttribute("grpId", grpId),
-                    new XAttribute("build", "allAtOnce")
-                )
-            );
-
-            if (effect.Trigger == EffectTrigger.OnClick)
-                grpId++;
-        }
-
-        foreach (var effect in timeline.InteractiveSequences.SelectMany(static interactive => interactive.Sequence.Effects))
+        foreach (var effect in timeline.MainSequence.Effects
+                     .Concat(timeline.InteractiveSequences.SelectMany(static interactive => interactive.Sequence.Effects)))
         {
             bldLst.Add(
                 new XElement(

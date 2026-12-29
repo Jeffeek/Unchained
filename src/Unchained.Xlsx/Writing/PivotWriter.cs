@@ -55,7 +55,7 @@ internal static class PivotWriter
         }
 
         root.Add(cacheFields);
-        return new XDocument(new XDeclaration("1.0", "UTF-8", "yes"), root).ToUtf8Bytes();
+        return root.ToPartBytes();
     }
 
     // ── Cache records ───────────────────────────────────────────────────────────
@@ -82,7 +82,7 @@ internal static class PivotWriter
             root.Add(r);
         }
 
-        return new XDocument(new XDeclaration("1.0", "UTF-8", "yes"), root).ToUtf8Bytes();
+        return root.ToPartBytes();
     }
 
     private static XElement WriteRecordValue(PivotCacheValue value) => value.Kind switch
@@ -156,7 +156,7 @@ internal static class PivotWriter
         if (pivot.DataFields.Count > 0)
             root.Add(WriteDataFields(pivot.DataFields));
 
-        return new XDocument(new XDeclaration("1.0", "UTF-8", "yes"), root).ToUtf8Bytes();
+        return root.ToPartBytes();
     }
 
     private static XElement WritePivotField(PivotField field)

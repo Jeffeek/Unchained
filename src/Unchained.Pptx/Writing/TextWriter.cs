@@ -162,28 +162,10 @@ internal static class TextWriter
             pPr.Add(new XAttribute("rtl", "1"));
 
         if (para.SpaceBeforePoints.HasValue)
-        {
-            var spcBef = new XElement(DmlNames.SpaceBefore);
-            spcBef.Add(
-                new XElement(
-                    DmlNames.SpacingPoints,
-                    new XAttribute(DmlNames.AttributeValue, (int)(para.SpaceBeforePoints.Value * 100))
-                )
-            );
-            pPr.Add(spcBef);
-        }
+            pPr.Add(WriteSpacing(DmlNames.SpaceBefore, DmlNames.SpacingPoints, (int)(para.SpaceBeforePoints.Value * 100)));
 
         if (para.SpaceAfterPoints.HasValue)
-        {
-            var spcAft = new XElement(DmlNames.SpaceAfter);
-            spcAft.Add(
-                new XElement(
-                    DmlNames.SpacingPoints,
-                    new XAttribute(DmlNames.AttributeValue, (int)(para.SpaceAfterPoints.Value * 100))
-                )
-            );
-            pPr.Add(spcAft);
-        }
+            pPr.Add(WriteSpacing(DmlNames.SpaceAfter, DmlNames.SpacingPoints, (int)(para.SpaceAfterPoints.Value * 100)));
 
         if (para.Spacing.HasValue)
             pPr.Add(WriteLineSpacing(para.Spacing.Value));
@@ -213,12 +195,7 @@ internal static class TextWriter
 
                 if (bullet.Font != null)
                 {
-                    pPr.Add(
-                        new XElement(
-                            DmlNames.BulletFont,
-                            new XAttribute(DmlNames.AttributeTypeface, bullet.Font)
-                        )
-                    );
+                    pPr.Add(WriteTypeface(DmlNames.BulletFont, bullet.Font));
                 }
 
                 if (bullet.Color.HasValue)
@@ -255,30 +232,17 @@ internal static class TextWriter
         }
     }
 
-    private static XElement WriteLineSpacing(LineSpacing spacing)
-    {
-        var lnSpc = new XElement(DmlNames.LineSpacing);
-        if (spacing.Mode == LineSpacingMode.Points)
-        {
-            lnSpc.Add(
-                new XElement(
-                    DmlNames.SpacingPoints,
-                    new XAttribute(DmlNames.AttributeValue, (int)(spacing.Value * 100))
-                )
-            );
-        }
-        else
-        {
-            lnSpc.Add(
-                new XElement(
-                    DmlNames.SpacingPercent,
-                    new XAttribute(DmlNames.AttributeValue, (int)(spacing.Value * 1_000))
-                )
-            );
-        }
+    private static XElement WriteLineSpacing(LineSpacing spacing) =>
+        spacing.Mode == LineSpacingMode.Points
+            ? WriteSpacing(DmlNames.LineSpacing, DmlNames.SpacingPoints, (int)(spacing.Value * 100))
+            : WriteSpacing(DmlNames.LineSpacing, DmlNames.SpacingPercent, (int)(spacing.Value * 1_000));
 
-        return lnSpc;
-    }
+    private static XElement WriteSpacing(XName name, XName unit, int value) =>
+        new(name, new XElement(unit, new XAttribute(DmlNames.AttributeValue, value)));
+
+    /// <summary>A font element that carries only a <c>typeface</c> attribute.</summary>
+    internal static XElement WriteTypeface(XName name, string typeface) =>
+        new(name, new XAttribute(DmlNames.AttributeTypeface, typeface));
 
     // ── Run ───────────────────────────────────────────────────────────────────
 
@@ -347,34 +311,13 @@ internal static class TextWriter
             rPr.Add(runEffects);
 
         if (format.LatinFont != null)
-        {
-            rPr.Add(
-                new XElement(
-                    DmlNames.LatinFont,
-                    new XAttribute(DmlNames.AttributeTypeface, format.LatinFont)
-                )
-            );
-        }
+            rPr.Add(WriteTypeface(DmlNames.LatinFont, format.LatinFont));
 
         if (format.EastAsianFont != null)
-        {
-            rPr.Add(
-                new XElement(
-                    DmlNames.EastAsianFont,
-                    new XAttribute(DmlNames.AttributeTypeface, format.EastAsianFont)
-                )
-            );
-        }
+            rPr.Add(WriteTypeface(DmlNames.EastAsianFont, format.EastAsianFont));
 
         if (format.ComplexScriptFont != null)
-        {
-            rPr.Add(
-                new XElement(
-                    DmlNames.ComplexScriptFont,
-                    new XAttribute(DmlNames.AttributeTypeface, format.ComplexScriptFont)
-                )
-            );
-        }
+            rPr.Add(WriteTypeface(DmlNames.ComplexScriptFont, format.ComplexScriptFont));
 
         // Click hyperlink (<a:hlinkClick>) follows the font elements per the rPr schema order.
         // The relationship id is assigned by PresentationWriter before this runs.

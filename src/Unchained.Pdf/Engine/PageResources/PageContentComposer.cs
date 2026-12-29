@@ -60,7 +60,7 @@ internal static class PageContentComposer
         PdfIndirectReference Stream(string text, byte[] rest)
         {
             byte[] data = [.. Encoding.ASCII.GetBytes(text), .. rest];
-            return add(new PdfStream(new PdfDictionary(new Dictionary<string, PdfObject> { [PdfName.Length.Value] = new PdfInteger(data.Length) }), data));
+            return add(PdfStream.WithLength(data));
         }
     }
 

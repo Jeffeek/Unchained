@@ -42,25 +42,17 @@ internal static class MarkdownToPdfConverter
         var pageIndex = 0;
         foreach (var page in pages)
         {
-            if (options.Tagged)
-            {
-                var taggedItems = new List<TaggedContentItem>();
-                var content = BuildPageContentTagged(page, options, pageIndex, taggedItems);
-                // ReSharper disable once BadListLineBreaks
-                acc.AddPage(
-                    options.PageWidthPt,
-                    options.PageHeightPt,
-                    content,
-                    fontMap,
-                    taggedItems,
-                    options.Language
-                );
-            }
-            else
-            {
-                var content = BuildPageContent(page, options);
-                acc.AddPage(options.PageWidthPt, options.PageHeightPt, content, fontMap);
-            }
+            var taggedItems = options.Tagged ? new List<TaggedContentItem>() : null;
+            var content = BuildPageContent(page, options, pageIndex, taggedItems);
+            // ReSharper disable once BadListLineBreaks
+            acc.AddPage(
+                options.PageWidthPt,
+                options.PageHeightPt,
+                content,
+                fontMap,
+                taggedItems,
+                options.Language
+            );
 
             pageIndex++;
         }
@@ -437,31 +429,14 @@ internal static class MarkdownToPdfConverter
         return pages;
     }
 
-    // ── Content stream builders ───────────────────────────────────────────────
+    // ── Content stream builder ────────────────────────────────────────────────
 
-    private static byte[] BuildPageContent(List<TextRun> runs, MdLoadOptions opts)
-    {
-        var buf = new ArrayBufferWriter<byte>(1024);
-        var w = new ContentStreamWriter(buf);
-
-        var x = opts.MarginPt;
-        var y = opts.PageHeightPt - opts.MarginPt;
-        var curFont = string.Empty;
-        var curSize = 0f;
-
-        // ReSharper disable BadListLineBreaks
-        EmitRunLoop(w, runs, opts, x, ref y, ref curFont, ref curSize);
-        // ReSharper restore BadListLineBreaks
-
-        w.Op("ET"u8);
-        return buf.WrittenMemory.ToArray();
-    }
-
-    private static byte[] BuildPageContentTagged(
+    // A non-null taggedItems selects tagged output and receives this page's marked-content items.
+    private static byte[] BuildPageContent(
         List<TextRun> runs,
         MdLoadOptions opts,
         int pageIndex,
-        ICollection<TaggedContentItem> taggedItems
+        ICollection<TaggedContentItem>? taggedItems
     )
     {
         var buf = new ArrayBufferWriter<byte>(1024);
@@ -473,109 +448,12 @@ internal static class MarkdownToPdfConverter
         var curSize = 0f;
         var mcid = 0;
 
-        // ReSharper disable BadListLineBreaks
-        EmitRunLoopTagged(w, runs, opts, x, ref y, ref curFont, ref curSize, taggedItems, ref mcid, pageIndex);
-        // ReSharper restore BadListLineBreaks
-
-        w.Op("ET"u8);
-        return buf.WrittenMemory.ToArray();
-    }
-
-    // ── Shared content loops ──────────────────────────────────────────────────
-
-    private static void EmitRunLoop(
-        ContentStreamWriter w,
-        List<TextRun> runs,
-        MdLoadOptions opts,
-        float x,
-        ref float y,
-        ref string curFont,
-        ref float curSize
-    )
-    {
         w.Op("BT"u8);
         foreach (var run in runs)
         {
             if (run.IsRule)
             {
-                EmitRule(w, opts, ref y, false, run.FontSize);
-                curFont = string.Empty;
-                continue;
-            }
-
-            if (run.IsEmptyLine)
-            {
-                y -= run.FontSize;
-                continue;
-            }
-
-            var lineHeight = run.FontSize * opts.LineSpacing;
-            y -= lineHeight;
-            if (run.FontKey != curFont || Math.Abs(run.FontSize - curSize) > 0.01f)
-            {
-                w.Name(run.FontKey);
-                w.Float(run.FontSize);
-                w.Op("Tf"u8);
-                curFont = run.FontKey;
-                curSize = run.FontSize;
-            }
-
-            w.Float(x + run.IndentPt);
-            w.Float(y);
-            w.Op("Td"u8);
-            w.LiteralString(run.Text);
-            w.Op("Tj"u8);
-        }
-    }
-
-    private static void EmitRunLoopTagged(
-        ContentStreamWriter w,
-        List<TextRun> runs,
-        MdLoadOptions opts,
-        float x,
-        ref float y,
-        ref string curFont,
-        ref float curSize,
-        ICollection<TaggedContentItem> taggedItems,
-        ref int mcid,
-        int pageIndex
-    )
-    {
-        w.Op("BT"u8);
-        EmitRuns(
-            w,
-            runs,
-            opts,
-            x,
-            ref y,
-            ref curFont,
-            ref curSize,
-            isTagged: true,
-            ref mcid,
-            pageIndex,
-            taggedItems
-        );
-    }
-
-    private static void EmitRuns(
-        ContentStreamWriter w,
-        List<TextRun> runs,
-        MdLoadOptions opts,
-        float x,
-        ref float y,
-        ref string curFont,
-        ref float curSize,
-        bool isTagged,
-        ref int mcid,
-        int pageIndex,
-        ICollection<TaggedContentItem>? taggedItems = null
-    )
-    {
-        foreach (var run in runs)
-        {
-            if (run.IsRule)
-            {
-                EmitRule(w, opts, ref y, isTagged, run.FontSize);
+                EmitRule(w, opts, ref y, taggedItems is not null, run.FontSize);
                 curFont = string.Empty;
                 continue;
             }
@@ -594,12 +472,14 @@ internal static class MarkdownToPdfConverter
                 run,
                 ref curFont,
                 ref curSize,
-                isTagged,
                 taggedItems,
                 ref mcid,
                 pageIndex
             );
         }
+
+        w.Op("ET"u8);
+        return buf.WrittenMemory.ToArray();
     }
 
     private static void EmitRule(ContentStreamWriter w, MdLoadOptions opts, ref float y, bool isTagged, float fontSize)
@@ -631,7 +511,6 @@ internal static class MarkdownToPdfConverter
         TextRun run,
         ref string curFont,
         ref float curSize,
-        bool isTagged,
         ICollection<TaggedContentItem>? taggedItems,
         ref int mcid,
         int pageIndex
@@ -640,11 +519,11 @@ internal static class MarkdownToPdfConverter
         var lineHeight = run.FontSize * opts.LineSpacing;
         y -= lineHeight;
 
-        if (isTagged)
+        if (taggedItems is not null)
         {
             w.Op("ET"u8);
             w.MarkedContentBegin(run.StructTag, mcid);
-            taggedItems!.Add(new TaggedContentItem(run.StructTag, mcid, pageIndex));
+            taggedItems.Add(new TaggedContentItem(run.StructTag, mcid, pageIndex));
             mcid++;
             w.Op("BT"u8);
         }
@@ -664,7 +543,7 @@ internal static class MarkdownToPdfConverter
         w.LiteralString(run.Text);
         w.Op("Tj"u8);
 
-        if (!isTagged)
+        if (taggedItems is null)
             return;
 
         w.Op("ET"u8);

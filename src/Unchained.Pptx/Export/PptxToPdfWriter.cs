@@ -322,7 +322,7 @@ internal static class PptxToPdfWriter
                 foreach (var run in para.Runs)
                 {
                     var typeface = run.Format.LatinFont ?? TextConstants.FallbackLatinFont;
-                    var style = ResolveStyle(run.Format);
+                    var style = run.Format.ResolveStyle();
                     _ = keys.Add($"{typeface}|{style}");
                 }
             }
@@ -423,13 +423,7 @@ internal static class PptxToPdfWriter
             ColorScheme? colorScheme
         )
         {
-            FillFormat? fill = null;
-            if (slide.Background.Fill.Type != FillType.None)
-                fill = slide.Background.Fill;
-            else if (slide.Layout.Background.Fill.Type != FillType.None)
-                fill = slide.Layout.Background.Fill;
-            else if (slide.Master.Background.Fill.Type != FillType.None)
-                fill = slide.Master.Background.Fill;
+            var fill = slide.ResolveBackgroundFill();
 
             if (fill is null || fill.Type != FillType.Solid || fill.Solid == null)
                 return;
@@ -719,24 +713,11 @@ internal static class PptxToPdfWriter
         )
         {
             var typeface = format.LatinFont ?? TextConstants.FallbackLatinFont;
-            var style = ResolveStyle(format);
+            var style = format.ResolveStyle();
             var key = $"{typeface}|{style}";
             return fontKeys.TryGetValue(key, out var resourceName) && fontObjNums.ContainsKey(key)
                 ? $"/{resourceName}"
                 : "/Fhv";
-        }
-
-        private static EmbeddedFontStyle ResolveStyle(RunFormat format)
-        {
-            var bold = format.Bold == InheritableBool.True;
-            var italic = format.Italic == InheritableBool.True;
-            return (bold, italic) switch
-            {
-                (true, true) => EmbeddedFontStyle.BoldItalic,
-                (true, false) => EmbeddedFontStyle.Bold,
-                (false, true) => EmbeddedFontStyle.Italic,
-                _ => EmbeddedFontStyle.Regular
-            };
         }
 
         // ── Image collection & writing ────────────────────────────────────────

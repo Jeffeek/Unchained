@@ -63,9 +63,9 @@ public static class AgileEncryption
         var iterHash = IteratedHash(password, passwordSalt, SpinCount);
 
         // Step 2: Derive three distinct keys from the iterated hash + block keys
-        var keyForVerifierInput = DeriveWithBlock(iterHash, BlockKeyVerifierInput);
-        var keyForVerifierHash = DeriveWithBlock(iterHash, BlockKeyVerifierHash);
-        var keyForEncryptedKey = DeriveWithBlock(iterHash, BlockKeyEncryptedKey);
+        var keyForVerifierInput = HashTruncated(iterHash, BlockKeyVerifierInput, KeyBytes);
+        var keyForVerifierHash = HashTruncated(iterHash, BlockKeyVerifierHash, KeyBytes);
+        var keyForEncryptedKey = HashTruncated(iterHash, BlockKeyEncryptedKey, KeyBytes);
 
         // Step 3: Encrypt verifier and document key using the derived keys (IV = passwordSalt)
         var verifier = RandomBytes(SaltSize);
@@ -81,10 +81,10 @@ public static class AgileEncryption
         var hmacKey = RandomBytes(64);
         using var hmac = new HMACSHA512(hmacKey);
         var hmacValue = hmac.ComputeHash(encryptedPackage);
-        var (key, iv) = DeriveHmacIv(documentKey, documentSalt, BlockKeyHmacKey);
-        var hmacValIv = DeriveHmacIv(documentKey, documentSalt, BlockKeyHmacValue);
-        var encryptedHmacKey = AesCbcEncryptZeroPad(hmacKey, key, iv);
-        var encryptedHmacValue = AesCbcEncryptZeroPad(hmacValue, hmacValIv.key, hmacValIv.iv);
+        var hmacKeyIv = HashTruncated(documentSalt, BlockKeyHmacKey, BlockSize);
+        var hmacValueIv = HashTruncated(documentSalt, BlockKeyHmacValue, BlockSize);
+        var encryptedHmacKey = AesCbcEncryptZeroPad(hmacKey, documentKey, hmacKeyIv);
+        var encryptedHmacValue = AesCbcEncryptZeroPad(hmacValue, documentKey, hmacValueIv);
 
         // Step 6: Build EncryptionInfo XML and wrap in CFB
         var xmlBytes = BuildEncryptionInfoXml(
@@ -143,9 +143,9 @@ public static class AgileEncryption
 
         // Derive iterated hash and block-key keys
         var iterHash = IteratedHash(password, passwordSalt, spinCount);
-        var keyForVerifierInput = DeriveWithBlock(iterHash, BlockKeyVerifierInput);
-        var keyForVerifierHash = DeriveWithBlock(iterHash, BlockKeyVerifierHash);
-        var keyForEncryptedKey = DeriveWithBlock(iterHash, BlockKeyEncryptedKey);
+        var keyForVerifierInput = HashTruncated(iterHash, BlockKeyVerifierInput, KeyBytes);
+        var keyForVerifierHash = HashTruncated(iterHash, BlockKeyVerifierHash, KeyBytes);
+        var keyForEncryptedKey = HashTruncated(iterHash, BlockKeyEncryptedKey, KeyBytes);
 
         // Verify password (constant-time comparison to prevent timing attacks)
         var verifier = AesCbcDecryptTruncate(encryptedVerifierInput, keyForVerifierInput, passwordSalt, SaltSize);
@@ -170,7 +170,7 @@ public static class AgileEncryption
     ///     Computes the iterated hash: H_0 = SHA512(salt + pwd_utf16le), then
     ///     H_i = SHA512(i_LE4 + H_{i-1}) for i = 0..spinCount-1.
     /// </summary>
-    private static byte[] IteratedHash(string password, byte[] salt, int spinCount)
+    internal static byte[] IteratedHash(string password, byte[] salt, int spinCount)
     {
         var pwdBytes = Encoding.Unicode.GetBytes(password);
         var initial = new byte[salt.Length + pwdBytes.Length];
@@ -190,34 +190,15 @@ public static class AgileEncryption
     }
 
     /// <summary>
-    ///     Derives a 32-byte (AES-256) key from an iterated hash and a block key:
-    ///     SHA512(iterHash || blockKey)[:32]
+    ///     SHA512(first || second), truncated to <paramref name="length" /> bytes. Derives both the
+    ///     block keys and the IVs.
     /// </summary>
-    private static byte[] DeriveWithBlock(byte[] iterHash, byte[] blockKey)
+    private static byte[] HashTruncated(ReadOnlySpan<byte> first, ReadOnlySpan<byte> second, int length)
     {
-        var input = new byte[iterHash.Length + blockKey.Length];
-        iterHash.CopyTo(input, 0);
-        blockKey.CopyTo(input, iterHash.Length);
-        var hash = SHA512.HashData(input);
-        var key = new byte[KeyBytes];
-        Array.Copy(hash, key, KeyBytes);
-        return key;
-    }
-
-    /// <summary>
-    ///     Derives the key and IV for HMAC block encryption (using document key + block key).
-    /// </summary>
-    private static (byte[] key, byte[] iv) DeriveHmacIv(byte[] documentKey, byte[] salt, byte[] blockKey)
-    {
-        // IV derived from the document salt + blockKey hash (truncated to block size)
-        var ivInput = new byte[salt.Length + blockKey.Length];
-        salt.CopyTo(ivInput, 0);
-        blockKey.CopyTo(ivInput, salt.Length);
-        var ivHash = SHA512.HashData(ivInput);
-        var iv = new byte[BlockSize];
-        Array.Copy(ivHash, iv, BlockSize);
-
-        return (documentKey, iv);
+        var input = new byte[first.Length + second.Length];
+        first.CopyTo(input);
+        second.CopyTo(input.AsSpan(first.Length));
+        return SHA512.HashData(input)[..length];
     }
 
     // ── Package encryption / decryption ───────────────────────────────────────
@@ -286,13 +267,9 @@ public static class AgileEncryption
 
     private static byte[] SegmentIv(byte[] salt, int segmentIndex)
     {
-        var input = new byte[salt.Length + 4];
-        salt.CopyTo(input, 0);
-        BinaryPrimitives.WriteInt32LittleEndian(input.AsSpan(salt.Length), segmentIndex);
-        var hash = SHA512.HashData(input);
-        var iv = new byte[BlockSize];
-        Array.Copy(hash, iv, BlockSize);
-        return iv;
+        Span<byte> index = stackalloc byte[4];
+        BinaryPrimitives.WriteInt32LittleEndian(index, segmentIndex);
+        return HashTruncated(salt, index, BlockSize);
     }
 
     // ── AES helpers ───────────────────────────────────────────────────────────
@@ -308,11 +285,7 @@ public static class AgileEncryption
     {
         using var aes = Aes.Create();
         aes.Key = key;
-        aes.IV = iv;
-        aes.Mode = CipherMode.CBC;
-        aes.Padding = PaddingMode.None;
-        using var enc = aes.CreateEncryptor();
-        return enc.TransformFinalBlock(plaintext, 0, plaintext.Length);
+        return aes.EncryptCbc(plaintext, iv, PaddingMode.None);
     }
 
     private static byte[] AesCbcDecryptNoPad(byte[] ciphertext, byte[] key, byte[] iv)

@@ -42,6 +42,41 @@ internal sealed class TaggedContentItem(
 internal static class StructureTreeBuilder
 {
     /// <summary>
+    ///     Adds the catalog entries of a tagged PDF: <c>/MarkInfo</c>, <c>/Lang</c> when given,
+    ///     <c>/ViewerPreferences</c> and the <c>/StructTreeRoot</c> built by <see cref="Build" />.
+    /// </summary>
+    internal static void AddCatalogEntries(
+        IDictionary<string, PdfObject> catalogEntries,
+        IReadOnlyList<TaggedContentItem> items,
+        IReadOnlyList<PdfIndirectReference> pageRefs,
+        ObjectGraphBuilder builder,
+        string? language
+    )
+    {
+        // /MarkInfo — signals this is a tagged PDF.
+        catalogEntries[PdfName.MarkInfo.Value] = new PdfDictionary(
+            new Dictionary<string, PdfObject>
+            {
+                [PdfName.Marked.Value] = PdfBoolean.True
+            }
+        );
+
+        // /Lang — required by PDF/UA.
+        if (language is not null)
+            catalogEntries[PdfName.Lang.Value] = PdfString.FromLatin1(language);
+
+        // /ViewerPreferences /DisplayDocTitle true — required by PDF/UA.
+        catalogEntries[PdfName.ViewerPreferences.Value] = new PdfDictionary(
+            new Dictionary<string, PdfObject>
+            {
+                [PdfName.DisplayDocTitle.Value] = PdfBoolean.True
+            }
+        );
+
+        catalogEntries[PdfName.StructTreeRoot.Value] = Build(items, pageRefs, builder);
+    }
+
+    /// <summary>
     ///     Builds the full structure tree and appends all required objects to
     ///     <paramref name="builder" />. Returns a reference to the <c>/StructTreeRoot</c>
     ///     object that must be added to the document catalog.

@@ -82,27 +82,9 @@ internal static class ThemeWriter
     {
         var el = new XElement(elementName);
 
-        el.Add(
-            new XElement(
-                DmlNames.LatinFont,
-                new XAttribute(
-                    DmlNames.AttributeTypeface,
-                    fontSet.LatinFont.Length > 0 ? fontSet.LatinFont : "Calibri"
-                )
-            )
-        );
-        el.Add(
-            new XElement(
-                DmlNames.EastAsianFont,
-                new XAttribute(DmlNames.AttributeTypeface, fontSet.EastAsianFont)
-            )
-        );
-        el.Add(
-            new XElement(
-                DmlNames.ComplexScriptFont,
-                new XAttribute(DmlNames.AttributeTypeface, fontSet.ComplexScriptFont)
-            )
-        );
+        el.Add(TextWriter.WriteTypeface(DmlNames.LatinFont, fontSet.LatinFont.Length > 0 ? fontSet.LatinFont : "Calibri"));
+        el.Add(TextWriter.WriteTypeface(DmlNames.EastAsianFont, fontSet.EastAsianFont));
+        el.Add(TextWriter.WriteTypeface(DmlNames.ComplexScriptFont, fontSet.ComplexScriptFont));
 
         foreach (var (script, typeface) in fontSet.ScriptFonts)
         {
@@ -127,16 +109,7 @@ internal static class ThemeWriter
         );
 
         // Minimal fill, line, and effect style lists required by OOXML
-        var fillStyleLst = new XElement(dml + "fillStyleLst");
-        fillStyleLst.Add(
-            new XElement(
-                DmlNames.SolidFill,
-                new XElement(DmlNames.SchemeColor, new XAttribute(DmlNames.AttributeValue, DmlNames.SchemeColorPhClr))
-            )
-        );
-        fillStyleLst.Add(new XElement(DmlNames.GradientFill));
-        fillStyleLst.Add(new XElement(DmlNames.GradientFill));
-        scheme.Add(fillStyleLst);
+        scheme.Add(WriteFillStyleList(dml + "fillStyleLst"));
 
         var lnStyleLst = new XElement(dml + "lnStyleLst");
         lnStyleLst.Add(
@@ -159,17 +132,20 @@ internal static class ThemeWriter
         effectStyleLst.Add(new XElement(dml + "effectStyle", new XElement(dml + "effectLst")));
         scheme.Add(effectStyleLst);
 
-        var bgFillStyleLst = new XElement(dml + "bgFillStyleLst");
-        bgFillStyleLst.Add(
-            new XElement(
-                DmlNames.SolidFill,
-                new XElement(DmlNames.SchemeColor, new XAttribute(DmlNames.AttributeValue, DmlNames.SchemeColorPhClr))
-            )
-        );
-        bgFillStyleLst.Add(new XElement(DmlNames.GradientFill));
-        bgFillStyleLst.Add(new XElement(DmlNames.GradientFill));
-        scheme.Add(bgFillStyleLst);
+        scheme.Add(WriteFillStyleList(dml + "bgFillStyleLst"));
 
         return scheme;
     }
+
+    // The fill and background-fill style lists have the same content.
+    private static XElement WriteFillStyleList(XName name) =>
+        new(
+            name,
+            new XElement(
+                DmlNames.SolidFill,
+                new XElement(DmlNames.SchemeColor, new XAttribute(DmlNames.AttributeValue, DmlNames.SchemeColorPhClr))
+            ),
+            new XElement(DmlNames.GradientFill),
+            new XElement(DmlNames.GradientFill)
+        );
 }

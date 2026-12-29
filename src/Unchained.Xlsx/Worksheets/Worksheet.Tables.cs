@@ -1,3 +1,4 @@
+using Unchained.Ooxml.Opc;
 using Unchained.Ooxml.Xml;
 using Unchained.Xlsx.Core.Xml;
 using Unchained.Xlsx.Models.Cell;
@@ -47,12 +48,7 @@ public sealed partial class Worksheet
             if (relId == null)
                 continue;
 
-            var rel = part.Relationships.FirstOrDefault(r => r.Id == relId);
-            if (rel == null)
-                continue;
-
-            var tableUri = part.ResolveUri(rel.TargetUri);
-            var tableXml = Document.Package.TryGetPart(tableUri);
+            var tableXml = part.TryGetRelatedPart(Document.Package, relId, out var tableUri);
             if (tableXml == null)
                 continue;
 

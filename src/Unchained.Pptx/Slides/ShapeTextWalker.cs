@@ -4,12 +4,34 @@ using Unchained.Pptx.Shapes;
 namespace Unchained.Pptx.Slides;
 
 /// <summary>
-///     Internal helper that enumerates every <see cref="TextFrame" /> reachable from a shape
-///     collection, recursing through group shapes and table cells. Used by find/replace and
-///     text-extraction features so they share one traversal definition.
+///     Internal helper that walks a shape collection (shapes, text frames, run hyperlinks),
+///     recursing through group shapes and table cells, so features share one traversal definition.
 /// </summary>
 internal static class ShapeTextWalker
 {
+    /// <summary>Yields every shape in <paramref name="shapes" />, recursing into group children.</summary>
+    public static IEnumerable<Shape> EnumerateAllShapes(IEnumerable<Shape> shapes)
+    {
+        foreach (var shape in shapes)
+        {
+            yield return shape;
+
+            if (shape is not GroupShape group)
+                continue;
+
+            foreach (var child in EnumerateAllShapes(group.Children))
+                yield return child;
+        }
+    }
+
+    /// <summary>Yields every run-level hyperlink across the text frames of <paramref name="shapes" />.</summary>
+    public static IEnumerable<RunHyperlink> EnumerateRunHyperlinks(IEnumerable<Shape> shapes) =>
+        from frame in EnumerateTextFrames(shapes)
+        from paragraph in frame.Paragraphs
+        from run in paragraph.Runs
+        where run.Format.Hyperlink is not null
+        select run.Format.Hyperlink!;
+
     /// <summary>Yields every text frame carried by the shapes in <paramref name="shapes" />.</summary>
     public static IEnumerable<TextFrame> EnumerateTextFrames(IEnumerable<Shape> shapes)
     {

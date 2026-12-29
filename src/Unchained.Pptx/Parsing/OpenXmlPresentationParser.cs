@@ -113,28 +113,11 @@ internal static class OpenXmlPresentationParser
             SectionParser.Parse(presXml, sections);
         }
 
-        if (presPart.CommentAuthorsPart?.CommentAuthorList is not { } authorList)
+        if (presPart.CommentAuthorsPart?.CommentAuthorList is { } authorList)
         {
-            return new ParsedPresentation(
-                null, // the SDK engine owns the real package; not consumed downstream
-                slides,
-                masters,
-                mediaStore,
-                properties,
-                new ProtectionInfo(),
-                slideSize,
-                commentAuthors,
-                sections
-            )
-            {
-                // Hand the still-open engine to the parsed result so the document can keep the
-                // source package alive for an in-place SDK-backed save (M5b).
-                Engine = engine
-            };
+            var authorsXml = XElement.Parse(authorList.OuterXml, LoadOptions.None);
+            CommentAuthorParser.Parse(authorsXml, commentAuthors);
         }
-
-        var authorsXml = XElement.Parse(authorList.OuterXml, LoadOptions.None);
-        CommentAuthorParser.Parse(authorsXml, commentAuthors);
 
         return new ParsedPresentation(
             null, // the SDK engine owns the real package; not consumed downstream
@@ -215,7 +198,7 @@ internal static class OpenXmlPresentationParser
             Master = master,
             PartUri = layoutPart.Uri.ToString(),
             Name = sdkLayout?.CommonSlideData?.Name?.Value ?? string.Empty,
-            LayoutType = MapLayoutType(sdkLayout?.Type?.InnerText)
+            LayoutType = LayoutParser.ParseLayoutType(sdkLayout?.Type?.InnerText)
         };
 
         // Preserve the full layout XML for lossless custom-writer save (placeholders the typed
@@ -251,21 +234,6 @@ internal static class OpenXmlPresentationParser
                      .Where(static shape => shape is not null))
             target.AddParsed(shape!);
     }
-
-    private static LayoutType MapLayoutType(string? type) => type switch
-    {
-        "blank" => LayoutType.Blank,
-        "title" => LayoutType.Title,
-        "tx" or "obj" or "twoObj" => LayoutType.TitleAndContent,
-        "twoTxTwoObj" => LayoutType.TitleAndTwoContent,
-        "titleOnly" => LayoutType.TitleOnly,
-        "secHead" => LayoutType.SectionHeader,
-        "twoTx" => LayoutType.TwoTextColumns,
-        "vertTx" => LayoutType.TitleAndVerticalText,
-        "picTx" => LayoutType.PictureWithCaption,
-        "ctrTitle" => LayoutType.TitleSlide,
-        _ => LayoutType.Custom
-    };
 
     private static SlideLayout SynthesizeFallback(MasterSlideCollection masters)
     {
@@ -408,7 +376,7 @@ internal static class OpenXmlPresentationParser
         var shape = new AutoShape();
         ReadCommon(sp.NonVisualShapeProperties?.NonVisualDrawingProperties, shape);
         ReadHyperlink(sp.NonVisualShapeProperties?.NonVisualDrawingProperties, slidePart, shape);
-        ReadGeometry(sp.ShapeProperties?.Transform2D, shape);
+        ReadGeometry(sp.ShapeProperties?.Transform2D?.Offset, sp.ShapeProperties?.Transform2D?.Extents, shape);
         ReadFillAndLine(sp.ShapeProperties, shape); // also reads effects + 3D
 
         // Resolve spPr blipFill image (AutoShape with picture fill, e.g. group background images)
@@ -445,7 +413,7 @@ internal static class OpenXmlPresentationParser
         var shape = new PictureShape();
         ReadCommon(pic.NonVisualPictureProperties?.NonVisualDrawingProperties, shape);
         ReadHyperlink(pic.NonVisualPictureProperties?.NonVisualDrawingProperties, slidePart, shape);
-        ReadGeometry(pic.ShapeProperties?.Transform2D, shape);
+        ReadGeometry(pic.ShapeProperties?.Transform2D?.Offset, pic.ShapeProperties?.Transform2D?.Extents, shape);
         ReadEffects(pic.ShapeProperties, shape);
 
         // Resolve the embedded image bytes from the blip r:embed relationship into the store,
@@ -467,7 +435,7 @@ internal static class OpenXmlPresentationParser
             {
                 var table = new TableShape();
                 ReadCommon(gf.NonVisualGraphicFrameProperties?.NonVisualDrawingProperties, table);
-                ReadFrameGeometry(gf.Transform, table);
+                ReadGeometry(gf.Transform?.Offset, gf.Transform?.Extents, table);
                 ReadTable(gf.Graphic?.GraphicData?.GetFirstChild<D.Table>(), table);
                 return table;
             }
@@ -476,7 +444,7 @@ internal static class OpenXmlPresentationParser
             {
                 var chart = new ChartShape();
                 ReadCommon(gf.NonVisualGraphicFrameProperties?.NonVisualDrawingProperties, chart);
-                ReadFrameGeometry(gf.Transform, chart);
+                ReadGeometry(gf.Transform?.Offset, gf.Transform?.Extents, chart);
                 if (slidePart is not null)
                     ReadChart(gf, slidePart, chart);
                 return chart;
@@ -487,7 +455,7 @@ internal static class OpenXmlPresentationParser
             {
                 var smartArt = new SmartArtShape();
                 ReadCommon(gf.NonVisualGraphicFrameProperties?.NonVisualDrawingProperties, smartArt);
-                ReadFrameGeometry(gf.Transform, smartArt);
+                ReadGeometry(gf.Transform?.Offset, gf.Transform?.Extents, smartArt);
                 // Preserve the frame XML (incl. <dgm:relIds>) so the SDK save path can re-emit it.
                 smartArt.RawElement = XElement.Parse(gf.OuterXml, LoadOptions.None);
                 return smartArt;
@@ -497,7 +465,7 @@ internal static class OpenXmlPresentationParser
         // Unknown graphic type — represent as a generic autoshape so counts stay consistent.
         var stub = new AutoShape { ShapeType = AutoShapeType.Rectangle };
         ReadCommon(gf.NonVisualGraphicFrameProperties?.NonVisualDrawingProperties, stub);
-        ReadFrameGeometry(gf.Transform, stub);
+        ReadGeometry(gf.Transform?.Offset, gf.Transform?.Extents, stub);
         return stub;
     }
 
@@ -512,17 +480,7 @@ internal static class OpenXmlPresentationParser
         ReadCommon(grp.NonVisualGroupShapeProperties?.NonVisualDrawingProperties, shape);
 
         var xfrmGroup = grp.GroupShapeProperties?.TransformGroup;
-        if (xfrmGroup?.Offset is { } off)
-        {
-            shape.X = new Emu(off.X ?? 0);
-            shape.Y = new Emu(off.Y ?? 0);
-        }
-
-        if (xfrmGroup?.Extents is { } ext)
-        {
-            shape.Width = new Emu(ext.Cx ?? 0);
-            shape.Height = new Emu(ext.Cy ?? 0);
-        }
+        ReadGeometry(xfrmGroup?.Offset, xfrmGroup?.Extents, shape);
 
         if (xfrmGroup?.ChildOffset is { } chOff)
         {
@@ -544,7 +502,7 @@ internal static class OpenXmlPresentationParser
     {
         var shape = new ConnectorShape();
         ReadCommon(cxn.NonVisualConnectionShapeProperties?.NonVisualDrawingProperties, shape);
-        ReadGeometry(cxn.ShapeProperties?.Transform2D, shape);
+        ReadGeometry(cxn.ShapeProperties?.Transform2D?.Offset, cxn.ShapeProperties?.Transform2D?.Extents, shape);
         ReadFillAndLine(cxn.ShapeProperties, shape); // also reads effects + 3D
 
         var prst = cxn.ShapeProperties?.GetFirstChild<D.PresetGeometry>()?.Preset?.InnerText;
@@ -574,7 +532,7 @@ internal static class OpenXmlPresentationParser
 
     private static bool HasDecorativeExtension(OpenXmlElement nv)
     {
-        XNamespace a = "http://schemas.openxmlformats.org/drawingml/2006/main";
+        var a = DmlNames.Dml;
         return XElement.Parse(nv.OuterXml)
             .Element(a + "extLst")
             ?.Elements(a + "ext")
@@ -651,30 +609,15 @@ internal static class OpenXmlPresentationParser
         return image;
     }
 
-    private static void ReadGeometry(D.Transform2D? xfrm, Shape shape)
+    private static void ReadGeometry(D.Offset? off, D.Extents? ext, Shape shape)
     {
-        if (xfrm?.Offset is { } off)
+        if (off is not null)
         {
             shape.X = new Emu(off.X ?? 0);
             shape.Y = new Emu(off.Y ?? 0);
         }
 
-        if (xfrm?.Extents is not { } ext)
-            return;
-
-        shape.Width = new Emu(ext.Cx ?? 0);
-        shape.Height = new Emu(ext.Cy ?? 0);
-    }
-
-    private static void ReadFrameGeometry(P.Transform? xfrm, Shape shape)
-    {
-        if (xfrm?.Offset is { } off)
-        {
-            shape.X = new Emu(off.X ?? 0);
-            shape.Y = new Emu(off.Y ?? 0);
-        }
-
-        if (xfrm?.Extents is not { } ext)
+        if (ext is null)
             return;
 
         shape.Width = new Emu(ext.Cx ?? 0);

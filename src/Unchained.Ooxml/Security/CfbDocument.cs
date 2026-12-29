@@ -68,7 +68,7 @@ public static class CfbDocument
         if (rootEntry.Size > 0 && rootEntry.StartSector != EndOfChain)
         {
             var chain = FollowChain(fat, rootEntry.StartSector);
-            miniStream = ReadSectorChain(data, chain, sectorSize, (int)rootEntry.Size);
+            miniStream = ReadChain(data, chain, SectorSize, sectorSize, (int)rootEntry.Size);
         }
 
         var result = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
@@ -85,13 +85,13 @@ public static class CfbDocument
             {
                 // Small stream in mini-stream
                 var chain = FollowChain(miniFat, entry.StartSector);
-                streamBytes = ReadMiniStreamChain(miniStream, chain, miniSectorSize, (int)entry.Size);
+                streamBytes = ReadChain(miniStream, chain, 0, miniSectorSize, (int)entry.Size);
             }
             else
             {
                 // Large stream in full sectors
                 var chain = FollowChain(fat, entry.StartSector);
-                streamBytes = ReadSectorChain(data, chain, sectorSize, (int)entry.Size);
+                streamBytes = ReadChain(data, chain, SectorSize, sectorSize, (int)entry.Size);
             }
 
             result[entry.Name] = streamBytes;
@@ -114,14 +114,7 @@ public static class CfbDocument
             fatSectors.Add(s);
         }
 
-        var allFatEntries = new List<int>();
-        foreach (var offset in fatSectors.Select(sector => SectorOffset(sector, sectorSize)))
-        {
-            for (var i = 0; i < sectorSize / 4; i++)
-                allFatEntries.Add(BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(offset + (i * 4))));
-        }
-
-        return [.. allFatEntries];
+        return ReadSectorInts(data, fatSectors, sectorSize);
     }
 
     private static int[] BuildMiniFat(
@@ -134,9 +127,14 @@ public static class CfbDocument
         if (firstMiniFatSector is FreeSect or EndOfChain or < 0)
             return [];
 
+        return ReadSectorInts(data, FollowChain(fat, firstMiniFatSector), sectorSize);
+    }
+
+    /// <summary>Reads every 32-bit entry of the given sectors, in order.</summary>
+    private static int[] ReadSectorInts(byte[] data, List<int> sectors, int sectorSize)
+    {
         var entries = new List<int>();
-        var chain = FollowChain(fat, firstMiniFatSector);
-        foreach (var offset in chain.Select(sector => SectorOffset(sector, sectorSize)))
+        foreach (var offset in sectors.Select(sector => SectorOffset(sector, sectorSize)))
         {
             for (var i = 0; i < sectorSize / 4; i++)
                 entries.Add(BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(offset + (i * 4))));
@@ -196,9 +194,11 @@ public static class CfbDocument
         return chain;
     }
 
-    private static byte[] ReadSectorChain(
-        byte[] data,
+    // Regular sectors start after the 512-byte header (baseOffset = SectorSize); mini sectors at 0.
+    private static byte[] ReadChain(
+        byte[] source,
         List<int> chain,
+        int baseOffset,
         int sectorSize,
         int size
     )
@@ -207,31 +207,9 @@ public static class CfbDocument
         var written = 0;
         foreach (var sector in chain)
         {
-            var offset = SectorOffset(sector, sectorSize);
+            var offset = baseOffset + (sector * sectorSize);
             var toCopy = Math.Min(sectorSize, size - written);
-            Array.Copy(data, offset, result, written, toCopy);
-            written += toCopy;
-            if (written >= size)
-                break;
-        }
-
-        return result;
-    }
-
-    private static byte[] ReadMiniStreamChain(
-        byte[] miniStream,
-        List<int> chain,
-        int miniSectorSize,
-        int size
-    )
-    {
-        var result = new byte[size];
-        var written = 0;
-        foreach (var miniSector in chain)
-        {
-            var offset = miniSector * miniSectorSize;
-            var toCopy = Math.Min(miniSectorSize, size - written);
-            Array.Copy(miniStream, offset, result, written, toCopy);
+            Array.Copy(source, offset, result, written, toCopy);
             written += toCopy;
             if (written >= size)
                 break;

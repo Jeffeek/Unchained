@@ -12,36 +12,7 @@ namespace Unchained.Drawing.Encoders;
 /// </summary>
 internal static class PngEncoder
 {
-    private static readonly byte[] PngSignature = [137, 80, 78, 71, 13, 10, 26, 10];
-
     internal static byte[] Encode(RasterBuffer buffer)
-    {
-        using var ms = new MemoryStream((buffer.Width * buffer.Height * 4) + 256);
-        ms.Write(PngSignature);
-        WriteIHDR(ms, buffer.Width, buffer.Height);
-        WriteIDAT(ms, buffer);
-        WriteChunk(ms, Encoding.UTF8.GetBytes(PngConstants.IEND), []);
-
-        return ms.ToArray();
-    }
-
-    // ReSharper disable once InconsistentNaming
-    private static void WriteIHDR(Stream stream, int width, int height)
-    {
-        Span<byte> data = stackalloc byte[13];
-        BinaryPrimitives.WriteInt32BigEndian(data[..], width);
-        BinaryPrimitives.WriteInt32BigEndian(data[4..], height);
-        // ReSharper disable once GrammarMistakeInComment
-        data[8] = 8;  // bit depth
-        data[9] = 6;  // colour type: RGBA
-        data[10] = 0; // compression method
-        data[11] = 0; // filter method
-        data[12] = 0; // interlace: none
-        WriteChunk(stream, Encoding.UTF8.GetBytes(PngConstants.IHDR), data);
-    }
-
-    // ReSharper disable once InconsistentNaming
-    private static void WriteIDAT(Stream stream, RasterBuffer buffer)
     {
         var w = buffer.Width;
         var h = buffer.Height;
@@ -57,11 +28,38 @@ internal static class PngEncoder
             Buffer.BlockCopy(pixels, srcOffset, raw, outOffset + 1, w * 4);
         }
 
+        return Encode(w, h, 6, raw); // colour type 6: RGBA
+    }
+
+    // Writes an 8-bit PNG from already-filtered scanlines (each row prefixed with its filter byte).
+    internal static byte[] Encode(int width, int height, byte colorType, ReadOnlySpan<byte> scanlines)
+    {
         using var compressedMs = new MemoryStream();
         using (var zlib = new ZLibStream(compressedMs, CompressionLevel.Optimal, true))
-            zlib.Write(raw);
+            zlib.Write(scanlines);
 
-        WriteChunk(stream, Encoding.UTF8.GetBytes(PngConstants.IDAT), compressedMs.ToArray());
+        using var ms = new MemoryStream((int)compressedMs.Length + 64);
+        ms.Write(PngConstants.Signature);
+        WriteIHDR(ms, width, height, colorType);
+        WriteChunk(ms, Encoding.UTF8.GetBytes(PngConstants.IDAT), compressedMs.ToArray());
+        WriteChunk(ms, Encoding.UTF8.GetBytes(PngConstants.IEND), []);
+
+        return ms.ToArray();
+    }
+
+    // ReSharper disable once InconsistentNaming
+    private static void WriteIHDR(Stream stream, int width, int height, byte colorType)
+    {
+        Span<byte> data = stackalloc byte[13];
+        BinaryPrimitives.WriteInt32BigEndian(data[..], width);
+        BinaryPrimitives.WriteInt32BigEndian(data[4..], height);
+        // ReSharper disable once GrammarMistakeInComment
+        data[8] = 8;         // bit depth
+        data[9] = colorType; // 2 = RGB, 6 = RGBA
+        data[10] = 0;        // compression method
+        data[11] = 0;        // filter method
+        data[12] = 0;        // interlace: none
+        WriteChunk(stream, Encoding.UTF8.GetBytes(PngConstants.IHDR), data);
     }
 
     private static void WriteChunk(Stream stream, ReadOnlySpan<byte> type, ReadOnlySpan<byte> data)

@@ -1,6 +1,7 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
+using Unchained.Studio.Studio.Xlsx;
 using Unchained.Xlsx.Models.Cell;
 
 namespace Unchained.Studio.Components.Xlsx;
@@ -122,17 +123,7 @@ public sealed partial class SheetGrid
         _ = FormulaActiveChanged.InvokeAsync(true);
 
         var cell = Sheet.GetCell(row, col);
-        _editValue = cell switch
-        {
-            null => string.Empty,
-            { FormulaText: { } f } => f,
-            _ => cell.CellType switch
-            {
-                CellType.Number => cell.GetDouble()?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
-                CellType.Boolean => cell.GetBoolean() == true ? "TRUE" : "FALSE",
-                _ => cell.GetString() ?? cell.GetFormattedString()
-            }
-        };
+        _editValue = CellEditText.For(cell);
 
         _focusPending = true;
     }

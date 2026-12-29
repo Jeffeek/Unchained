@@ -303,18 +303,10 @@ internal static class PdfSignatureVerifier
         try
         {
             var acroFormObj = core.Catalog[PdfName.AcroForm.Value];
-            return Resolve<PdfDictionary>(acroFormObj, core);
+            return core.ResolveAs<PdfDictionary>(acroFormObj);
         }
         catch (PdfException) { return null; }
     }
-
-    private static T? Resolve<T>(PdfObject? obj, PdfDocumentCore core)
-        where T : PdfObject => obj switch
-    {
-        T direct => direct,
-        PdfIndirectReference r => core.ResolveIndirect(r.ObjectNumber).Value as T,
-        _ => null
-    };
 
     private static string? ReadString(PdfDictionary dict, string key) =>
         dict.Get<PdfString>(key) is { } s

@@ -82,15 +82,7 @@ internal static class PageFontResolver
                 var descriptorHolder = fontEntry;
                 if (fontEntry.IsSubtype("Type0"))
                 {
-                    var descendants = fontEntry[PdfName.DescendantFonts];
-                    if (descendants is PdfIndirectReference dr)
-                        descendants = core.ResolveIndirect(dr.ObjectNumber).Value;
-                    var cidFont = descendants switch
-                    {
-                        PdfArray { Count: > 0 } a => core.ResolveDict(a[0]),
-                        PdfDictionary d => d,
-                        _ => null
-                    };
+                    var cidFont = ResolveDescendantFont(fontEntry, core);
                     if (cidFont is not null)
                         descriptorHolder = cidFont;
                 }
@@ -139,23 +131,13 @@ internal static class PageFontResolver
                 var encName = (fontEntry[PdfName.Encoding.Value] as PdfName)?.Value;
                 var identityEncoding = encName is "Identity-H" or "Identity-V";
 
-                var descendants = fontEntry[PdfName.DescendantFonts];
-                if (descendants is PdfIndirectReference dr)
-                    descendants = core.ResolveIndirect(dr.ObjectNumber).Value;
-                var cidFont = descendants switch
-                {
-                    PdfArray { Count: > 0 } a => core.ResolveDict(a[0]),
-                    PdfDictionary d => d,
-                    _ => null
-                };
+                var cidFont = ResolveDescendantFont(fontEntry, core);
                 if (cidFont is null)
                     return;
 
                 // /CIDToGIDMap: /Identity (or absent) => CID == GID; otherwise a stream of
                 // 2-byte big-endian GIDs indexed by CID.
-                var c2GObj = cidFont[PdfName.CIDToGIDMap.Value];
-                if (c2GObj is PdfIndirectReference cr)
-                    c2GObj = core.ResolveIndirect(cr.ObjectNumber).Value;
+                var c2GObj = core.ResolveAny(cidFont[PdfName.CIDToGIDMap.Value]);
                 var identityCidToGid = c2GObj is null or PdfName { Value: "Identity" };
                 IReadOnlyDictionary<int, int>? cidToGid = null;
                 if (!identityCidToGid && c2GObj is PdfStream c2GStream)
@@ -251,11 +233,7 @@ internal static class PageFontResolver
 
                 // /Encoding: maps char codes 0–255 to glyph names.
                 var encoding = new string?[256];
-                var encObj = font[PdfName.Encoding];
-                if (encObj is PdfIndirectReference er)
-                    encObj = core.ResolveIndirect(er.ObjectNumber).Value;
-
-                switch (encObj)
+                switch (core.ResolveAny(font[PdfName.Encoding]))
                 {
                     case PdfDictionary encDict:
                     {
@@ -300,10 +278,7 @@ internal static class PageFontResolver
                 {
                     foreach (var (glyphName, streamObj) in cpDict.Entries)
                     {
-                        var streamRef = streamObj is PdfIndirectReference sr
-                            ? core.ResolveIndirect(sr.ObjectNumber).Value
-                            : streamObj;
-                        if (streamRef is not PdfStream glyphStream)
+                        if (core.ResolveAny(streamObj) is not PdfStream glyphStream)
                             continue;
 
                         try
@@ -345,14 +320,21 @@ internal static class PageFontResolver
         return result;
     }
 
+    // The CIDFont of a Type0 font (§9.7.4): the first element of /DescendantFonts.
+    private static PdfDictionary? ResolveDescendantFont(PdfDictionary font, PdfDocumentCore core) =>
+        core.ResolveAny(font[PdfName.DescendantFonts]) switch
+        {
+            PdfArray { Count: > 0 } a => core.ResolveDict(a[0]),
+            PdfDictionary d => d,
+            _ => null
+        };
+
     // Parses a CIDFont /W array (§9.7.4.3) into a CID->width map (glyph-space units).
     // Two forms: "c [w1 w2 ...]" (CIDs c, c+1, ...) and "cFirst cLast w" (range, same width).
     internal static IReadOnlyDictionary<int, double> ParseCidWidths(PdfDocumentCore core, PdfObject? wObj)
     {
         var result = new Dictionary<int, double>();
-        if (wObj is PdfIndirectReference r)
-            wObj = core.ResolveIndirect(r.ObjectNumber).Value;
-        if (wObj is not PdfArray arr)
+        if (core.ResolveAny(wObj) is not PdfArray arr)
             return result;
 
         var i = 0;

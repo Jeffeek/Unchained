@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
+using Unchained.Drawing.Decoders;
 using Unchained.Drawing.Primitives;
 using Unchained.Pdf.Abstractions;
 using Unchained.Pdf.Core;
@@ -441,7 +442,7 @@ internal static partial class SvgToPdfConverter
 
     private static void ParseAndEmitPathData(string d, ContentStreamWriter w)
     {
-        var tokens = TokenizePath(d);
+        var tokens = SvgDecoder.TokenizePath(d);
         var i = 0;
         var cx = 0f;
         var cy = 0f;
@@ -536,40 +537,6 @@ internal static partial class SvgToPdfConverter
                 }
             }
         }
-    }
-
-    private static List<string> TokenizePath(string d)
-    {
-        var result = new List<string>();
-        var i = 0;
-        while (i < d.Length)
-        {
-            if (char.IsWhiteSpace(d[i]) || d[i] == ',')
-            {
-                i++;
-                continue;
-            }
-
-            if (char.IsLetter(d[i]))
-            {
-                result.Add(d[i].ToString());
-                i++;
-                continue;
-            }
-
-            var j = i;
-            if (d[j] is '-' or '+')
-                j++;
-
-            while (j < d.Length && IsNumberChar(d[j], j > i))
-                j++;
-            result.Add(d[i..j]);
-            i = j;
-        }
-
-        return result;
-
-        static bool IsNumberChar(char ch, bool afterStart) => char.IsDigit(ch) || ch == '.' || ch == 'e' || ch == 'E' || (afterStart && ch is '-' or '+');
     }
 
     // ── Utility ───────────────────────────────────────────────────────────────

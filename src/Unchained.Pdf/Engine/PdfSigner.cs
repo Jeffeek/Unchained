@@ -74,7 +74,7 @@ internal static class PdfSigner
 
         // ── Step 3: sign the prepared field, or add one to the form ───────────
         if (objects.FindIndex(o => o.ObjectNumber == sigFieldNum) is var index and >= 0)
-            objects[index] = new PdfIndirectObject(sigFieldNum, 0, new PdfDictionary(new Dictionary<string, PdfObject>(((PdfDictionary)objects[index].Value).Entries) { [PdfName.V.Value] = sigValueRef }));
+            objects[index] = new PdfIndirectObject(sigFieldNum, 0, ((PdfDictionary)objects[index].Value).With(PdfName.V.Value, sigValueRef));
         else
         {
             UpdateForm(objects, core, sigFieldRef);
@@ -224,7 +224,7 @@ internal static class PdfSigner
         {
             Replace(
                 MutationHelper.GetRootRef(core.Trailer).ObjectNumber,
-                new PdfDictionary(new Dictionary<string, PdfObject>(core.Catalog.Entries) { [PdfName.AcroForm.Value] = new PdfDictionary(entries) })
+                core.Catalog.With(PdfName.AcroForm.Value, new PdfDictionary(entries))
             );
         }
 
@@ -254,7 +254,7 @@ internal static class PdfSigner
         var buf = new ArrayBufferWriter<byte>();
         using var writer = new PdfWriter(buf);
         if (trailer[PdfName.ID] is { } id)
-            trailer = new PdfDictionary(new Dictionary<string, PdfObject>(trailer.Entries) { [PdfName.ID.Value] = IncrementalUpdate.RenewIdentifier(id, objects) });
+            trailer = trailer.With(PdfName.ID.Value, IncrementalUpdate.RenewIdentifier(id, objects));
         writer.Write(objects, trailer);
         return buf.WrittenMemory.ToArray();
     }

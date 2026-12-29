@@ -64,7 +64,7 @@ public sealed class TableGenerator : ITableGenerator
         };
 
         if (data.Tagged && allTaggedItems.Count > 0)
-            InjectTagging(builder, catalogEntries, allTaggedItems, pageRefs, data.Language);
+            StructureTreeBuilder.AddCatalogEntries(catalogEntries, allTaggedItems, pageRefs, builder, data.Language);
 
         var catalogObj = builder.Add(new PdfDictionary(catalogEntries));
 
@@ -133,12 +133,11 @@ public sealed class TableGenerator : ITableGenerator
 
                 // Combine existing page refs with new ones for the parent tree.
                 var allPageRefs = Enumerable.Range(1, existingPageCount)
-                    .Select(PdfIndirectReference? (i) => FindPageRef(adapter.Core, i))
-                    .OfType<PdfIndirectReference>()
+                    .Select(adapter.Core.GetPageReference)
                     .Concat(newPageRefs)
                     .ToList();
 
-                InjectTagging(builder, catalogEntries, allTaggedItems, allPageRefs, data.Language);
+                StructureTreeBuilder.AddCatalogEntries(catalogEntries, allTaggedItems, allPageRefs, builder, data.Language);
                 finalObjects[catalogIdx] = new PdfIndirectObject(
                     catalogObjNum,
                     0,
@@ -229,14 +228,8 @@ public sealed class TableGenerator : ITableGenerator
             taggedItems
         );
         var contentBytes = contentBuffer.WrittenMemory.ToArray();
-        var streamDict = new PdfDictionary(
-            new Dictionary<string, PdfObject>
-            {
-                [PdfName.Length.Value] = new PdfInteger(contentBytes.Length)
-            }
-        );
 
-        return builder.Add(new PdfStream(streamDict, contentBytes));
+        return builder.Add(PdfStream.WithLength(contentBytes));
     }
 
     // ── Content stream emission ───────────────────────────────────────────────
@@ -266,7 +259,7 @@ public sealed class TableGenerator : ITableGenerator
             csw.Float(style.HeaderFontSize);
             csw.Op("Tf"u8);
             var titleBaseline = curY - layout.TitleHeight + style.CellPaddingPt;
-            SetTextMatrix(csw, margin + style.CellPaddingPt, titleBaseline);
+            csw.TextAt(margin + style.CellPaddingPt, titleBaseline);
             csw.LiteralString(title, style.FontName + "-Bold");
             csw.Op("Tj"u8);
             csw.Op("ET"u8);
@@ -300,7 +293,7 @@ public sealed class TableGenerator : ITableGenerator
             csw.Name("F2");
             csw.Float(style.HeaderFontSize);
             csw.Op("Tf"u8);
-            SetTextMatrix(csw, cellX, headerBaseline);
+            csw.TextAt(cellX, headerBaseline);
             csw.LiteralString(headers[c], style.FontName + "-Bold");
             csw.Op("Tj"u8);
             csw.Op("ET"u8);
@@ -348,7 +341,7 @@ public sealed class TableGenerator : ITableGenerator
                 csw.Name("F1");
                 csw.Float(style.CellFontSize);
                 csw.Op("Tf"u8);
-                SetTextMatrix(csw, cellX, rowBaseline);
+                csw.TextAt(cellX, rowBaseline);
                 csw.LiteralString(cellText, style.FontName);
                 csw.Op("Tj"u8);
                 csw.Op("ET"u8);
@@ -414,48 +407,6 @@ public sealed class TableGenerator : ITableGenerator
         csw.Op("Q"u8);
     }
 
-    private static void SetTextMatrix(ContentStreamWriter csw, float x, float y)
-    {
-        csw.Float(1);
-        csw.Float(0);
-        csw.Float(0);
-        csw.Float(1);
-        csw.Float(x);
-        csw.Float(y);
-        csw.Op("Tm"u8);
-    }
-
-    // ── Tagging ───────────────────────────────────────────────────────────────
-
-    private static void InjectTagging(
-        ObjectGraphBuilder builder,
-        IDictionary<string, PdfObject> catalogEntries,
-        IReadOnlyList<TaggedContentItem> taggedItems,
-        IReadOnlyList<PdfIndirectReference> pageRefs,
-        string? language
-    )
-    {
-        catalogEntries[PdfName.MarkInfo.Value] = new PdfDictionary(
-            new Dictionary<string, PdfObject>
-            {
-                [PdfName.Marked.Value] = PdfBoolean.True
-            }
-        );
-
-        if (language is not null)
-            catalogEntries[PdfName.Lang.Value] = PdfString.FromLatin1(language);
-
-        catalogEntries[PdfName.ViewerPreferences.Value] = new PdfDictionary(
-            new Dictionary<string, PdfObject>
-            {
-                [PdfName.DisplayDocTitle.Value] = PdfBoolean.True
-            }
-        );
-
-        var structTreeRef = StructureTreeBuilder.Build(taggedItems, pageRefs, builder);
-        catalogEntries[PdfName.StructTreeRoot.Value] = structTreeRef;
-    }
-
     // ── Object construction helpers ───────────────────────────────────────────
 
     private static PdfIndirectReference AddSharedResources(ObjectGraphBuilder builder, TableStyle style)
@@ -519,17 +470,5 @@ public sealed class TableGenerator : ITableGenerator
         for (var i = 0; i < rows.Count; i += pageSize)
             slices.Add([.. rows.Skip(i).Take(pageSize)]);
         return slices;
-    }
-
-    /// <summary>Finds the indirect reference for the page at <paramref name="pageNumber" /> (1-based).</summary>
-    private static PdfIndirectReference FindPageRef(PdfDocumentCore core, int pageNumber)
-    {
-        var pageDict = core.GetPage(pageNumber);
-        var xref = core.CollectObjects();
-
-        foreach (var obj in xref.Where(obj => ReferenceEquals(obj.Value, pageDict)))
-            return new PdfIndirectReference(obj.ObjectNumber, obj.Generation);
-
-        throw new PdfException($"Could not find indirect reference for page {pageNumber}.");
     }
 }

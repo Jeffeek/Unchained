@@ -22,35 +22,13 @@ internal static partial class FormulaShifter
 
     private static bool TryParseCellRef(Match match, out ParsedCellRef parsed)
     {
-        var colAbsolute = match.Groups[1].Value == "$";
-        var letters = match.Groups[2].Value;
-        var rowAbsolute = match.Groups[3].Value == "$";
-        var digits = match.Groups[4].Value;
-
-        if (!int.TryParse(digits, out var row) || letters.Length is < 1 or > 3 || row is < 1 or > CellReference.MaxRow)
+        if (!CellReference.TryFromA1(match.Value, out var reference))
         {
             parsed = null!;
             return false;
         }
 
-        int column;
-        try
-        {
-            column = CellReference.ColumnLettersToNumber(letters);
-        }
-        catch (FormatException)
-        {
-            parsed = null!;
-            return false;
-        }
-
-        if (column > CellReference.MaxColumn)
-        {
-            parsed = null!;
-            return false;
-        }
-
-        parsed = new ParsedCellRef(colAbsolute, column, rowAbsolute, row);
+        parsed = new ParsedCellRef(match.Groups[1].Length > 0, reference.Column, match.Groups[3].Length > 0, reference.Row);
         return true;
     }
 

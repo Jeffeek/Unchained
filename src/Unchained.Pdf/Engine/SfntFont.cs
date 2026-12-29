@@ -422,7 +422,8 @@ internal sealed class SfntFont
         return table;
     }
 
-    private static uint CheckSum(byte[] table)
+    /// <summary>The sum of a table's big-endian words, the last one padded with zeros.</summary>
+    internal static uint CheckSum(ReadOnlySpan<byte> table)
     {
         var sum = 0u;
         for (var i = 0; i < table.Length; i++)

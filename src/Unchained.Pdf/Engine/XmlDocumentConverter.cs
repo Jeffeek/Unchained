@@ -201,13 +201,7 @@ internal static class XmlDocumentConverter
         csw.Name(fontKey);
         csw.Float(size);
         csw.Op("Tf"u8);
-        csw.Float(1f);
-        csw.Float(0f);
-        csw.Float(0f);
-        csw.Float(1f);
-        csw.Float(x);
-        csw.Float(rawY);
-        csw.Op("Tm"u8);
+        csw.TextAt(x, rawY);
         csw.LiteralString(text);
         csw.Op("Tj"u8);
         csw.Op("ET"u8);
@@ -257,13 +251,7 @@ internal static class XmlDocumentConverter
             csw.Op("Tf"u8);
             for (var c = 0; c < headers.Count; c++)
             {
-                csw.Float(1f);
-                csw.Float(0f);
-                csw.Float(0f);
-                csw.Float(1f);
-                csw.Float(x + (c * colWidth));
-                csw.Float(curY);
-                csw.Op("Tm"u8);
+                csw.TextAt(x + (c * colWidth), curY);
                 csw.LiteralString(headers[c]);
                 csw.Op("Tj"u8);
             }
@@ -281,13 +269,7 @@ internal static class XmlDocumentConverter
             csw.Op("Tf"u8);
             for (var c = 0; c < row.Count; c++)
             {
-                csw.Float(1f);
-                csw.Float(0f);
-                csw.Float(0f);
-                csw.Float(1f);
-                csw.Float(x + (c * colWidth));
-                csw.Float(curY);
-                csw.Op("Tm"u8);
+                csw.TextAt(x + (c * colWidth), curY);
                 csw.LiteralString(row[c]);
                 csw.Op("Tj"u8);
             }

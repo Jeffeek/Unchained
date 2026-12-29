@@ -116,10 +116,7 @@ internal sealed class PresentationParser
             if (rId == null)
                 continue;
 
-            var masterRel = presentationPart.Relationships
-                .FirstOrDefault(r =>
-                    r.Id.Equals(rId, StringComparison.Ordinal)
-                );
+            var masterRel = presentationPart.FindRelationshipById(rId);
 
             if (masterRel == null)
                 continue;
@@ -167,10 +164,7 @@ internal sealed class PresentationParser
             if (rId == null)
                 continue;
 
-            var slideRel = presentationPart.Relationships
-                .FirstOrDefault(r =>
-                    r.Id.Equals(rId, StringComparison.Ordinal)
-                );
+            var slideRel = presentationPart.FindRelationshipById(rId);
 
             if (slideRel == null)
                 continue;
@@ -382,37 +376,17 @@ internal sealed class PresentationParser
                 numberByUri[slides[i].PartUri] = i + 1;
         }
 
-        foreach (var action in from slide in slides from shape in EnumerateAllShapes(slide.Shapes) select shape.ClickAction)
+        foreach (var action in from slide in slides from shape in ShapeTextWalker.EnumerateAllShapes(slide.Shapes) select shape.ClickAction)
         {
             if (action?.TargetSlidePartUri is { } uri && numberByUri.TryGetValue(uri, out var number))
                 action.TargetSlideNumber = number;
         }
 
         // Run-level slide-jump links.
-        foreach (var link in slides.SelectMany(static slide => ShapeTextWalker.EnumerateTextFrames(slide.Shapes)
-                     .SelectMany(static frame => frame.Paragraphs
-                         .SelectMany(static paragraph => paragraph.Runs
-                             .Select(static run => run.Format.Hyperlink)
-                         )
-                     )
-                 ))
+        foreach (var link in slides.SelectMany(static slide => ShapeTextWalker.EnumerateRunHyperlinks(slide.Shapes)))
         {
-            if (link?.TargetPartUri is { } uri && numberByUri.TryGetValue(uri, out var number))
+            if (link.TargetPartUri is { } uri && numberByUri.TryGetValue(uri, out var number))
                 link.TargetSlideNumber = number;
-        }
-    }
-
-    private static IEnumerable<Shape> EnumerateAllShapes(IEnumerable<Shape> shapes)
-    {
-        foreach (var shape in shapes)
-        {
-            yield return shape;
-
-            if (shape is not GroupShape group)
-                continue;
-
-            foreach (var child in EnumerateAllShapes(group.Children))
-                yield return child;
         }
     }
 
@@ -447,8 +421,7 @@ internal sealed class PresentationParser
                 if (string.IsNullOrEmpty(rId))
                     return;
 
-                var rel = presentationPart.Relationships
-                    .FirstOrDefault(r => r.Id.Equals(rId, StringComparison.Ordinal));
+                var rel = presentationPart.FindRelationshipById(rId);
                 if (rel == null)
                     return;
 

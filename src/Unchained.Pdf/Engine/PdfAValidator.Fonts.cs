@@ -70,7 +70,7 @@ internal static partial class PdfAValidator
                 continue; // the descendant font counts, or the font has procedures and no file
 
             var baseName = dict.GetName(PdfName.BaseFont.Value);
-            var descriptor = Resolve<PdfDictionary>(dict[PdfName.FontDescriptor], core);
+            var descriptor = core.ResolveAs<PdfDictionary>(dict[PdfName.FontDescriptor]);
             if (descriptor is null)
                 v.Add(E("6.3.3", $"Font '{baseName ?? "(unnamed)"}' (obj {obj.ObjectNumber}) is missing /FontDescriptor.", obj.ObjectNumber));
             else if (FontGlyphs.ProgramKey(descriptor) is null)

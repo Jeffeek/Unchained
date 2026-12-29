@@ -150,7 +150,7 @@ internal sealed partial class PdfAConverter(PdfAConversionOptions options) : Pdf
             }
         );
         // All intents have to use the same profile.
-        return new PdfArray([intent, .. intents.Where(static i => i.GetName("S") != "GTS_PDFA1").Select(i => i["DestOutputProfile"] is null ? i : WithEntry(i, "DestOutputProfile", profile))]);
+        return new PdfArray([intent, .. intents.Where(static i => i.GetName("S") != "GTS_PDFA1").Select(i => i["DestOutputProfile"] is null ? i : i.With("DestOutputProfile", profile))]);
     }
 
     // LZW is not allowed (ISO 19005-1 §6.1.10).
@@ -286,7 +286,7 @@ internal sealed partial class PdfAConverter(PdfAConversionOptions options) : Pdf
             if (page[PdfName.Annots] is PdfIndirectReference list && index.TryGetValue(list.ObjectNumber, out var l))
                 objects[l] = new PdfIndirectObject(list.ObjectNumber, 0, new PdfArray(fixedOnes));
             else
-                objects[at] = new PdfIndirectObject(number, 0, WithEntry(page, PdfName.Annots.Value, new PdfArray(fixedOnes)));
+                objects[at] = new PdfIndirectObject(number, 0, page.With(PdfName.Annots.Value, new PdfArray(fixedOnes)));
         }
 
         return;
@@ -305,7 +305,7 @@ internal sealed partial class PdfAConverter(PdfAConversionOptions options) : Pdf
                 // The shape has the coordinates of the page. A viewer fits /BBox into /Rect (§12.5.5), so both have to be the same.
                 var box = CoverPoints(annotation, core);
                 entries[PdfName.Rect.Value] = box;
-                entries[PdfName.AP.Value] = new PdfDictionary(new Dictionary<string, PdfObject> { [PdfName.N.Value] = add(new PdfStream(WithEntry(shape.Dictionary, PdfName.BBox.Value, box), shape.Data)) });
+                entries[PdfName.AP.Value] = new PdfDictionary(new Dictionary<string, PdfObject> { [PdfName.N.Value] = add(new PdfStream(shape.Dictionary.With(PdfName.BBox.Value, box), shape.Data)) });
             }
 
             return new PdfDictionary(entries);

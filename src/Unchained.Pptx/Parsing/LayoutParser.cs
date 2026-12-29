@@ -49,7 +49,7 @@ internal sealed class LayoutParser(OpcPackage package)
         return layout;
     }
 
-    private static LayoutType ParseLayoutType(string value) => value switch
+    internal static LayoutType ParseLayoutType(string? value) => value switch
     {
         "blank" => LayoutType.Blank,
         "title" => LayoutType.Title,

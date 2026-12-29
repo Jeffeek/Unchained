@@ -239,6 +239,6 @@ internal sealed class FormulaEvaluator(Worksheet sheet, HashSet<string>? evaluat
         return (sheet: sheet1, local);
     }
 
-    private static string StripLeadingEquals(string formula) =>
+    internal static string StripLeadingEquals(string formula) =>
         formula.StartsWith('=') ? formula[1..] : formula;
 }

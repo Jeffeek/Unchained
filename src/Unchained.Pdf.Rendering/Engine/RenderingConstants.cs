@@ -1,7 +1,7 @@
 namespace Unchained.Pdf.Rendering.Engine;
 
 /// <summary>
-///     Named constants for the PDF page rasterizer — a geometric tolerance, text-rendering modes, and the colour-space / blend-mode name
+///     Named constants for the PDF page rasterizer — a geometric tolerance, text-rendering modes, and the blend-mode name
 ///     strings defined by ISO 32000-1. Promoting the repeated and non-obvious literals here
 ///     keeps <see cref="PageRenderer" /> readable and the values in one auditable place.
 /// </summary>
@@ -23,11 +23,7 @@ internal static class RenderingConstants
     internal const int TextModeFillStrokeClip = 6;
     internal const int TextModeClip = 7;
 
-    // ── Colour-space / blend-mode / soft-mask name strings ───────────────────
-
-    internal const string DeviceGray = "DeviceGray";
-    internal const string DeviceRgb = "DeviceRGB";
-    internal const string DeviceCmyk = "DeviceCMYK";
+    // ── Blend-mode / soft-mask name strings ──────────────────────────────────
 
     /// <summary>Default blend mode — simple alpha compositing (ISO 32000-1 §11.3.5).</summary>
     internal const string BlendNormal = "Normal";

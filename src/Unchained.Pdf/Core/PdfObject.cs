@@ -835,6 +835,10 @@ public sealed class PdfStream(PdfDictionary dictionary, ReadOnlyMemory<byte> dat
     // ReSharper disable once MemberCanBeInternal
     public ReadOnlyMemory<byte> Data { get; } = data;
 
+    /// <summary>A stream over <paramref name="data" /> whose dictionary holds only <c>/Length</c>.</summary>
+    internal static PdfStream WithLength(byte[] data) =>
+        new(new PdfDictionary(new Dictionary<string, PdfObject> { [PdfName.Length.Value] = new PdfInteger(data.Length) }), data);
+
     /// <summary>
     ///     The declared byte length from the <c>/Length</c> entry in <see cref="Dictionary" />.
     ///     Falls back to <c>Data.Length</c> if the entry is absent or malformed.

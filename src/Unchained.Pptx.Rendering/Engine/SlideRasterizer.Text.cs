@@ -4,7 +4,6 @@ using Unchained.Drawing.Text;
 using Unchained.Drawing.Text.Extensions;
 using Unchained.Ooxml;
 using Unchained.Ooxml.Drawing;
-using Unchained.Ooxml.Media;
 using Unchained.Ooxml.Text;
 using Unchained.Pptx.Shapes;
 using Buffer = HarfBuzzSharp.Buffer;
@@ -326,6 +325,17 @@ internal sealed partial class SlideRasterizer
         return result;
     }
 
+    // Scales the font to the pixel size and shapes the text into the caller's buffer.
+    private static void ShapeText(Buffer hbBuffer, HarfBuzzSharp.Font hbFont, string text, uint pixelSize)
+    {
+        var hbScale = (int)(pixelSize * TextShapingConstants.HarfBuzzFixed);
+        hbFont.SetScale(hbScale, hbScale);
+
+        hbBuffer.AddUtf8(Encoding.UTF8.GetBytes(text));
+        hbBuffer.GuessSegmentProperties();
+        hbFont.Shape(hbBuffer);
+    }
+
     // Measures the pixel width of text using HarfBuzz advances.
     private int MeasureTextWidth(
         string text,
@@ -341,13 +351,8 @@ internal sealed partial class SlideRasterizer
         {
             var (ftFace, hbFont) = fonts.GetFonts(fontName, embeddedBytes);
             ftFace.SetPixelSize(pixelSize);
-            var hbScale = (int)(pixelSize * TextShapingConstants.HarfBuzzFixed);
-            hbFont.SetScale(hbScale, hbScale);
-
             using var hbBuffer = new Buffer();
-            hbBuffer.AddUtf8(Encoding.UTF8.GetBytes(text));
-            hbBuffer.GuessSegmentProperties();
-            hbFont.Shape(hbBuffer);
+            ShapeText(hbBuffer, hbFont, text, pixelSize);
 
             return hbBuffer.GlyphPositions.Sum(static p => p.XAdvance) / TextShapingConstants.HarfBuzzFixed;
         }
@@ -385,13 +390,8 @@ internal sealed partial class SlideRasterizer
             if (lineHeight < (int)pixelSize)
                 lineHeight = (int)pixelSize;
 
-            var hbScale = (int)(pixelSize * TextShapingConstants.HarfBuzzFixed);
-            hbFont.SetScale(hbScale, hbScale);
-
             using var hbBuffer = new Buffer();
-            hbBuffer.AddUtf8(Encoding.UTF8.GetBytes(text));
-            hbBuffer.GuessSegmentProperties();
-            hbFont.Shape(hbBuffer);
+            ShapeText(hbBuffer, hbFont, text, pixelSize);
 
             var glyphInfos = hbBuffer.GlyphInfos;
             var glyphPositions = hbBuffer.GlyphPositions;
@@ -437,25 +437,12 @@ internal sealed partial class SlideRasterizer
         if (media is null || media.Fonts.Count == 0)
             return null;
 
-        var style = ResolveStyle(run);
+        var style = run.Format.ResolveStyle();
         var data = media.FindFontData(fontName, style);
         if (data is null)
             return null;
 
         cacheKey = $"{fontName}#{style}#embedded";
         return data.Value.ToArray();
-    }
-
-    private static EmbeddedFontStyle ResolveStyle(Run run)
-    {
-        var bold = run.Format.Bold == InheritableBool.True;
-        var italic = run.Format.Italic == InheritableBool.True;
-        return (bold, italic) switch
-        {
-            (true, true) => EmbeddedFontStyle.BoldItalic,
-            (true, false) => EmbeddedFontStyle.Bold,
-            (false, true) => EmbeddedFontStyle.Italic,
-            _ => EmbeddedFontStyle.Regular
-        };
     }
 }

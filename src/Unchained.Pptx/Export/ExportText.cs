@@ -1,6 +1,9 @@
+using Unchained.Ooxml.Drawing;
+using Unchained.Ooxml.Text;
+
 namespace Unchained.Pptx.Export;
 
-/// <summary>Shared text-escaping helpers for the HTML-family export writers.</summary>
+/// <summary>Shared text helpers (escaping, font-family resolution) for the HTML-family export writers.</summary>
 internal static class ExportText
 {
     /// <summary>
@@ -20,4 +23,21 @@ internal static class ExportText
     /// </summary>
     internal static string ToBase64DataUri(ReadOnlyMemory<byte> data, string contentType) =>
         $"data:{contentType};base64,{Convert.ToBase64String(data.ToArray())}";
+
+    internal static string EscapeCssIdentifier(string value) =>
+        value.Replace("\\", @"\\").Replace("\"", "\\\"").Replace("'", "\\'");
+
+    /// <summary>
+    ///     Resolves the effective font family name for a run, expanding theme references
+    ///     and falling back to the configured default.
+    /// </summary>
+    internal static string ResolveFontFamily(string? latinFont, FontScheme fontScheme) =>
+        !string.IsNullOrEmpty(latinFont)
+            ? latinFont switch
+            {
+                "+mj-lt" => fontScheme.MajorFont.LatinFont is { Length: > 0 } mj ? mj : TextConstants.FallbackLatinFont,
+                "+mn-lt" => fontScheme.MinorFont.LatinFont is { Length: > 0 } mn ? mn : TextConstants.FallbackLatinFont,
+                _ => latinFont
+            }
+            : TextConstants.FallbackLatinFont;
 }

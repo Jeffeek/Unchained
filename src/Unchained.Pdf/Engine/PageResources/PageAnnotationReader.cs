@@ -12,13 +12,7 @@ internal static class PageAnnotationReader
 {
     internal static IReadOnlyList<Annotation> GetAnnotations(PdfDictionary page, PdfDocumentCore core)
     {
-        var annotationsObj = page[PdfName.Annots];
-        var annotationsArr = annotationsObj switch
-        {
-            PdfArray a => a,
-            PdfIndirectReference r => core.ResolveIndirect(r.ObjectNumber).Value as PdfArray,
-            _ => null
-        };
+        var annotationsArr = core.ResolveAnnots(page);
         if (annotationsArr is null)
             return [];
 

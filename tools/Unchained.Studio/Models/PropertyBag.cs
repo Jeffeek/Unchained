@@ -12,6 +12,21 @@ public sealed class PropertyEntry
     public PropertyValueKind Kind { get; init; } = PropertyValueKind.Text;
     public string? LinkedNodeId { get; init; }
     public string? CopyValue { get; init; }
+
+    /// <summary>Creates a row whose copy value is the displayed value unless one is given.</summary>
+    internal static PropertyEntry Entry(
+        string key,
+        string value,
+        PropertyValueKind kind = PropertyValueKind.Text,
+        string? copyValue = null
+    ) =>
+        new()
+        {
+            Key = key,
+            DisplayValue = value,
+            Kind = kind,
+            CopyValue = copyValue ?? value
+        };
 }
 
 public sealed class PropertyGroup

@@ -129,7 +129,7 @@ internal static class WorkbookParser
         if (string.IsNullOrEmpty(relId))
             return string.Empty;
 
-        var rel = workbookPart.Relationships.FirstOrDefault(r => r.Id == relId);
+        var rel = workbookPart.FindRelationshipById(relId);
         return rel == null ? string.Empty : workbookPart.ResolveUri(rel.TargetUri);
     }
 

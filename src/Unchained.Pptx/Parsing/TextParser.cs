@@ -172,14 +172,8 @@ internal static class TextParser
 
     private static Run ParseField(XElement fEl)
     {
-        var run = new Run
-        {
-            Text = fEl.Element(DmlNames.Text)?.Value ?? string.Empty,
-            Field = ParseFieldType(fEl.GetAttr("type"))
-        };
-        var rPr = fEl.Element(DmlNames.RunProperties);
-        if (rPr != null)
-            ParseRunProperties(rPr, run.Format);
+        var run = ParseRun(fEl);
+        run.Field = ParseFieldType(fEl.GetAttr("type"));
         return run;
     }
 

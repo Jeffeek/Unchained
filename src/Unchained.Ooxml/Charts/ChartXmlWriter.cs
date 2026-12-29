@@ -26,7 +26,7 @@ public static class ChartXmlWriter
     ///     per-series fills are not written.
     /// </param>
     public static byte[] Write(ChartModel model, Action<XElement, FillFormat>? fillWriter = null) =>
-        new XDocument(new XDeclaration("1.0", "UTF-8", "yes"), WriteChartSpace(model, fillWriter)).ToUtf8Bytes();
+        WriteChartSpace(model, fillWriter).ToPartBytes();
 
     /// <summary>Builds the <c>c:chartSpace</c> element for <paramref name="model" />.</summary>
     public static XElement WriteChartSpace(ChartModel model, Action<XElement, FillFormat>? fillWriter = null)
@@ -47,7 +47,7 @@ public static class ChartXmlWriter
         var chartEl = new XElement(CmlNames.Chart);
 
         if (model.HasTitle)
-            chartEl.Add(WriteTitle(model.Title, a));
+            chartEl.Add(WriteTitle(model.Title, true));
 
         chartEl.Add(new XElement(CmlNames.AutoTitleDeleted, new XAttribute(DmlNames.AttributeValue, model.HasTitle ? "0" : "1")));
         chartEl.Add(WritePlotArea(model, fillWriter));
@@ -62,25 +62,21 @@ public static class ChartXmlWriter
 
     // ── Title ─────────────────────────────────────────────────────────────────
 
-    private static XElement WriteTitle(string titleText, XNamespace a)
+    // The chart title carries run properties (lang/dirty); axis titles do not.
+    private static XElement WriteTitle(string titleText, bool withRunProperties)
     {
-        var rich = new XElement(
-            CmlNames.Rich,
-            new XElement(a + "bodyPr"),
-            new XElement(a + "lstStyle"),
-            new XElement(
-                a + "p",
-                new XElement(
-                    a + "r",
-                    new XElement(a + "rPr", new XAttribute("lang", "en-US"), new XAttribute("dirty", "0")),
-                    new XElement(a + "t", titleText)
-                )
-            )
-        );
+        var a = DmlNames.Dml;
+        var run = new XElement(a + "r");
+        if (withRunProperties)
+            run.Add(new XElement(a + "rPr", new XAttribute("lang", "en-US"), new XAttribute("dirty", "0")));
+        run.Add(new XElement(a + "t", titleText));
 
         return new XElement(
             CmlNames.Title,
-            new XElement(CmlNames.Text, rich),
+            new XElement(
+                CmlNames.Text,
+                new XElement(CmlNames.Rich, new XElement(a + "bodyPr"), new XElement(a + "lstStyle"), new XElement(a + "p", run))
+            ),
             new XElement(
                 CmlNames.Overlay,
                 new XAttribute(DmlNames.AttributeValue, "0")
@@ -119,29 +115,37 @@ public static class ChartXmlWriter
     {
         if (typeAttr is not null && typeValue is not null)
             el.Add(new XElement(typeAttr, new XAttribute(DmlNames.AttributeValue, typeValue)));
-        el.Add(new XElement(CmlNames.Grouping, new XAttribute(DmlNames.AttributeValue, grouping)));
-        el.Add(new XElement(CmlNames.VaryColors, new XAttribute(DmlNames.AttributeValue, "0")));
-        for (var i = 0; i < model.Data.Series.Count; i++)
-            el.Add(WriteStandardSeries(model.Data.Series[i], i, model.Data.Categories, false, fw));
-        AddAxisIds(el);
+        WriteChartBody(el, model, grouping, false, fw);
     }
 
     private static void WriteChartBody(XContainer el, ChartModel model, string grouping, bool includeMarker, Action<XElement, FillFormat>? fw)
     {
         el.Add(new XElement(CmlNames.Grouping, new XAttribute(DmlNames.AttributeValue, grouping)));
+        AddStandardSeries(el, model, includeMarker, fw);
+    }
+
+    // Writes <c:varyColors val="0"/>, one standard series per model series, then the axis ids.
+    private static void AddStandardSeries(XContainer el, ChartModel model, bool includeMarker, Action<XElement, FillFormat>? fw)
+    {
         el.Add(new XElement(CmlNames.VaryColors, new XAttribute(DmlNames.AttributeValue, "0")));
         for (var i = 0; i < model.Data.Series.Count; i++)
             el.Add(WriteStandardSeries(model.Data.Series[i], i, model.Data.Categories, includeMarker, fw));
         AddAxisIds(el);
     }
 
-    private static void WriteScatterLikeChartBody(XContainer el, ChartModel model, XName styleAttr, object styleValue)
+    // Writes <c:varyColors val="0"/>, one scatter series per model series, then the axis ids.
+    private static void AddScatterSeries(XContainer el, ChartModel model)
     {
-        el.Add(new XElement(styleAttr, new XAttribute(DmlNames.AttributeValue, styleValue)));
         el.Add(new XElement(CmlNames.VaryColors, new XAttribute(DmlNames.AttributeValue, "0")));
         for (var i = 0; i < model.Data.Series.Count; i++)
             el.Add(WriteScatterSeries(model.Data.Series[i], i));
         AddAxisIds(el);
+    }
+
+    private static void WriteScatterLikeChartBody(XContainer el, ChartModel model, XName styleAttr, object styleValue)
+    {
+        el.Add(new XElement(styleAttr, new XAttribute(DmlNames.AttributeValue, styleValue)));
+        AddScatterSeries(el, model);
     }
 
     private static (XElement element, bool needsAxes) WriteChartTypeElement(ChartModel model, Action<XElement, FillFormat>? fw) =>
@@ -254,20 +258,14 @@ public static class ChartXmlWriter
             _ => CmlNames.GroupingStandard
         };
         el.Add(new XElement(CmlNames.RadarStyle, new XAttribute(DmlNames.AttributeValue, style)));
-        el.Add(new XElement(CmlNames.VaryColors, new XAttribute(DmlNames.AttributeValue, "0")));
-        for (var i = 0; i < model.Data.Series.Count; i++)
-            el.Add(WriteStandardSeries(model.Data.Series[i], i, model.Data.Categories, false, fw));
-        AddAxisIds(el);
+        AddStandardSeries(el, model, false, fw);
         return el;
     }
 
     private static XElement WriteBubbleChart(ChartModel model)
     {
         var el = new XElement(CmlNames.BubbleChart);
-        el.Add(new XElement(CmlNames.VaryColors, new XAttribute(DmlNames.AttributeValue, "0")));
-        for (var i = 0; i < model.Data.Series.Count; i++)
-            el.Add(WriteScatterSeries(model.Data.Series[i], i));
-        AddAxisIds(el);
+        AddScatterSeries(el, model);
         return el;
     }
 
@@ -287,10 +285,7 @@ public static class ChartXmlWriter
         Action<XElement, FillFormat>? fillWriter
     )
     {
-        var ser = new XElement(CmlNames.Series);
-        ser.Add(new XElement(CmlNames.Index, new XAttribute(DmlNames.AttributeValue, index)));
-        ser.Add(new XElement(CmlNames.Order, new XAttribute(DmlNames.AttributeValue, index)));
-        ser.Add(WriteSeriesName(series.Name));
+        var ser = WriteSeriesHeader(series, index);
 
         if (series.Fill is { } fill && fillWriter != null)
         {
@@ -316,10 +311,7 @@ public static class ChartXmlWriter
 
     private static XElement WriteScatterSeries(ChartSeries series, int index)
     {
-        var ser = new XElement(CmlNames.Series);
-        ser.Add(new XElement(CmlNames.Index, new XAttribute(DmlNames.AttributeValue, index)));
-        ser.Add(new XElement(CmlNames.Order, new XAttribute(DmlNames.AttributeValue, index)));
-        ser.Add(WriteSeriesName(series.Name));
+        var ser = WriteSeriesHeader(series, index);
 
         var xValues = series.XValues.Count > 0
             ? series.XValues
@@ -361,6 +353,15 @@ public static class ChartXmlWriter
         tl.Add(new XElement(c + "dispEq", new XAttribute(DmlNames.AttributeValue, trend.DisplayEquation ? "1" : "0")));
         return tl;
     }
+
+    // <c:ser> opened with idx, order and the name; callers append the remaining children in schema order.
+    private static XElement WriteSeriesHeader(ChartSeries series, int index) =>
+        new(
+            CmlNames.Series,
+            new XElement(CmlNames.Index, new XAttribute(DmlNames.AttributeValue, index)),
+            new XElement(CmlNames.Order, new XAttribute(DmlNames.AttributeValue, index)),
+            WriteSeriesName(series.Name)
+        );
 
     // A series-name <c:tx> (CT_SerTx) accepts <c:strRef> or a plain <c:v>, NOT <c:strLit>.
     private static XElement WriteSeriesName(string name) =>
@@ -405,22 +406,29 @@ public static class ChartXmlWriter
 
     // ── Axes ──────────────────────────────────────────────────────────────────
 
-    private static XElement WriteCategoryAxis(ChartType type, ChartAxis axis)
+    // Axis children shared by category and value axes, up to and including numFmt; callers add crossAx onwards.
+    private static XElement WriteAxisStart(XName name, long id, ChartAxis axis, string defaultPosition)
     {
-        var catPos = type is ChartType.BarClustered or ChartType.BarStacked or ChartType.BarFullStacked ? CmlNames.AxisPositionLeft : CmlNames.AxisPositionBottom;
-        var ax = new XElement(CmlNames.CategoryAxis);
-        ax.Add(new XElement(CmlNames.AxisId, new XAttribute(DmlNames.AttributeValue, CategoryAxisId)));
+        var ax = new XElement(name);
+        ax.Add(new XElement(CmlNames.AxisId, new XAttribute(DmlNames.AttributeValue, id)));
         ax.Add(WriteScaling(axis));
         ax.Add(new XElement(CmlNames.Delete, new XAttribute(DmlNames.AttributeValue, axis.IsVisible ? "0" : "1")));
-        ax.Add(new XElement(CmlNames.AxisPosition, new XAttribute(DmlNames.AttributeValue, axis.Position ?? catPos)));
+        ax.Add(new XElement(CmlNames.AxisPosition, new XAttribute(DmlNames.AttributeValue, axis.Position ?? defaultPosition)));
         if (axis.HasMajorGridlines)
             ax.Add(new XElement(CmlNames.Cml + "majorGridlines"));
         if (axis.HasMinorGridlines)
             ax.Add(new XElement(CmlNames.Cml + "minorGridlines"));
         if (!string.IsNullOrEmpty(axis.Title))
-            ax.Add(WriteAxisTitle(axis.Title));
+            ax.Add(WriteTitle(axis.Title, false));
         if (!string.IsNullOrEmpty(axis.NumberFormat))
             ax.Add(new XElement(CmlNames.Cml + "numFmt", new XAttribute("formatCode", axis.NumberFormat), new XAttribute("sourceLinked", "0")));
+        return ax;
+    }
+
+    private static XElement WriteCategoryAxis(ChartType type, ChartAxis axis)
+    {
+        var catPos = type is ChartType.BarClustered or ChartType.BarStacked or ChartType.BarFullStacked ? CmlNames.AxisPositionLeft : CmlNames.AxisPositionBottom;
+        var ax = WriteAxisStart(CmlNames.CategoryAxis, CategoryAxisId, axis, catPos);
         ax.Add(new XElement(CmlNames.CrossAxis, new XAttribute(DmlNames.AttributeValue, ValueAxisId)));
         return ax;
     }
@@ -428,19 +436,7 @@ public static class ChartXmlWriter
     private static XElement WriteValueAxis(ChartType type, ChartAxis axis)
     {
         var valPos = type is ChartType.BarClustered or ChartType.BarStacked or ChartType.BarFullStacked ? CmlNames.AxisPositionBottom : CmlNames.AxisPositionLeft;
-        var ax = new XElement(CmlNames.ValueAxis);
-        ax.Add(new XElement(CmlNames.AxisId, new XAttribute(DmlNames.AttributeValue, ValueAxisId)));
-        ax.Add(WriteScaling(axis));
-        ax.Add(new XElement(CmlNames.Delete, new XAttribute(DmlNames.AttributeValue, axis.IsVisible ? "0" : "1")));
-        ax.Add(new XElement(CmlNames.AxisPosition, new XAttribute(DmlNames.AttributeValue, axis.Position ?? valPos)));
-        if (axis.HasMajorGridlines)
-            ax.Add(new XElement(CmlNames.Cml + "majorGridlines"));
-        if (axis.HasMinorGridlines)
-            ax.Add(new XElement(CmlNames.Cml + "minorGridlines"));
-        if (!string.IsNullOrEmpty(axis.Title))
-            ax.Add(WriteAxisTitle(axis.Title));
-        if (!string.IsNullOrEmpty(axis.NumberFormat))
-            ax.Add(new XElement(CmlNames.Cml + "numFmt", new XAttribute("formatCode", axis.NumberFormat), new XAttribute("sourceLinked", "0")));
+        var ax = WriteAxisStart(CmlNames.ValueAxis, ValueAxisId, axis, valPos);
         ax.Add(new XElement(CmlNames.CrossAxis, new XAttribute(DmlNames.AttributeValue, CategoryAxisId)));
         if (axis.MajorUnit is { } mu)
             ax.Add(new XElement(CmlNames.Cml + "majorUnit", new XAttribute(DmlNames.AttributeValue, Num(mu))));
@@ -463,27 +459,6 @@ public static class ChartXmlWriter
         if (axis.Minimum is { } min)
             scaling.Add(new XElement(CmlNames.Cml + "min", new XAttribute(DmlNames.AttributeValue, Num(min))));
         return scaling;
-    }
-
-    private static XElement WriteAxisTitle(string title)
-    {
-        var a = DmlNames.Dml;
-        return new XElement(
-            CmlNames.Title,
-            new XElement(
-                CmlNames.Text,
-                new XElement(
-                    CmlNames.Rich,
-                    new XElement(a + "bodyPr"),
-                    new XElement(a + "lstStyle"),
-                    new XElement(a + "p", new XElement(a + "r", new XElement(a + "t", title)))
-                )
-            ),
-            new XElement(
-                CmlNames.Cml + "overlay",
-                new XAttribute(DmlNames.AttributeValue, "0")
-            )
-        );
     }
 
     private static XElement WriteLegend(ChartLegend legend)

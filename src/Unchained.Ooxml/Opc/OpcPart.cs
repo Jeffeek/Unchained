@@ -54,6 +54,10 @@ internal sealed class OpcPart
     public OpcRelationship? FindRelationship(string relationshipType) =>
         _relationships.FirstOrDefault(r => r.RelationshipType.Equals(relationshipType, StringComparison.Ordinal));
 
+    /// <summary>Finds the first relationship with the given id, or <see langword="null" /> if none exists.</summary>
+    internal OpcRelationship? FindRelationshipById(string id) =>
+        _relationships.FirstOrDefault(r => r.Id.Equals(id, StringComparison.Ordinal));
+
     /// <summary>Returns all relationships with the given type.</summary>
     public IReadOnlyList<OpcRelationship> FindRelationships(string relationshipType) =>
         _relationships.Where(r => r.RelationshipType.Equals(relationshipType, StringComparison.Ordinal)).ToList();

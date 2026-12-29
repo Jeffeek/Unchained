@@ -132,7 +132,7 @@ internal static class PdfUAValidator
 
     private static void CheckMarkInfo(PdfDocumentCore core, ICollection<PdfUAViolation> v)
     {
-        var markInfo = Resolve<PdfDictionary>(core.Catalog[PdfName.MarkInfo], core);
+        var markInfo = core.ResolveAs<PdfDictionary>(core.Catalog[PdfName.MarkInfo]);
         if (markInfo is null)
         {
             v.Add(E("7.2", "Catalog is missing required /MarkInfo dictionary."));
@@ -148,7 +148,7 @@ internal static class PdfUAValidator
     private static void CheckDocumentTitle(PdfDocumentCore core, ICollection<PdfUAViolation> v)
     {
         // /ViewerPreferences /DisplayDocTitle must be true.
-        var vp = Resolve<PdfDictionary>(core.Catalog[PdfName.ViewerPreferences], core);
+        var vp = core.ResolveAs<PdfDictionary>(core.Catalog[PdfName.ViewerPreferences]);
         if (vp?[PdfName.DisplayDocTitle] is not PdfBoolean { Value: true })
             v.Add(E("7.3", "/ViewerPreferences /DisplayDocTitle must be true so the window title bar shows the document title."));
 
@@ -210,7 +210,7 @@ internal static class PdfUAValidator
             return;
         }
 
-        var root = Resolve<PdfDictionary>(structTreeRootObj, core);
+        var root = core.ResolveAs<PdfDictionary>(structTreeRootObj);
         if (root is null)
         {
             v.Add(E("7.5", "/StructTreeRoot cannot be resolved to a dictionary."));
@@ -230,11 +230,11 @@ internal static class PdfUAValidator
 
     private static void CheckRoleMap(PdfDocumentCore core, ICollection<PdfUAViolation> v)
     {
-        var root = Resolve<PdfDictionary>(core.Catalog[PdfName.StructTreeRoot], core);
+        var root = core.ResolveAs<PdfDictionary>(core.Catalog[PdfName.StructTreeRoot]);
         if (root is null)
             return;
 
-        var roleMap = Resolve<PdfDictionary>(root[PdfName.RoleMap], core);
+        var roleMap = core.ResolveAs<PdfDictionary>(root[PdfName.RoleMap]);
         if (roleMap is null)
             return; // /RoleMap is optional when only standard types are used.
 
@@ -256,12 +256,7 @@ internal static class PdfUAValidator
 
     private static void CheckFigureAltText(PdfDocumentCore core, ICollection<PdfUAViolation> v)
     {
-        var root = Resolve<PdfDictionary>(core.Catalog[PdfName.StructTreeRoot], core);
-        if (root is null)
-            return;
-
         WalkStructTree(
-            root,
             core,
             elem =>
             {
@@ -304,12 +299,7 @@ internal static class PdfUAValidator
     {
         // Collect all heading levels in document order and check for skipped levels.
         var headingLevels = new List<int>();
-        var root = Resolve<PdfDictionary>(core.Catalog[PdfName.StructTreeRoot], core);
-        if (root is null)
-            return;
-
         WalkStructTree(
-            root,
             core,
             elem =>
             {
@@ -338,12 +328,7 @@ internal static class PdfUAValidator
 
     private static void CheckTables(PdfDocumentCore core, ICollection<PdfUAViolation> v)
     {
-        var root = Resolve<PdfDictionary>(core.Catalog[PdfName.StructTreeRoot], core);
-        if (root is null)
-            return;
-
         WalkStructTree(
-            root,
             core,
             elem =>
             {
@@ -372,12 +357,7 @@ internal static class PdfUAValidator
 
     private static void CheckLists(PdfDocumentCore core, ICollection<PdfUAViolation> v)
     {
-        var root = Resolve<PdfDictionary>(core.Catalog[PdfName.StructTreeRoot], core);
-        if (root is null)
-            return;
-
         WalkStructTree(
-            root,
             core,
             elem =>
             {
@@ -538,7 +518,7 @@ internal static class PdfUAValidator
         if (openAction is null)
             return;
 
-        var actionDict = Resolve<PdfDictionary>(openAction, core);
+        var actionDict = core.ResolveAs<PdfDictionary>(openAction);
         if (actionDict?.GetName("S") == "JavaScript")
             v.Add(E("7.14", "Document /OpenAction contains a JavaScript action, which is not permitted in PDF/UA."));
     }
@@ -578,12 +558,13 @@ internal static class PdfUAValidator
 
     // ── Structure tree walkers ────────────────────────────────────────────────
 
-    private static void WalkStructTree(
-        PdfDictionary root,
-        PdfDocumentCore core,
-        Action<PdfDictionary> visitor
-    )
+    // Visits every structure element under the catalog's /StructTreeRoot; does nothing without one.
+    private static void WalkStructTree(PdfDocumentCore core, Action<PdfDictionary> visitor)
     {
+        var root = core.ResolveAs<PdfDictionary>(core.Catalog[PdfName.StructTreeRoot]);
+        if (root is null)
+            return;
+
         var visited = new HashSet<int>();
         var queue = new Queue<PdfDictionary>();
 
@@ -646,15 +627,6 @@ internal static class PdfUAValidator
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
-
-    private static T? Resolve<T>(PdfObject? obj, PdfDocumentCore core)
-        where T : PdfObject =>
-        obj switch
-        {
-            T direct => direct,
-            PdfIndirectReference r => core.ResolveIndirect(r.ObjectNumber).Value as T,
-            _ => null
-        };
 
     private static PdfUAValidationResult Fail(string ruleId, string message) =>
         new() { Violations = [E(ruleId, message)] };

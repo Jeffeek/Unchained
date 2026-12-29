@@ -1,5 +1,4 @@
 using System.Buffers;
-using System.IO.Compression;
 using System.Numerics;
 using System.Text;
 using Unchained.Pdf.Core;
@@ -204,10 +203,7 @@ internal static class LinearizedWriter
             bits.Write(plan.Outlines.Sum(o => spans[o].Length), 32);
         }
 
-        using var compressed = new MemoryStream();
-        using (var zlib = new ZLibStream(compressed, CompressionLevel.Optimal, true))
-            zlib.Write(bits.ToArray());
-        var stream = new PdfIndirectObject(number, 0, new PdfStream(new PdfDictionary(entries), compressed.ToArray()));
+        var stream = new PdfIndirectObject(number, 0, new PdfStream(new PdfDictionary(entries), DocumentOptimizer.Compress(bits.ToArray())));
         var output = new ArrayBufferWriter<byte>();
         using var writer = new PdfWriter(output);
         writer.WriteIndirectObject(encryption is null ? stream : encryption.EncryptObject(stream));

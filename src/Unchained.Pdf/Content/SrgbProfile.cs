@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
+using Unchained.Drawing.Primitives;
 
 namespace Unchained.Pdf.Content;
 
@@ -23,7 +24,10 @@ internal static class SrgbProfile
         for (var i = 0; i < CurvePoints; i++)
         {
             var v = i / (CurvePoints - 1.0);
-            BinaryPrimitives.WriteUInt16BigEndian(curve.AsSpan(12 + (2 * i)), (ushort)Math.Round(65535 * (v <= 0.04045 ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4))));
+            var linear = v <= ColorConversionConstants.SRgbEncodedThreshold
+                ? v / ColorConversionConstants.SRgbGammaLinearSlope
+                : Math.Pow((v + ColorConversionConstants.SRgbGammaOffset) / ColorConversionConstants.SRgbGammaScale, ColorConversionConstants.SRgbGammaExponent);
+            BinaryPrimitives.WriteUInt16BigEndian(curve.AsSpan(12 + (2 * i)), (ushort)Math.Round(65535 * linear));
         }
 
         // textDescriptionType: the ASCII name, then empty Unicode and Macintosh names.

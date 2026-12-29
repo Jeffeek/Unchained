@@ -277,253 +277,54 @@ internal sealed class RasterBuffer(int width, int height)
         out byte ob
     )
     {
-        switch (mode)
+        // Unknown mode: fall back to Normal compositing (the blended colour is the source).
+        var (mr, mg, mb) = mode switch
         {
-            case BlendModes.Multiply:
-            {
-                var mr = (byte)(br * sr / 255);
-                var mg = (byte)(bg * sg / 255);
-                var mb = (byte)(bb * sb / 255);
-                AlphaComposite(
-                    br,
-                    bg,
-                    bb,
-                    mr,
-                    mg,
-                    mb,
-                    a,
-                    out or,
-                    out og,
-                    out ob
-                );
-                break;
-            }
-            case BlendModes.Screen:
-            {
-                var mr = (byte)(br + sr - (br * sr / 255));
-                var mg = (byte)(bg + sg - (bg * sg / 255));
-                var mb = (byte)(bb + sb - (bb * sb / 255));
-                AlphaComposite(
-                    br,
-                    bg,
-                    bb,
-                    mr,
-                    mg,
-                    mb,
-                    a,
-                    out or,
-                    out og,
-                    out ob
-                );
-                break;
-            }
-            case BlendModes.Overlay:
-            {
-                var mr = HardLightChannel(sr, br);
-                var mg = HardLightChannel(sg, bg);
-                var mb = HardLightChannel(sb, bb);
-                AlphaComposite(
-                    br,
-                    bg,
-                    bb,
-                    mr,
-                    mg,
-                    mb,
-                    a,
-                    out or,
-                    out og,
-                    out ob
-                );
-                break;
-            }
-            case BlendModes.Darken:
-            {
-                var mr = Math.Min(br, sr);
-                var mg = Math.Min(bg, sg);
-                var mb = Math.Min(bb, sb);
-                AlphaComposite(
-                    br,
-                    bg,
-                    bb,
-                    mr,
-                    mg,
-                    mb,
-                    a,
-                    out or,
-                    out og,
-                    out ob
-                );
-                break;
-            }
-            case BlendModes.Lighten:
-            {
-                var mr = Math.Max(br, sr);
-                var mg = Math.Max(bg, sg);
-                var mb = Math.Max(bb, sb);
-                AlphaComposite(
-                    br,
-                    bg,
-                    bb,
-                    mr,
-                    mg,
-                    mb,
-                    a,
-                    out or,
-                    out og,
-                    out ob
-                );
-                break;
-            }
-            case BlendModes.ColorDodge:
-            {
-                var mr = ColorDodgeChannel(br, sr);
-                var mg = ColorDodgeChannel(bg, sg);
-                var mb = ColorDodgeChannel(bb, sb);
-                AlphaComposite(
-                    br,
-                    bg,
-                    bb,
-                    mr,
-                    mg,
-                    mb,
-                    a,
-                    out or,
-                    out og,
-                    out ob
-                );
-                break;
-            }
-            case BlendModes.ColorBurn:
-            {
-                var mr = ColorBurnChannel(br, sr);
-                var mg = ColorBurnChannel(bg, sg);
-                var mb = ColorBurnChannel(bb, sb);
-                AlphaComposite(
-                    br,
-                    bg,
-                    bb,
-                    mr,
-                    mg,
-                    mb,
-                    a,
-                    out or,
-                    out og,
-                    out ob
-                );
-                break;
-            }
-            case BlendModes.HardLight:
-            {
-                var mr = HardLightChannel(br, sr);
-                var mg = HardLightChannel(bg, sg);
-                var mb = HardLightChannel(bb, sb);
-                AlphaComposite(
-                    br,
-                    bg,
-                    bb,
-                    mr,
-                    mg,
-                    mb,
-                    a,
-                    out or,
-                    out og,
-                    out ob
-                );
-                break;
-            }
-            case BlendModes.SoftLight:
-            {
-                var mr = SoftLightChannel(br, sr);
-                var mg = SoftLightChannel(bg, sg);
-                var mb = SoftLightChannel(bb, sb);
-                AlphaComposite(
-                    br,
-                    bg,
-                    bb,
-                    mr,
-                    mg,
-                    mb,
-                    a,
-                    out or,
-                    out og,
-                    out ob
-                );
-                break;
-            }
-            case BlendModes.Difference:
-            {
-                var mr = (byte)Math.Abs(br - sr);
-                var mg = (byte)Math.Abs(bg - sg);
-                var mb = (byte)Math.Abs(bb - sb);
-                AlphaComposite(
-                    br,
-                    bg,
-                    bb,
-                    mr,
-                    mg,
-                    mb,
-                    a,
-                    out or,
-                    out og,
-                    out ob
-                );
-                break;
-            }
-            case BlendModes.Exclusion:
-            {
-                var mr = (byte)(br + sr - (2 * br * sr / 255));
-                var mg = (byte)(bg + sg - (2 * bg * sg / 255));
-                var mb = (byte)(bb + sb - (2 * bb * sb / 255));
-                AlphaComposite(
-                    br,
-                    bg,
-                    bb,
-                    mr,
-                    mg,
-                    mb,
-                    a,
-                    out or,
-                    out og,
-                    out ob
-                );
-                break;
-            }
-            case BlendModes.Hue or BlendModes.Saturation or BlendModes.Color or BlendModes.Luminosity:
-            {
-                (int R, int G, int B) backdrop = (br, bg, bb);
-                (int R, int G, int B) source = (sr, sg, sb);
-                var (mr, mg, mb) = mode switch
-                {
-                    BlendModes.Hue => WithLuminosity(WithSaturation(source, Saturation(backdrop)), Luminosity(backdrop)),
-                    BlendModes.Saturation => WithLuminosity(WithSaturation(backdrop, Saturation(source)), Luminosity(backdrop)),
-                    BlendModes.Color => WithLuminosity(source, Luminosity(backdrop)),
-                    _ => WithLuminosity(backdrop, Luminosity(source))
-                };
-                AlphaComposite(
-                    br,
-                    bg,
-                    bb,
-                    mr,
-                    mg,
-                    mb,
-                    a,
-                    out or,
-                    out og,
-                    out ob
-                );
-                break;
-            }
-            default:
-            {
-                // Unknown mode: fall back to Normal compositing.
-                var inv = 255 - a;
-                or = (byte)(((br * inv) + (sr * a)) / 255);
-                og = (byte)(((bg * inv) + (sg * a)) / 255);
-                ob = (byte)(((bb * inv) + (sb * a)) / 255);
-                break;
-            }
-        }
+            BlendModes.Multiply => ((byte)(br * sr / 255), (byte)(bg * sg / 255), (byte)(bb * sb / 255)),
+            BlendModes.Screen => (
+                (byte)(br + sr - (br * sr / 255)),
+                (byte)(bg + sg - (bg * sg / 255)),
+                (byte)(bb + sb - (bb * sb / 255))
+            ),
+            BlendModes.Overlay => (HardLightChannel(sr, br), HardLightChannel(sg, bg), HardLightChannel(sb, bb)),
+            BlendModes.Darken => (Math.Min(br, sr), Math.Min(bg, sg), Math.Min(bb, sb)),
+            BlendModes.Lighten => (Math.Max(br, sr), Math.Max(bg, sg), Math.Max(bb, sb)),
+            BlendModes.ColorDodge => (ColorDodgeChannel(br, sr), ColorDodgeChannel(bg, sg), ColorDodgeChannel(bb, sb)),
+            BlendModes.ColorBurn => (ColorBurnChannel(br, sr), ColorBurnChannel(bg, sg), ColorBurnChannel(bb, sb)),
+            BlendModes.HardLight => (HardLightChannel(br, sr), HardLightChannel(bg, sg), HardLightChannel(bb, sb)),
+            BlendModes.SoftLight => (SoftLightChannel(br, sr), SoftLightChannel(bg, sg), SoftLightChannel(bb, sb)),
+            BlendModes.Difference => ((byte)Math.Abs(br - sr), (byte)Math.Abs(bg - sg), (byte)Math.Abs(bb - sb)),
+            BlendModes.Exclusion => (
+                (byte)(br + sr - (2 * br * sr / 255)),
+                (byte)(bg + sg - (2 * bg * sg / 255)),
+                (byte)(bb + sb - (2 * bb * sb / 255))
+            ),
+            BlendModes.Hue or BlendModes.Saturation or BlendModes.Color or BlendModes.Luminosity =>
+                NonSeparable(mode, (br, bg, bb), (sr, sg, sb)),
+            _ => (sr, sg, sb)
+        };
+        AlphaComposite(
+            br,
+            bg,
+            bb,
+            mr,
+            mg,
+            mb,
+            a,
+            out or,
+            out og,
+            out ob
+        );
     }
+
+    private static (byte R, byte G, byte B) NonSeparable(string mode, (int R, int G, int B) backdrop, (int R, int G, int B) source) =>
+        mode switch
+        {
+            BlendModes.Hue => WithLuminosity(WithSaturation(source, Saturation(backdrop)), Luminosity(backdrop)),
+            BlendModes.Saturation => WithLuminosity(WithSaturation(backdrop, Saturation(source)), Luminosity(backdrop)),
+            BlendModes.Color => WithLuminosity(source, Luminosity(backdrop)),
+            _ => WithLuminosity(backdrop, Luminosity(source))
+        };
 
     // Alpha-composites a blended colour (mr,mg,mb) over the backdrop (br,bg,bb) using the
     // source alpha: result = backdrop + alpha * (blended - backdrop).

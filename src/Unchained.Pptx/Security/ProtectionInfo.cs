@@ -1,6 +1,5 @@
-using System.Buffers.Binary;
 using System.Security.Cryptography;
-using System.Text;
+using Unchained.Ooxml.Security;
 
 namespace Unchained.Pptx.Security;
 
@@ -47,7 +46,7 @@ public sealed class ProtectionInfo
         ArgumentException.ThrowIfNullOrEmpty(password);
         var salt = new byte[16];
         RandomNumberGenerator.Fill(salt);
-        var hash = ComputeVerifierHash(password, salt, WriteProtectionSpinCount);
+        var hash = AgileEncryption.IteratedHash(password, salt, WriteProtectionSpinCount);
         WriteProtectionSaltBase64 = Convert.ToBase64String(salt);
         WriteProtectionHashBase64 = Convert.ToBase64String(hash);
     }
@@ -70,28 +69,7 @@ public sealed class ProtectionInfo
 
         var salt = Convert.FromBase64String(WriteProtectionSaltBase64!);
         var expected = Convert.FromBase64String(WriteProtectionHashBase64!);
-        var actual = ComputeVerifierHash(password, salt, WriteProtectionSpinCount);
+        var actual = AgileEncryption.IteratedHash(password, salt, WriteProtectionSpinCount);
         return CryptographicOperations.FixedTimeEquals(expected, actual);
-    }
-
-    // ── Hash computation ──────────────────────────────────────────────────────
-
-    internal static byte[] ComputeVerifierHash(string password, byte[] salt, int spinCount)
-    {
-        var pwdBytes = Encoding.Unicode.GetBytes(password);
-        var buf = new byte[salt.Length + pwdBytes.Length];
-        salt.CopyTo(buf, 0);
-        pwdBytes.CopyTo(buf, salt.Length);
-
-        var h = SHA512.HashData(buf);
-        var iterBuf = new byte[4 + h.Length];
-        for (var i = 0; i < spinCount; i++)
-        {
-            BinaryPrimitives.WriteInt32LittleEndian(iterBuf, i);
-            h.CopyTo(iterBuf, 4);
-            h = SHA512.HashData(iterBuf);
-        }
-
-        return h;
     }
 }

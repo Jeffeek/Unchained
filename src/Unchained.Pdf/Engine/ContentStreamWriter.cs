@@ -51,6 +51,18 @@ internal sealed class ContentStreamWriter(IBufferWriter<byte> buffer)
         buffer.Write(") "u8);
     }
 
+    // Writes "1 0 0 1 x y Tm\n" — moves the text position without scaling or rotating.
+    internal void TextAt(float x, float y)
+    {
+        Float(1);
+        Float(0);
+        Float(0);
+        Float(1);
+        Float(x);
+        Float(y);
+        Op("Tm"u8);
+    }
+
     // Writes "keyword\n" — the operator keyword followed by a newline.
     internal void Op(ReadOnlySpan<byte> keyword)
     {

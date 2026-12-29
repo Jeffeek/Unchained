@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using Unchained.Drawing.Primitives.Fonts;
+using static Unchained.Drawing.Primitives.Fonts.TrueTypeMetrics;
 
 namespace Unchained.Pdf.Engine;
 
@@ -267,39 +268,16 @@ internal static class TrueTypeSubsetter
     private static uint ComputeCheckSum(
         string tag,
         IReadOnlyDictionary<string, (uint CheckSum, int Offset, int Length)> tables,
-        IReadOnlyList<byte> newGlyf,
-        IReadOnlyList<byte> newLoca
+        byte[] newGlyf,
+        byte[] newLoca
     ) =>
         tag switch
         {
             // For glyf and loca use the new data; for others reuse the original checksum.
-            "glyf" => TableCheckSum(newGlyf),
-            "loca" => TableCheckSum(newLoca),
+            "glyf" => SfntFont.CheckSum(newGlyf),
+            "loca" => SfntFont.CheckSum(newLoca),
             _ => tables[tag].CheckSum
         };
-
-    private static uint TableCheckSum(IReadOnlyList<byte> data)
-    {
-        uint sum = 0;
-        var i = 0;
-        while (i + 3 < data.Count)
-        {
-            sum += ((uint)data[i] << 24) | ((uint)data[i + 1] << 16) |
-                   ((uint)data[i + 2] << 8) | data[i + 3];
-            i += 4;
-        }
-
-        // Handle trailing bytes.
-        if (i >= data.Count)
-            return sum;
-
-        uint last = 0;
-        for (var j = 0; j < data.Count - i; j++)
-            last |= (uint)data[i + j] << (24 - (j * 8));
-        sum += last;
-
-        return sum;
-    }
 
     private static (int Start, int Length) GetGlyphRange(
         byte[] b,
@@ -326,25 +304,13 @@ internal static class TrueTypeSubsetter
         return start < 0 || start + len > b.Length ? (glyfOff, 0) : (start, len);
     }
 
-    // ── Primitive read/write helpers ────────────────────────────────────────────
-
-    private static string ReadTag(IReadOnlyList<byte> b, int o) =>
-        new([.. new[] { b[o], b[o + 1], b[o + 2], b[o + 3] }.Select(static c => (char)c)]);
+    // ── Primitive write helpers ─────────────────────────────────────────────────
 
     private static void WriteTag(IList<byte> b, int o, string tag)
     {
         for (var i = 0; i < 4 && i < tag.Length; i++)
             b[o + i] = (byte)tag[i];
     }
-
-    private static ushort ReadU16(byte[] b, int o) =>
-        BinaryPrimitives.ReadUInt16BigEndian(b.AsSpan(o));
-
-    private static short ReadS16(byte[] b, int o) =>
-        BinaryPrimitives.ReadInt16BigEndian(b.AsSpan(o));
-
-    private static uint ReadU32(byte[] b, int o) =>
-        BinaryPrimitives.ReadUInt32BigEndian(b.AsSpan(o));
 
     private static void WriteU16(byte[] b, int o, ushort v) =>
         BinaryPrimitives.WriteUInt16BigEndian(b.AsSpan(o), v);

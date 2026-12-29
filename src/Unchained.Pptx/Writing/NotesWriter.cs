@@ -28,43 +28,11 @@ internal static class NotesWriter
 
         var pml = PmlNames.Pml;
         var dml = DmlNames.Dml;
-        var r = XNamespace.Get(OoxmlNamespaces.OfficeDocument);
 
-        var notesEl = new XElement(
-            PmlNames.Notes,
-            new XAttribute(XNamespace.Xmlns + "p", pml.NamespaceName),
-            new XAttribute(XNamespace.Xmlns + "a", dml.NamespaceName),
-            new XAttribute(XNamespace.Xmlns + "r", r.NamespaceName)
-        );
+        var notesEl = new XElement(PmlNames.Notes, SlideWriter.NamespaceDeclarations());
 
         var cSld = new XElement(pml + "cSld");
-        var spTree = new XElement(pml + "spTree");
-
-        // Required group shape non-visual properties
-        spTree.Add(
-            new XElement(
-                pml + "nvGrpSpPr",
-                new XElement(
-                    pml + PmlNames.CommonNonVisualProperties.LocalName,
-                    new XAttribute("id", "1"),
-                    new XAttribute("name", string.Empty)
-                ),
-                new XElement(pml + "cNvGrpSpPr"),
-                new XElement(pml + "nvPr")
-            )
-        );
-        spTree.Add(
-            new XElement(
-                pml + "grpSpPr",
-                new XElement(
-                    dml + "xfrm",
-                    new XElement(dml + "off", new XAttribute("x", 0), new XAttribute("y", 0)),
-                    new XElement(dml + "ext", new XAttribute("cx", 0), new XAttribute("cy", 0)),
-                    new XElement(dml + "chOff", new XAttribute("x", 0), new XAttribute("y", 0)),
-                    new XElement(dml + "chExt", new XAttribute("cx", 0), new XAttribute("cy", 0))
-                )
-            )
-        );
+        var spTree = SlideWriter.CreateShapeTree(true);
 
         // Slide image placeholder (required by the spec)
         spTree.Add(
@@ -128,12 +96,7 @@ internal static class NotesWriter
 
         cSld.Add(spTree);
         notesEl.Add(cSld);
-        notesEl.Add(
-            new XElement(
-                pml + "clrMapOvr",
-                new XElement(dml + "masterClrMapping")
-            )
-        );
+        notesEl.Add(SlideWriter.MasterColorMapping());
 
         return new XDocument(new XDeclaration("1.0", "UTF-8", "yes"), notesEl);
     }

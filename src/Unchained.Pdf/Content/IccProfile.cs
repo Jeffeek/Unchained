@@ -91,7 +91,7 @@ internal sealed class IccProfile
         var (x, y, z) = (color[0], color[1], color[2]);
         if (_isLab)
         {
-            var fy = (color[0] + 16) / 116;
+            var fy = (color[0] + ColorConversionConstants.LabLinearOffsetNumerator) / ColorConversionConstants.LabLinearOffsetDenominator;
             (x, y, z) = (WhiteX * Cube(fy + (color[1] / 500)), Cube(fy), WhiteZ * Cube(fy - (color[2] / 200)));
         }
 
@@ -106,8 +106,8 @@ internal sealed class IccProfile
             Compress((0.0719453 * x) - (0.2289914 * y) + (1.4052427 * z))
         );
 
-        static double Cube(double t) => t > 6.0 / 29 ? t * t * t : (t - (16.0 / 116)) * 3 * 36 / 841;
-        static byte Compress(double v) => ColorMath.ToByteRounded(v <= 0.0031308 ? 12.92 * Math.Max(0, v) : (1.055 * Math.Pow(v, 1 / 2.4)) - 0.055);
+        static double Cube(double t) => t > 6.0 / 29 ? t * t * t : (t - (ColorConversionConstants.LabLinearOffsetNumerator / ColorConversionConstants.LabLinearOffsetDenominator)) * 3 * 36 / 841;
+        static byte Compress(double v) => ColorMath.ToByteRounded(ColorMath.LinearToSrgb(v));
     }
 
     private bool LooksPlain()

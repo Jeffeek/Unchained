@@ -52,8 +52,8 @@ internal sealed record FormFieldNode(int Number, PdfDictionary Dict, string Name
     [
         .. (core.ResolveAny(core.GetInherited(Dict, PdfName.Get("Opt"))) as PdfArray)?.Elements.Select(e => core.ResolveAny(e) switch
             {
-                PdfArray { Count: >= 2 } pair => (Text(pair[0]), Text(pair[1])),
-                var single => (Text(single), Text(single))
+                PdfArray { Count: >= 2 } pair => (pair[0].ReadText(), pair[1].ReadText()),
+                var single => (single.ReadText(), single.ReadText())
             }
         ) ?? []
     ];
@@ -64,9 +64,7 @@ internal sealed record FormFieldNode(int Number, PdfDictionary Dict, string Name
         PdfString s => [s.ToText()],
         PdfName n => [n.Value],
         PdfStream s => [new PdfString(core.DecodeStream(s).ToArray()).ToText()],
-        PdfArray a => [.. a.Elements.Select(e => Text(core.ResolveAny(e)))],
+        PdfArray a => [.. a.Elements.Select(e => core.ResolveAny(e).ReadText())],
         _ => []
     };
-
-    private static string Text(PdfObject? value) => (value as PdfString)?.ToText() ?? (value as PdfName)?.Value ?? string.Empty;
 }

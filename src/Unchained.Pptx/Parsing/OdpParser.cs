@@ -24,16 +24,6 @@ namespace Unchained.Pptx.Parsing;
 /// </summary>
 internal static class OdpParser
 {
-    // ODF namespaces (kept local to the reader; the writer has its own copy in Export/OdfNames).
-    private static readonly XNamespace Office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
-    private static readonly XNamespace Draw = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
-    private static readonly XNamespace TextNs = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
-    private static readonly XNamespace Style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
-    private static readonly XNamespace Fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
-    private static readonly XNamespace Svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
-    private static readonly XNamespace Presentation = "urn:oasis:names:tc:opendocument:xmlns:presentation:1.0";
-    private static readonly XNamespace XLink = "http://www.w3.org/1999/xlink";
-
     /// <summary>Returns <see langword="true" /> when <paramref name="data" /> is an ODP package.</summary>
     public static bool IsOdp(byte[] data)
     {
@@ -75,19 +65,19 @@ internal static class OdpParser
 
         var slides = new SlideCollection();
 
-        var body = content.Root?.Element(Office + "body")?.Element(Office + "presentation");
+        var body = content.Root?.Element(OdfNames.Office + "body")?.Element(OdfNames.Office + "presentation");
         uint slideId = 256;
-        foreach (var page in body?.Elements(Draw + "page") ?? [])
+        foreach (var page in body?.Elements(OdfNames.Draw + "page") ?? [])
         {
             var slide = new Slide
             {
                 SlideId = slideId++,
                 Layout = layout,
-                Name = (string?)page.Attribute(Draw + "name") ?? string.Empty,
-                IsHidden = (string?)page.Attribute(Presentation + "visibility") == "hidden"
+                Name = (string?)page.Attribute(OdfNames.Draw + "name") ?? string.Empty,
+                IsHidden = (string?)page.Attribute(OdfNames.Presentation + "visibility") == "hidden"
             };
 
-            foreach (var frame in page.Elements(Draw + "frame"))
+            foreach (var frame in page.Elements(OdfNames.Draw + "frame"))
                 ReadFrame(frame, slide, mediaStore, zip);
 
             slides.AddParsed(slide);
@@ -119,15 +109,15 @@ internal static class OdpParser
         ZipArchive zip
     )
     {
-        var x = ParseLength((string?)frame.Attribute(Svg + "x"));
-        var y = ParseLength((string?)frame.Attribute(Svg + "y"));
-        var w = ParseLength((string?)frame.Attribute(Svg + "width"));
-        var h = ParseLength((string?)frame.Attribute(Svg + "height"));
+        var x = ParseLength((string?)frame.Attribute(OdfNames.Svg + "x"));
+        var y = ParseLength((string?)frame.Attribute(OdfNames.Svg + "y"));
+        var w = ParseLength((string?)frame.Attribute(OdfNames.Svg + "width"));
+        var h = ParseLength((string?)frame.Attribute(OdfNames.Svg + "height"));
 
-        var image = frame.Element(Draw + "image");
+        var image = frame.Element(OdfNames.Draw + "image");
         if (image != null)
         {
-            var href = (string?)image.Attribute(XLink + "href");
+            var href = (string?)image.Attribute(OdfNames.XLink + "href");
             var img = LoadImage(href, zip, mediaStore);
             if (img != null)
             {
@@ -137,7 +127,7 @@ internal static class OdpParser
             }
         }
 
-        var textBox = frame.Element(Draw + "text-box");
+        var textBox = frame.Element(OdfNames.Draw + "text-box");
         if (textBox == null)
             return;
 
@@ -153,7 +143,7 @@ internal static class OdpParser
 
     private static void ReadTextBox(XContainer textBox, AutoShape shape)
     {
-        foreach (var pEl in textBox.Elements(TextNs + "p"))
+        foreach (var pEl in textBox.Elements(OdfNames.Text + "p"))
         {
             var para = shape.TextFrame.Paragraphs.Add();
             var hasRun = false;
@@ -161,7 +151,7 @@ internal static class OdpParser
             {
                 switch (node)
                 {
-                    case XElement span when span.Name == TextNs + "span":
+                    case XElement span when span.Name == OdfNames.Text + "span":
                         _ = para.Runs.Add(span.Value);
                         hasRun = true;
                     break;
@@ -203,15 +193,15 @@ internal static class OdpParser
     private static SlideSize ReadSlideSize(XDocument? styles)
     {
         var props = styles?.Root?
-            .Element(Office + "automatic-styles")
+            .Element(OdfNames.Office + "automatic-styles")
             ?
-            .Elements(Style + "page-layout")
+            .Elements(OdfNames.Style + "page-layout")
             .FirstOrDefault()
             ?
-            .Element(Style + "page-layout-properties");
+            .Element(OdfNames.Style + "page-layout-properties");
 
-        var w = ParseLength((string?)props?.Attribute(Fo + "page-width"));
-        var h = ParseLength((string?)props?.Attribute(Fo + "page-height"));
+        var w = ParseLength((string?)props?.Attribute(OdfNames.Fo + "page-width"));
+        var h = ParseLength((string?)props?.Attribute(OdfNames.Fo + "page-height"));
 
         return w.Value > 0 && h.Value > 0 ? new SlideSize(w, h) : SlideSize.Widescreen;
     }
@@ -220,14 +210,12 @@ internal static class OdpParser
     {
         var props = new DocumentProperties();
         var meta = ReadXml(zip, "meta.xml");
-        var metaEl = meta?.Root?.Element(Office + "meta");
+        var metaEl = meta?.Root?.Element(OdfNames.Office + "meta");
         if (metaEl == null)
             return props;
 
-        var dc = XNamespace.Get("http://purl.org/dc/elements/1.1/");
-        var metaNs = XNamespace.Get("urn:oasis:names:tc:opendocument:xmlns:meta:1.0");
-        props.Title = (string?)metaEl.Element(dc + "title");
-        props.Author = (string?)metaEl.Element(metaNs + "initial-creator");
+        props.Title = (string?)metaEl.Element(OdfNames.Dc + "title");
+        props.Author = (string?)metaEl.Element(OdfNames.Meta + "initial-creator");
         return props;
     }
 

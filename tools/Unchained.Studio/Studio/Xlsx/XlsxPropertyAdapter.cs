@@ -1,4 +1,3 @@
-using System.Globalization;
 using Unchained.Ooxml.Properties;
 using Unchained.Studio.Models;
 using Unchained.Xlsx.Cell;
@@ -6,6 +5,7 @@ using Unchained.Xlsx.DefinedNames;
 using Unchained.Xlsx.Models;
 using Unchained.Xlsx.Styles;
 using Unchained.Xlsx.Worksheets;
+using static Unchained.Studio.Models.PropertyEntry;
 
 namespace Unchained.Studio.Studio.Xlsx;
 
@@ -30,27 +30,14 @@ public static class XlsxPropertyAdapter
         Title = "Workbook Properties",
         Groups =
         [
-            new PropertyGroup
-            {
-                Header = "Core",
-                Entries =
-                [
-                    Entry("Title", props.Title ?? "(absent)"),
-                    Entry("Author", props.Author ?? "(absent)"),
-                    Entry("Subject", props.Subject ?? "(absent)"),
-                    Entry("Keywords", props.Keywords ?? "(absent)"),
-                    Entry("Description", props.Description ?? "(absent)"),
-                    Entry("Category", props.Category ?? "(absent)"),
-                    Entry("Last modified by", props.LastModifiedBy ?? "(absent)")
-                ]
-            },
+            CorePropertyRows.Core(props),
             new PropertyGroup
             {
                 Header = "Dates",
                 Entries =
                 [
-                    Entry("Created", props.Created?.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture) ?? "(absent)", PropertyValueKind.Date),
-                    Entry("Modified", props.Modified?.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture) ?? "(absent)", PropertyValueKind.Date)
+                    CorePropertyRows.Date("Created", props.Created),
+                    CorePropertyRows.Date("Modified", props.Modified)
                 ]
             },
             new PropertyGroup
@@ -58,9 +45,9 @@ public static class XlsxPropertyAdapter
                 Header = "Application",
                 Entries =
                 [
-                    Entry("Application", props.ApplicationName ?? "(absent)"),
-                    Entry("Company", props.Company ?? "(absent)"),
-                    Entry("Manager", props.Manager ?? "(absent)")
+                    CorePropertyRows.Text("Application", props.ApplicationName),
+                    CorePropertyRows.Text("Company", props.Company),
+                    CorePropertyRows.Text("Manager", props.Manager)
                 ]
             }
         ]
@@ -169,17 +156,4 @@ public static class XlsxPropertyAdapter
             }
         ]
     };
-
-    private static PropertyEntry Entry(
-        string key,
-        string value,
-        PropertyValueKind kind = PropertyValueKind.Text
-    ) =>
-        new()
-        {
-            Key = key,
-            DisplayValue = value,
-            Kind = kind,
-            CopyValue = value
-        };
 }

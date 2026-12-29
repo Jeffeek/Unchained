@@ -357,9 +357,9 @@ internal sealed class CmykConversion
         var result = entries is null ? dict : new PdfDictionary(entries);
         // A transparency group, and the backdrop colour of a soft mask with such a group (§11.6.5).
         if (result.GetName("S") == "Transparency" && IsCmyk(result["CS"]))
-            return PdfAConverter.WithEntry(result, "CS", PdfName.Get(PdfConstants.DeviceRgb));
+            return result.With("CS", PdfName.Get(PdfConstants.DeviceRgb));
         if (result["G"] is { } group && result["BC"] is { } backdrop && IsCmyk(_core.ResolveDict(_core.ResolveStream(group)?.Dictionary["Group"])?["CS"]))
-            return PdfAConverter.WithEntry(result, "BC", Color(backdrop));
+            return result.With("BC", Color(backdrop));
 
         return result;
     }
@@ -371,7 +371,7 @@ internal sealed class CmykConversion
         foreach (var key in keys)
         {
             if (dict[key] is { } value && Color(value) is var rgb && !ReferenceEquals(rgb, value))
-                dict = PdfAConverter.WithEntry(dict, key, rgb);
+                dict = dict.With(key, rgb);
         }
 
         return dict;
@@ -386,7 +386,7 @@ internal sealed class CmykConversion
         {
             var converted = IsCmyk(value) ? PdfName.Get(PdfConstants.DeviceRgb) : Walk(value);
             if (!ReferenceEquals(converted, value))
-                spaces = PdfAConverter.WithEntry(spaces, name, converted);
+                spaces = spaces.With(name, converted);
         }
 
         return spaces;
@@ -437,11 +437,11 @@ internal sealed class CmykConversion
                 {
                     if (_core.ResolveAny(names[i]) is PdfName { Value: not ("Cyan" or "Magenta" or "Yellow" or "Black" or "None") } spot && colorants[spot.Value] is null &&
                         SampledFunction(space[3], [0, 1], i, inputs) is { } alone)
-                        colorants = PdfAConverter.WithEntry(colorants, spot.Value, new PdfArray([PdfName.Get("Separation"), spot, rgb, alone]));
+                        colorants = colorants.With(spot.Value, new PdfArray([PdfName.Get("Separation"), spot, rgb, alone]));
                 }
 
                 if (colorants.Entries.Count > 0)
-                    attributes = PdfAConverter.WithEntry(attributes ?? new PdfDictionary(), "Colorants", colorants);
+                    attributes = (attributes ?? new PdfDictionary()).With("Colorants", colorants);
                 if (attributes is not null)
                     result.Add(attributes);
                 return new PdfArray(result);
@@ -651,7 +651,7 @@ internal sealed class CmykConversion
         foreach (var (key, entry) in dict.Entries)
         {
             if (entry is PdfDictionary && WithoutOverprint(entry) is var inner && !ReferenceEquals(inner, entry))
-                dict = PdfAConverter.WithEntry(dict, key, inner);
+                dict = dict.With(key, inner);
         }
 
         return dict;

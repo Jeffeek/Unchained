@@ -69,11 +69,7 @@ internal static partial class WorkbookWriter
         {
             if (string.IsNullOrEmpty(sheet.PartUri))
             {
-                string uri;
-                do
-                    uri = $"/xl/worksheets/sheet{nextSheet++}.xml";
-                while (!usedUris.Add(uri) || package.TryGetPart(uri) != null);
-                sheet.PartUri = uri;
+                sheet.PartUri = NextPartUri(package, usedUris, ref nextSheet, "/xl/worksheets/sheet", ".xml");
             }
 
             if (!string.IsNullOrEmpty(sheet.RelationshipId))
@@ -85,6 +81,15 @@ internal static partial class WorkbookWriter
             while (!usedRelIds.Add(relId));
             sheet.RelationshipId = relId;
         }
+    }
+
+    private static string NextPartUri(OpcPackage package, HashSet<string> usedUris, ref int next, string prefix, string extension)
+    {
+        string uri;
+        do
+            uri = $"{prefix}{next++}{extension}";
+        while (!usedUris.Add(uri) || package.TryGetPart(uri) != null);
+        return uri;
     }
 
     private static void WriteWorksheetParts(OpcPackage package, ISpreadsheetDocument document)
@@ -121,11 +126,7 @@ internal static partial class WorkbookWriter
             {
                 if (string.IsNullOrEmpty(table.PartUri))
                 {
-                    string uri;
-                    do
-                        uri = $"/xl/tables/table{nextTableNumber++}.xml";
-                    while (!usedUris.Add(uri) || package.TryGetPart(uri) != null);
-                    table.PartUri = uri;
+                    table.PartUri = NextPartUri(package, usedUris, ref nextTableNumber, "/xl/tables/table", ".xml");
                 }
                 else
                     _ = usedUris.Add(table.PartUri);
@@ -156,13 +157,7 @@ internal static partial class WorkbookWriter
             {
                 _ = package.AddOrReplacePart(table.PartUri, SmlNames.ContentTypeTable, TableWriter.Write(table));
 
-                var hasRel = package.GetRelationships(sheet.PartUri)
-                    .Any(r => r.Id == table.RelationshipId);
-                if (hasRel)
-                    continue;
-
-                var target = RelativeToSheet(table.PartUri);
-                package.AddRelationship(sheet.PartUri, table.RelationshipId, SmlNames.RelTypeTable, target);
+                EnsureRelationship(package, sheet.PartUri, table.RelationshipId, SmlNames.RelTypeTable, RelativeToSheet(table.PartUri));
             }
         }
     }
@@ -228,7 +223,7 @@ internal static partial class WorkbookWriter
                 root.Add(pivotCaches);
         }
 
-        var bytes = new XDocument(new XDeclaration("1.0", "UTF-8", "yes"), root).ToUtf8Bytes();
+        var bytes = root.ToPartBytes();
         _ = package.AddOrReplacePart(WorkbookUri, SmlNames.ContentTypeWorkbook, bytes);
     }
 
@@ -386,44 +381,17 @@ internal static partial class WorkbookWriter
         foreach (var rel in preserved)
             package.AddRelationship(WorkbookUri, rel.Id, rel.RelationshipType, rel.TargetUri, rel.IsExternal);
 
-        EnsureStylesRelationship(package, workbookPart);
-        EnsureSharedStringsRelationship(package, workbookPart);
+        EnsureWorkbookRelationship(package, workbookPart, SmlNames.RelTypeStyles, "styles.xml");
+        if (package.TryGetPart(SharedStringsUri) != null)
+            EnsureWorkbookRelationship(package, workbookPart, SmlNames.RelTypeSharedStrings, "sharedStrings.xml");
     }
 
-    private static void EnsureSharedStringsRelationship(OpcPackage package, OpcPart workbookPart)
+    private static void EnsureWorkbookRelationship(OpcPackage package, OpcPart workbookPart, string relType, string target)
     {
-        if (package.TryGetPart(SharedStringsUri) == null)
+        if (workbookPart.FindRelationship(relType) != null)
             return;
 
-        var hasRel = workbookPart.Relationships
-            .Any(static r => r.RelationshipType.Equals(SmlNames.RelTypeSharedStrings, StringComparison.Ordinal));
-        if (hasRel)
-            return;
-
-        var relId = NextFreeRelId(package.GetPart(WorkbookUri));
-        package.AddRelationship(WorkbookUri, relId, SmlNames.RelTypeSharedStrings, "sharedStrings.xml");
-    }
-
-    private static void EnsureStylesRelationship(OpcPackage package, OpcPart workbookPart)
-    {
-        var hasStyles = workbookPart.Relationships
-            .Any(static r => r.RelationshipType.Equals(SmlNames.RelTypeStyles, StringComparison.Ordinal));
-        if (hasStyles)
-            return;
-
-        var relId = NextFreeRelId(package.GetPart(WorkbookUri));
-        package.AddRelationship(WorkbookUri, relId, SmlNames.RelTypeStyles, "styles.xml");
-    }
-
-    private static string NextFreeRelId(OpcPart part)
-    {
-        var used = new HashSet<string>(part.Relationships.Select(static r => r.Id), StringComparer.Ordinal);
-        var n = 1;
-        string relId;
-        do
-            relId = $"rId{n++}";
-        while (!used.Add(relId));
-        return relId;
+        package.AddRelationship(WorkbookUri, package.NextFreeRelId(WorkbookUri, "rId"), relType, target);
     }
 
     private static string RelativeToWorkbook(string sheetUri) => OpcPackage.GetRelativeUri(WorkbookUri, sheetUri);
@@ -456,7 +424,7 @@ internal static partial class WorkbookWriter
     }
 
     private static byte[] EmptyWorkbookBytes() =>
-        new XDocument(new XDeclaration("1.0", "UTF-8", "yes"), CreateWorkbookRoot()).ToUtf8Bytes();
+        CreateWorkbookRoot().ToPartBytes();
 
     // ── Document properties ──────────────────────────────────────────────────
 

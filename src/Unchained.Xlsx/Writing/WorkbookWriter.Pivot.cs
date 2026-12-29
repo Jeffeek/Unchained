@@ -85,7 +85,7 @@ internal static partial class WorkbookWriter
         var caches = new XElement(SmlNames.X + "pivotCaches");
         foreach (var (_, pivot) in pivots)
         {
-            var relId = NextFreeRelId(package.GetPart(WorkbookUri));
+            var relId = package.NextFreeRelId(WorkbookUri, "rId");
             package.AddRelationship(
                 WorkbookUri,
                 relId,

@@ -1,5 +1,6 @@
 using Unchained.Drawing.Primitives.Fonts;
 using Unchained.Pdf.Core;
+using Unchained.Pdf.Engine.PageResources;
 using Unchained.Pdf.Models;
 
 namespace Unchained.Pdf.Engine;
@@ -29,10 +30,7 @@ internal static class FontMutator
                 continue;
 
             // Check if already embedded.
-            var descriptor = dict.Get<PdfDictionary>("FontDescriptor") ??
-                             (dict[PdfName.FontDescriptor] is PdfIndirectReference fd
-                                 ? adapter.Core.ResolveIndirect(fd.ObjectNumber).Value as PdfDictionary
-                                 : null);
+            var descriptor = adapter.Core.ResolveDict(dict[PdfName.FontDescriptor]);
 
             if (descriptor is not null &&
                 (descriptor[PdfName.FontFile] is not null ||

@@ -54,7 +54,7 @@ internal sealed partial class DocumentAssembler(MergeOptions options)
     {
         var pagesRef = new PdfIndirectReference(_pagesNumber, 0);
         foreach (var page in order)
-            _objects[page.ObjectNumber] = With((PdfDictionary)_objects[page.ObjectNumber], PdfName.Parent.Value, pagesRef);
+            _objects[page.ObjectNumber] = ((PdfDictionary)_objects[page.ObjectNumber]).With(PdfName.Parent.Value, pagesRef);
 
         _objects[_pagesNumber] = Dict((PdfName.Type, PdfName.Pages), (PdfName.Kids, new PdfArray([.. order])), (PdfName.Count, new PdfInteger(order.Count)));
 
@@ -210,9 +210,6 @@ internal sealed partial class DocumentAssembler(MergeOptions options)
             result[key.Value] = value;
         return new PdfDictionary(result);
     }
-
-    private static PdfDictionary With(PdfDictionary dict, string key, PdfObject value) =>
-        new(new Dictionary<string, PdfObject>(dict.Entries) { [key] = value });
 
     private static string Unique(string name, Func<string, bool> isTaken)
     {
@@ -530,7 +527,7 @@ internal sealed partial class DocumentAssembler(MergeOptions options)
                 var unique = _isFirst || name.Length == 0 ? name : Unique(name, _target._fieldNames.Contains);
                 _ = _target._fieldNames.Add(unique);
                 if (unique != name && field is PdfIndirectReference reference)
-                    _target._objects[reference.ObjectNumber] = With(dict, PdfName.T.Value, PdfString.FromText(unique));
+                    _target._objects[reference.ObjectNumber] = dict.With(PdfName.T.Value, PdfString.FromText(unique));
                 _target._fields.Add(field);
             }
 
@@ -592,7 +589,7 @@ internal sealed partial class DocumentAssembler(MergeOptions options)
                 foreach (var key in (ReadOnlySpan<string>)["DA", "Q"])
                 {
                     if (field[key] is null && form[key] is { } value)
-                        field = With(field, key, value);
+                        field = field.With(key, value);
                 }
 
                 _target._objects[reference.ObjectNumber] = field;
@@ -606,7 +603,7 @@ internal sealed partial class DocumentAssembler(MergeOptions options)
                 if (_target._objects.GetValueOrDefault(number) is PdfDictionary dict && _target.Resolve(dict["DA"]) is PdfString appearance)
                 {
                     var text = NameToken().Replace(Encoding.Latin1.GetString(appearance.Bytes.Span), m => renamed.TryGetValue(m.Groups[1].Value, out var name) ? "/" + name : m.Value);
-                    _target._objects[number] = With(dict, "DA", new PdfString(Encoding.Latin1.GetBytes(text)));
+                    _target._objects[number] = dict.With("DA", new PdfString(Encoding.Latin1.GetBytes(text)));
                 }
             }
         }
@@ -645,7 +642,7 @@ internal sealed partial class DocumentAssembler(MergeOptions options)
             if (alive.Length == 0)
                 Kill(reference.ObjectNumber);
             else if (alive.Length < kids.Count)
-                _target._objects[reference.ObjectNumber] = With(dict, PdfName.Kids.Value, new PdfArray(alive));
+                _target._objects[reference.ObjectNumber] = dict.With(PdfName.Kids.Value, new PdfArray(alive));
             return alive.Length > 0;
         }
 
@@ -664,7 +661,7 @@ internal sealed partial class DocumentAssembler(MergeOptions options)
             }
 
             var config = Join(_target.Resolve(existing[PdfName.D]) as PdfDictionary, _target.Resolve(properties[PdfName.D]) as PdfDictionary, "ON", "OFF", "Order", "AS", "RBGroups", "Locked");
-            target[PdfName.OCProperties.Value] = With(Join(existing, properties, PdfName.OCGs.Value), PdfName.D.Value, config);
+            target[PdfName.OCProperties.Value] = Join(existing, properties, PdfName.OCGs.Value).With(PdfName.D.Value, config);
         }
 
         private PdfDictionary Join(PdfDictionary? first, PdfDictionary? second, params ReadOnlySpan<string> arrays)
@@ -758,7 +755,7 @@ internal sealed partial class DocumentAssembler(MergeOptions options)
                 {
                     result.Add(kid);
                     if (kid is PdfIndirectReference element)
-                        _target._objects[element.ObjectNumber] = With(dict, PdfName.K.Value, new PdfArray(kept));
+                        _target._objects[element.ObjectNumber] = dict.With(PdfName.K.Value, new PdfArray(kept));
                 }
                 else if (kid is PdfIndirectReference gone)
                     Kill(gone.ObjectNumber);

@@ -390,7 +390,7 @@ internal sealed class ContentRedactor(PdfDocumentCore core, ObjectGraphBuilder b
 
         var entries = Without(form.Dictionary, PdfName.Filter.Value, PdfName.DecodeParms.Value, PdfName.Metadata.Value, "PieceInfo") ?? form.Dictionary;
         return Compress(
-            new PdfDictionary(new Dictionary<string, PdfObject>(entries.Entries) { [PdfName.Resources.Value] = result.Resources }),
+            entries.With(PdfName.Resources.Value, result.Resources),
             result.Content
         );
     }
@@ -403,10 +403,10 @@ internal sealed class ContentRedactor(PdfDocumentCore core, ObjectGraphBuilder b
             RewriteForm(group, stream, depth) is not { } copy)
             return null;
 
-        var newMask = new PdfDictionary(new Dictionary<string, PdfObject>(mask.Entries) { [PdfName.G.Value] = builder.Add(copy).ToReference() });
+        var newMask = mask.With(PdfName.G.Value, builder.Add(copy).ToReference());
         return stream.AddResource(
             PdfName.ExtGState.Value,
-            new PdfDictionary(new Dictionary<string, PdfObject>(gs.Entries) { [PdfName.SMask.Value] = newMask })
+            gs.With(PdfName.SMask.Value, newMask)
         );
     }
 
@@ -719,7 +719,7 @@ internal sealed class ContentRedactor(PdfDocumentCore core, ObjectGraphBuilder b
     // ── Output ────────────────────────────────────────────────────────────────────
 
     internal static PdfStream Compress(PdfDictionary dict, byte[] data) => new(
-        new PdfDictionary(new Dictionary<string, PdfObject>(dict.Entries) { [PdfName.Filter.Value] = PdfName.FlateDecode }),
+        dict.With(PdfName.Filter.Value, PdfName.FlateDecode),
         DocumentOptimizer.Compress(data)
     );
 

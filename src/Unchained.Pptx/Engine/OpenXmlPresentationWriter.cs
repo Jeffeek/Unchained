@@ -35,15 +35,12 @@ namespace Unchained.Pptx.Engine;
 internal static class OpenXmlPresentationWriter
 {
     private const string DecorativeExtensionUri = "{C183D7F6-B498-43B3-948B-1728B52AA6E4}";
-    private static readonly XNamespace DrawingNs = "http://schemas.openxmlformats.org/drawingml/2006/main";
-    private static readonly XNamespace PresentationNs = "http://schemas.openxmlformats.org/presentationml/2006/main";
-    private static readonly XNamespace RelationshipsNs = OoxmlNamespaces.OfficeDocument;
     private static readonly XNamespace DecorativeNs = "http://schemas.microsoft.com/office/drawing/2017/decorative";
 
     private static readonly XName[] FillElementNames =
     [
-        DrawingNs + "noFill", DrawingNs + "solidFill", DrawingNs + "gradFill",
-        DrawingNs + "blipFill", DrawingNs + "pattFill", DrawingNs + "grpFill"
+        DmlNames.Dml + "noFill", DmlNames.Dml + "solidFill", DmlNames.Dml + "gradFill",
+        DmlNames.Dml + "blipFill", DmlNames.Dml + "pattFill", DmlNames.Dml + "grpFill"
     ];
 
     /// <summary>Whether <paramref name="document" /> can be saved through the SDK engine.</summary>
@@ -151,7 +148,7 @@ internal static class OpenXmlPresentationWriter
     private static void PatchSlidePart(SlidePart part, Slide modelSlide)
     {
         var slideXml = XElement.Parse(part.Slide?.OuterXml ?? string.Empty);
-        var spTree = slideXml.Element(PresentationNs + "cSld")?.Element(PresentationNs + "spTree");
+        var spTree = slideXml.Element(PmlNames.Pml + "cSld")?.Element(PmlNames.Pml + "spTree");
 
         if (spTree is null)
         {
@@ -175,7 +172,7 @@ internal static class OpenXmlPresentationWriter
         if (generated is null)
             return;
 
-        var existing = slideXml.Element(PresentationNs + "transition");
+        var existing = slideXml.Element(PmlNames.Pml + "transition");
         if (existing is not null)
         {
             existing.ReplaceWith(generated);
@@ -183,7 +180,7 @@ internal static class OpenXmlPresentationWriter
         }
 
         // In CT_Slide order, transition follows cSld/clrMapOvr and precedes timing.
-        var anchor = slideXml.Element(PresentationNs + "clrMapOvr") ?? slideXml.Element(PresentationNs + "cSld");
+        var anchor = slideXml.Element(PmlNames.Pml + "clrMapOvr") ?? slideXml.Element(PmlNames.Pml + "cSld");
         if (anchor is not null)
             anchor.AddAfterSelf(generated);
         else
@@ -197,16 +194,16 @@ internal static class OpenXmlPresentationWriter
         if (background.Fill.Type == FillType.None)
             return;
 
-        var cSld = slideXml.Element(PresentationNs + "cSld");
+        var cSld = slideXml.Element(PmlNames.Pml + "cSld");
         if (cSld is null)
             return;
 
-        var bgProperties = new XElement(PresentationNs + "bgPr");
+        var bgProperties = new XElement(PmlNames.Pml + "bgPr");
         FillWriter.Write(bgProperties, background.Fill);
-        bgProperties.Add(new XElement(DrawingNs + "effectLst"));
-        var bg = new XElement(PresentationNs + "bg", bgProperties);
+        bgProperties.Add(new XElement(DmlNames.Dml + "effectLst"));
+        var bg = new XElement(PmlNames.Pml + "bg", bgProperties);
 
-        var existing = cSld.Element(PresentationNs + "bg");
+        var existing = cSld.Element(PmlNames.Pml + "bg");
         if (existing is not null)
             existing.ReplaceWith(bg);
         else
@@ -275,7 +272,7 @@ internal static class OpenXmlPresentationWriter
     private static uint ShapeIdOf(XContainer shapeElement)
     {
         var nv = shapeElement.Elements().FirstOrDefault(static e => e.Name.LocalName.StartsWith("nv", StringComparison.Ordinal));
-        var idValue = nv?.Element(PresentationNs + PmlNames.CommonNonVisualProperties.LocalName)?.Attribute("id")?.Value;
+        var idValue = nv?.Element(PmlNames.Pml + PmlNames.CommonNonVisualProperties.LocalName)?.Attribute("id")?.Value;
         return uint.TryParse(idValue, out var id) ? id : 0u;
     }
 
@@ -287,10 +284,10 @@ internal static class OpenXmlPresentationWriter
         {
             case "sp":
             {
-                var spPr = element.Element(PresentationNs + "spPr");
+                var spPr = element.Element(PmlNames.Pml + "spPr");
                 if (spPr is not null)
                 {
-                    PatchTransform(spPr, DrawingNs + "xfrm", model);
+                    PatchTransform(spPr, DmlNames.Dml + "xfrm", model);
                     PatchFill(spPr, model.Fill);
                     PatchLine(spPr, model.Line);
                     PatchEffects(spPr, model.Effects);
@@ -302,10 +299,10 @@ internal static class OpenXmlPresentationWriter
             break;
             case "cxnSp":
             {
-                var spPr = element.Element(PresentationNs + "spPr");
+                var spPr = element.Element(PmlNames.Pml + "spPr");
                 if (spPr is not null)
                 {
-                    PatchTransform(spPr, DrawingNs + "xfrm", model);
+                    PatchTransform(spPr, DmlNames.Dml + "xfrm", model);
                     PatchLine(spPr, model.Line);
                     PatchEffects(spPr, model.Effects);
                 }
@@ -313,22 +310,22 @@ internal static class OpenXmlPresentationWriter
             break;
             case "pic":
             {
-                var spPr = element.Element(PresentationNs + "spPr");
+                var spPr = element.Element(PmlNames.Pml + "spPr");
                 if (spPr is not null)
                 {
-                    PatchTransform(spPr, DrawingNs + "xfrm", model);
+                    PatchTransform(spPr, DmlNames.Dml + "xfrm", model);
                     PatchEffects(spPr, model.Effects);
                 }
             }
             break;
             case "graphicFrame":
-                PatchTransform(element, PresentationNs + "xfrm", model);
+                PatchTransform(element, PmlNames.Pml + "xfrm", model);
             break;
             case "grpSp":
             {
-                var grpSpPr = element.Element(PresentationNs + "grpSpPr");
+                var grpSpPr = element.Element(PmlNames.Pml + "grpSpPr");
                 if (grpSpPr is not null)
-                    PatchTransform(grpSpPr, DrawingNs + "xfrm", model);
+                    PatchTransform(grpSpPr, DmlNames.Dml + "xfrm", model);
             }
             break;
         }
@@ -339,7 +336,7 @@ internal static class OpenXmlPresentationWriter
     private static void PatchNonVisual(OpenXmlPartContainer part, XContainer shapeElement, Shape model)
     {
         var nv = shapeElement.Elements().FirstOrDefault(static e => e.Name.LocalName.StartsWith("nv", StringComparison.Ordinal));
-        var cNvPr = nv?.Element(PresentationNs + PmlNames.CommonNonVisualProperties.LocalName);
+        var cNvPr = nv?.Element(PmlNames.Pml + PmlNames.CommonNonVisualProperties.LocalName);
         if (cNvPr is null)
             return;
 
@@ -355,7 +352,7 @@ internal static class OpenXmlPresentationWriter
     // Sets/clears the click hyperlink, adding an external OPC relationship for the URL when needed.
     private static void PatchHyperlink(OpenXmlPartContainer part, XContainer cNvPr, Shape model)
     {
-        var existing = cNvPr.Element(DrawingNs + "hlinkClick");
+        var existing = cNvPr.Element(DmlNames.Dml + "hlinkClick");
         var url = model.ClickAction?.Url;
 
         if (string.IsNullOrEmpty(url))
@@ -369,16 +366,16 @@ internal static class OpenXmlPresentationWriter
         var hlink = existing;
         if (hlink is null)
         {
-            hlink = new XElement(DrawingNs + "hlinkClick");
+            hlink = new XElement(DmlNames.Dml + "hlinkClick");
             // hlinkClick precedes any extLst in cNvPr's child order.
-            var extLst = cNvPr.Element(DrawingNs + DmlNames.Extended.LocalName);
+            var extLst = cNvPr.Element(DmlNames.Dml + DmlNames.Extended.LocalName);
             if (extLst is not null)
                 extLst.AddBeforeSelf(hlink);
             else
                 cNvPr.Add(hlink);
         }
 
-        hlink.SetAttributeValue(RelationshipsNs + "id", relationshipId);
+        hlink.SetAttributeValue(PmlNames.Relationships + "id", relationshipId);
     }
 
     private static string EnsureHyperlinkRelationship(OpenXmlPartContainer part, HyperlinkAction action, string url)
@@ -395,8 +392,8 @@ internal static class OpenXmlPresentationWriter
     // Adds/removes the Office 2017 "decorative" extension in cNvPr's extLst.
     private static void PatchDecorative(XContainer cNvPr, Shape model)
     {
-        var extLst = cNvPr.Element(DrawingNs + DmlNames.Extended.LocalName);
-        var decorativeExt = extLst?.Elements(DrawingNs + "ext")
+        var extLst = cNvPr.Element(DmlNames.Dml + DmlNames.Extended.LocalName);
+        var decorativeExt = extLst?.Elements(DmlNames.Dml + "ext")
             .FirstOrDefault(static e => (string?)e.Attribute("uri") == DecorativeExtensionUri);
 
         if (model.IsDecorative)
@@ -406,13 +403,13 @@ internal static class OpenXmlPresentationWriter
 
             if (extLst is null)
             {
-                extLst = new XElement(DrawingNs + "extLst");
+                extLst = new XElement(DmlNames.Dml + "extLst");
                 cNvPr.Add(extLst);
             }
 
             extLst.Add(
                 new XElement(
-                    DrawingNs + "ext",
+                    DmlNames.Dml + "ext",
                     new XAttribute("uri", DecorativeExtensionUri),
                     new XElement(DecorativeNs + "decorative", new XAttribute("val", "1"))
                 )
@@ -442,12 +439,12 @@ internal static class OpenXmlPresentationWriter
     // through r:embed — rewrite it so the added picture resolves in the SDK package (and PowerPoint).
     private static void NormalizeBlipEmbed(XContainer pictureElement)
     {
-        var blip = pictureElement.Element(PresentationNs + "blipFill")?.Element(DrawingNs + "blip");
-        var idAttribute = blip?.Attribute(RelationshipsNs + "id");
+        var blip = pictureElement.Element(PmlNames.Pml + "blipFill")?.Element(DmlNames.Dml + "blip");
+        var idAttribute = blip?.Attribute(PmlNames.Relationships + "id");
         if (idAttribute is null)
             return;
 
-        blip!.SetAttributeValue(RelationshipsNs + "embed", idAttribute.Value);
+        blip!.SetAttributeValue(PmlNames.Relationships + "embed", idAttribute.Value);
         idAttribute.Remove();
     }
 
@@ -463,27 +460,27 @@ internal static class OpenXmlPresentationWriter
         }
 
         // Rotation and flips live on the a:xfrm only — a graphicFrame's p:xfrm has no such attributes.
-        if (transformName == DrawingNs + "xfrm")
+        if (transformName == DmlNames.Dml + "xfrm")
         {
             transform.SetAttributeValue("rot", model.RotationDegrees != 0 ? (int)Math.Round(model.RotationDegrees * 60000) : null);
             transform.SetAttributeValue("flipH", model.FlipHorizontal ? "1" : null);
             transform.SetAttributeValue("flipV", model.FlipVertical ? "1" : null);
         }
 
-        var offset = transform.Element(DrawingNs + "off");
+        var offset = transform.Element(DmlNames.Dml + "off");
         if (offset is null)
         {
-            offset = new XElement(DrawingNs + "off");
+            offset = new XElement(DmlNames.Dml + "off");
             transform.AddFirst(offset);
         }
 
         offset.SetAttributeValue("x", model.X.Value);
         offset.SetAttributeValue("y", model.Y.Value);
 
-        var extents = transform.Element(DrawingNs + "ext");
+        var extents = transform.Element(DmlNames.Dml + "ext");
         if (extents is null)
         {
-            extents = new XElement(DrawingNs + "ext");
+            extents = new XElement(DmlNames.Dml + "ext");
             offset.AddAfterSelf(extents);
         }
 
@@ -519,13 +516,13 @@ internal static class OpenXmlPresentationWriter
     // so an outline is inserted only when the model carries an explicit one.
     private static void PatchLine(XContainer spPr, LineFormat line)
     {
-        var existing = spPr.Element(DrawingNs + "ln");
+        var existing = spPr.Element(DmlNames.Dml + "ln");
         if (existing is null && !HasExplicitLine(line))
             return;
 
         var holder = new XElement("holder");
         LineWriter.Write(holder, line);
-        if (holder.Element(DrawingNs + "ln") is not { } replacement)
+        if (holder.Element(DmlNames.Dml + "ln") is not { } replacement)
             return;
 
         if (existing is not null)
@@ -540,9 +537,9 @@ internal static class OpenXmlPresentationWriter
     // Fill follows the geometry (and precedes the outline) in the spPr schema order.
     private static void InsertFill(XContainer spPr, XElement fill)
     {
-        var anchor = spPr.Element(DrawingNs + "prstGeom")
-                     ?? spPr.Element(DrawingNs + "custGeom")
-                     ?? spPr.Element(DrawingNs + "xfrm");
+        var anchor = spPr.Element(DmlNames.Dml + "prstGeom")
+                     ?? spPr.Element(DmlNames.Dml + "custGeom")
+                     ?? spPr.Element(DmlNames.Dml + "xfrm");
         if (anchor is not null)
             anchor.AddAfterSelf(fill);
         else
@@ -553,9 +550,9 @@ internal static class OpenXmlPresentationWriter
     private static void InsertLine(XContainer spPr, XElement line)
     {
         var anchor = spPr.Elements().LastOrDefault(static e => FillElementNames.Contains(e.Name))
-                     ?? spPr.Element(DrawingNs + "prstGeom")
-                     ?? spPr.Element(DrawingNs + "custGeom")
-                     ?? spPr.Element(DrawingNs + "xfrm");
+                     ?? spPr.Element(DmlNames.Dml + "prstGeom")
+                     ?? spPr.Element(DmlNames.Dml + "custGeom")
+                     ?? spPr.Element(DmlNames.Dml + "xfrm");
         if (anchor is not null)
             anchor.AddAfterSelf(line);
         else
@@ -567,7 +564,7 @@ internal static class OpenXmlPresentationWriter
     private static void PatchEffects(XContainer spPr, EffectFormat effects)
     {
         var generated = EffectWriter.Write(effects);
-        var existing = spPr.Element(DrawingNs + "effectLst");
+        var existing = spPr.Element(DmlNames.Dml + "effectLst");
 
         if (generated is null)
         {
@@ -582,11 +579,11 @@ internal static class OpenXmlPresentationWriter
         }
 
         // effectLst follows the outline in the spPr schema order.
-        var anchor = spPr.Element(DrawingNs + "ln")
+        var anchor = spPr.Element(DmlNames.Dml + "ln")
                      ?? spPr.Elements().LastOrDefault(static e => FillElementNames.Contains(e.Name))
-                     ?? spPr.Element(DrawingNs + "prstGeom")
-                     ?? spPr.Element(DrawingNs + "custGeom")
-                     ?? spPr.Element(DrawingNs + "xfrm");
+                     ?? spPr.Element(DmlNames.Dml + "prstGeom")
+                     ?? spPr.Element(DmlNames.Dml + "custGeom")
+                     ?? spPr.Element(DmlNames.Dml + "xfrm");
         if (anchor is not null)
             anchor.AddAfterSelf(generated);
         else
@@ -596,7 +593,7 @@ internal static class OpenXmlPresentationWriter
     // Replaces an existing text body with the model's — never adds one to a shape that has none.
     private static void PatchTextBody(XContainer shapeElement, AutoShape model)
     {
-        var existing = shapeElement.Element(PresentationNs + "txBody");
+        var existing = shapeElement.Element(PmlNames.Pml + "txBody");
         existing?.ReplaceWith(TextWriter.WriteAsShape(model.TextFrame));
     }
 }

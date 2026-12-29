@@ -13,16 +13,7 @@ internal static class SlideWriter
     /// <summary>Returns a <c>&lt;p:sld&gt;</c> element for the given slide.</summary>
     public static XElement Write(Slide slide)
     {
-        var pml = PmlNames.Pml;
-        var r = PmlNames.Relationships;
-        var dml = DmlNames.Dml;
-
-        var sld = new XElement(
-            PmlNames.Slide,
-            new XAttribute(XNamespace.Xmlns + "p", pml.NamespaceName),
-            new XAttribute(XNamespace.Xmlns + "a", dml.NamespaceName),
-            new XAttribute(XNamespace.Xmlns + "r", r.NamespaceName)
-        );
+        var sld = new XElement(PmlNames.Slide, NamespaceDeclarations());
 
         if (slide.IsHidden)
             sld.Add(new XAttribute(PmlNames.AttributeShow, "0"));
@@ -33,9 +24,7 @@ internal static class SlideWriter
             cSld.Add(new XAttribute(PmlNames.AttributeName, slide.Name));
 
         // Shape tree
-        var spTree = new XElement(PmlNames.ShapeTree);
-        spTree.Add(WriteGroupShapeNonVisualProperties());
-        spTree.Add(WriteGroupShapeProperties());
+        var spTree = CreateShapeTree(true);
 
         foreach (var el in slide.Shapes.Select(ShapeWriter.Write).OfType<XElement>())
             spTree.Add(el);
@@ -47,14 +36,7 @@ internal static class SlideWriter
         if (slide.ColorMapOverrideElement != null)
             sld.Add(slide.ColorMapOverrideElement);
         else
-        {
-            sld.Add(
-                new XElement(
-                    PmlNames.ColorMapOverride,
-                    new XElement(dml + "masterClrMapping")
-                )
-            );
-        }
+            sld.Add(MasterColorMapping());
 
         // Transition (M6)
         var transitionEl = TransitionWriter.Write(slide.Transition);
@@ -69,54 +51,54 @@ internal static class SlideWriter
         return sld;
     }
 
-    private static XElement WriteGroupShapeNonVisualProperties()
-    {
-        var nvGrpSpPr = new XElement(PmlNames.NonVisualGroupShapeProperties);
-        nvGrpSpPr.Add(
-            new XElement(
-                PmlNames.CommonNonVisualProperties,
-                new XAttribute(PmlNames.AttributeId, 1),
-                new XAttribute(PmlNames.AttributeName, string.Empty)
-            )
-        );
-        nvGrpSpPr.Add(new XElement(PmlNames.Pml + "cNvGrpSpPr"));
-        nvGrpSpPr.Add(new XElement(PmlNames.ApplicationNonVisualProperties));
-        return nvGrpSpPr;
-    }
+    // ── Shared by the slide, layout, master, and notes writers ────────────────
 
-    private static XElement WriteGroupShapeProperties()
+    /// <summary>The <c>p</c>, <c>a</c>, and <c>r</c> namespace declarations of a part root.</summary>
+    internal static XAttribute[] NamespaceDeclarations() =>
+    [
+        new(XNamespace.Xmlns + "p", PmlNames.Pml.NamespaceName),
+        new(XNamespace.Xmlns + "a", DmlNames.Dml.NamespaceName),
+        new(XNamespace.Xmlns + "r", PmlNames.Relationships.NamespaceName)
+    ];
+
+    /// <summary>The <c>p:clrMapOvr</c> element that keeps the master colour mapping.</summary>
+    internal static XElement MasterColorMapping() =>
+        new(PmlNames.ColorMapOverride, new XElement(DmlNames.Dml + "masterClrMapping"));
+
+    /// <summary>
+    ///     A <c>p:spTree</c> holding only its group header. Slides and notes also write the child
+    ///     transform (<c>a:chOff</c>/<c>a:chExt</c>); layouts and masters do not.
+    /// </summary>
+    internal static XElement CreateShapeTree(bool withChildTransform)
     {
-        var grpSpPr = new XElement(PmlNames.GroupShapeProperties);
-        var xfrm = new XElement(DmlNames.Transform);
-        xfrm.Add(
-            new XElement(
-                DmlNames.Offset,
-                new XAttribute(DmlNames.AttributeX, 0),
-                new XAttribute(DmlNames.AttributeY, 0)
-            )
+        var xfrm = new XElement(
+            DmlNames.Transform,
+            Point(DmlNames.Offset),
+            Size(DmlNames.Extents)
         );
-        xfrm.Add(
+
+        if (withChildTransform)
+            xfrm.Add(Point(DmlNames.Dml + "chOff"), Size(DmlNames.Dml + "chExt"));
+
+        return new XElement(
+            PmlNames.ShapeTree,
             new XElement(
-                DmlNames.Extents,
-                new XAttribute(DmlNames.AttributeWidth, 0),
-                new XAttribute(DmlNames.AttributeHeight, 0)
-            )
+                PmlNames.NonVisualGroupShapeProperties,
+                new XElement(
+                    PmlNames.CommonNonVisualProperties,
+                    new XAttribute(PmlNames.AttributeId, 1),
+                    new XAttribute(PmlNames.AttributeName, string.Empty)
+                ),
+                new XElement(PmlNames.Pml + "cNvGrpSpPr"),
+                new XElement(PmlNames.ApplicationNonVisualProperties)
+            ),
+            new XElement(PmlNames.GroupShapeProperties, xfrm)
         );
-        xfrm.Add(
-            new XElement(
-                DmlNames.Dml + "chOff",
-                new XAttribute(DmlNames.AttributeX, 0),
-                new XAttribute(DmlNames.AttributeY, 0)
-            )
-        );
-        xfrm.Add(
-            new XElement(
-                DmlNames.Dml + "chExt",
-                new XAttribute(DmlNames.AttributeWidth, 0),
-                new XAttribute(DmlNames.AttributeHeight, 0)
-            )
-        );
-        grpSpPr.Add(xfrm);
-        return grpSpPr;
+
+        static XElement Point(XName name) =>
+            new(name, new XAttribute(DmlNames.AttributeX, 0), new XAttribute(DmlNames.AttributeY, 0));
+
+        static XElement Size(XName name) =>
+            new(name, new XAttribute(DmlNames.AttributeWidth, 0), new XAttribute(DmlNames.AttributeHeight, 0));
     }
 }

@@ -330,7 +330,7 @@ internal sealed class PresentationWriter
                 AssignClonedSmartArtIdentity(smartArt, ref rId, ref clonedDiagramIndex);
 
             // Assign relationship IDs for shape click-hyperlinks (recursing through groups).
-            foreach (var shape in EnumerateAllShapes(slide.Shapes)
+            foreach (var shape in ShapeTextWalker.EnumerateAllShapes(slide.Shapes)
                          .Where(static shape =>
                              shape.ClickAction is { } action &&
                              NeedsRelationship(action) &&
@@ -339,7 +339,7 @@ internal sealed class PresentationWriter
                 shape.ClickAction!.RelationshipId = $"rId{rId++}";
 
             // Assign relationship IDs for run-level hyperlinks across all text frames.
-            foreach (var link in EnumerateRunHyperlinks(slide)
+            foreach (var link in ShapeTextWalker.EnumerateRunHyperlinks(slide.Shapes)
                          .Where(static link => RunLinkNeedsRelationship(link) && string.IsNullOrEmpty(link.RelationshipId)))
                 link.RelationshipId = $"rId{rId++}";
 
@@ -401,13 +401,16 @@ internal sealed class PresentationWriter
 
             // Shape click-hyperlinks (M-G): external URLs become External relationships;
             // internal slide jumps target the resolved slide part URI.
-            foreach (var shape in EnumerateAllShapes(slide.Shapes)
+            foreach (var shape in ShapeTextWalker.EnumerateAllShapes(slide.Shapes)
                          .Where(static shape => shape.ClickAction is { } action && NeedsRelationship(action)))
-                WriteHyperlinkRelationship(package, slides, slideUri, shape.ClickAction!);
+            {
+                var action = shape.ClickAction!;
+                WriteHyperlinkRelationship(package, slides, slideUri, action.RelationshipId, action.Url, action.TargetSlideNumber);
+            }
 
             // Run-level hyperlinks (M-G).
-            foreach (var link in EnumerateRunHyperlinks(slide).Where(RunLinkNeedsRelationship))
-                WriteRunHyperlinkRelationship(package, slides, slideUri, link);
+            foreach (var link in ShapeTextWalker.EnumerateRunHyperlinks(slide.Shapes).Where(RunLinkNeedsRelationship))
+                WriteHyperlinkRelationship(package, slides, slideUri, link.RelationshipId, link.Url, link.TargetSlideNumber);
 
             // Notes (M7)
             if (!string.IsNullOrEmpty(slide.Notes.NotesText))
@@ -457,21 +460,6 @@ internal sealed class PresentationWriter
 
     // ── Hyperlinks (M-G) ─────────────────────────────────────────────────────────
 
-    /// <summary>Yields every shape in the collection, recursing into group children.</summary>
-    private static IEnumerable<Shape> EnumerateAllShapes(IEnumerable<Shape> shapes)
-    {
-        foreach (var shape in shapes)
-        {
-            yield return shape;
-
-            if (shape is not GroupShape group)
-                continue;
-
-            foreach (var child in EnumerateAllShapes(group.Children))
-                yield return child;
-        }
-    }
-
     /// <summary>True when a hyperlink action has a target that requires an OPC relationship.</summary>
     private static bool NeedsRelationship(HyperlinkAction action) =>
         !string.IsNullOrEmpty(action.Url) || action.TargetSlideNumber.HasValue;
@@ -480,76 +468,38 @@ internal sealed class PresentationWriter
         OpcPackage package,
         SlideCollection slides,
         string slideUri,
-        HyperlinkAction action
+        string relationshipId,
+        string? url,
+        int? targetSlideNumber
     )
     {
-        if (string.IsNullOrEmpty(action.RelationshipId))
+        if (string.IsNullOrEmpty(relationshipId))
             return;
 
-        if (!string.IsNullOrEmpty(action.Url))
+        if (!string.IsNullOrEmpty(url))
         {
             package.AddRelationship(
                 slideUri,
-                action.RelationshipId,
+                relationshipId,
                 PmlNames.RelTypeHyperlink,
-                action.Url,
+                url,
                 true
             );
         }
-        else if (action.TargetSlideNumber is { } number and >= 1 && number <= slides.Count)
+        else if (targetSlideNumber is { } number and >= 1 && number <= slides.Count)
         {
             var targetUri = slides[number - 1].PartUri;
             package.AddRelationship(
                 slideUri,
-                action.RelationshipId,
+                relationshipId,
                 PmlNames.RelTypeSlide,
                 OpcPackage.GetRelativeUri(slideUri, targetUri)
             );
         }
     }
-
-    /// <summary>Yields every run-level hyperlink across a slide's text frames.</summary>
-    private static IEnumerable<RunHyperlink> EnumerateRunHyperlinks(Slide slide) =>
-        from frame in ShapeTextWalker.EnumerateTextFrames(slide.Shapes)
-        from paragraph in frame.Paragraphs
-        from run in paragraph.Runs
-        where run.Format.Hyperlink is not null
-        select run.Format.Hyperlink!;
 
     private static bool RunLinkNeedsRelationship(RunHyperlink link) =>
         !string.IsNullOrEmpty(link.Url) || link.TargetSlideNumber.HasValue;
-
-    private static void WriteRunHyperlinkRelationship(
-        OpcPackage package,
-        SlideCollection slides,
-        string slideUri,
-        RunHyperlink link
-    )
-    {
-        if (string.IsNullOrEmpty(link.RelationshipId))
-            return;
-
-        if (!string.IsNullOrEmpty(link.Url))
-        {
-            package.AddRelationship(
-                slideUri,
-                link.RelationshipId,
-                PmlNames.RelTypeHyperlink,
-                link.Url,
-                true
-            );
-        }
-        else if (link.TargetSlideNumber is { } number and >= 1 && number <= slides.Count)
-        {
-            var targetUri = slides[number - 1].PartUri;
-            package.AddRelationship(
-                slideUri,
-                link.RelationshipId,
-                PmlNames.RelTypeSlide,
-                OpcPackage.GetRelativeUri(slideUri, targetUri)
-            );
-        }
-    }
 
     // ── Chart related parts (embedded workbook, style/colour parts) ──────────────
 
@@ -894,16 +844,11 @@ internal sealed class PresentationWriter
         if (sections is { Count: > 0 })
             pres.Add(WriteSectionsExtLst(sections));
 
-        var presXml = new XDocument(
-            new XDeclaration("1.0", "UTF-8", "yes"),
-            pres
-        );
-
         // A presentation that carries a VBA project must use the macro-enabled content type.
         var presContentType = hasMacros
             ? PmlNames.ContentTypePresentationMacroEnabled
             : PmlNames.ContentTypePresentation;
-        _ = package.AddOrReplacePart(PresentationPartUri, presContentType, presXml.ToUtf8Bytes());
+        _ = package.AddOrReplacePart(PresentationPartUri, presContentType, pres.ToPartBytes());
         contentTypes.Register(PresentationPartUri, presContentType);
 
         // Presentation relationships
@@ -1079,8 +1024,7 @@ internal sealed class PresentationWriter
             showPr
         );
 
-        var doc = new XDocument(new XDeclaration("1.0", "UTF-8", "yes"), presentationPr);
-        _ = package.AddOrReplacePart(PresPropsPartUri, PmlNames.ContentTypePresProps, doc.ToUtf8Bytes());
+        _ = package.AddOrReplacePart(PresPropsPartUri, PmlNames.ContentTypePresProps, presentationPr.ToPartBytes());
         contentTypes.Register(PresPropsPartUri, PmlNames.ContentTypePresProps);
     }
 

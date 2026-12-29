@@ -108,42 +108,8 @@ internal static class ShapeWriter
 
     // ── Table ─────────────────────────────────────────────────────────────────
 
-    private static XElement WriteTable(TableShape shape)
-    {
-        var frameEl = new XElement(PmlNames.GraphicFrame);
-
-        var nvGraphicFramePr = new XElement(PmlNames.NonVisualGraphicFrameProperties);
-        nvGraphicFramePr.Add(WriteCommonNonVisualProperties(shape));
-        nvGraphicFramePr.Add(
-            new XElement(
-                PmlNames.Pml + "cNvGraphicFramePr",
-                new XElement(
-                    DmlNames.Dml + "graphicFrameLocks",
-                    new XAttribute("noGrp", "1")
-                )
-            )
-        );
-        nvGraphicFramePr.Add(new XElement(PmlNames.ApplicationNonVisualProperties));
-        frameEl.Add(nvGraphicFramePr);
-
-        // Frame transform uses p:xfrm
-        var xfrm = new XElement(PmlNames.Pml + "xfrm");
-        WriteXfrmOffsetExtents(xfrm, shape);
-        frameEl.Add(xfrm);
-
-        // Graphic data
-        var graphic = new XElement(DmlNames.Graphic);
-        var graphicData = new XElement(
-            DmlNames.GraphicData,
-            new XAttribute(DmlNames.AttributeUri, DmlNames.GraphicDataTableUri)
-        );
-
-        graphicData.Add(WriteTableElement(shape));
-        graphic.Add(graphicData);
-        frameEl.Add(graphic);
-
-        return frameEl;
-    }
+    private static XElement WriteTable(TableShape shape) =>
+        WriteGraphicFrame(shape, DmlNames.GraphicDataTableUri, WriteTableElement(shape));
 
     private static XElement WriteTableElement(TableShape shape)
     {
@@ -280,7 +246,31 @@ internal static class ShapeWriter
         if (shape.RawElement != null)
             return shape.RawElement;
 
-        // New charts: generate the p:graphicFrame that references the chart part.
+        // New charts: generate the p:graphicFrame that references the chart part by relationship ID.
+        return WriteGraphicFrame(
+            shape,
+            DmlNames.GraphicDataChartUri,
+            new XElement(
+                DmlNames.Chart + "chart",
+                new XAttribute(PmlNames.RelationshipId, shape.RelationshipId)
+            )
+        );
+    }
+
+    // ── SmartArt (diagram) ───────────────────────────────────────────────────────
+
+    private static XElement? WriteSmartArt(Shape shape) =>
+        // SmartArt is only ever loaded (no programmatic authoring API yet). The preserved
+        // graphic-frame element already carries the correct <dgm:relIds> references, so emit it
+        // verbatim. The referenced diagram parts are written by PresentationWriter using the
+        // same relationship IDs.
+        shape.RawElement;
+
+    // ── Shared helpers ─────────────────────────────────────────────────────────
+
+    // The p:graphicFrame wrapper shared by tables and charts.
+    private static XElement WriteGraphicFrame(Shape shape, string graphicDataUri, XElement content)
+    {
         var frameEl = new XElement(PmlNames.GraphicFrame);
 
         var nvGraphicFramePr = new XElement(PmlNames.NonVisualGraphicFrameProperties);
@@ -302,34 +292,18 @@ internal static class ShapeWriter
         WriteXfrmOffsetExtents(xfrm, shape);
         frameEl.Add(xfrm);
 
-        // Graphic data referencing the chart part by relationship ID
+        // Graphic data
         var graphic = new XElement(DmlNames.Graphic);
         var graphicData = new XElement(
             DmlNames.GraphicData,
-            new XAttribute(DmlNames.AttributeUri, DmlNames.GraphicDataChartUri)
+            new XAttribute(DmlNames.AttributeUri, graphicDataUri)
         );
-        graphicData.Add(
-            new XElement(
-                DmlNames.Chart + "chart",
-                new XAttribute(PmlNames.RelationshipId, shape.RelationshipId)
-            )
-        );
+        graphicData.Add(content);
         graphic.Add(graphicData);
         frameEl.Add(graphic);
 
         return frameEl;
     }
-
-    // ── SmartArt (diagram) ───────────────────────────────────────────────────────
-
-    private static XElement? WriteSmartArt(Shape shape) =>
-        // SmartArt is only ever loaded (no programmatic authoring API yet). The preserved
-        // graphic-frame element already carries the correct <dgm:relIds> references, so emit it
-        // verbatim. The referenced diagram parts are written by PresentationWriter using the
-        // same relationship IDs.
-        shape.RawElement;
-
-    // ── Shared helpers ─────────────────────────────────────────────────────────
 
     private static XElement WriteCommonNonVisualProperties(Shape shape)
     {

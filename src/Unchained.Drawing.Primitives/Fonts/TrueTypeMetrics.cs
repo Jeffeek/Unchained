@@ -182,16 +182,16 @@ internal static class TrueTypeMetrics
         );
     }
 
-    private static string ReadTag(IReadOnlyList<byte> b, int o) =>
+    internal static string ReadTag(IReadOnlyList<byte> b, int o) =>
         new([.. new[] { b[o], b[o + 1], b[o + 2], b[o + 3] }.Select(static c => (char)c)]);
 
-    private static ushort ReadU16(byte[] b, int o) =>
+    internal static ushort ReadU16(byte[] b, int o) =>
         BinaryPrimitives.ReadUInt16BigEndian(b.AsSpan(o));
 
-    private static uint ReadU32(byte[] b, int o) =>
+    internal static uint ReadU32(byte[] b, int o) =>
         BinaryPrimitives.ReadUInt32BigEndian(b.AsSpan(o));
 
-    private static short ReadS16(byte[] b, int o) =>
+    internal static short ReadS16(byte[] b, int o) =>
         BinaryPrimitives.ReadInt16BigEndian(b.AsSpan(o));
 
     private static double Scale(int value, double scale) =>

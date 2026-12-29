@@ -1,4 +1,4 @@
-namespace Unchained.Pdf.Models;
+namespace Unchained.Drawing.Primitives;
 
 /// <summary>Color space conversion constants (IEC 61966-2-1 sRGB, CIE XYZ, CIE Lab).</summary>
 internal static class ColorConversionConstants
@@ -28,6 +28,8 @@ internal static class ColorConversionConstants
 
     /// <summary>Upper bound of the sRGB linear segment; values ≤ this use the linear formula.</summary>
     internal const double SRgbGammaThreshold = 0.0031308;
+    /// <summary>The same bound on the encoded side; values ≤ this decode with the linear formula.</summary>
+    internal const double SRgbEncodedThreshold = 0.04045;
     /// <summary>Slope of the sRGB linear segment: output = SRgbGammaLinearSlope × input.</summary>
     internal const double SRgbGammaLinearSlope = 12.92;
     /// <summary>Scale factor of the sRGB power-law segment.</summary>
@@ -49,17 +51,17 @@ internal static class ColorConversionConstants
     // ── CIE Lab → XYZ f(t) function ──────────────────────────────────────────
 
     /// <summary>
-    ///     Lab f(t) crossover threshold (≈ (6/29)³ ≈ 0.206897).
-    ///     Above this value the cube-root branch is used; below, the linear branch.
+    ///     Crossover of the inverse of f(t) (= 6/29 ≈ 0.206897).
+    ///     Above this value t is cubed; below, the linear branch is used.
     /// </summary>
     internal const double LabCubeRootThreshold = 0.206897;
 
     /// <summary>Lab f(t) linear segment slope (= 29²/108 ≈ 7.787).</summary>
     internal const double LabLinearSlope = 7.787;
 
-    /// <summary>Lab f(t) linear offset numerator.</summary>
+    /// <summary>Lab f(t) linear offset numerator; also the 16 in L* = 116·f(Y) − 16.</summary>
     internal const double LabLinearOffsetNumerator = 16.0;
 
-    /// <summary>Lab f(t) linear offset denominator; offset = 16/116.</summary>
+    /// <summary>Lab f(t) linear offset denominator (offset = 16/116); also the 116 in L* = 116·f(Y) − 16.</summary>
     internal const double LabLinearOffsetDenominator = 116.0;
 }

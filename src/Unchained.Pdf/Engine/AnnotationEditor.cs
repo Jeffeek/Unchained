@@ -120,7 +120,7 @@ public sealed class AnnotationEditor : IAnnotationEditor
         foreach (var obj in existing.Where(obj => ReferenceEquals(obj.Value, targetDict)))
         {
             var pd = (PdfDictionary)obj.Value;
-            var current = ResolveAnnotArray(pd[PdfName.Annots], adapter.Core).ToList();
+            var current = (adapter.Core.ResolveAnnots(pd)?.Elements ?? []).ToList();
             var newAnnots = transform(current);
 
             var entries = new Dictionary<string, PdfObject>(pd.Entries);
@@ -214,16 +214,5 @@ public sealed class AnnotationEditor : IAnnotationEditor
         }
 
         throw new ArgumentOutOfRangeException(nameof(annotationIndex), annotationIndex, "Annotation index is out of range for the page.");
-    }
-
-    private static IEnumerable<PdfObject> ResolveAnnotArray(PdfObject? obj, PdfDocumentCore core)
-    {
-        var arr = obj switch
-        {
-            PdfArray a => a,
-            PdfIndirectReference r => core.ResolveIndirect(r.ObjectNumber).Value as PdfArray,
-            _ => null
-        };
-        return arr?.Elements ?? [];
     }
 }

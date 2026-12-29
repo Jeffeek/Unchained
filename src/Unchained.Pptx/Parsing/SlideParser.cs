@@ -180,9 +180,7 @@ internal sealed class SlideParser(
 
     private EmbeddedImage? ResolveImageRelationship(OpcPart sourcePart, string relationshipId)
     {
-        var rel = sourcePart.Relationships.FirstOrDefault(r =>
-            r.Id.Equals(relationshipId, StringComparison.Ordinal)
-        );
+        var rel = sourcePart.FindRelationshipById(relationshipId);
 
         if (rel == null)
             return null;
@@ -218,9 +216,7 @@ internal sealed class SlideParser(
 
     private void LoadChartPart(OpcPart slidePart, ChartShape shape)
     {
-        var rel = slidePart.Relationships.FirstOrDefault(r =>
-            r.Id.Equals(shape.RelationshipId, StringComparison.Ordinal)
-        );
+        var rel = slidePart.FindRelationshipById(shape.RelationshipId);
         if (rel == null)
             return;
 
@@ -352,9 +348,7 @@ internal sealed class SlideParser(
         if (string.IsNullOrEmpty(relationshipId))
             return null;
 
-        var rel = sourcePart.Relationships.FirstOrDefault(r =>
-            r.Id.Equals(relationshipId, StringComparison.Ordinal)
-        );
+        var rel = sourcePart.FindRelationshipById(relationshipId);
         if (rel == null)
             return null;
 
@@ -367,69 +361,47 @@ internal sealed class SlideParser(
 
     private static void ResolveHyperlinks(OpcPart slidePart, Slide slide)
     {
-        foreach (var shape in EnumerateAllShapes(slide.Shapes)
+        foreach (var shape in ShapeTextWalker.EnumerateAllShapes(slide.Shapes)
                      .Where(static shape => shape.ClickAction is not null))
-            ResolveHyperlinkTarget(slidePart, shape.ClickAction!);
-
-        // Run-level hyperlinks across every text frame on the slide.
-        foreach (var run in from frame in ShapeTextWalker.EnumerateTextFrames(slide.Shapes)
-                            from paragraph in frame.Paragraphs
-                            from run in paragraph.Runs
-                            where run.Format.Hyperlink is not null
-                            select run)
-            ResolveRunHyperlinkTarget(slidePart, run.Format.Hyperlink!);
-    }
-
-    private static IEnumerable<Shape> EnumerateAllShapes(IEnumerable<Shape> shapes)
-    {
-        foreach (var shape in shapes)
         {
-            yield return shape;
-
-            if (shape is not GroupShape group)
+            var action = shape.ClickAction!;
+            if (ResolveHyperlinkTarget(slidePart, action.RelationshipId) is not { } target)
                 continue;
 
-            foreach (var child in EnumerateAllShapes(group.Children))
-                yield return child;
+            if (target.IsExternal)
+                action.Url = target.Uri;
+            else
+            {
+                // Internal jump to another slide; capture the part URI now and turn it into a
+                // 1-based slide number once all slides are parsed (see PresentationParser).
+                action.TargetSlidePartUri = target.Uri;
+            }
         }
-    }
 
-    private static void ResolveHyperlinkTarget(OpcPart slidePart, HyperlinkAction action)
-    {
-        if (string.IsNullOrEmpty(action.RelationshipId))
-            return; // e.g. action-only links
-
-        var rel = slidePart.Relationships.FirstOrDefault(r =>
-            r.Id.Equals(action.RelationshipId, StringComparison.Ordinal)
-        );
-        if (rel == null)
-            return;
-
-        if (rel.IsExternal)
-            action.Url = rel.TargetUri;
-        else
+        // Run-level hyperlinks across every text frame on the slide.
+        foreach (var link in ShapeTextWalker.EnumerateRunHyperlinks(slide.Shapes))
         {
-            // Internal jump to another slide; capture the part URI now and turn it into a
-            // 1-based slide number once all slides are parsed (see PresentationParser).
-            action.TargetSlidePartUri = slidePart.ResolveUri(rel.TargetUri);
+            if (ResolveHyperlinkTarget(slidePart, link.RelationshipId) is not { } target)
+                continue;
+
+            if (target.IsExternal)
+                link.Url = target.Uri;
+            else
+                link.TargetPartUri = target.Uri;
         }
     }
 
-    private static void ResolveRunHyperlinkTarget(OpcPart slidePart, RunHyperlink link)
+    // The raw target of an external link, or the resolved part URI of an internal one.
+    private static (string Uri, bool IsExternal)? ResolveHyperlinkTarget(OpcPart slidePart, string relationshipId)
     {
-        if (string.IsNullOrEmpty(link.RelationshipId))
-            return;
+        if (string.IsNullOrEmpty(relationshipId))
+            return null; // e.g. action-only links
 
-        var rel = slidePart.Relationships.FirstOrDefault(r =>
-            r.Id.Equals(link.RelationshipId, StringComparison.Ordinal)
-        );
+        var rel = slidePart.FindRelationshipById(relationshipId);
         if (rel == null)
-            return;
+            return null;
 
-        if (rel.IsExternal)
-            link.Url = rel.TargetUri;
-        else
-            link.TargetPartUri = slidePart.ResolveUri(rel.TargetUri);
+        return rel.IsExternal ? (rel.TargetUri, true) : (slidePart.ResolveUri(rel.TargetUri), false);
     }
 
     // ── Placeholder geometry inheritance ─────────────────────────────────────────
@@ -442,7 +414,7 @@ internal sealed class SlideParser(
         var layoutPlaceholders = layout.Shapes is { } ls ? CollectPlaceholders(ls) : [];
         var masterPlaceholders = layout.Master.Shapes is { } ms ? CollectPlaceholders(ms) : [];
 
-        foreach (var shape in EnumerateAllShapes(slide.Shapes))
+        foreach (var shape in ShapeTextWalker.EnumerateAllShapes(slide.Shapes))
         {
             if (!shape.IsPlaceholder)
                 continue;
@@ -462,7 +434,7 @@ internal sealed class SlideParser(
     }
 
     private static List<Shape> CollectPlaceholders(IEnumerable<Shape> shapes) =>
-        [.. EnumerateAllShapes(shapes).Where(static s => s.IsPlaceholder)];
+        [.. ShapeTextWalker.EnumerateAllShapes(shapes).Where(static s => s.IsPlaceholder)];
 
     // Matches a slide placeholder to its layout/master definition: prefer an exact index match,
     // then a type match, then (for the common single-body case) a compatible body/content/object.

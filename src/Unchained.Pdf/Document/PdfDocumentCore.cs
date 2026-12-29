@@ -613,6 +613,14 @@ internal sealed class PdfDocumentCore : IDisposable
             : new ArgumentOutOfRangeException(nameof(pageNumber), pageNumber, $"Page number must be between 1 and {PageCount}.");
     }
 
+    /// <summary>The indirect reference of the page at the 1-based <paramref name="pageNumber" />; throws as <see cref="GetPage" /> does.</summary>
+    internal PdfIndirectReference GetPageReference(int pageNumber)
+    {
+        _ = GetPage(pageNumber); // range check
+        var page = ResolveIndirect(PageTree.Leaves[pageNumber - 1].ObjNum);
+        return new PdfIndirectReference(page.ObjectNumber, page.Generation);
+    }
+
     // ── Utilities ─────────────────────────────────────────────────────────────
 
     private PdfIndirectReference GetRequiredRef(string key) =>
