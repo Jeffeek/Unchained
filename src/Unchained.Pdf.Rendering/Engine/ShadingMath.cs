@@ -1,7 +1,7 @@
 using Unchained.Drawing.Primitives;
 using Unchained.Pdf.Models;
 
-namespace Unchained.Pdf.Rendering.Proprietary.Rendering;
+namespace Unchained.Pdf.Rendering.Engine;
 
 /// <summary>
 ///     Pure, state-free gradient mathematics extracted from <see cref="PageRenderer" />:

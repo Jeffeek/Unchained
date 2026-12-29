@@ -2,7 +2,7 @@ using Unchained.Studio.Infrastructure;
 
 namespace Unchained.Studio.Tests.Infrastructure;
 
-/// <summary>Tests for <see cref="BusyScope" /> and <see cref="FeatureFlags" />.</summary>
+/// <summary>Tests for <see cref="BusyScope" />.</summary>
 public sealed class StudioInfrastructureTests
 {
     [Fact]
@@ -32,23 +32,5 @@ public sealed class StudioInfrastructureTests
             transitions[^1].ShouldBe("Working");
 
         transitions[^1].ShouldBeNull();
-    }
-
-    [Fact]
-    public void FeatureFlags_EnablePdfiumCompare_RoundTrips()
-    {
-        var original = FeatureFlags.EnablePdfiumCompare;
-        try
-        {
-            FeatureFlags.EnablePdfiumCompare = true;
-            FeatureFlags.EnablePdfiumCompare.ShouldBeTrue();
-
-            FeatureFlags.EnablePdfiumCompare = false;
-            FeatureFlags.EnablePdfiumCompare.ShouldBeFalse();
-        }
-        finally
-        {
-            FeatureFlags.EnablePdfiumCompare = original;
-        }
     }
 }

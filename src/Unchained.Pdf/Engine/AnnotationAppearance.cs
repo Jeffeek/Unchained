@@ -22,6 +22,10 @@ internal static class AnnotationAppearance
         return core.ResolveStream(normal) is null ? null : normal;
     }
 
+    /// <summary>The opacity of an annotation without an appearance; one with an appearance ignores it (§12.5.6.2, Table 170). /ca is from PDF 2.0.</summary>
+    internal static double GetOpacity(PdfDocumentCore core, PdfDictionary annotation) =>
+        Math.Min(core.ResolveAny(annotation["ca"]).ReadIntOrReal(1), core.ResolveAny(annotation["CA"]).ReadIntOrReal(1));
+
     /// <summary>/Rect as left, bottom, right, top; null when it is missing or not a rectangle.</summary>
     internal static double[]? GetRect(PdfDocumentCore core, PdfDictionary annotation) =>
         (core.ResolveAny(annotation[PdfName.Rect]) as PdfArray)?.Elements.Select(e => core.ResolveAny(e).ReadIntOrReal()).ToArray() is { Length: >= 4 } r && r.All(double.IsFinite)

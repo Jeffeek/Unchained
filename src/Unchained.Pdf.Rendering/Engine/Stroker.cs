@@ -1,7 +1,7 @@
 using Unchained.Drawing.Primitives;
 using Unchained.Pdf.Content;
 
-namespace Unchained.Pdf.Rendering.Proprietary.Rendering;
+namespace Unchained.Pdf.Rendering.Engine;
 
 /// <summary>
 ///     Outlines the strokes of a path (§8.4.3, §8.5.3.2). The pen is round in user space, so the matrix may make it

@@ -8,7 +8,7 @@ using Unchained.Pdf.Engine;
 using Unchained.Pdf.Engine.PageResources;
 using Unchained.Pdf.Models;
 
-namespace Unchained.Pdf.Rendering.Proprietary.Rendering;
+namespace Unchained.Pdf.Rendering.Engine;
 
 /// <summary>
 ///     Draws content streams into a <see cref="RasterBuffer" /> following the imaging model of ISO 32000-1 §8 to §11.
@@ -101,8 +101,13 @@ internal sealed partial class PageRenderer
 
         var appearance = _core.ResolveStream(AnnotationAppearance.GetNormal(_core, annotation));
         var placement = appearance is null ? Matrix2D.Identity() : AnnotationAppearance.GetPlacement(appearance, rect);
+        var opacity = 1.0;
         if (appearance is null && annotation[PdfName.AP] is null)
+        {
             appearance = AnnotationShape.Create(_core, annotation);
+            opacity = Math.Clamp(AnnotationAppearance.GetOpacity(_core, annotation), 0, 1);
+        }
+
         if (appearance is null || placement is null)
             return;
 
@@ -114,7 +119,7 @@ internal sealed partial class PageRenderer
             placement = Matrix2D.Multiply(Matrix2D.Multiply(placement, Matrix2D.Translate(-rect[0], -rect[3])), [cos, sin, -sin, cos, rect[0], rect[3]]);
         }
 
-        _gs = new GraphicsState { Clip = _layer.Bounds };
+        _gs = new GraphicsState { Clip = _layer.Bounds, FillAlpha = opacity, StrokeAlpha = opacity };
         _scope = CreateScope(_resources, _pageMatrix, false);
         PaintForm(appearance, Matrix2D.Multiply(placement, _pageMatrix));
     }

@@ -8,7 +8,4 @@ using System.Runtime.CompilerServices;
 [assembly: InternalsVisibleTo("Unchained.Pptx.Tests")]
 [assembly: InternalsVisibleTo("Unchained.Pptx.Rendering.Tests")]
 [assembly: InternalsVisibleTo("Unchained.Xlsx.Tests")]
-[assembly: InternalsVisibleTo("Unchained.Diagnose")]
-[assembly: InternalsVisibleTo("Unchained.BatchCompare")]
-[assembly: InternalsVisibleTo("Unchained.Render")]
 [assembly: InternalsVisibleTo("Unchained.Ooxml.Tests")]

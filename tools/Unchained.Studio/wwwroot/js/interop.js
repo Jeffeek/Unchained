@@ -1,6 +1,5 @@
 // ── Studio browser interop ───────────────────────────────────────────────────
-// PDF rendering (both Unchained and the Pdfium reference) happens server-side; no
-// browser PDF viewer or PDF.js is involved. This file only holds small DOM/file helpers.
+// PDF rendering happens server-side; no browser PDF viewer is involved. This file only holds small DOM/file helpers.
 
 window.unchainedStudio = {
 

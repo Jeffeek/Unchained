@@ -1,5 +1,5 @@
 using Unchained.Drawing.Text;
-using Unchained.Pdf.Rendering.Proprietary.Engine;
+using Unchained.Pdf.Rendering.Engine;
 using Unchained.Pdf.Tests.Shared;
 
 namespace Unchained.Pdf.Rendering.Tests.Helpers;
@@ -12,7 +12,7 @@ namespace Unchained.Pdf.Rendering.Tests.Helpers;
 /// </summary>
 public abstract class RendererTestBase : PdfTestBase, IDisposable
 {
-    protected readonly UnchainedPdfRenderer Renderer = new();
+    private protected readonly UnchainedPdfRenderer Renderer = new();
 
     public void Dispose() => Renderer.Dispose();
 

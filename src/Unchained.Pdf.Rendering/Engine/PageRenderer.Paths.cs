@@ -4,7 +4,7 @@ using Unchained.Pdf.Core;
 using Unchained.Pdf.Models;
 using Unchained.Pdf.Engine.PageResources;
 
-namespace Unchained.Pdf.Rendering.Proprietary.Rendering;
+namespace Unchained.Pdf.Rendering.Engine;
 
 // Paths (§8.5) and the step that puts color on the page.
 internal sealed partial class PageRenderer

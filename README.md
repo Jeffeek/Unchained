@@ -18,7 +18,7 @@
 | Package | Description | NuGet |
 |---|---|---|
 | [`Unchained.Pdf`](src/Unchained.Pdf/README.md) | PDF — load, save, extract text, fill forms, sign, encrypt, PDF/A, PDF/UA | [![NuGet](https://img.shields.io/nuget/v/Unchained.Pdf.svg)](https://www.nuget.org/packages/Unchained.Pdf) |
-| [`Unchained.Pdf.Rendering`](src/Unchained.Pdf.Rendering/README.md) | PDF page rasterization to PNG, JPEG and BMP (PDFium) | [![NuGet](https://img.shields.io/nuget/v/Unchained.Pdf.Rendering.svg)](https://www.nuget.org/packages/Unchained.Pdf.Rendering) |
+| [`Unchained.Pdf.Rendering`](src/Unchained.Pdf.Rendering/README.md) | PDF page rasterization to PNG, JPEG and BMP (own renderer, FreeType2) | [![NuGet](https://img.shields.io/nuget/v/Unchained.Pdf.Rendering.svg)](https://www.nuget.org/packages/Unchained.Pdf.Rendering) |
 | [`Unchained.Pptx`](src/Unchained.Pptx/README.md) | PPTX — read, write, edit slides, charts, animations; export to PDF/HTML/SVG/ODP | [![NuGet](https://img.shields.io/nuget/v/Unchained.Pptx.svg)](https://www.nuget.org/packages/Unchained.Pptx) |
 | [`Unchained.Pptx.Rendering`](src/Unchained.Pptx.Rendering/README.md) | PPTX slide rasterization to PNG (FreeType2 + HarfBuzz shaping) | [![NuGet](https://img.shields.io/nuget/v/Unchained.Pptx.Rendering.svg)](https://www.nuget.org/packages/Unchained.Pptx.Rendering) |
 | `Unchained.Ooxml` | Shared OOXML infrastructure (OPC packaging, DrawingML, EMU) used by the OOXML formats | [![NuGet](https://img.shields.io/nuget/v/Unchained.Ooxml.svg)](https://www.nuget.org/packages/Unchained.Ooxml) |
@@ -35,7 +35,7 @@ Features:
 
 - `Unchained.Pdf`: several fonts in one form field, so that a character missing in the font of the field or the caller comes from another font. Today one font has to have every character of the value.
 - `Unchained.Pdf`: form field values in XFDF. Today XFDF carries only annotations; FDF carries both.
-- Own PDF renderer: text knockout for a whole text object (ISO 32000-1 §9.3.8). Today it works within one text-showing operator, so transparent letters of two operators in the same `BT`…`ET` show through each other where they overlap.
+- `Unchained.Pdf.Rendering`: text knockout for a whole text object (ISO 32000-1 §9.3.8). Today it works within one text-showing operator, so transparent letters of two operators in the same `BT`…`ET` show through each other where they overlap.
 
 ---
 

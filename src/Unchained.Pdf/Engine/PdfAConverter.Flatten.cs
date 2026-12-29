@@ -91,7 +91,7 @@ internal sealed partial class PdfAConverter
                 if (_core.ResolveDict(entry) is not { } annotation || (_core.ResolveAny(annotation[PdfName.F]).ReadInt() & 0x22) != 0)
                     continue;
 
-                var opacity = Math.Min(_core.ResolveAny(annotation["ca"]).ReadIntOrReal(1), _core.ResolveAny(annotation["CA"]).ReadIntOrReal(1));
+                var opacity = AnnotationAppearance.GetOpacity(_core, annotation);
                 var hasState = opacity < 1 || _core.ResolveAny(annotation["BM"]) is PdfName { Value: not ("Normal" or "Compatible") };
                 var look = _core.ResolveStream(AnnotationAppearance.GetNormal(_core, annotation));
                 double[]? rect;

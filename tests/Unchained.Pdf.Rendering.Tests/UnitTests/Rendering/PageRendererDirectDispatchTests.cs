@@ -3,7 +3,7 @@ using Unchained.Drawing;
 using Unchained.Drawing.Text;
 using Unchained.Pdf.Core;
 using Unchained.Pdf.Models;
-using Unchained.Pdf.Rendering.Proprietary.Rendering;
+using Unchained.Pdf.Rendering.Engine;
 using Xunit;
 
 namespace Unchained.Pdf.Rendering.Tests.UnitTests.Rendering;

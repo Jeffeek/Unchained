@@ -2,7 +2,7 @@ using Unchained.Pdf.Core;
 using Unchained.Pdf.Document;
 using Unchained.Pdf.Engine.PageResources;
 
-namespace Unchained.Pdf.Rendering.Proprietary.Rendering;
+namespace Unchained.Pdf.Rendering.Engine;
 
 /// <summary>Which layers of the document are visible in its default configuration (§8.11).</summary>
 internal sealed class OptionalContent

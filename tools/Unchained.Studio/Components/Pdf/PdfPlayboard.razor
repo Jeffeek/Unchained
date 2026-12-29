@@ -1,8 +1,6 @@
 @using Unchained.Pdf.Abstractions
 <div class="preview-panel">
     <PreviewPanel Document="Document"
-                  DocumentBytes="DocumentBytes"
-                  FileName="FileName"
                   CurrentPage="CurrentPage"
                   PageCount="PageCount"
                   CurrentPageChanged="CurrentPageChanged"/>
@@ -13,14 +11,6 @@
     /// <summary>The loaded PDF document.</summary>
     [Parameter]
     public IPdfDocument Document { get; set; } = null!;
-
-    /// <summary>The raw bytes of the current document.</summary>
-    [Parameter]
-    public byte[] DocumentBytes { get; set; } = [];
-
-    /// <summary>The original file name.</summary>
-    [Parameter]
-    public string FileName { get; set; } = string.Empty;
 
     /// <summary>The currently-displayed page (1-based).</summary>
     [Parameter]

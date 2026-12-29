@@ -4,7 +4,7 @@ using Unchained.Pdf.Core;
 using Unchained.Pdf.Engine.PageResources;
 using Unchained.Pdf.Models;
 
-namespace Unchained.Pdf.Rendering.Proprietary.Rendering;
+namespace Unchained.Pdf.Rendering.Engine;
 
 // Tiling patterns and shadings (§8.7).
 internal sealed partial class PageRenderer

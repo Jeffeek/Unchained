@@ -8,7 +8,7 @@ using Xunit;
 
 namespace Unchained.Pdf.Rendering.Tests.UnitTests.Engine;
 
-public sealed class PdfiumPdfRendererTests
+public sealed class UnchainedPdfRendererTests
 {
     private static readonly IDocumentProcessor Processor = new DocumentProcessor();
 
@@ -28,7 +28,7 @@ public sealed class PdfiumPdfRendererTests
     public async Task RenderPageAsync_WithValidPdf_RendersPage()
     {
         await using var doc = await LoadTestDocumentAsync();
-        using var renderer = new PdfiumPdfRenderer();
+        using var renderer = new UnchainedPdfRenderer();
         var page = doc.Pages[1];
 
         var result = await renderer.RenderPageAsync(page, new RenderOptions { Dpi = 96 }, TestContext.Current.CancellationToken);
@@ -41,7 +41,7 @@ public sealed class PdfiumPdfRendererTests
     public async Task RenderPageAsync_WithHighDpi_ProducesLargerImage()
     {
         await using var doc = await LoadTestDocumentAsync();
-        using var renderer = new PdfiumPdfRenderer();
+        using var renderer = new UnchainedPdfRenderer();
         var page = doc.Pages[1];
 
         var result72 = await renderer.RenderPageAsync(page, new RenderOptions { Dpi = 72 }, TestContext.Current.CancellationToken);
@@ -54,7 +54,7 @@ public sealed class PdfiumPdfRendererTests
     public async Task RenderPageAsync_ProducesPngOutput()
     {
         await using var doc = await LoadTestDocumentAsync();
-        using var renderer = new PdfiumPdfRenderer();
+        using var renderer = new UnchainedPdfRenderer();
         var page = doc.Pages[1];
 
         var result = await renderer.RenderPageAsync(page, new RenderOptions { Dpi = 96 }, TestContext.Current.CancellationToken);
@@ -69,7 +69,7 @@ public sealed class PdfiumPdfRendererTests
     [Fact]
     public void Dispose_CanBeCalledMultipleTimes()
     {
-        var renderer = new PdfiumPdfRenderer();
+        var renderer = new UnchainedPdfRenderer();
         renderer.Dispose();
         renderer.Dispose();
     }
@@ -78,7 +78,7 @@ public sealed class PdfiumPdfRendererTests
     public async Task RenderPageAsync_WithCancellationToken_CanBeCancelled()
     {
         await using var doc = await LoadTestDocumentAsync();
-        using var renderer = new PdfiumPdfRenderer();
+        using var renderer = new UnchainedPdfRenderer();
         using var cts = new CancellationTokenSource();
         var page = doc.Pages[1];
 
@@ -91,7 +91,7 @@ public sealed class PdfiumPdfRendererTests
     public async Task RenderPageAsync_MultiplePages_RendersCorrectly()
     {
         await using var doc = await LoadTestDocumentAsync();
-        using var renderer = new PdfiumPdfRenderer();
+        using var renderer = new UnchainedPdfRenderer();
 
         for (var i = 1; i <= doc.PageCount; i++)
         {
@@ -106,7 +106,7 @@ public sealed class PdfiumPdfRendererTests
     public async Task RenderPageAsync_WithLowDpi_ProducesValidImage()
     {
         await using var doc = await LoadTestDocumentAsync();
-        using var renderer = new PdfiumPdfRenderer();
+        using var renderer = new UnchainedPdfRenderer();
         var page = doc.Pages[1];
 
         var result = await renderer.RenderPageAsync(page, new RenderOptions { Dpi = 36 }, TestContext.Current.CancellationToken);
@@ -119,7 +119,7 @@ public sealed class PdfiumPdfRendererTests
     public async Task RenderPageAsync_WithHighDpi_ProducesValidImage()
     {
         await using var doc = await LoadTestDocumentAsync();
-        using var renderer = new PdfiumPdfRenderer();
+        using var renderer = new UnchainedPdfRenderer();
         var page = doc.Pages[1];
 
         var result = await renderer.RenderPageAsync(page, new RenderOptions { Dpi = 300 }, TestContext.Current.CancellationToken);
@@ -132,7 +132,7 @@ public sealed class PdfiumPdfRendererTests
     public async Task RenderDocumentAsync_GivesOneImagePerPage()
     {
         await using var doc = await Processor.LoadAsync(new MemoryStream(PdfFixtures.MultiPage(3)), TestContext.Current.CancellationToken);
-        using var renderer = new PdfiumPdfRenderer();
+        using var renderer = new UnchainedPdfRenderer();
 
         var pages = await renderer.RenderDocumentAsync(doc, new RenderOptions { Dpi = 72 }, TestContext.Current.CancellationToken);
 
@@ -145,7 +145,7 @@ public sealed class PdfiumPdfRendererTests
     public async Task Format_AndJpegQuality_AreUsed()
     {
         await using var doc = await Processor.LoadAsync(new MemoryStream(PdfFixtures.WithTextContent()), TestContext.Current.CancellationToken);
-        using var renderer = new PdfiumPdfRenderer();
+        using var renderer = new UnchainedPdfRenderer();
 
         var bmp = await renderer.RenderPageAsync(doc.Pages[1], new RenderOptions(72, OutputFormat.Bmp), TestContext.Current.CancellationToken);
         var good = await renderer.RenderPageAsync(doc.Pages[1], new RenderOptions(72, OutputFormat.Jpeg, 95), TestContext.Current.CancellationToken);
@@ -163,7 +163,7 @@ public sealed class PdfiumPdfRendererTests
         using var output = new MemoryStream();
         await Processor.SaveAsync(doc, output, new SaveOptions(Encryption: new EncryptionOptions("user", "owner")), TestContext.Current.CancellationToken);
         await using var encrypted = await Processor.LoadAsync(new MemoryStream(output.ToArray()), "user", TestContext.Current.CancellationToken);
-        using var renderer = new PdfiumPdfRenderer();
+        using var renderer = new UnchainedPdfRenderer();
 
         (await renderer.RenderPageAsync(encrypted.Pages[1], new RenderOptions(72), TestContext.Current.CancellationToken))
             .ShouldBe(await renderer.RenderPageAsync(doc.Pages[1], new RenderOptions(72), TestContext.Current.CancellationToken));
@@ -173,7 +173,7 @@ public sealed class PdfiumPdfRendererTests
     public async Task RenderPageAsync_WithVeryLowDpi_ProducesValidImage()
     {
         await using var doc = await LoadTestDocumentAsync();
-        using var renderer = new PdfiumPdfRenderer();
+        using var renderer = new UnchainedPdfRenderer();
         var page = doc.Pages[1];
 
         var result = await renderer.RenderPageAsync(page, new RenderOptions { Dpi = 1 }, TestContext.Current.CancellationToken);
@@ -188,7 +188,7 @@ public sealed class PdfiumPdfRendererTests
     public async Task RenderPageAsync_WithVeryHighDpi_ProducesValidImage()
     {
         await using var doc = await LoadTestDocumentAsync();
-        using var renderer = new PdfiumPdfRenderer();
+        using var renderer = new UnchainedPdfRenderer();
         var page = doc.Pages[1];
 
         var result = await renderer.RenderPageAsync(page, new RenderOptions { Dpi = 600 }, TestContext.Current.CancellationToken);
@@ -202,7 +202,7 @@ public sealed class PdfiumPdfRendererTests
     public async Task RenderPageAsync_MultipleConcurrentRenders_WorksCorrectly()
     {
         await using var doc = await LoadTestDocumentAsync();
-        using var renderer = new PdfiumPdfRenderer();
+        using var renderer = new UnchainedPdfRenderer();
         var page = doc.Pages[1];
 
         var tasks = Enumerable.Range(0, 5)
@@ -218,7 +218,7 @@ public sealed class PdfiumPdfRendererTests
     public async Task RenderPageAsync_SamePageMultipleTimes_ProducesSameOutput()
     {
         await using var doc = await LoadTestDocumentAsync();
-        using var renderer = new PdfiumPdfRenderer();
+        using var renderer = new UnchainedPdfRenderer();
         var page = doc.Pages[1];
 
         var result1 = await renderer.RenderPageAsync(page, new RenderOptions { Dpi = 96 }, TestContext.Current.CancellationToken);
@@ -231,7 +231,7 @@ public sealed class PdfiumPdfRendererTests
     public async Task RenderPageAsync_DifferentDpiValues_ProduceDifferentSizes()
     {
         await using var doc = await LoadTestDocumentAsync();
-        using var renderer = new PdfiumPdfRenderer();
+        using var renderer = new UnchainedPdfRenderer();
         var page = doc.Pages[1];
 
         var result96 = await renderer.RenderPageAsync(page, new RenderOptions { Dpi = 96 }, TestContext.Current.CancellationToken);
@@ -246,7 +246,7 @@ public sealed class PdfiumPdfRendererTests
     public async Task RenderPageAsync_ProducesValidPngStructure()
     {
         await using var doc = await LoadTestDocumentAsync();
-        using var renderer = new PdfiumPdfRenderer();
+        using var renderer = new UnchainedPdfRenderer();
         var page = doc.Pages[1];
 
         var result = await renderer.RenderPageAsync(page, new RenderOptions { Dpi = 96 }, TestContext.Current.CancellationToken);
@@ -265,25 +265,21 @@ public sealed class PdfiumPdfRendererTests
     [Fact]
     public void Dispose_MultipleInstancesCanBeDisposed()
     {
-        var renderer1 = new PdfiumPdfRenderer();
-        var renderer2 = new PdfiumPdfRenderer();
+        var renderer1 = new UnchainedPdfRenderer();
+        var renderer2 = new UnchainedPdfRenderer();
 
         renderer1.Dispose();
         renderer2.Dispose();
     }
 
     [Fact]
-    public async Task RenderPageAsync_AfterDispose_StillWorks()
+    public async Task RenderPageAsync_AfterDispose_Throws()
     {
         await using var doc = await LoadTestDocumentAsync();
-        var renderer = new PdfiumPdfRenderer();
+        var renderer = new UnchainedPdfRenderer();
         renderer.Dispose();
 
-        var page = doc.Pages[1];
-        var result = await renderer.RenderPageAsync(page, new RenderOptions { Dpi = 96 }, TestContext.Current.CancellationToken);
-
-        result.ShouldNotBeNull();
-        result.ShouldNotBeEmpty();
+        await Should.ThrowAsync<ObjectDisposedException>(() => renderer.RenderPageAsync(doc.Pages[1], new RenderOptions { Dpi = 96 }, TestContext.Current.CancellationToken));
     }
 
     [Theory, InlineData(true), InlineData(false)]
@@ -298,7 +294,7 @@ public sealed class PdfiumPdfRendererTests
             ]
         );
         await using var doc = await Processor.LoadAsync(new MemoryStream(pdf), TestContext.Current.CancellationToken);
-        using var renderer = new PdfiumPdfRenderer();
+        using var renderer = new UnchainedPdfRenderer();
 
         var drawn = await renderer.RenderPageAsync(doc.Pages[1], new RenderOptions(72) { DrawAnnotations = isDrawn }, TestContext.Current.CancellationToken);
         var blank = await renderer.RenderPageAsync(doc.Pages[1], new RenderOptions(72) { DrawAnnotations = false }, TestContext.Current.CancellationToken);

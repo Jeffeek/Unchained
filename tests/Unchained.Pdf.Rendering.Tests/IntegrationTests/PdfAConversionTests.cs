@@ -404,15 +404,15 @@ public sealed class PdfAConversionTests : RendererTestBase
 
     private static PdfAConversionOptions Flattening(IPdfRenderer renderer) => With(PdfAProfile.PdfA1B).WithRenderer(renderer);
 
-    // The share of pixels that differ clearly, for the worst page, as PDFium shows both.
+    // The share of pixels that differ clearly, for the worst page, at the resolution of the picture.
     private static async Task<double> DifferenceAsync(IPdfRenderer renderer, byte[] original, PdfDocumentAdapter converted)
     {
         await using var before = await LoadAsync(original, Ct);
         var worst = 0.0;
         for (var page = 1; page <= before.PageCount; page++)
         {
-            var a = PngDecoder.TryDecodeToRgb(await renderer.RenderPageAsync(before.Pages[page], new RenderOptions(100), Ct), out var width, out var height)!;
-            var b = PngDecoder.TryDecodeToRgb(await renderer.RenderPageAsync(converted.Pages[page], new RenderOptions(100), Ct), out var newWidth, out var newHeight)!;
+            var a = PngDecoder.TryDecodeToRgb(await renderer.RenderPageAsync(before.Pages[page], new RenderOptions(300), Ct), out var width, out var height)!;
+            var b = PngDecoder.TryDecodeToRgb(await renderer.RenderPageAsync(converted.Pages[page], new RenderOptions(300), Ct), out var newWidth, out var newHeight)!;
             (newWidth, newHeight).ShouldBe((width, height));
             var different = Enumerable.Range(0, width * height).Count(i => Math.Abs(a[3 * i] - b[3 * i]) > 48 || Math.Abs(a[(3 * i) + 1] - b[(3 * i) + 1]) > 48 || Math.Abs(a[(3 * i) + 2] - b[(3 * i) + 2]) > 48);
             worst = Math.Max(worst, (double)different / (width * height));
@@ -449,9 +449,9 @@ public sealed class PdfAConversionTests : RendererTestBase
         Content(doc, 2).ShouldBe(opaque);
         doc.Pages[1].ExtractText().ShouldBe("Hello");
         doc.Pages[1].GetTextSpans().Select(static s => (s.X, s.Y)).ShouldBe(before.Pages[1].GetTextSpans().Select(static s => (s.X, s.Y)));
-        // 300 DPI of the visible part of the page, as it is shown.
+        // 300 DPI of the visible part of the page, as it is shown, in whole pixels.
         var picture = doc.Core.ResolveStream(Resources(doc, "XObject")["PageImage"])!.Dictionary;
-        (picture["Width"].ReadInt(), picture["Height"].ReadInt()).ShouldBe(rotate % 180 == 0 ? (750, 334) : (334, 750));
+        (picture["Width"].ReadInt(), picture["Height"].ReadInt()).ShouldBe(rotate % 180 == 0 ? (750, 333) : (333, 750));
         (await DifferenceAsync(renderer, pdf, doc)).ShouldBeLessThan(0.01);
     }
 

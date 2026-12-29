@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace Unchained.Pdf.Rendering.Proprietary.Rendering;
+namespace Unchained.Pdf.Rendering.Engine;
 
 /// <summary>
 ///     Turns polygons in device space into a coverage mask. Every pixel row is sampled at sixteen heights, and between

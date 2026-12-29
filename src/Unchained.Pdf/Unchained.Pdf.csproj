@@ -14,7 +14,6 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Unchained.Pdf.Tests" />
     <InternalsVisibleTo Include="Unchained.Pdf.Rendering" />
-    <InternalsVisibleTo Include="Unchained.Pdf.Rendering.Proprietary" />
   </ItemGroup>
 
   <ItemGroup>

@@ -2,7 +2,7 @@ using Shouldly;
 using Unchained.Drawing.Constants;
 using Unchained.Pdf.Engine;
 using Unchained.Pdf.Models;
-using Unchained.Pdf.Rendering.Proprietary.Engine;
+using Unchained.Pdf.Rendering.Engine;
 using Unchained.Pdf.Rendering.Tests.Helpers;
 using Unchained.Pdf.Tests.Shared;
 using Xunit;

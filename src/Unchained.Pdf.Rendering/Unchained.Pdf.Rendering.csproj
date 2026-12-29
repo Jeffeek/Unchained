@@ -18,10 +18,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Unchained.Pdf\Unchained.Pdf.csproj" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <PackageReference Include="PDFiumCore" />
+    <ProjectReference Include="..\Unchained.Drawing.Text\Unchained.Drawing.Text.csproj" />
   </ItemGroup>
 
 </Project>

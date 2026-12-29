@@ -4,7 +4,7 @@ using Unchained.Pdf.Core;
 using Unchained.Pdf.Engine.PageResources;
 using Unchained.Pdf.Models;
 
-namespace Unchained.Pdf.Rendering.Proprietary.Rendering;
+namespace Unchained.Pdf.Rendering.Engine;
 
 // Images (§8.9), forms (§8.10), transparency groups and soft masks (§11.4 to §11.6).
 internal sealed partial class PageRenderer

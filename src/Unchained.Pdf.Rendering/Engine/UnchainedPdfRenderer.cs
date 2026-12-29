@@ -8,9 +8,8 @@ using Unchained.Pdf.Engine;
 using Unchained.Pdf.Engine.PageResources;
 using Unchained.Pdf.Models;
 using Unchained.Pdf.Rendering.Abstractions;
-using Unchained.Pdf.Rendering.Proprietary.Rendering;
 
-namespace Unchained.Pdf.Rendering.Proprietary.Engine;
+namespace Unchained.Pdf.Rendering.Engine;
 
 /// <summary>
 ///     <see cref="IPdfRenderer" /> implementation backed by FreeType2 (via FreeTypeSharp).
@@ -24,8 +23,7 @@ namespace Unchained.Pdf.Rendering.Proprietary.Engine;
 ///         Reference the <c>Unchained.Pdf.Rendering</c> package to use this class
 ///     </para>
 /// </summary>
-// ReSharper disable once MemberCanBeInternal
-public sealed class UnchainedPdfRenderer : IPdfRenderer
+internal sealed class UnchainedPdfRenderer : IPdfRenderer
 {
     private readonly SemaphoreSlim _lock = new(1, 1);
     private int _disposed;

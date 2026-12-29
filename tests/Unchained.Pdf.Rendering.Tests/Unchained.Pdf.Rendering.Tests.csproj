@@ -16,7 +16,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\Unchained.Pdf.Rendering.Proprietary\Unchained.Pdf.Rendering.Proprietary.csproj" />
     <ProjectReference Include="..\..\src\Unchained.Pdf.Rendering\Unchained.Pdf.Rendering.csproj" />
     <ProjectReference Include="..\Unchained.Pdf.Tests.Shared\Unchained.Pdf.Tests.Shared.csproj" />
   </ItemGroup>

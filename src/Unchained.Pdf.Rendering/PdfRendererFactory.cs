@@ -5,5 +5,5 @@ namespace Unchained.Pdf.Rendering;
 
 public static class PdfRendererFactory
 {
-    public static IPdfRenderer CreateRenderer() => new PdfiumPdfRenderer();
+    public static IPdfRenderer CreateRenderer() => new UnchainedPdfRenderer();
 }

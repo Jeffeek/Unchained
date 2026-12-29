@@ -1,4 +1,4 @@
-namespace Unchained.Pdf.Rendering.Proprietary.Rendering;
+namespace Unchained.Pdf.Rendering.Engine;
 
 /// <summary>
 ///     The four process inks of every pixel. Only overprinting needs them, since the colour on the screen no longer

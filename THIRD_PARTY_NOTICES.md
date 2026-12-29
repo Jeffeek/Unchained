@@ -47,17 +47,6 @@ by `Unchained.Drawing.Runtimes`.
 
 ---
 
-## PDFium
-
-**License:** BSD 3-Clause and Apache License 2.0 — https://pdfium.googlesource.com/pdfium/+/refs/heads/main/LICENSE  
-**Copyright:** Copyright 2014 The PDFium Authors  
-**Source:** https://pdfium.googlesource.com/pdfium/
-
-Used by `Unchained.Pdf.Rendering` through PDFiumCore (Apache License 2.0, https://github.com/Dtronix/PDFiumCore)
-with the native binaries of https://github.com/bblanchon/pdfium-binaries.
-
----
-
 ## Unicode Character Database
 
 **License:** Unicode License v3 — https://www.unicode.org/license.txt  

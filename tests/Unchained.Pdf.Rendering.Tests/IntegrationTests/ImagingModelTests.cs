@@ -774,6 +774,29 @@ public sealed class ImagingModelTests : RendererTestBase
         (left >= 10 && bottom >= 10 && right < 90 && top < 90).ShouldBeTrue($"{left} {bottom} {right} {top}");
     }
 
+    [Theory,
+     InlineData("/Subtype /Square /C [1 0 0] /IC [1 0 0]", "/CA .5", 255, 128, 128),
+     InlineData("/Subtype /Square /C [1 0 0] /IC [1 0 0]", "", 255, 0, 0),
+     InlineData("/Subtype /Highlight /C [1 1 0] /QuadPoints [10 90 90 90 10 10 90 10]", "/CA .5", 255, 255, 128)]
+    public async Task Annotation_WithoutAppearance_HasItsOpacity(string entries, string opacity, int r, int g, int b)
+    {
+        var picture = await DrawAsync("", page: $"/MediaBox [0 0 100 100] /Annots [<< /Type /Annot {entries} {opacity} /Rect [10 10 90 90] >>]");
+
+        picture.ShouldShow(50, 50, r, g, b);
+    }
+
+    [Fact]
+    public async Task Annotation_WithAppearance_IgnoresItsOpacity()
+    {
+        var picture = await DrawAsync(
+            "",
+            page: "/MediaBox [0 0 100 100] /Annots [<< /Type /Annot /Subtype /Square /CA .5 /Rect [10 10 90 90] /AP << /N 5 0 R >> >>]",
+            more: Stream("1 0 0 rg 0 0 80 80 re f", "/Type /XObject /Subtype /Form /BBox [0 0 80 80]")
+        );
+
+        picture.ShouldShow(50, 50, 255, 0, 0);
+    }
+
     [Fact]
     public async Task Note_KeepsItsSizeAndDirection_OnATurnedPage()
     {

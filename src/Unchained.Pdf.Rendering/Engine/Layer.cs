@@ -1,6 +1,6 @@
 using Unchained.Drawing;
 
-namespace Unchained.Pdf.Rendering.Proprietary.Rendering;
+namespace Unchained.Pdf.Rendering.Engine;
 
 /// <summary>
 ///     The page, or a transparency group while it is being painted (§11.3, §11.4). Four bytes per pixel: the colour,

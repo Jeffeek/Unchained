@@ -1,4 +1,4 @@
-namespace Unchained.Pdf.Rendering.Proprietary.Rendering;
+namespace Unchained.Pdf.Rendering.Engine;
 
 /// <summary>
 ///     Named constants for the PDF page rasterizer — a geometric tolerance, text-rendering modes, and the colour-space / blend-mode name

@@ -18,17 +18,6 @@
                           Accept=".pdf"
                           OnFileLoaded="LoadPdf"
                           OnError="Feedback.Error"/>
-            @if (FeatureFlags.EnablePdfiumCompare)
-            {
-                <MudButton Variant="Variant.Outlined"
-                           Color="Color.Secondary"
-                           StartIcon="@Icons.Material.Outlined.BatchPrediction"
-                           OnClick="OpenBatchDialog"
-                           Class="mt-3"
-                           Style="align-self:center;">
-                    Batch Compare…
-                </MudButton>
-            }
         </div>
     }
     else
@@ -46,8 +35,6 @@
             <!-- CENTRE: playboard -->
             <div class="panel-preview">
                 <PdfPlayboard Document="state.Document"
-                              DocumentBytes="state.CurrentBytes"
-                              FileName="state.FileName"
                               CurrentPage="state.CurrentPage"
                               PageCount="state.Document.PageCount"
                               CurrentPageChanged="p => state.CurrentPage = p"
@@ -152,16 +139,6 @@
             </div>
             <MudDivider Vertical="true" Class="ops-divider"/>
             <div class="ops-group ops-group--right">
-                @if (FeatureFlags.EnablePdfiumCompare)
-                {
-                    <MudButton StartIcon="@Icons.Material.Outlined.BatchPrediction"
-                               Variant="Variant.Text" Size="Size.Small"
-                               Color="Color.Secondary"
-                               OnClick="OpenBatchDialog">
-                        Batch Compare
-                    </MudButton>
-                }
-                <MudDivider Vertical="true" Class="ops-divider"/>
                 <MudButton StartIcon="@Icons.Material.Outlined.Download"
                            Variant="Variant.Filled"
                            Color="Color.Primary"
@@ -474,8 +451,6 @@
             Feedback.Error(ex.Message);
         }
     }
-
-    private Task OpenBatchDialog() => Dialogs.ShowVoidAsync<BatchExportDialog>("Batch Comparison Export", fullWidth: false);
 
     private async Task OpenMergeDialog()
     {

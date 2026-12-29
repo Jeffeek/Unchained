@@ -8,7 +8,7 @@ using Unchained.Pdf.Document;
 using Unchained.Pdf.Engine;
 using Unchained.Pdf.Engine.PageResources;
 
-namespace Unchained.Pdf.Rendering.Proprietary.Rendering;
+namespace Unchained.Pdf.Rendering.Engine;
 
 /// <summary>Finds the outlines for the character codes of a font: in its embedded program, or in a similar bundled font.</summary>
 internal sealed class GlyphFont

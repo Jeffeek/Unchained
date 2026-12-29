@@ -1,7 +1,7 @@
 using Unchained.Pdf.Core;
 using Unchained.Pdf.Models;
 
-namespace Unchained.Pdf.Rendering.Proprietary.Rendering;
+namespace Unchained.Pdf.Rendering.Engine;
 
 /// <summary>
 ///     The part of the graphics state (§8.4) that only painting needs. The transformation matrix, the line width and

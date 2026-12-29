@@ -1,6 +1,6 @@
 # Unchained.Pdf.Rendering
 
-PDF page rasterization for .NET. Renders the pages of a document that `Unchained.Pdf` has loaded to PNG, JPEG or BMP images, using [PDFium](https://pdfium.googlesource.com/pdfium/), the engine of Chrome.
+PDF page rasterization for .NET. Renders the pages of a document that `Unchained.Pdf` has loaded to PNG, JPEG or BMP images. The renderer is written in .NET for this suite; fonts are drawn with [FreeType2](https://freetype.org).
 
 **Targets:** `net11.0` · `net10.0`  
 **License:** MIT
@@ -15,7 +15,7 @@ PDF page rasterization for .NET. Renders the pages of a document that `Unchained
 
 This single package reference pulls everything needed:
 - `Unchained.Pdf` — the core PDF engine
-- `PDFiumCore` — PDFium bindings, with native binaries for Windows, Linux and macOS
+- `Unchained.Drawing.Text` — fonts, FreeType2 and image decoders, with native binaries for Windows, Linux and macOS
 
 ---
 
@@ -62,14 +62,17 @@ new RenderOptions(Dpi: 150) { DrawAnnotations = false }
 
 ## Notes
 
-- PDFium keeps its state per process and is not thread-safe, so pages are drawn one at a time, even with several renderers. Calls from several threads are safe.
-- When the native library cannot be loaded, rendering throws an `InvalidOperationException`.
+- A renderer draws one page at a time. Calls from several threads are safe; to draw pages at the same time, create one renderer per thread.
+- When FreeType2 cannot be loaded, `CreateRenderer` throws an `InvalidOperationException`.
+- A renderer that has been disposed throws an `ObjectDisposedException`.
+- A page that is too large for the chosen resolution throws a `PdfException`.
+- The image size is rounded down to whole pixels.
 - Images are opaque, on a white background.
 
 ---
 
 ## License
 
-MIT. PDFium is under the BSD 3-Clause and Apache 2.0 licenses, PDFiumCore under Apache 2.0. See `THIRD_PARTY_NOTICES.md` in the package.
+MIT. The licenses of the bundled components are in `THIRD_PARTY_NOTICES.md` in the package.
 
 [GitHub](https://github.com/Jeffeek/Unchained) · [Report an issue](https://github.com/Jeffeek/Unchained/issues)

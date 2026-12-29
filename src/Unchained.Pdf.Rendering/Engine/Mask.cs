@@ -1,4 +1,4 @@
-namespace Unchained.Pdf.Rendering.Proprietary.Rendering;
+namespace Unchained.Pdf.Rendering.Engine;
 
 /// <summary>How much of every pixel in a rectangle is covered, 0 to 255; nothing outside. Never changes.</summary>
 /// <param name="Left">First column.</param>

@@ -3,7 +3,7 @@ using Unchained.Pdf.Content;
 using Unchained.Pdf.Engine.PageResources;
 using Unchained.Pdf.Models;
 
-namespace Unchained.Pdf.Rendering.Proprietary.Rendering;
+namespace Unchained.Pdf.Rendering.Engine;
 
 /// <summary>Where the colour of a painted pixel comes from. An alpha of 0 leaves the pixel alone.</summary>
 internal abstract class PaintSource

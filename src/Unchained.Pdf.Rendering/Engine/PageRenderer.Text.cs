@@ -3,7 +3,7 @@ using Unchained.Pdf.Content;
 using Unchained.Pdf.Core;
 using Unchained.Pdf.Engine.PageResources;
 
-namespace Unchained.Pdf.Rendering.Proprietary.Rendering;
+namespace Unchained.Pdf.Rendering.Engine;
 
 // Text (§9). Glyphs are ordinary paths, placed with the widths of the PDF.
 internal sealed partial class PageRenderer
