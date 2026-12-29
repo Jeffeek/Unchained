@@ -18,6 +18,9 @@ internal sealed partial class PageRenderer
         var mode = _gs.TextMode & 3;
         // Where each glyph ends in the path; only needed where glyphs are both filled and stroked.
         var ends = mode == RenderingConstants.TextModeFillStroke && !isType3 ? new List<int>() : null;
+        // Filled glyphs outside the clip paint nothing. shortcut: stroked and clipping text is not culled; strokes reach
+        // beyond the outline, and clipping needs a path even when all of it is outside.
+        var isCulled = _gs.TextMode == RenderingConstants.TextModeFill;
         if (!isType3 && !_glyphFonts.ContainsKey(font))
             _glyphFonts[font] = new GlyphFont(_core, font, _fontNames.GetValueOrDefault(content.Current.FontName, content.Current.FontName), _fonts);
 
@@ -39,7 +42,7 @@ internal sealed partial class PageRenderer
                     if (isType3)
                         PaintType3Glyph(font, (int)glyph.Code, place);
                     else if (toUser is not null)
-                        AddGlyph(path, _glyphFonts[font], glyph, Matrix2D.Multiply(place, toUser));
+                        AddGlyph(path, _glyphFonts[font], glyph, Matrix2D.Multiply(place, toUser), isCulled ? place : null);
                     ends?.Add(path.Subpaths.Count);
                 }
 
@@ -154,9 +157,9 @@ internal sealed partial class PageRenderer
         return false;
     }
 
-    private void AddGlyph(VectorPath path, GlyphFont font, TextFont.Glyph glyph, double[] toUser)
+    private void AddGlyph(VectorPath path, GlyphFont font, TextFont.Glyph glyph, double[] toUser, double[]? toDevice)
     {
-        var (outline, shape) = font.Get(glyph);
+        var (outline, shape, box) = font.Get(glyph);
         if (outline is null)
         {
             GlyphsSkipped++;
@@ -165,6 +168,10 @@ internal sealed partial class PageRenderer
 
         if (outline.Contours.Count > 0)
             GlyphsAttempted++;
+        // A long string may run far off the page, and flattening all its curves is what costs.
+        if (toDevice is not null && IsOutsideClip(box, Matrix2D.Multiply(shape, toDevice)))
+            return;
+
         var matrix = Matrix2D.Multiply(shape, toUser);
         foreach (var contour in outline.Contours)
         {
@@ -181,6 +188,20 @@ internal sealed partial class PageRenderer
 
             path.Close();
         }
+    }
+
+    // Curves stay within the box of their control points, also after the matrix. One pixel of margin covers rounding.
+    private bool IsOutsideClip((double Left, double Top, double Right, double Bottom) box, double[] toDevice)
+    {
+        var (left, right) = Range(toDevice[0], toDevice[2], toDevice[4]);
+        var (top, bottom) = Range(toDevice[1], toDevice[3], toDevice[5]);
+        var clip = _gs.Clip;
+        return right < clip.Left - 1 || left > clip.Right + 1 || bottom < clip.Top - 1 || top > clip.Bottom + 1;
+
+        (double, double) Range(double x, double y, double offset) => (
+            offset + Math.Min(x * box.Left, x * box.Right) + Math.Min(y * box.Top, y * box.Bottom),
+            offset + Math.Max(x * box.Left, x * box.Right) + Math.Max(y * box.Top, y * box.Bottom)
+        );
     }
 
     // A glyph of a Type 3 font is a small content stream (§9.6.5).

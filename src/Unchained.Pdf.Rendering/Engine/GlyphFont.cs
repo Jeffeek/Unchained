@@ -28,7 +28,7 @@ internal sealed class GlyphFont
 
     private static readonly Encoding MacRoman = CodePagesEncodingProvider.Instance.GetEncoding(10000)!;
 
-    private readonly Dictionary<(uint Code, int Length), (GlyphOutline? Outline, double[] Shape)> _cache = [];
+    private readonly Dictionary<(uint Code, int Length), (GlyphOutline? Outline, double[] Shape, (double Left, double Top, double Right, double Bottom) Box)> _cache = [];
 
     private readonly GlyphFace? _backup;
     private readonly double _backupSlant;
@@ -76,8 +76,11 @@ internal sealed class GlyphFont
             _glyphOfCid = Enumerable.Range(0, cid.GlyphCount).DistinctBy(cid.Cid).ToDictionary(cid.Cid);
     }
 
-    /// <summary>The outline of a character and the matrix that fits it into the text; null when there is nothing to draw.</summary>
-    internal (GlyphOutline? Outline, double[] Shape) Get(TextFont.Glyph glyph)
+    /// <summary>
+    ///     The outline of a character, the matrix that fits it into the text and the box of the outline's points; the
+    ///     outline is null when there is nothing to draw.
+    /// </summary>
+    internal (GlyphOutline? Outline, double[] Shape, (double Left, double Top, double Right, double Bottom) Box) Get(TextFont.Glyph glyph)
     {
         if (_cache.TryGetValue((glyph.Code, glyph.Length), out var known))
             return known;
@@ -104,7 +107,19 @@ internal sealed class GlyphFont
         var outline = index is { } i ? face.GetOutline(i, isCjk && _isBold ? CjkEmboldening : 0) : null;
         // A substitute must not run into the next character.
         var narrowing = _face.IsSubstitute && glyph.Width > 0 && outline?.Advance > glyph.Width ? glyph.Width / outline.Advance : 1;
-        return _cache[(glyph.Code, glyph.Length)] = (outline, [narrowing, 0, slant, 1, 0, 0]);
+        return _cache[(glyph.Code, glyph.Length)] = (outline, [narrowing, 0, slant, 1, 0, 0], BoxOf(outline));
+    }
+
+    private static (double Left, double Top, double Right, double Bottom) BoxOf(GlyphOutline? outline)
+    {
+        var (left, top, right, bottom) = (double.MaxValue, double.MaxValue, double.MinValue, double.MinValue);
+        foreach (var contour in outline?.Contours ?? [])
+        {
+            foreach (var (x, y) in contour)
+                (left, top, right, bottom) = (Math.Min(left, x), Math.Min(top, y), Math.Max(right, x), Math.Max(bottom, y));
+        }
+
+        return (left, top, right, bottom);
     }
 
     // Vertical writing has shapes of its own for punctuation and brackets (§9.7.4.3). An embedded program has

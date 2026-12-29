@@ -235,6 +235,26 @@ public sealed class ImagingModelTests : RendererTestBase
     }
 
     [Fact]
+    public async Task TextRunningOffThePage_ShowsWhatLiesOnIt()
+    {
+        // The first and the last glyph are cut by the edges, those between and beyond them change nothing.
+        var cut = await DrawAsync("BT /F 100 Tf -14 15 Td [(I) -712 (I)] TJ ET", Helvetica);
+        var run = await DrawAsync($"BT /F 100 Tf -14 15 Td [(I) -712 (I) -100000 ({new string('I', 100)})] TJ ET", Helvetica);
+
+        cut.Ink().Left.ShouldBe(0);
+        cut.Ink().Right.ShouldBe(99);
+        run.Raw.ShouldBe(cut.Raw);
+    }
+
+    [Fact]
+    public async Task ClippingText_OutsideThePage_LeavesNothingToPaint()
+    {
+        var picture = await DrawAsync("BT /F 100 Tf 7 Tr 200 15 Td (I) Tj ET 0 0 100 100 re f", Helvetica);
+
+        picture.InkAmount().ShouldBe(0);
+    }
+
+    [Fact]
     public async Task PatternColour_FillsTextAndStrokes()
     {
         const string pattern = "/Pattern << /P << /PatternType 2 /Shading << /ShadingType 2 /ColorSpace /DeviceRGB /Coords [0 0 100 0] /Extend [true true] /Function << /FunctionType 2 /Domain [0 1] /C0 [1 0 0] /C1 [0 0 1] /N 1 >> >> >> >>";
