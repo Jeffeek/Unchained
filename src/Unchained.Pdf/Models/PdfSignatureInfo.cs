@@ -17,7 +17,10 @@ public sealed class PdfSignatureInfo
     /// <summary>Location declared by the signer, or <see langword="null" />.</summary>
     public string? Location { get; init; }
 
-    /// <summary>Claimed signing timestamp, or <see langword="null" /> if not present.</summary>
+    /// <summary>
+    ///     Claimed signing time, or <see langword="null" /> if not present. For a document time-stamp that verifies, the
+    ///     time that the time-stamp token states.
+    /// </summary>
     public DateTimeOffset? SigningTime { get; init; }
 
     /// <summary>Name of the signature form field.</summary>
@@ -26,7 +29,10 @@ public sealed class PdfSignatureInfo
     /// <summary>
     ///     <see langword="true" /> when the signed bytes are intact and nothing was changed after signing, apart from
     ///     further signatures and data for validating them (<c>/DSS</c>). A signature that certifies a final document
-    ///     (ISO 32000-1 §12.8.2.2, <c>/P 1</c>) allows only validation data and document time-stamps.
+    ///     (ISO 32000-1 §12.8.2.2, <c>/P 1</c>) allows only validation data and document time-stamps. When the first
+    ///     signature of the file certifies it with <c>/P 2</c> or <c>/P 3</c>, filling in form fields that are neither
+    ///     read-only nor locked is allowed too. <c>/P 3</c> also allows annotations to be added, changed and removed,
+    ///     except form widgets, and annotations with an action or a script (<c>/A</c>, <c>/AA</c>, 3D, rich media) that are new or changed.
     ///     <see langword="false" /> when the signature does not verify, or when the file was extended afterwards;
     ///     <see cref="IsSignedRevisionValid" /> and <see cref="CoversWholeDocument" /> tell these apart.
     /// </summary>

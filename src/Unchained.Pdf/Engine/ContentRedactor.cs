@@ -723,7 +723,7 @@ internal sealed class ContentRedactor(PdfDocumentCore core, ObjectGraphBuilder b
         DocumentOptimizer.Compress(data)
     );
 
-    private static byte[] Serialize(IEnumerable<ContentOperator> operators)
+    internal static byte[] Serialize(IEnumerable<ContentOperator> operators)
     {
         var buffer = new ArrayBufferWriter<byte>();
         using var writer = new PdfWriter(buffer);

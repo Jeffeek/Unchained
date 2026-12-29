@@ -16,10 +16,11 @@ internal sealed class Layer
     // How much of each pixel the objects cover, whatever their opacity; kept for members of a knockout group (§11.4.6).
     private readonly byte[]? _shape;
 
-    internal Layer(Mask bounds, bool keepsInks = false)
+    internal Layer(Mask bounds, bool keepsInks = false, bool keepsShape = false)
     {
         Bounds = bounds;
         _data = new byte[bounds.Width * bounds.Height * 4];
+        _shape = keepsShape ? new byte[bounds.Width * bounds.Height] : null;
         Inks = keepsInks ? new InkPlane(bounds) : null;
     }
 

@@ -24,6 +24,7 @@
   <ItemGroup>
     <EmbeddedResource Include="Resources\nfkc-3.2.bin" />
     <EmbeddedResource Include="Resources\cmaps.bin" />
+    <EmbeddedResource Include="Resources\bidi.bin" />
   </ItemGroup>
 
   <ItemGroup>

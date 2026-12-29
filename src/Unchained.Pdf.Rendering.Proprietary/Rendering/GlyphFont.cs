@@ -23,6 +23,9 @@ internal sealed class GlyphFont
     // The tangent of 12 degrees, the slant of Helvetica-Oblique.
     private const double ObliqueSlant = 0.2126;
 
+    // How much thicker, in em units, a line of the bundled CJK font gets for a bold font: it has the regular weight only.
+    private const double CjkEmboldening = 0.03;
+
     private static readonly Encoding MacRoman = CodePagesEncodingProvider.Instance.GetEncoding(10000)!;
 
     private readonly Dictionary<(uint Code, int Length), (GlyphOutline? Outline, double[] Shape)> _cache = [];
@@ -30,10 +33,13 @@ internal sealed class GlyphFont
     private readonly GlyphFace? _backup;
     private readonly double _backupSlant;
     private readonly byte[]? _cidToGlyph;
+    private readonly FontCache? _cjkFonts; // only for a font without a program
+    private readonly CjkFace _cjkFace;
     private readonly GlyphFace _face;
     private readonly TextFont _font;
     private readonly Dictionary<int, int>? _glyphOfCid;
     private readonly bool _hasEncoding;
+    private readonly bool _isBold;
     private readonly bool _isSymbolic;
     private readonly bool _isTrueType;
 
@@ -51,7 +57,10 @@ internal sealed class GlyphFont
         _isTrueType = program is not null;
         program ??= core.ResolveStream(descriptor?[PdfName.FontFile]) ?? core.ResolveStream(descriptor?["FontFile3"]);
         var baseFont = font.BaseFont.Length > 0 ? font.BaseFont : fallbackName;
-        var (substitute, similar, slant) = ChooseSubstitute(baseFont, flags);
+        var (substitute, similar, slant, isBold) = ChooseSubstitute(baseFont, flags);
+        _isBold = isBold;
+        if (program is null)
+            (_cjkFonts, _cjkFace) = (fonts, ChooseCjkFace(core, dict, holder, baseFont));
         var data = Decode(core, program);
         _face = fonts.GetFonts(similar, data).Face;
         if (_face.IsSubstitute)
@@ -73,19 +82,37 @@ internal sealed class GlyphFont
         if (_cache.TryGetValue((glyph.Code, glyph.Length), out var known))
             return known;
 
-        var index = _font.SimpleEncoding is null ? FindComposite(glyph) : FindSimple((int)glyph.Code);
         var (face, slant) = (_face, 0.0);
+        var index = FindVertical(glyph);
+        var isCjk = index is not null;
+        if (isCjk)
+            face = _cjkFonts!.GetCjkFace(_cjkFace);
+        else
+            index = _font.SimpleEncoding is null ? FindComposite(glyph) : FindSimple((int)glyph.Code);
         if (index is null && _backup is not null)
         {
             (face, slant) = (_backup, _backupSlant);
-            index = FindText(face, _font.SimpleEncoding is null ? _font.ToText(glyph) : _font.SimpleEncoding.Text((int)glyph.Code));
+            var text = _font.SimpleEncoding is null ? _font.ToText(glyph) : _font.SimpleEncoding.Text((int)glyph.Code);
+            index = FindText(face, text);
+            if (index is null && _cjkFonts is not null && !string.IsNullOrEmpty(text))
+            {
+                (face, isCjk) = (_cjkFonts.GetCjkFace(_cjkFace), true);
+                index = FindText(face, text);
+            }
         }
 
-        var outline = index is { } i ? face.GetOutline(i) : null;
+        var outline = index is { } i ? face.GetOutline(i, isCjk && _isBold ? CjkEmboldening : 0) : null;
         // A substitute must not run into the next character.
         var narrowing = _face.IsSubstitute && glyph.Width > 0 && outline?.Advance > glyph.Width ? glyph.Width / outline.Advance : 1;
         return _cache[(glyph.Code, glyph.Length)] = (outline, [narrowing, 0, slant, 1, 0, 0]);
     }
+
+    // Vertical writing has shapes of its own for punctuation and brackets (§9.7.4.3). An embedded program has
+    // them where the producer chose them; for a font without one, the CJK font knows them.
+    private uint? FindVertical(TextFont.Glyph glyph) =>
+        _cjkFonts is not null && _font.Vertical && _font.ToText(glyph) is { Length: > 0 } text && Rune.TryGetRuneAt(text, 0, out var rune)
+            ? FirstOf(_cjkFonts.GetVerticalGlyph(_cjkFace, rune.Value))
+            : null;
 
     private uint? FindComposite(TextFont.Glyph glyph)
     {
@@ -169,15 +196,55 @@ internal sealed class GlyphFont
     }
 
 
-    private static (string Name, string Similar, double Slant) ChooseSubstitute(string baseFont, int flags)
+    // The character collection of the CIDFont names the language (§9.7.3); else the predefined CMap or the font name may.
+    private static CjkFace ChooseCjkFace(PdfDocumentCore core, PdfDictionary? font, PdfDictionary? cidFont, string baseFont)
+    {
+        var ordering = core.ResolveAny(core.ResolveDict(cidFont?["CIDSystemInfo"])?["Ordering"]) is PdfString text ? text.ToText() : null;
+        var cmap = (core.ResolveAny(font?[PdfName.Encoding]) as PdfName)?.Value ?? string.Empty;
+        return ordering switch
+        {
+            "Japan1" => CjkFace.Japanese,
+            "Korea1" => CjkFace.Korean,
+            "GB1" => CjkFace.SimplifiedChinese,
+            "CNS1" => CjkFace.TraditionalChinese,
+            _ when Starts("UniKS", "KSC") || Has("Batang", "Gulim", "Dotum", "Malgun", "HYGoThic", "HYSMyeongJo") => CjkFace.Korean,
+            _ when Starts("UniGB", "GB") || Has("SimSun", "SimHei", "STSong", "FangSong", "KaiTi", "YaHei") => CjkFace.SimplifiedChinese,
+            _ when Starts("UniCNS", "CNS", "B5", "ETen", "HKscs") || Has("MingLiU", "MSung", "MHei", "JhengHei") => CjkFace.TraditionalChinese,
+            _ => CjkFace.Japanese
+        };
+
+        bool Starts(params ReadOnlySpan<string> prefixes)
+        {
+            foreach (var prefix in prefixes)
+            {
+                if (cmap.StartsWith(prefix, StringComparison.Ordinal))
+                    return true;
+            }
+
+            return false;
+        }
+
+        bool Has(params ReadOnlySpan<string> parts)
+        {
+            foreach (var part in parts)
+            {
+                if (baseFont.Contains(part, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+
+            return false;
+        }
+    }
+
+    private static (string Name, string Similar, double Slant, bool IsBold) ChooseSubstitute(string baseFont, int flags)
     {
         var name = baseFont is [_, _, _, _, _, _, '+', ..] ? baseFont[7..] : baseFont;
-        var isBold = Has("bold", "black", "heavy", "demi") || (flags & ForceBoldFlag) != 0;
+        var isBold = Has("bold", "black", "heavy", "demi", "W6", "W7", "W8", "W9") || (flags & ForceBoldFlag) != 0;
         var isItalic = Has("italic", "oblique") || (flags & ItalicFlag) != 0;
         var slant = isItalic ? ObliqueSlant : 0;
         var style = (isBold, isItalic) switch { (true, true) => "BoldItalic", (true, _) => "Bold", (_, true) => "Italic", _ => "Regular" };
         if ((flags & FixedPitchFlag) != 0 || Has("courier", "mono", "consol", "typewriter"))
-            return ("LiberationMono-" + style, isBold ? FontFallbackNames.CourierBold : FontFallbackNames.Courier, slant);
+            return ("LiberationMono-" + style, isBold ? FontFallbackNames.CourierBold : FontFallbackNames.Courier, slant, isBold);
         if (((flags & SerifFlag) != 0 || Has(
                 "times",
                 "symbol",
@@ -189,9 +256,9 @@ internal sealed class GlyphFont
                 "century",
                 "minion"
             )) && !Has("helvetica", "arial", "sans"))
-            return ("LiberationSerif-" + style, isBold ? FontFallbackNames.TimesBold : FontFallbackNames.TimesRoman, slant);
+            return ("LiberationSerif-" + style, isBold ? FontFallbackNames.TimesBold : FontFallbackNames.TimesRoman, slant, isBold);
 
-        return ("LiberationSans-" + style, isBold ? isItalic ? FontFallbackNames.HelveticaBoldOblique : FontFallbackNames.HelveticaBold : isItalic ? FontFallbackNames.HelveticaOblique : FontFallbackNames.Helvetica, 0);
+        return ("LiberationSans-" + style, isBold ? isItalic ? FontFallbackNames.HelveticaBoldOblique : FontFallbackNames.HelveticaBold : isItalic ? FontFallbackNames.HelveticaOblique : FontFallbackNames.Helvetica, 0, isBold);
 
         bool Has(params ReadOnlySpan<string> parts)
         {

@@ -283,7 +283,7 @@ internal sealed class PdfDocumentAdapter : IPdfDocument
     public IReadOnlyList<Bookmark> GetBookmarks()
     {
         var outlines = Core.ResolveDict(Core.Catalog[PdfName.Outlines]);
-        return outlines is null ? [] : ReadOutlineLevel(outlines);
+        return outlines is null ? [] : ReadOutlineLevel(outlines, NamedPages(), new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance) { outlines }, 0);
     }
 
     /// <inheritdoc />
@@ -460,26 +460,41 @@ internal sealed class PdfDocumentAdapter : IPdfDocument
             }
         );
 
-    private IReadOnlyList<Bookmark> ReadOutlineLevel(PdfDictionary node)
+    // A damaged outline can lead back to an item or nest without end, so each item is read once and only so deep.
+    private List<Bookmark> ReadOutlineLevel(PdfDictionary node, Lazy<Dictionary<string, int>> names, HashSet<PdfDictionary> seen, int depth)
     {
         var result = new List<Bookmark>();
-        var current = Core.ResolveDict(node[PdfName.First]);
-        while (current is not null)
+        for (var current = Core.ResolveDict(node[PdfName.First]); current is not null && seen.Add(current); current = Core.ResolveDict(current[PdfName.Next]))
         {
             var title = current[PdfName.Title] is PdfString ts
                 ? ts.ToText()
                 : string.Empty;
 
-            var pageNum = ResolveDestPage(current);
-            var children = Core.ResolveDict(current[PdfName.First]) is not null
-                ? ReadOutlineLevel(current)
-                : null;
+            var pageNum = ResolveDestPage(current, names);
+            var children = depth + 1 < PdfConstants.MaxOutlineDepth ? ReadOutlineLevel(current, names, seen, depth + 1) : [];
 
-            result.Add(new Bookmark(title, pageNum, children));
-            current = Core.ResolveDict(current[PdfName.Next]);
+            var origin = ReadOrigin(current, pageNum);
+            result.Add(new Bookmark(title, pageNum, children.Count > 0 ? children : null) { Uri = BookmarkEditor.UriOf(origin.Entries), Origin = origin });
         }
 
         return result;
+    }
+
+    // What writing the item back needs. Resolved as far as possible, so that it holds in a rebuilt or another file too.
+    private BookmarkOrigin ReadOrigin(PdfDictionary item, int pageNumber)
+    {
+        var entries = new Dictionary<string, PdfObject>();
+        foreach (var key in (ReadOnlySpan<string>)["A", "Dest", "C", "F", "SE"])
+        {
+            // A structure element has to stay a reference.
+            if (item[key] is { } value)
+                entries[key] = key == "SE" ? value : Core.ResolveAny(value)!;
+        }
+
+        if (entries.GetValueOrDefault("A") is PdfDictionary action && action.GetName("S") == "GoTo" && action["D"] is { } target)
+            entries["A"] = new PdfDictionary(new Dictionary<string, PdfObject>(action.Entries) { ["D"] = Core.ResolveAny(target)! });
+
+        return new BookmarkOrigin(Core.Identity, pageNumber, Core.ResolveAny(item[PdfName.Count]) is PdfInteger { Value: < 0 }, entries);
     }
 
     // The index of the page that /OpenAction shows, 0 without one (§12.3.2, §12.6.4.2).
@@ -487,11 +502,23 @@ internal sealed class PdfDocumentAdapter : IPdfDocument
     {
         var target = Core.ResolveAny(Core.Catalog[PdfName.OpenAction]);
         if (target is PdfDictionary action)
-            target = action.GetName("S") == "GoTo" ? Core.ResolveAny(action["D"]) : null;
-        var name = target is PdfName n ? n.Value : (target as PdfString)?.ToText();
-        var page = target is null ? 0 : name is null ? ResolveDestPageFromObject(target) : GetNamedDestinations().FirstOrDefault(d => d.Name == name)?.PageNumber ?? 0;
-        return Math.Max(0, page - 1);
+            target = action.GetName("S") == "GoTo" ? action["D"] : null;
+        return Math.Max(0, PageOfDestination(target, NamedPages()) - 1);
     }
+
+    // Built on first use: without named targets no name tree has to be read.
+    internal Lazy<Dictionary<string, int>> NamedPages() =>
+        new(() => GetNamedDestinations().DistinctBy(static d => d.Name).ToDictionary(static d => d.Name, static d => d.PageNumber, StringComparer.Ordinal));
+
+    // The page of a destination: explicit, or the name or string of a named one (§12.3.2.3). 0 if there is none.
+    internal int PageOfDestination(PdfObject? target, Lazy<Dictionary<string, int>> names) =>
+        Core.ResolveAny(target) switch
+        {
+            null => 0,
+            PdfName n => names.Value.GetValueOrDefault(n.Value),
+            PdfString s => names.Value.GetValueOrDefault(s.ToText()),
+            var explicitOne => ResolveDestPageFromObject(explicitOne)
+        };
 
     // Resolves a destination: an array, or a dictionary that has it in /D (§12.3.2.3).
     private int ResolveDestPageFromObject(PdfObject dest)
@@ -517,27 +544,13 @@ internal sealed class PdfDocumentAdapter : IPdfDocument
         return 0;
     }
 
-    private int ResolveDestPage(PdfDictionary item)
+    // /Dest, or else the /D of a GoTo action (§12.3.3, §12.6.4.2).
+    private int ResolveDestPage(PdfDictionary item, Lazy<Dictionary<string, int>> names)
     {
-        var dest = item[PdfName.Dest];
-        if (dest is PdfIndirectReference dr)
-            dest = Core.ResolveIndirect(dr.ObjectNumber).Value;
-
-        if (dest is not PdfArray destArr || destArr.Count == 0)
-            return 0;
-
-        if (destArr[0] is not PdfIndirectReference pageRef)
-            return 0;
-
-        for (var i = 1; i <= Core.PageCount; i++)
-        {
-            var pageDict = Core.GetPage(i);
-            if (Core.Dereference(pageRef) is PdfDictionary resolved &&
-                ReferenceEquals(pageDict, resolved))
-                return i;
-        }
-
-        return 0;
+        var target = item[PdfName.Dest];
+        if (target is null && Core.ResolveDict(item[PdfName.A]) is { } action && action.GetName("S") == "GoTo")
+            target = action["D"];
+        return PageOfDestination(target, names);
     }
 
     // Deduplicates identical content stream objects across pages.

@@ -91,12 +91,23 @@ internal abstract class PaintSource
         {
             get
             {
-                var (px, py) = Matrix2D.Transform(toPattern, x + 0.5, y + 0.5);
-                var column = Math.Min(cell.Bounds.Width - 1, (int)(((px / xStep) - Math.Floor(px / xStep)) * cell.Bounds.Width));
-                var row = Math.Min(cell.Bounds.Height - 1, (int)(((py / yStep) - Math.Floor(py / yStep)) * cell.Bounds.Height));
+                var (column, row) = CellAt(x, y);
                 var (r, g, b, a) = cell.GetResult(column, row);
                 return (r, g, b, a / 255.0);
             }
+        }
+
+        internal override double GetShape(int x, int y, double alpha)
+        {
+            var (column, row) = CellAt(x, y);
+            return cell.GetShape(column, row);
+        }
+
+        private (int Column, int Row) CellAt(int x, int y)
+        {
+            var (px, py) = Matrix2D.Transform(toPattern, x + 0.5, y + 0.5);
+            return (Math.Min(cell.Bounds.Width - 1, (int)(((px / xStep) - Math.Floor(px / xStep)) * cell.Bounds.Width)),
+                Math.Min(cell.Bounds.Height - 1, (int)(((py / yStep) - Math.Floor(py / yStep)) * cell.Bounds.Height)));
         }
     }
 

@@ -711,10 +711,14 @@ internal sealed class PdfParser(ReadOnlyMemory<byte> source)
         var result = new byte[(span.Length + 1) / 2];
         var n = 0;
         var high = -1;
+        var damaged = false;
         foreach (var b in span)
         {
             if (!TryHexNibble(b, out var nibble))
+            {
+                damaged |= b is not (0 or 9 or 10 or 12 or 13 or 32);
                 continue;
+            }
 
             if (high < 0)
                 high = nibble;
@@ -725,10 +729,11 @@ internal sealed class PdfParser(ReadOnlyMemory<byte> source)
             }
         }
 
+        damaged |= high >= 0; // an odd number of digits
         if (high >= 0)
             result[n++] = (byte)(high << 4);
 
-        return new PdfString(result.AsMemory(0, n), true);
+        return new PdfString(result.AsMemory(0, n), true) { IsDamagedHex = damaged };
     }
 
     private static long ParseRawInteger(ReadOnlySpan<byte> span) => PdfNumericExtensions.ParseRawInteger(span);

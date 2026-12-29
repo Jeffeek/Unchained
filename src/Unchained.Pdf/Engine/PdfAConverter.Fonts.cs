@@ -199,7 +199,7 @@ internal sealed partial class PdfAConverter
         return ContentRedactor.Compress(new PdfDictionary(), bits);
     }
 
-    private static PdfDictionary WithEntry(PdfDictionary dict, string key, PdfObject value) => new(new Dictionary<string, PdfObject>(dict.Entries) { [key] = value });
+    internal static PdfDictionary WithEntry(PdfDictionary dict, string key, PdfObject value) => new(new Dictionary<string, PdfObject>(dict.Entries) { [key] = value });
 
     // Does nothing for a dictionary that is not an object of its own.
     private static void Replace(List<PdfIndirectObject> objects, PdfObject old, PdfObject value)

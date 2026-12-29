@@ -5,8 +5,7 @@ namespace Unchained.Pdf.Rendering.Proprietary.Rendering;
 
 /// <summary>
 ///     Pure, state-free gradient mathematics extracted from <see cref="PageRenderer" />:
-///     the parametric shading coordinate (axial/radial) and the device→user-space affine
-///     inverse used to map each pixel back to shading space. Kept side-effect-free so the
+///     the parametric shading coordinate (axial/radial). Kept side-effect-free so the
 ///     correctness-critical gradient math can be reasoned about and tested in isolation,
 ///     independent of the renderer's mutable graphics state.
 /// </summary>
@@ -62,19 +61,6 @@ internal static class ShadingMath
         return true;
     }
 
-    // Inverse of the device→user transform used by PageRenderer.UToPixel (CTM + Y-flip + scale).
-    // Returns false when the composed affine is singular.
-    internal static bool TryInvertDeviceToUser(
-        double[] ctm,
-        double scale,
-        double pageHeightPt,
-        out double[] inv
-    )
-    {
-        inv = Matrix2D.Invert(Matrix2D.Multiply(ctm, [scale, 0, 0, -scale, 0, pageHeightPt * scale])) ?? [];
-        return inv.Length > 0;
-    }
-
     // The largest circle through the point wins, because later circles are painted over earlier ones (§8.7.4.5.4).
     private static bool RadialT(ShadingInfo sh, double x, double y, out double t)
     {
@@ -103,7 +89,4 @@ internal static class ShadingMath
             return r0 + (s * dr) >= 0 && (s >= 0 || sh.ExtendStart) && (s <= 1 || sh.ExtendEnd);
         }
     }
-
-    internal static (double X, double Y) ApplyInv(IReadOnlyList<double> m, double px, double py) =>
-        Matrix2D.Transform([.. m], px, py);
 }

@@ -14,26 +14,9 @@ internal static class TrueTypeSubsetter
 {
     /// <summary>
     ///     Subsets the given TrueType font to include only the glyphs in <paramref name="usedGlyphIds" />,
-    ///     plus glyph 0 (.notdef) and any composite-glyph components.
-    ///     Returns the original bytes unchanged when subsetting fails or is not beneficial.
+    ///     plus glyph 0 (.notdef) and any composite-glyph components. A damaged font is an error.
+    ///     Returns the original bytes unchanged when subsetting is not beneficial.
     /// </summary>
-    internal static byte[] Subset(byte[] fontBytes, IReadOnlySet<int> usedGlyphIds)
-    {
-        if (fontBytes.Length < 12 || usedGlyphIds.Count == 0)
-            return fontBytes;
-
-        try
-        {
-            return SubsetCore(fontBytes, usedGlyphIds);
-        }
-        // ReSharper disable once EmptyGeneralCatchClause
-        catch
-        {
-            return fontBytes; // on any parse failure, return original font intact
-        }
-    }
-
-    /// <summary>The same, but a damaged font is an error.</summary>
     internal static byte[] SubsetCore(byte[] b, IEnumerable<int> usedGlyphIds)
     {
         var numTables = ReadU16(b, 4);

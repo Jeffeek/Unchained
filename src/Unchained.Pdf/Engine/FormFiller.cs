@@ -1,5 +1,7 @@
 using System.Buffers;
+using Unchained.Drawing;
 using Unchained.Pdf.Abstractions;
+using Unchained.Pdf.Content;
 using Unchained.Pdf.Core;
 using Unchained.Pdf.Document;
 using Unchained.Pdf.Engine.PageResources;
@@ -15,12 +17,14 @@ public sealed class FormFiller : IFormFiller
     private const int NoToggleToOff = 1 << 14;
     private const int Radio = 1 << 15;
     private const int PushButton = 1 << 16;
+    private const int Multiline = 1 << 12;
     private const int Editable = 1 << 18;
     private const int MultiSelect = 1 << 21;
     private const int Hidden = 1 << 1;
     private const int NoView = 1 << 5;
 
     private readonly ReadOnlyMemory<byte> _font;
+    private readonly ITextShaper? _shaper;
 
     /// <summary>Creates a filler that uses the fonts of the form, and Helvetica.</summary>
     public FormFiller()
@@ -30,13 +34,26 @@ public sealed class FormFiller : IFormFiller
     /// <summary>Creates a filler with a font for the text that neither the fonts of the form nor Helvetica can show.</summary>
     /// <param name="font">
     ///     A TrueType or OpenType file. The characters that are used are embedded. Scripts that join or reorder
-    ///     letters, such as Arabic, are still left to the viewer.
+    ///     letters, such as Arabic, are left to the viewer; see the constructor that takes a shaper.
     /// </param>
     /// <exception cref="ArgumentException">The data is no such font.</exception>
     public FormFiller(ReadOnlyMemory<byte> font)
     {
         _ = new EmbeddedFont(font);
         _font = font;
+    }
+
+    /// <summary>Creates a filler that also draws Arabic, Hebrew and Indic text.</summary>
+    /// <param name="font">A TrueType or OpenType file. The glyphs that are used are embedded.</param>
+    /// <param name="shaper">
+    ///     Chooses and places the glyphs of such text in <paramref name="font" />, for example
+    ///     <c>HarfBuzzTextShaper</c> of Unchained.Drawing.Text.
+    /// </param>
+    /// <exception cref="ArgumentException">The data is no such font.</exception>
+    public FormFiller(ReadOnlyMemory<byte> font, ITextShaper shaper) : this(font)
+    {
+        ArgumentNullException.ThrowIfNull(shaper);
+        _shaper = shaper;
     }
 
     /// <inheritdoc />
@@ -63,9 +80,21 @@ public sealed class FormFiller : IFormFiller
             return;
 
         var adapter = MutationHelper.Cast(nameof(document), document);
-        var changes = new DocumentChanges(adapter, _font);
-        foreach (var field in FormFieldNode.ReadAll(adapter.Core).Where(f => f.Number != 0 && values.ContainsKey(f.Name)))
-            SetValue(adapter.Core, changes, field, values[field.Name], true);
+        var core = adapter.Core;
+        var changes = new DocumentChanges(adapter, _font, _shaper);
+        var fields = FormFieldNode.ReadAll(core);
+        var locks = SignatureUpdates.Locks(core, fields);
+        // §12.8.2.2, Table 254 — with /P 1 no change is permitted.
+        var isFinal = fields.Any(f => core.ResolveDict(core.GetInherited(f.Dict, PdfName.V)) is { } value && PdfSignatureVerifier.Permission(value, core) == 1);
+        foreach (var field in fields.Where(f => f.Number != 0 && values.ContainsKey(f.Name)))
+        {
+            if (isFinal)
+                throw new PdfException($"The field '{field.Name}' cannot be filled: a signature certifies the document as final.");
+            if (locks.Any(l => SignatureUpdates.IsLocked(core, field.Name, l)))
+                throw new PdfException($"The field '{field.Name}' cannot be filled: a signature locks it.");
+
+            SetValue(core, changes, field, values[field.Name], true);
+        }
 
         changes.Apply();
     }
@@ -173,7 +202,7 @@ public sealed class FormFiller : IFormFiller
     {
         var adapter = MutationHelper.Cast(nameof(document), document);
         var core = adapter.Core;
-        var changes = new DocumentChanges(adapter, _font);
+        var changes = new DocumentChanges(adapter, _font, _shaper);
         var fields = new Dictionary<int, FormFieldNode>();
         foreach (var field in FormFieldNode.ReadAll(core))
         {
@@ -223,6 +252,16 @@ public sealed class FormFiller : IFormFiller
         changes.Apply();
     }
 
+    // Whether the text of the appearance is the value. In a field of several lines, a line may also break where the value has no break.
+    private static bool Shows(PdfDocumentCore core, PdfStream appearance, string value, bool isMultiline)
+    {
+        var spans = TextExtractor.Extract(core, ContentStreamParser.Parse(core.DecodeStream(appearance)), core.ResolveDict(appearance.Dictionary[PdfName.Resources]));
+        var shown = TextExtractor.SpansToText(spans);
+        return isMultiline ? Words(shown) == Words(value) : shown == value;
+
+        static string Words(string text) => string.Concat(text.Where(static c => !char.IsWhiteSpace(c)));
+    }
+
     // The appearance as a form that a page can paint.
     private static PdfStream? GetAppearance(PdfDocumentCore core, DocumentChanges changes, PdfDictionary widget, FormFieldNode? field, bool isStale)
     {
@@ -232,8 +271,13 @@ public sealed class FormFiller : IFormFiller
         if (type is "Tx" or "Ch" && values.Any(static v => v.Length > 0) && (appearance is null || isStale))
         {
             var options = field!.GetOptions(core);
-            return FieldAppearance.Create(core, field, widget, [.. values.Select(v => options.FirstOrDefault(o => o.Export == v, (Export: v, Display: v)).Display)], changes.SpareFont)
-                   ?? throw new PdfException($"The field '{field.Name}' cannot be flattened: no font can show its value.");
+            string[] texts = [.. values.Select(v => options.FirstOrDefault(o => o.Export == v, (Export: v, Display: v)).Display)];
+            if (FieldAppearance.Create(core, field, widget, texts, changes.SpareFont) is { } redrawn)
+                return redrawn;
+
+            // /NeedAppearances is for the whole form: the stored appearance of this field may still be right.
+            if (appearance is null || !Shows(core, appearance, string.Join('\n', texts), (Flags(core, field) & Multiline) != 0))
+                throw new PdfException($"The field '{field.Name}' cannot be flattened: no font can show its value.");
         }
 
         if (appearance is null && type == "Btn" && values is [not ("" or "Off")] && core.ResolveDict(widget[PdfName.AP])?[PdfName.N] is null)

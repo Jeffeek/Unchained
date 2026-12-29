@@ -58,7 +58,8 @@ internal sealed partial class PageRenderer
             (firstY, lastY) = (Math.Max(-3, Math.Ceiling(-box[3] / yStep)), Math.Min(3, Math.Floor((yStep - box[1]) / yStep)));
         }
 
-        var layer = new Layer(bounds);
+        // In a knockout group, where the cells paint counts apart from their opacity (§11.4.6).
+        var layer = new Layer(bounds, keepsShape: outer.NeedsShape);
         try
         {
             _layer = layer;

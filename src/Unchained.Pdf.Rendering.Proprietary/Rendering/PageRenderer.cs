@@ -318,6 +318,9 @@ internal sealed partial class PageRenderer
                             : RenderingConstants.BlendNormal
                     };
                 break;
+                case "TK":
+                    _gs = _gs with { TextKnockout = value is not PdfBoolean { Value: false } };
+                break;
                 case "SMask":
                     _gs = _gs with { SoftMask = value is PdfDictionary mask ? CreateSoftMask(mask) : null };
                 break;

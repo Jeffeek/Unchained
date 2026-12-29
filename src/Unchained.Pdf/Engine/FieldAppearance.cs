@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using Unchained.Drawing;
 using Unchained.Pdf.Content;
 using Unchained.Pdf.Core;
 using Unchained.Pdf.Document;
@@ -30,9 +31,11 @@ internal sealed partial class FieldAppearance
     private readonly string _fontKey;
     private readonly EmbeddedFont? _embedded;
     private readonly TextFont _metrics;
+    private readonly bool _isShaped;
 
-    private FieldAppearance(PdfDocumentCore core, string fontKey, PdfObject font, EmbeddedFont? embedded = null)
+    private FieldAppearance(PdfDocumentCore core, string fontKey, PdfObject font, EmbeddedFont? embedded = null, bool isShaped = false)
     {
+        _isShaped = isShaped;
         _core = core;
         _fontKey = fontKey;
         _font = font;
@@ -125,7 +128,7 @@ internal sealed partial class FieldAppearance
         return writer.AddFont(null);
     }
 
-    private static (string Key, double Size, string Style) ReadStyle(string appearance)
+    internal static (string Key, double Size, string Style) ReadStyle(string appearance)
     {
         var match = FontOperator().Match(appearance);
         _ = double.TryParse(match.Groups[2].ValueSpan, NumberStyles.Float, CultureInfo.InvariantCulture, out var size);
@@ -142,7 +145,7 @@ internal sealed partial class FieldAppearance
     {
         var text = string.Concat(lines);
         if (text.EnumerateRunes().Any(NeedsShaping))
-            return null;
+            return SelectShaped(core, key, lines, spare);
 
         var dict = core.ResolveDict(formFont);
         if (dict is not null)
@@ -190,7 +193,7 @@ internal sealed partial class FieldAppearance
         }
     }
 
-    // shortcut: letters that join, move or run from right to left (Hebrew, Arabic, the Indic scripts and their neighbours) are left to the viewer; needs a text shaper
+    // Letters that join, move or run from right to left: Hebrew, Arabic, the Indic scripts and their neighbours.
     private static bool NeedsShaping(Rune rune) =>
         rune.Value is (>= 0x0590 and < 0x0E00) or (>= 0x0F00 and < 0x10A0) or (>= 0x1780 and < 0x1800) or (>= 0xFB1D and < 0xFE00) or (>= 0xFE70 and < 0xFEFF) or (>= 0x10800 and < 0x11FFF) or (>= 0x1E800 and < 0x1F000);
 
@@ -270,6 +273,7 @@ internal sealed partial class FieldAppearance
         var room = Math.Max(1, width - (2 * margin));
         var isList = selected is not null;
         IReadOnlyList<string> source = lines;
+        var extent = _embedded is not null && !wraps && !isList ? Extent(lines[0], combCells) : null;
         if (size <= 0)
         {
             // Automatic size: as large as the field allows, and the usual size in a field with several lines.
@@ -278,11 +282,14 @@ internal sealed partial class FieldAppearance
                 size *= room / needed;
             while (wraps && size > MinFontSize && Wrap(source, size, room).Count * size * Leading > height - (2 * margin))
                 size -= 0.5;
+            if (extent is var (low, high) && high > low)
+                size = Math.Min(size, (height - 2) / (high - low)); // the clip is a point inside the field
             size = Math.Max(MinFontSize, size);
         }
 
+        var placed = _isShaped ? Place(source, size, room, wraps) : null;
         if (wraps)
-            lines = Wrap(source, size, room);
+            lines = placed?.ConvertAll(static l => l.Paragraph.Text.Substring(l.Start, l.Length)) ?? (IReadOnlyList<string>)Wrap(source, size, room);
 
         var w = new ContentStreamWriter(content);
         w.Op("/Tx BMC"u8);
@@ -291,6 +298,13 @@ internal sealed partial class FieldAppearance
         w.Op("W n"u8);
 
         var y = wraps || isList ? bottom + height - margin - (size * 0.9) : bottom + ((height - (size * CapHeight)) / 2);
+        if (extent is var (lowest, highest))
+        {
+            // The glyphs of the line, not the capital letters of Helvetica, are to be inside the clip; if they cannot be, they are centered.
+            var (min, max) = (bottom + 1 - (lowest * size), bottom + height - 1 - (highest * size));
+            y = min <= max ? Math.Clamp(y, min, max) : (min + max) / 2;
+        }
+
         for (var row = 0; isList && row < lines.Count; row++)
         {
             if (!selected!.Contains(lines[row]))
@@ -308,9 +322,12 @@ internal sealed partial class FieldAppearance
         w.Float((float)size);
         w.Op("Tf"u8);
         var (lastX, lastY) = (0.0, 0.0);
-        foreach (var line in lines)
+        for (var index = 0; index < lines.Count; index++)
         {
-            if (combCells > 0)
+            var line = lines[index];
+            if (placed is not null)
+                ShowShaped(line, placed[index]);
+            else if (combCells > 0)
             {
                 // §12.7.4.3 — one character in the middle of each cell.
                 var cell = width / combCells;
@@ -331,17 +348,82 @@ internal sealed partial class FieldAppearance
 
         void Show(string text, double x)
         {
+            MoveTo(x);
+            w.LiteralString(Encode(text));
+            w.Op("Tj"u8);
+        }
+
+        void MoveTo(double x)
+        {
             w.Float((float)(x - lastX));
             w.Float((float)(y - lastY));
             w.Op("Td"u8);
-            w.LiteralString(Encode(text));
-            w.Op("Tj"u8);
             (lastX, lastY) = (x, y);
         }
+
+        // The glyphs are drawn from left to right, so /ActualText gives the text in its own order (§14.9.4).
+        void ShowShaped(string line, (Bidi.Paragraph Paragraph, int Start, int Length) at)
+        {
+            w.Op(Encoding.Latin1.GetBytes($"/Span <</ActualText <FEFF{Convert.ToHexString(Encoding.BigEndianUnicode.GetBytes(line))}>>> BDC"));
+            if (combCells > 0)
+            {
+                // One grapheme cluster in each cell, from left to right.
+                var cell = width / combCells;
+                var clusters = Graphemes(at.Paragraph, at.Start, at.Length);
+                var first = align switch { 1 => (combCells - clusters.Count) / 2, 2 => combCells - clusters.Count, _ => 0 };
+                for (var i = 0; i < clusters.Count; i++)
+                {
+                    var glyphs = Shape(clusters[i].Text, clusters[i].IsRightToLeft);
+                    MoveTo(left + ((first + i + 0.5) * cell) - (Width(glyphs) * size / 2));
+                    ShowGlyphs(w, glyphs, size);
+                }
+            }
+            else
+            {
+                var glyphs = Shape(at.Paragraph, at.Start, at.Length);
+                MoveTo(left + margin + (align switch { 1 => 0.5, 2 => 1, _ => 0 } * (room - (Width(glyphs) * size))));
+                ShowGlyphs(w, glyphs, size);
+            }
+
+            w.MarkedContentEnd();
+        }
+    }
+
+    // How far the glyphs of a line reach below and above the baseline, in units of the font size; null when that is not known.
+    private (double Low, double High)? Extent(string line, int combCells)
+    {
+        IEnumerable<ShapedGlyph> glyphs;
+        if (_isShaped)
+        {
+            var paragraph = Bidi.Resolve(Printable(line));
+            glyphs = (combCells > 0
+                ? Graphemes(paragraph, 0, paragraph.Text.Length).SelectMany(c => Shape(c.Text, c.IsRightToLeft))
+                : Shape(paragraph, 0, paragraph.Text.Length)).Select(static g => g.Glyph);
+        }
+        else
+            glyphs = line.EnumerateRunes().Select(r => new ShapedGlyph(_embedded!.Glyph(r), 0, 0, 0, 0));
+
+        (double Low, double High)? result = null;
+        foreach (var glyph in glyphs)
+        {
+            if (_embedded!.Bounds(glyph.GlyphId) is not var (low, high))
+                continue;
+
+            var rise = glyph.OffsetY / 1000;
+            result = result is var (l, h) ? (Math.Min(l, low + rise), Math.Max(h, high + rise)) : (low + rise, high + rise);
+        }
+
+        return result;
     }
 
     private double Measure(string text, double size)
     {
+        if (_isShaped)
+        {
+            var paragraph = Bidi.Resolve(Printable(text));
+            return Width(Shape(paragraph, 0, paragraph.Text.Length)) * size;
+        }
+
         if (_embedded is not null)
             return _embedded.Measure(text) * size;
 
@@ -373,11 +455,11 @@ internal sealed partial class FieldAppearance
                 }
 
                 // Text without spaces, such as Chinese, breaks where the line is full.
-                while (longer.Length > 1 && Measure(longer, size) > room)
+                while (longer.Length > Unit(longer, 0) && Measure(longer, size) > room)
                 {
-                    var fits = 1;
-                    while (fits < longer.Length - 1 && Measure(longer[..(fits + 1)], size) <= room)
-                        fits++;
+                    var fits = Unit(longer, 0);
+                    while (fits + Unit(longer, fits) < longer.Length && Measure(longer[..(fits + Unit(longer, fits))], size) <= room)
+                        fits += Unit(longer, fits);
                     fits += char.IsHighSurrogate(longer[fits - 1]) ? 1 : 0;
                     result.Add(longer[..fits]);
                     longer = longer[fits..];
@@ -390,5 +472,8 @@ internal sealed partial class FieldAppearance
         }
 
         return result;
+
+        // Shaped text is not broken inside a grapheme cluster, such as a letter with its marks.
+        int Unit(string text, int at) => _isShaped ? StringInfo.GetNextTextElementLength(text.AsSpan(at)) : 1;
     }
 }

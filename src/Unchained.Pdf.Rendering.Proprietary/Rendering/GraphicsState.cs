@@ -28,6 +28,9 @@ internal sealed record GraphicsState
 
     internal double DashPhase { get; init; }
     internal int TextMode { get; init; }
+
+    /// <summary>Whether the glyphs of a text object replace each other where they overlap (§9.3.8).</summary>
+    internal bool TextKnockout { get; init; } = true;
 }
 
 /// <summary>The current colour space and colour. With a pattern, <see cref="Rgb" /> is the colour of an uncoloured one.</summary>

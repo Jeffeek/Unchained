@@ -1,3 +1,4 @@
+using Unchained.Drawing;
 using Unchained.Pdf.Core;
 using Unchained.Pdf.Document;
 using Unchained.Pdf.Engine.PageResources;
@@ -12,12 +13,12 @@ internal sealed class DocumentChanges
     private readonly List<PdfIndirectObject> _existing;
     private readonly Dictionary<int, Dictionary<string, PdfObject>> _entries = [];
 
-    internal DocumentChanges(PdfDocumentAdapter adapter, ReadOnlyMemory<byte> font = default)
+    internal DocumentChanges(PdfDocumentAdapter adapter, ReadOnlyMemory<byte> font = default, ITextShaper? shaper = null)
     {
         _adapter = adapter;
         (_existing, _builder) = MutationHelper.CollectWithBuilder(adapter);
         if (!font.IsEmpty)
-            SpareFont = (new EmbeddedFont(font), new PdfIndirectReference(_builder.NextNumber(), 0));
+            SpareFont = (new EmbeddedFont(font) { Shaper = shaper }, new PdfIndirectReference(_builder.NextNumber(), 0));
     }
 
     internal (EmbeddedFont Font, PdfIndirectReference Reference)? SpareFont { get; }

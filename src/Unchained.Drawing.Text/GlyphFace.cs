@@ -17,15 +17,19 @@ internal sealed unsafe class GlyphFace : IDisposable
     private bool _disposed;
     private FT_FaceRec_* _face;
 
-    internal GlyphFace(FreeTypeLibrary library, nint fontData, int dataLength)
+    internal GlyphFace(FreeTypeLibrary library, nint fontData, int dataLength, int faceIndex = 0)
     {
         FT_FaceRec_* face;
-        var error = FT_New_Memory_Face(library.Native, (byte*)fontData, dataLength, 0, &face);
+        var error = FT_New_Memory_Face(library.Native, (byte*)fontData, dataLength, faceIndex, &face);
         if (error != FT_Error.FT_Err_Ok)
             throw new FreeTypeException(error);
 
         _face = face;
+        Data = fontData;
     }
+
+    /// <summary>The font file in memory that the face reads.</summary>
+    internal nint Data { get; }
 
     /// <summary>Font units per em — used to scale the HarfBuzz font to match.</summary>
     public ushort UnitsPerEm => _face->units_per_EM;
@@ -139,9 +143,10 @@ internal sealed unsafe class GlyphFace : IDisposable
 
     /// <summary>
     ///     Reads a glyph as cubic curves in em units, y up: a start point followed by three points per curve for every
-    ///     contour. Null when the glyph does not exist or is damaged.
+    ///     contour. Null when the glyph does not exist or is damaged. <paramref name="emboldening" />, in em units, makes
+    ///     every line that much thicker without changing the advance.
     /// </summary>
-    public GlyphOutline? GetOutline(uint glyphIndex)
+    public GlyphOutline? GetOutline(uint glyphIndex, double emboldening = 0)
     {
         // ReSharper disable BitwiseOperatorOnEnumWithoutFlags
         const FT_LOAD flags = FT_LOAD_NO_BITMAP | FT_LOAD_NO_HINTING | FT_LOAD_NO_SCALE;
@@ -150,6 +155,14 @@ internal sealed unsafe class GlyphFace : IDisposable
             return null;
 
         var em = Math.Max(1.0, UnitsPerEm);
+        if (emboldening > 0)
+        {
+            // The outline grows to the right and upward; half of it back keeps the glyph in its place.
+            var strength = (int)Math.Round(emboldening * em);
+            _ = FT_Outline_EmboldenXY(&_face->glyph->outline, strength, strength);
+            FT_Outline_Translate(&_face->glyph->outline, -strength / 2, -strength / 2);
+        }
+
         var outline = _face->glyph->outline;
         var contours = new List<(double X, double Y)[]>();
         for (int c = 0, first = 0; c < outline.n_contours && outline.points != null; c++)

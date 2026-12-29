@@ -2,6 +2,7 @@ using System.Text;
 using System.Xml.Linq;
 using Unchained.Pdf.Core;
 using Unchained.Pdf.Document;
+using Unchained.Pdf.Engine.PageResources;
 using Unchained.Pdf.Models;
 
 namespace Unchained.Pdf.Engine;
@@ -15,6 +16,9 @@ namespace Unchained.Pdf.Engine;
 /// </summary>
 internal sealed class PdfXConverter(PdfXProfile profile, string outputConditionIdentifier) : PdfConversionBase
 {
+    private int _intentNumber;
+    private int _infoNumber;
+
     protected override ReadOnlySpan<byte> BuildXmp(PdfDocumentCore core, IReadOnlyDictionary<string, PdfObject> catalogEntries)
     {
         var existing = XmpDocumentHelper.ReadExistingXmp(catalogEntries, core);
@@ -41,7 +45,7 @@ internal sealed class PdfXConverter(PdfXProfile profile, string outputConditionI
     protected override int PreMetadataHook(List<PdfIndirectObject> objects, int maxObj)
     {
         // ── OutputIntents ──────────────────────────────────────────────────
-        var intentObjNum = maxObj + 1;
+        _intentNumber = maxObj + 1;
         var intentDict = new PdfDictionary(
             new Dictionary<string, PdfObject>
             {
@@ -52,7 +56,7 @@ internal sealed class PdfXConverter(PdfXProfile profile, string outputConditionI
                 [PdfName.RegistryName.Value] = PdfString.FromLatin1("http://www.color.org")
             }
         );
-        objects.Add(new PdfIndirectObject(intentObjNum, 0, intentDict));
+        objects.Add(new PdfIndirectObject(_intentNumber, 0, intentDict));
         // Catalog will add the reference in the base class
         return 1; // one object added
     }
@@ -63,30 +67,41 @@ internal sealed class PdfXConverter(PdfXProfile profile, string outputConditionI
         var (catalogObjNum, catalogIdx) = ResolveCatalog(core, objects);
         if (catalogIdx >= 0 && objects[catalogIdx].Value is PdfDictionary cat)
         {
+            // Intents of other standards stay; the new one replaces an older PDF/X one (§14.11.5).
+            // One for the same condition stays instead, as it may bring the profile; the new one is then pruned.
+            var intents = (core.ResolveAny(cat["OutputIntents"]) as PdfArray)?.Elements ?? [];
+            var same = intents.FirstOrDefault(e => core.ResolveDict(e) is { } d && d.GetName("S") == "GTS_PDFX" &&
+                                                   (core.ResolveAny(d["OutputConditionIdentifier"]) as PdfString)?.ToText() == outputConditionIdentifier);
+            var others = intents.Where(e => core.ResolveDict(e) is { } d && d.GetName("S") != "GTS_PDFX");
             var entries = new Dictionary<string, PdfObject>(cat.Entries)
             {
-                ["OutputIntents"] = new PdfArray([new PdfIndirectReference(catalogObjNum + 1, 0)])
+                ["OutputIntents"] = new PdfArray([.. others, same ?? new PdfIndirectReference(_intentNumber, 0)])
             };
             objects[catalogIdx] = new PdfIndirectObject(catalogObjNum, objects[catalogIdx].Generation, new PdfDictionary(entries));
         }
 
         // Info dict needs GTS_PDFXVersion + a Title (PDF/X requires both)
-        var infoRef = core.Trailer[PdfName.Info] as PdfIndirectReference;
-        var infoObjNum = infoRef?.ObjectNumber ?? (catalogObjNum + 3);
-        var infoEntries = new Dictionary<string, PdfObject>();
-        if (infoRef is not null && core.ResolveIndirect(infoRef.ObjectNumber).Value is PdfDictionary existingInfo)
-            infoEntries = new(existingInfo.Entries);
+        var existingInfo = core.ResolveDict(core.Trailer[PdfName.Info]);
+        // A new object must not take the number of an existing one, such as the intent.
+        _infoNumber = core.Trailer[PdfName.Info] is PdfIndirectReference infoRef && existingInfo is not null
+            ? infoRef.ObjectNumber
+            : objects.Max(static o => o.ObjectNumber) + 1;
+        var infoEntries = existingInfo is null ? new Dictionary<string, PdfObject>() : new(existingInfo.Entries);
 
         infoEntries["GTS_PDFXVersion"] = PdfString.FromLatin1(VersionString(profile));
         if (!infoEntries.ContainsKey(PdfName.Title.Value))
             infoEntries[PdfName.Title.Value] = PdfString.FromLatin1("Untitled");
 
-        var infoIdx = objects.FindIndex(o => o.ObjectNumber == infoObjNum);
+        var infoIdx = objects.FindIndex(o => o.ObjectNumber == _infoNumber);
         if (infoIdx >= 0)
-            objects[infoIdx] = new PdfIndirectObject(infoObjNum, 0, new PdfDictionary(infoEntries));
+            objects[infoIdx] = new PdfIndirectObject(_infoNumber, 0, new PdfDictionary(infoEntries));
         else
-            objects.Add(new PdfIndirectObject(infoObjNum, 0, new PdfDictionary(infoEntries)));
+            objects.Add(new PdfIndirectObject(_infoNumber, 0, new PdfDictionary(infoEntries)));
     }
+
+    // The trailer of the source may have no /Info, and an unreferenced dictionary is pruned.
+    protected override void FinalizeTrailer(Dictionary<string, PdfObject> trailerEntries, List<PdfIndirectObject> objects, PdfDocumentCore core) =>
+        trailerEntries[PdfName.Info.Value] = new PdfIndirectReference(_infoNumber, 0);
 
     private static string VersionString(PdfXProfile p) => p switch
     {

@@ -97,6 +97,9 @@ public sealed class PdfString(ReadOnlyMemory<byte> bytes, bool isHex = false) : 
     // ReSharper disable once MemberCanBeInternal
     public bool IsHex { get; } = isHex;
 
+    /// <summary>A hexadecimal string that was read with an odd number of digits, or with other characters.</summary>
+    internal bool IsDamagedHex { get; init; }
+
     /// <summary>
     ///     Creates a PDF literal string from a .NET string using Latin-1 (ISO 8859-1) encoding.
     ///     Suitable for ASCII-range metadata fields such as author or title.

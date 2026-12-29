@@ -37,7 +37,9 @@ internal sealed class CMap
             case PdfStream stream when depth < PdfConstants.MaxFormXObjectDepth:
             {
                 var map = new CMap();
-                if (stream.Dictionary["UseCMap"] is { } parent)
+                var operators = ContentStreamParser.Parse(StreamFilters.Decode(stream));
+                // The CMap that this one builds on is named in the dictionary, or by "usecmap" inside (§9.7.5.3).
+                if ((stream.Dictionary["UseCMap"] ?? operators.FirstOrDefault(static o => o.Name == "usecmap")?.Operands.LastOrDefault()) is { } parent)
                 {
                     if (Read(parent, resolve, depth + 1) is not { } inherited)
                         return null;
@@ -46,7 +48,7 @@ internal sealed class CMap
                 }
 
                 map.Vertical = resolve(stream.Dictionary["WMode"]) is PdfInteger { Value: 1 };
-                foreach (var op in ContentStreamParser.Parse(StreamFilters.Decode(stream)))
+                foreach (var op in operators)
                     map.Apply(op);
                 return map._codespaces.Count > 0 ? map : null;
             }

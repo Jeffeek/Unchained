@@ -153,7 +153,7 @@ internal sealed class PdfPageAdapter(PdfDictionary page, int pageNumber, PdfDocu
     // ── Page geometry ─────────────────────────────────────────────────────────
 
     // The CropBox is limited to the MediaBox (§14.11.2.1). Without a usable MediaBox the page is US Letter, as in other readers.
-    private double[] VisibleBox
+    internal double[] VisibleBox
     {
         get
         {

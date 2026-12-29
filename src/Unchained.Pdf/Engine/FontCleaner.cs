@@ -12,18 +12,18 @@ namespace Unchained.Pdf.Engine;
 ///     Removes the letters that a redaction took off the pages from the fonts too. A subset font holds only the
 ///     letters that the document shows (ISO 32000-1 §9.6.4), so its outlines, names and widths would tell which ones were removed.
 /// </summary>
-internal sealed class FontCleaner
+internal sealed partial class FontCleaner
 {
     private readonly PdfDocumentCore _core;
     private readonly List<(int Number, PdfDictionary Dict)> _fonts;
     private readonly Dictionary<int, PdfObject> _changed = [];
     private readonly FontUsage _usage;
 
-    private FontCleaner(PdfDocumentCore core, FontUsage usage)
+    private FontCleaner(PdfDocumentCore core, FontUsage usage, List<(int Number, PdfDictionary Dict)> fonts)
     {
         _core = core;
         _usage = usage;
-        _fonts = FontObjects(core);
+        _fonts = fonts;
     }
 
     /// <summary>Returns the new values of the objects that still told about characters that only <paramref name="before" /> shows.</summary>
@@ -34,7 +34,7 @@ internal sealed class FontCleaner
         foreach (var (number, dict) in FontObjects(before))
             numbers[dict] = number;
 
-        var cleaner = new FontCleaner(after, usage);
+        var cleaner = new FontCleaner(after, usage, FontObjects(after));
         foreach (var (dict, glyphs) in old.Glyphs)
         {
             if (!numbers.TryGetValue(dict, out var number))
@@ -220,7 +220,7 @@ internal sealed class FontCleaner
         if (key is null || _core.ResolveStream(descriptor![key]) is not { } stream)
             return;
 
-        var users = Sharing(descriptor[key], f => FontGlyphs.Descriptor(_core, f)?[key]).ToList();
+        var users = Sharing(descriptor[key], f => FontGlyphs.Descriptor(_core, f) is { } other && FontGlyphs.ProgramKey(other) is { } at ? other[at] : null).ToList();
         byte[]? cleaned = null;
         int[] lengths = [];
         var names = new HashSet<string>();

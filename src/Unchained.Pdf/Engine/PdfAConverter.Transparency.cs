@@ -4,9 +4,8 @@ using Unchained.Pdf.Engine.PageResources;
 
 namespace Unchained.Pdf.Engine;
 
-// PDF/A-1 forbids transparency (ISO 19005-1 §6.4). What has no visible effect is removed; the rest would change the
-// look of the page, so it stays and the validation reports it.
-// shortcut: real transparency is not flattened, do that when PDF/A-1 is needed for such files; PDF/A-2 allows it
+// PDF/A-1 forbids transparency (ISO 19005-1 §6.4). What has no visible effect is removed. The rest changes the look of
+// the page: PdfAConverter.Flatten.cs turns such a page into a picture, and without a renderer the validation reports it.
 internal sealed partial class PdfAConverter
 {
     private static void RemoveIdleTransparency(List<PdfIndirectObject> objects, PdfDocumentCore core, Func<PdfObject, PdfIndirectReference> add)
@@ -68,33 +67,35 @@ internal sealed partial class PdfAConverter
         _ = entries.Remove(PdfName.SMask.Value);
         _ = entries.Remove("Mask");
         if (alpha.AsSpan().Contains((byte)0))
-        {
-            var stride = (decoded.Width + 7) / 8;
-            var bits = new byte[stride * decoded.Height];
-            for (var i = 0; i < alpha.Length; i++)
-            {
-                if (alpha[i] == 0)
-                    bits[(i / decoded.Width * stride) + (i % decoded.Width / 8)] |= (byte)(0x80 >> (i % decoded.Width % 8));
-            }
-
-            entries["Mask"] = add(
-                ContentRedactor.Compress(
-                    new PdfDictionary(
-                        new Dictionary<string, PdfObject>
-                        {
-                            [PdfName.Type.Value] = PdfName.XObject,
-                            [PdfName.Subtype.Value] = PdfName.Get("Image"),
-                            [PdfName.Width.Value] = new PdfInteger(decoded.Width),
-                            [PdfName.Height.Value] = new PdfInteger(decoded.Height),
-                            ["ImageMask"] = PdfBoolean.True,
-                            [PdfName.BitsPerComponent.Value] = new PdfInteger(1)
-                        }
-                    ),
-                    bits
-                )
-            );
-        }
+            entries["Mask"] = add(Stencil(alpha, decoded.Width, decoded.Height));
 
         return new PdfStream(new PdfDictionary(entries), image.Data);
+    }
+
+    // An explicit mask that hides the pixels whose alpha is 0 (ISO 32000-1 §8.9.6.3).
+    internal static PdfStream Stencil(byte[] alpha, int width, int height)
+    {
+        var stride = (width + 7) / 8;
+        var bits = new byte[stride * height];
+        for (var i = 0; i < alpha.Length; i++)
+        {
+            if (alpha[i] == 0)
+                bits[(i / width * stride) + (i % width / 8)] |= (byte)(0x80 >> (i % width % 8));
+        }
+
+        return ContentRedactor.Compress(
+            new PdfDictionary(
+                new Dictionary<string, PdfObject>
+                {
+                    [PdfName.Type.Value] = PdfName.XObject,
+                    [PdfName.Subtype.Value] = PdfName.Get("Image"),
+                    [PdfName.Width.Value] = new PdfInteger(width),
+                    [PdfName.Height.Value] = new PdfInteger(height),
+                    ["ImageMask"] = PdfBoolean.True,
+                    [PdfName.BitsPerComponent.Value] = new PdfInteger(1)
+                }
+            ),
+            bits
+        );
     }
 }

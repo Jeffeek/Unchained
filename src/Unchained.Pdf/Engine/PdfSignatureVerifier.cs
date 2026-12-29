@@ -1,4 +1,5 @@
 using System.Formats.Asn1;
+using System.Security.Cryptography;
 using System.Security.Cryptography.Pkcs;
 using System.Security.Cryptography.X509Certificates;
 using Unchained.Pdf.Core;
@@ -11,21 +12,39 @@ namespace Unchained.Pdf.Engine;
 
 /// <summary>
 ///     Reads and cryptographically verifies digital signatures embedded in a PDF document.
-///     Supports <c>adbe.pkcs7.detached</c> signatures per ISO 32000-1 §12.8.3.
+///     Supports <c>adbe.pkcs7.detached</c> signatures per ISO 32000-1 §12.8.3 and document time-stamps
+///     (<c>ETSI.RFC3161</c>, ETSI EN 319 142-1 §5.4.3).
 /// </summary>
 internal static class PdfSignatureVerifier
 {
     internal static IReadOnlyList<PdfSignatureInfo> Verify(byte[] pdfBytes, PdfDocumentCore core)
     {
-        var results = new List<PdfSignatureInfo>();
+        var signatures = ReadSignatures(core);
+        if (signatures.Count == 0)
+            return [];
 
-        // Find all signature fields in the AcroForm
-        var acroForm = ResolveAcroForm(core);
-        if (acroForm is null)
-            return results;
+        // §12.8.2.2.1 — only the first signature of a document can certify it, and then for the whole file.
+        var first = signatures.IndexOf(signatures.MinBy(static s => SignedLength(s.Value)));
+        var results = new PdfSignatureInfo[signatures.Count];
+        results[first] = Judge(first, Permission(signatures[first].Value, core));
+        var certified = signatures.Count > 1 && results[first].IsSignedRevisionValid ? CertifiedPermission(pdfBytes, SignedLength(signatures[first].Value)) : 0;
+        for (var i = 0; i < results.Length; i++)
+        {
+            if (i != first)
+                results[i] = Judge(i, certified);
+        }
 
-        Collect(acroForm[PdfName.Fields], string.Empty, false, 0);
         return results;
+
+        PdfSignatureInfo Judge(int i, int permission) => VerifySignature(pdfBytes, signatures[i].Value, signatures[i].Name, core, permission);
+    }
+
+    // The values of the signed signature fields of the AcroForm.
+    private static List<(string Name, PdfDictionary Value)> ReadSignatures(PdfDocumentCore core)
+    {
+        var result = new List<(string, PdfDictionary)>();
+        Collect(ResolveAcroForm(core)?[PdfName.Fields], string.Empty, false, 0);
+        return result;
 
         // /FT and /V are inheritable, and a field may be the child of another one (§12.7.3.1).
         void Collect(PdfObject? list, string prefix, bool isSignature, int depth)
@@ -36,14 +55,35 @@ internal static class PdfSignatureVerifier
                 var fullName = name is null ? prefix : prefix.Length > 0 ? $"{prefix}.{name}" : name;
                 var isSignatureField = field.GetName(PdfName.FT.Value) is { } type ? type == PdfName.Sig.Value : isSignature;
                 if (isSignatureField && core.ResolveDict(field[PdfName.V]) is { } value)
-                    results.Add(VerifySignature(pdfBytes, value, fullName, core));
+                    result.Add((fullName, value));
                 else if (depth < 64)
                     Collect(field[PdfName.Kids], fullName, isSignatureField, depth + 1);
             }
         }
     }
 
-    private static PdfSignatureInfo VerifySignature(byte[] pdfBytes, PdfDictionary sigValue, string fieldName, PdfDocumentCore core)
+    // How far into the file the signature reaches: the earlier it was applied, the shorter.
+    private static long SignedLength(PdfDictionary sigValue) =>
+        sigValue.Get<PdfArray>("ByteRange") is { Count: 4 } range && range[2].ReadInt(-1) is var off and >= 0 && range[3].ReadInt(-1) is var length and > 0
+            ? (long)off + length
+            : long.MaxValue;
+
+    // Read from what the certification signed, so that a later update cannot widen it.
+    private static int CertifiedPermission(byte[] pdfBytes, long length)
+    {
+        try
+        {
+            var core = PdfDocumentCore.Parse(pdfBytes.AsMemory(0, (int)length));
+            var signatures = ReadSignatures(core);
+            return signatures.Count == 0 ? 0 : Permission(signatures.MinBy(static s => SignedLength(s.Value)).Value, core);
+        }
+        catch (Exception e) when (e is PdfException or InvalidDataException or NotSupportedException or InvalidCastException)
+        {
+            return 0;
+        }
+    }
+
+    private static PdfSignatureInfo VerifySignature(byte[] pdfBytes, PdfDictionary sigValue, string fieldName, PdfDocumentCore core, int certified)
     {
         // Extract /ByteRange: [off0 len0 off1 len1]
         var byteRange = sigValue.Get<PdfArray>("ByteRange");
@@ -92,7 +132,9 @@ internal static class PdfSignatureVerifier
         }
 
         // Cryptographic verification
+        var own = Permission(sigValue, core);
         return VerifyCms(
+            sigValue.GetName(PdfName.SubFilter.Value) == "ETSI.RFC3161",
             signedContent,
             contentsBytes,
             fieldName,
@@ -100,14 +142,23 @@ internal static class PdfSignatureVerifier
             location,
             signingTime,
             (long)off1 + len1 == pdfBytes.Length,
-            () => SignatureUpdates.OnlyAddSignatures(pdfBytes.AsMemory(0, off1 + len1), core, IsFinal(sigValue, core))
+            () => SignatureUpdates.OnlyAddSignatures(pdfBytes.AsMemory(0, off1 + len1), core, own == 1, own == 1 ? 0 : certified)
         );
     }
 
-    // §12.8.2.2, Table 254 — a certification with /P 1 allows no change at all.
-    private static bool IsFinal(PdfDictionary sigValue, PdfDocumentCore core) =>
+    // §12.8.2.2, Table 254 — 0 without DocMDP; /P is 2 when it is missing. A value that is not known allows nothing.
+    internal static int Permission(PdfDictionary sigValue, PdfDocumentCore core) =>
         (core.ResolveAny(sigValue["Reference"]) as PdfArray)?.Elements.Select(core.ResolveDict)
-        .Any(r => r?.GetName("TransformMethod") == "DocMDP" && core.ResolveAny(core.ResolveDict(r["TransformParams"])?["P"]) is PdfInteger { Value: 1 }) == true;
+        .Where(static r => r?.GetName("TransformMethod") == "DocMDP")
+        .Select(r => core.ResolveAny(core.ResolveDict(r!["TransformParams"])?["P"]) switch
+            {
+                null => 2,
+                PdfInteger { Value: 2 or 3 } p => (int)p.Value,
+                _ => 1
+            }
+        )
+        .DefaultIfEmpty()
+        .Min() ?? 0;
 
     /// <summary>Whether any object of the file is a signature.</summary>
     internal static bool HasSignature(ReadOnlyMemory<byte> file, string? password = null)
@@ -140,6 +191,7 @@ internal static class PdfSignatureVerifier
     }
 
     private static PdfSignatureInfo VerifyCms(
+        bool isTimeStamp,
         byte[] signedContent,
         byte[] contentsBytes,
         string fieldName,
@@ -154,22 +206,36 @@ internal static class PdfSignatureVerifier
 
         try
         {
-            var contentInfo = new ContentInfo(signedContent);
-            var cms = new SignedCms(contentInfo, true);
-            cms.Decode(contentsBytes);
+            SignedCms cms;
+            if (isTimeStamp)
+            {
+                // /Contents is an RFC 3161 token: it signs the hash of the byte ranges and the time, not the bytes themselves.
+                if (!Rfc3161TimestampToken.TryDecode(contentsBytes, out var token, out var length) || length != contentsBytes.Length)
+                    throw new CryptographicException("/Contents is not a time-stamp token.");
+                if (!token.VerifySignatureForData(signedContent, out signerCert))
+                    throw new CryptographicException("The time-stamp token does not match the signed bytes.");
+
+                signingTime = token.TokenInfo.Timestamp;
+                cms = token.AsSignedCms();
+            }
+            else
+            {
+                cms = new SignedCms(new ContentInfo(signedContent), true);
+                cms.Decode(contentsBytes);
+                signerCert = cms.SignerInfos.Count > 0 ? cms.SignerInfos[0].Certificate : null;
+
+                // Verify the signature. CheckSignature(verifySignatureOnly: true) validates both
+                // the message-digest attribute against the provided content AND the RSA/ECDSA
+                // signature over the signed attributes — using the same internal hash computation
+                // as ComputeSignature. A separate manual hash check would use the raw byte array
+                // directly, which can disagree with how ContentInfo encodes the content internally
+                // on certain platforms (arm64/net9), causing spurious verification failures.
+                cms.CheckSignature(true);
+            }
 
             // GetNameInfo(SimpleName) returns empty on macOS with MachineKeySet certs in .NET 9.
             // Parse CN directly from the SubjectName string as a reliable cross-platform approach.
-            signerCert = cms.SignerInfos.Count > 0 ? cms.SignerInfos[0].Certificate : null;
             var signerName = signerCert is null ? string.Empty : ExtractCN(signerCert);
-
-            // Verify the signature. CheckSignature(verifySignatureOnly: true) validates both
-            // the message-digest attribute against the provided content AND the RSA/ECDSA
-            // signature over the signed attributes — using the same internal hash computation
-            // as ComputeSignature. A separate manual hash check would use the raw byte array
-            // directly, which can disagree with how ContentInfo encodes the content internally
-            // on certain platforms (arm64/net9), causing spurious verification failures.
-            cms.CheckSignature(true);
 
             // Step 3: verify the certificate chain (separately — failure here is not a document integrity failure)
             bool certValid;

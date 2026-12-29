@@ -140,11 +140,45 @@ internal sealed partial class Type1Font
         return ([.. Encoding.Latin1.GetBytes(clear), .. encrypted, .. _trailer], [clear.Length, encrypted.Length, _trailer.Length]);
     }
 
+    /// <summary>The width of a glyph in thousandths of the font size, from "hsbw" or "sbw"; null when it cannot be told.</summary>
+    internal double? Width(string name)
+    {
+        // shortcut: only the usual matrix of 1000 units is measured
+        if (!_glyphs.TryGetValue(name, out var item) || _clear.AsSpan().IndexOf("0.001 0"u8) < 0)
+            return null;
+
+        var code = Decode(item);
+        var numbers = new List<double>();
+        for (var i = 0; i < code.Length;)
+        {
+            var b = code[i++];
+            if (b >= 32)
+                numbers.Add(Number(code, b, ref i));
+            else
+                return b == 13 && numbers.Count >= 2 ? numbers[1] : b == 12 && code[i] == 7 && numbers.Count >= 4 ? numbers[2] : null;
+        }
+
+        return null;
+    }
+
+    private byte[] Decode(Item item)
+    {
+        var data = _private.AsSpan(item.Start, item.End - item.Start);
+        return _randomBytes < 0 ? data.ToArray() : Crypt(data, CharStringKey, false)[Math.Min(_randomBytes, data.Length)..];
+    }
+
+    private static int Number(byte[] code, byte b, ref int i) => b switch
+    {
+        <= 246 => b - 139,
+        <= 250 => ((b - 247) * 256) + code[i++] + 108,
+        <= 254 => -((b - 251) * 256) - code[i++] - 108,
+        _ => (code[i++] << 24) | (code[i++] << 16) | (code[i++] << 8) | code[i++]
+    };
+
     // Collects the subroutines of a charstring and returns the glyphs that it is made of.
     private List<string> Follow(Item item, HashSet<int> usedSubrs)
     {
-        var data = _private.AsSpan(item.Start, item.End - item.Start);
-        var code = _randomBytes < 0 ? data.ToArray() : Crypt(data, CharStringKey, false)[Math.Min(_randomBytes, data.Length)..];
+        var code = Decode(item);
         var numbers = new List<int>();
         var parts = new List<string>();
         for (var i = 0; i < code.Length;)
@@ -152,15 +186,7 @@ internal sealed partial class Type1Font
             var b = code[i++];
             if (b >= 32)
             {
-                numbers.Add(
-                    b switch
-                    {
-                        <= 246 => b - 139,
-                        <= 250 => ((b - 247) * 256) + code[i++] + 108,
-                        <= 254 => -((b - 251) * 256) - code[i++] - 108,
-                        _ => (code[i++] << 24) | (code[i++] << 16) | (code[i++] << 8) | code[i++]
-                    }
-                );
+                numbers.Add(Number(code, b, ref i));
                 continue;
             }
 

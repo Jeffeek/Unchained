@@ -1,5 +1,6 @@
 using System.Text;
 using Shouldly;
+using Unchained.Drawing.Decoders;
 using Unchained.Drawing.Primitives.Fonts;
 using Unchained.Pdf.Abstractions;
 using Unchained.Pdf.Content;
@@ -7,6 +8,7 @@ using Unchained.Pdf.Core;
 using Unchained.Pdf.Engine;
 using Unchained.Pdf.Engine.PageResources;
 using Unchained.Pdf.Models;
+using Unchained.Pdf.Rendering.Abstractions;
 using Unchained.Pdf.Rendering.Tests.Helpers;
 using Unchained.Pdf.Tests.Shared;
 using Xunit;
@@ -138,8 +140,8 @@ public sealed class PdfAConversionTests : RendererTestBase
         await using var twice = (PdfDocumentAdapter)await LoadAsync(again.ToArray(), Ct);
         twice.Core.ResolveAny(twice.Core.Catalog["OutputIntents"]).ShouldBeOfType<PdfArray>().Count.ShouldBe(1);
 
-        // One file cannot use both kinds of device colour (§6.2.3.3).
-        var (cmyk, other) = await ConvertAsync(Page("1 0 0 0 k 0 0 50 50 re f", string.Empty), new PdfAConversionOptions());
+        // One file cannot use both kinds of device colour (§6.2.3.3); with a CMYK profile the RGB ones are only reported.
+        var (cmyk, other) = await ConvertAsync(Page("1 0 0 rg 0 0 50 50 re f", string.Empty), new PdfAConversionOptions { OutputProfile = CmykProfile() });
         await using var __ = other;
         cmyk.Errors.ShouldHaveSingleItem().RuleId.ShouldBe("6.2.3.3");
     }
@@ -257,5 +259,260 @@ public sealed class PdfAConversionTests : RendererTestBase
         await using var _ = doc;
         report.Errors.ShouldBeEmpty();
         Encoding.Latin1.GetString(doc.Core.DecodeStream(doc.Core.ResolveStream(doc.Core.GetPage(1)["Contents"])!).Span).ShouldBe("-----A---B");
+    }
+
+    // ── DeviceCMYK (§6.2.3.3) ─────────────────────────────────────────────────
+
+    // Two points per ink. Paper is L* 100, cyan alone L* 50, and any black L* 0; a* and b* are 0 at 128.
+    private static byte[] CmykProfile()
+    {
+        var line = Enumerable.Range(0, 256).Select(static i => (byte)i).ToArray();
+        var grid = Enumerable.Range(0, 16).SelectMany(static i => new byte[] { (i & 1) != 0 ? (byte)0 : (i & 8) != 0 ? (byte)128 : (byte)255, 128, 128 });
+        byte[] table = [.. "mft1\0\0\0\0"u8, 4, 3, 2, 0, .. new byte[36], .. line, .. line, .. line, .. line, .. grid, .. line, .. line, .. line];
+        return Encoding.Latin1.GetBytes(ImagingModelTests.Profile("CMYK", "Lab ", ("A2B0", table)));
+    }
+
+    private static string Content(PdfDocumentAdapter doc, int page = 1) =>
+        Encoding.Latin1.GetString(PageContentReader.DecodeContents(doc.Core, doc.Core.GetPage(page)["Contents"]!).Span);
+
+    private static PdfDictionary Resources(PdfDocumentAdapter doc, string category) =>
+        doc.Core.ResolveDict(doc.Core.ResolveDict(doc.Core.GetPage(1)["Resources"])![category])!;
+
+    private static byte[] Decoded(PdfDocumentAdapter doc, PdfObject? stream) => doc.Core.DecodeStream(doc.Core.ResolveStream(stream)!).ToArray();
+
+    // The numbers are the screen colours of process inks that viewers show, not the bright ones of 1 - C; black alone is full black.
+    [Theory, InlineData(PdfAProfile.PdfA1B), InlineData(PdfAProfile.PdfA2B)]
+    public async Task CmykOperators_BecomeRgb(PdfAProfile profile)
+    {
+        var pdf = Page(
+            "0 0 0 1 k .2 .4 .6 .1 K /CS0 cs 0 1 0 0 sc /F Do /P cs 1 0 0 0 /T scn 0 0 9 9 re f /DeviceCMYK CS 0 0 1 0 SC",
+            "/ColorSpace << /CS0 /DeviceCMYK /P [/Pattern /DeviceCMYK] >> /XObject << /F 5 0 R >> /Pattern << /T 6 0 R >>",
+            "/Annots [<< /Type /Annot /Subtype /Square /Rect [10 10 50 50] /C [0 1 1 0] /IC [0 0 0 1] >>]",
+            [
+                // The form sets a colour in the space that it inherits.
+                Stream("0 0 1 0 sc 0 0 9 9 re f", "/Type /XObject /Subtype /Form /BBox [0 0 9 9]"),
+                Stream("0 0 5 5 re f", "/Type /Pattern /PatternType 1 /PaintType 2 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /Resources << >>")
+            ]
+        );
+        var (report, doc) = await ConvertAsync(pdf, new PdfAConversionOptions(profile));
+        await using var _ = doc;
+
+        report.Errors.ShouldBeEmpty();
+        Content(doc).Split('\n', StringSplitOptions.RemoveEmptyEntries).ShouldBe(
+        [
+            "0 0 0 rg", "0.7192 0.5272 0.3481 RG", "/CS0 cs", "0.9255 0 0.549 sc", "/F Do", "/P cs", "0 0.6824 0.9373 /T scn", "0 0 9 9 re", "f", "/DeviceRGB CS", "1 0.949 0 SC"
+        ]);
+        Encoding.Latin1.GetString(Decoded(doc, Resources(doc, "XObject")["F"])).ShouldStartWith("1 0.949 0 sc");
+        var spaces = Resources(doc, "ColorSpace");
+        ((PdfName)doc.Core.ResolveAny(spaces["CS0"])!).Value.ShouldBe("DeviceRGB");
+        ((PdfName)((PdfArray)doc.Core.ResolveAny(spaces["P"])!)[1]).Value.ShouldBe("DeviceRGB");
+        var annotation = doc.Core.ResolveDict(doc.Core.ResolveAnnots(doc.Core.GetPage(1))![0])!;
+        annotation["C"].ReadDoubleArray().ShouldBe([0.9294, 0.1098, 0.1412]);
+        annotation["IC"].ReadDoubleArray().ShouldBe([0, 0, 0]);
+    }
+
+    [Fact]
+    public async Task CmykImagesShadingsAndSpotColors_BecomeRgb()
+    {
+        const string tint = "<< /FunctionType 2 /Domain [0 1] /C0 [0 0 0 0] /C1 [0 1 1 0] /N 1 >>";
+        const string image = "/Type /XObject /Subtype /Image /Width 2 /Height 1 /BitsPerComponent 8";
+        var pdf = Page(
+            "q 9 0 0 9 0 0 cm /I Do /J Do Q /S sh /M sh /Sp cs 1 scn 0 0 9 9 re f BI /W 1 /H 1 /CS /CMYK /BPC 8 /F /AHx ID 00FFFF00> EI",
+            "/XObject << /I 5 0 R /J 6 0 R >> /Shading << /S 7 0 R /M 8 0 R >> /ColorSpace << /Sp 9 0 R /Two 10 0 R >>",
+            "/Group << /S /Transparency /CS /DeviceCMYK >>",
+            [
+                // The colour key hides the black pixel.
+                Stream("\0\0\0\xFF\xFF\0\0\0", $"{image} /ColorSpace /DeviceCMYK /Mask [0 0 0 0 0 0 255 255]"),
+                Stream("\0\x01", $"{image} /ColorSpace [/Indexed /DeviceCMYK 1 <00FF00000000FF00>]"),
+                "<< /ShadingType 2 /ColorSpace /DeviceCMYK /Coords [0 0 9 0] /Function << /FunctionType 2 /Domain [0 1] /C0 [0 0 0 0] /C1 [1 0 0 0] /N 1 >> >>",
+                Stream("\0\0\0\0\0\0\xFF\0\xFF\0\0\xFF\0\0\0\0\xFF\0\0\0\xFF", "/ShadingType 4 /ColorSpace /DeviceCMYK /BitsPerCoordinate 8 /BitsPerComponent 8 /BitsPerFlag 8 /Decode [0 255 0 255 0 1 0 1 0 1 0 1]"),
+                $"[/Separation /Spot /DeviceCMYK {tint}]",
+                // Cyan is the first colorant, magenta the second.
+                "[/DeviceN [/A /B] /DeviceCMYK 11 0 R]",
+                Stream("{ 0 0 }", "/FunctionType 4 /Domain [0 1 0 1] /Range [0 1 0 1 0 1 0 1]")
+            ]
+        );
+        var (report, doc) = await ConvertAsync(pdf, new PdfAConversionOptions(PdfAProfile.PdfA2B));
+        await using var _ = doc;
+
+        report.Errors.ShouldBeEmpty();
+        var xObjects = Resources(doc, "XObject");
+        var keyed = doc.Core.ResolveStream(xObjects["I"])!;
+        Decoded(doc, xObjects["I"]).ShouldBe([0, 0, 0, 0, 174, 239]);
+        Decoded(doc, keyed.Dictionary["Mask"]).ShouldBe([(byte)0x80]);
+        var indexed = (PdfArray)doc.Core.ResolveAny(doc.Core.ResolveStream(xObjects["J"])!.Dictionary["ColorSpace"])!;
+        ((PdfString)indexed[3]).Bytes.ToArray().ShouldBe([236, 0, 140, 255, 242, 0]);
+        Decoded(doc, xObjects["CmykImage2"]).ShouldBe([237, 28, 36]);
+
+        var axial = doc.Core.ResolveDict(Resources(doc, "Shading")["S"])!;
+        var ramp = Decoded(doc, axial["Function"]);
+        ramp[..3].ShouldBe([255, 255, 255]);
+        ramp[^3..].ShouldBe([0, 174, 239]);
+        // Flag, x, y and then three components for every vertex.
+        Decoded(doc, Resources(doc, "Shading")["M"]).ShouldBe([0, 0, 0, 0, 0, 0, 0, 255, 0, 236, 0, 140, 0, 0, 255, 0, 0, 0]);
+
+        var spot = (PdfArray)doc.Core.ResolveAny(Resources(doc, "ColorSpace")["Sp"])!;
+        ((PdfName)spot[1]).Value.ShouldBe("Spot");
+        ((PdfName)spot[2]).Value.ShouldBe("DeviceRGB");
+        var tints = Decoded(doc, spot[3]);
+        tints[..3].ShouldBe([255, 255, 255]);
+        tints[^3..].ShouldBe([237, 28, 36]);
+        // A grid of 65 points per colorant, the first one running fastest (§7.10.2).
+        var two = Decoded(doc, ((PdfArray)doc.Core.ResolveAny(Resources(doc, "ColorSpace")["Two"])!)[3]);
+        two[(3 * 64)..(3 * 65)].ShouldBe([0, 174, 239]);
+        two[(3 * 65 * 64)..(3 * ((65 * 64) + 1))].ShouldBe([236, 0, 140]);
+        // PDF/A-2 wants both spot colors described on their own (§6.2.4.4).
+        var colorants = doc.Core.ResolveDict(doc.Core.ResolveDict(((PdfArray)doc.Core.ResolveAny(Resources(doc, "ColorSpace")["Two"])!)[4])!["Colorants"])!;
+        Decoded(doc, ((PdfArray)doc.Core.ResolveAny(colorants["A"])!)[3])[^3..].ShouldBe([0, 174, 239]);
+        Decoded(doc, ((PdfArray)doc.Core.ResolveAny(colorants["B"])!)[3])[^3..].ShouldBe([236, 0, 140]);
+        ((PdfName)doc.Core.ResolveDict(doc.Core.GetPage(1)["Group"])!["CS"]!).Value.ShouldBe("DeviceRGB");
+    }
+
+    // Cyan is a mid grey in the profile of the test; black stays black.
+    [Theory, InlineData(true), InlineData(false)]
+    public async Task CmykProfile_GivesTheNumbers(bool asOption)
+    {
+        var profile = CmykProfile();
+        var pdf = RawPdfBuilder.Build(
+            [
+                $"<< /Type /Catalog /Pages 2 0 R {(asOption ? "" : "/OutputIntents [<< /Type /OutputIntent /S /GTS_PDFX /DestOutputProfile 5 0 R >>]")} >>",
+                "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 9 9] /Contents 4 0 R >>",
+                Stream("1 0 0 0 k 0 0 0 1 K"), Stream(Encoding.Latin1.GetString(profile), "/N 4")
+            ]
+        );
+        var options = asOption ? new PdfAConversionOptions { CmykProfile = profile } : new PdfAConversionOptions { OutputProfile = SrgbProfile.Create() };
+        var (_, doc) = await ConvertAsync(pdf, options);
+        await using var __ = doc;
+
+        Content(doc).ShouldBe("0.4667 0.4667 0.4667 rg\n0 0 0 RG\n");
+    }
+
+    [Theory, InlineData(true), InlineData(false)]
+    public async Task DeviceCmyk_StaysWithACmykProfileOrADefaultSpace(bool hasDefault)
+    {
+        const string content = "1 0 0 0 k 0 0 9 9 re f";
+        var pdf = Page(content, hasDefault ? "/ColorSpace << /DefaultCMYK [/ICCBased 5 0 R] >>" : string.Empty, Stream(Encoding.Latin1.GetString(CmykProfile()), "/N 4"));
+        var (report, doc) = await ConvertAsync(pdf, hasDefault ? new PdfAConversionOptions() : new PdfAConversionOptions { OutputProfile = CmykProfile() });
+        await using var _ = doc;
+
+        Content(doc).ShouldBe(content);
+        if (!hasDefault)
+            report.Errors.ShouldBeEmpty();
+    }
+
+    // ── Flattening for PDF/A-1 (§6.4) ─────────────────────────────────────────
+
+    private static PdfAConversionOptions Flattening(IPdfRenderer renderer) => With(PdfAProfile.PdfA1B).WithRenderer(renderer);
+
+    // The share of pixels that differ clearly, for the worst page, as PDFium shows both.
+    private static async Task<double> DifferenceAsync(IPdfRenderer renderer, byte[] original, PdfDocumentAdapter converted)
+    {
+        await using var before = await LoadAsync(original, Ct);
+        var worst = 0.0;
+        for (var page = 1; page <= before.PageCount; page++)
+        {
+            var a = PngDecoder.TryDecodeToRgb(await renderer.RenderPageAsync(before.Pages[page], new RenderOptions(100), Ct), out var width, out var height)!;
+            var b = PngDecoder.TryDecodeToRgb(await renderer.RenderPageAsync(converted.Pages[page], new RenderOptions(100), Ct), out var newWidth, out var newHeight)!;
+            (newWidth, newHeight).ShouldBe((width, height));
+            var different = Enumerable.Range(0, width * height).Count(i => Math.Abs(a[3 * i] - b[3 * i]) > 48 || Math.Abs(a[(3 * i) + 1] - b[(3 * i) + 1]) > 48 || Math.Abs(a[(3 * i) + 2] - b[(3 * i) + 2]) > 48);
+            worst = Math.Max(worst, (double)different / (width * height));
+        }
+
+        return worst;
+    }
+
+    [Theory, InlineData(0), InlineData(90), InlineData(180), InlineData(270)]
+    public async Task TransparentPage_BecomesItsPicture_AndKeepsItsText(int rotate)
+    {
+        const string content = "1 0 0 rg 20 20 80 50 re f /G gs 0 0 1 rg 60 30 80 40 re f BT /F 20 Tf 0 g 30 40 Td (Hello) Tj ET";
+        const string opaque = "0 g 10 10 30 30 re f";
+        var pdf = RawPdfBuilder.Build(
+            [
+                "<< /Type /Catalog /Pages 2 0 R >>",
+                "<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 /Resources << /Font << /F 7 0 R >> /ExtGState << /G << /ca .5 >> >> >> >>",
+                $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /CropBox [10 10 190 90] /Rotate {rotate} /Contents 4 0 R >>",
+                Stream(content),
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Contents 6 0 R >>",
+                Stream(opaque),
+                "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"
+            ]
+        );
+        using var renderer = PdfRendererFactory.CreateRenderer();
+        var (report, doc) = await ConvertAsync(pdf, Flattening(renderer));
+        await using var _ = doc;
+        await using var before = await LoadAsync(pdf, Ct);
+
+        report.Errors.ShouldBeEmpty();
+        Content(doc).ShouldContain("/PageImage Do");
+        Content(doc).ShouldContain("3 Tr");
+        Content(doc).ShouldNotContain(" re");
+        Content(doc, 2).ShouldBe(opaque);
+        doc.Pages[1].ExtractText().ShouldBe("Hello");
+        doc.Pages[1].GetTextSpans().Select(static s => (s.X, s.Y)).ShouldBe(before.Pages[1].GetTextSpans().Select(static s => (s.X, s.Y)));
+        // 300 DPI of the visible part of the page, as it is shown.
+        var picture = doc.Core.ResolveStream(Resources(doc, "XObject")["PageImage"])!.Dictionary;
+        (picture["Width"].ReadInt(), picture["Height"].ReadInt()).ShouldBe(rotate % 180 == 0 ? (750, 334) : (334, 750));
+        (await DifferenceAsync(renderer, pdf, doc)).ShouldBeLessThan(0.01);
+    }
+
+    [Fact]
+    public async Task TransparentAnnotations_GoIntoThePicture_AndOpaqueOnesStay()
+    {
+        const string form = "/Type /XObject /Subtype /Form /BBox [0 0 40 20]";
+        var pdf = Page(
+            "0 0 1 rg 0 0 100 100 re f",
+            string.Empty,
+            "/Annots [5 0 R 6 0 R << /Type /Annot /Subtype /Square /Rect [150 50 190 90] /C [0 .5 0] /IC [0 .5 0] /CA .5 >>]",
+            [
+                "<< /Type /Annot /Subtype /Highlight /F 4 /Rect [40 40 80 60] /AP << /N 7 0 R >> >>",
+                "<< /Type /Annot /Subtype /Stamp /F 4 /Rect [110 10 150 30] /AP << /N 8 0 R >> >>",
+                Stream("/M gs 1 1 0 rg 0 0 40 20 re f", $"{form} /Resources << /ExtGState << /M << /BM /Multiply >> >> >>"),
+                Stream("1 0 0 rg 0 0 40 20 re f", form)
+            ]
+        );
+        using var renderer = PdfRendererFactory.CreateRenderer();
+        var (report, doc) = await ConvertAsync(pdf, Flattening(renderer));
+        await using var _ = doc;
+
+        report.Errors.ShouldBeEmpty();
+        var annotations = doc.Core.ResolveAnnots(doc.Core.GetPage(1))!.Elements.Select(e => doc.Core.ResolveDict(e)!).ToArray();
+        var looks = annotations.Select(a => Encoding.Latin1.GetString(Decoded(doc, AnnotationAppearance.GetNormal(doc.Core, a)))).ToArray();
+        looks[0].ShouldBeEmpty();
+        looks[1].ShouldBe("1 0 0 rg 0 0 40 20 re f");
+        looks[2].ShouldBeEmpty();
+        annotations[2]["CA"].ShouldBeNull();
+        (await DifferenceAsync(renderer, pdf, doc)).ShouldBeLessThan(0.01);
+    }
+
+    [Fact]
+    public async Task Type3GlyphsWithTransparency_DoNotStayBehindTheInvisibleText()
+    {
+        var pdf = Page(
+            "BT /F 20 Tf 10 50 Td (aa) Tj ET",
+            "/Font << /F 5 0 R >>",
+            "<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1000 1000] /FontMatrix [.001 0 0 .001 0 0] /CharProcs << /a 6 0 R >> /Encoding << /Differences [97 /a] >> /FirstChar 97 /LastChar 97 /Widths [1000] /Resources << /ExtGState << /G << /ca .5 >> >> >> >>",
+            Stream("1000 0 d0 /G gs 0 0 800 800 re f")
+        );
+        using var renderer = PdfRendererFactory.CreateRenderer();
+        var (report, doc) = await ConvertAsync(pdf, Flattening(renderer));
+        await using var _ = doc;
+        await using var before = await LoadAsync(pdf, Ct);
+
+        report.Errors.ShouldBeEmpty();
+        doc.Pages[1].ExtractText().ShouldBe(before.Pages[1].ExtractText());
+        (await DifferenceAsync(renderer, pdf, doc)).ShouldBeLessThan(0.01);
+    }
+
+    [Theory, InlineData("0 g", "DeviceGray"), InlineData("1 0 0 rg", "ICCBased")]
+    public async Task Picture_FitsACmykOutputIntent(string color, string space)
+    {
+        var pdf = Page($"/G gs {color} 0 0 50 50 re f", "/ExtGState << /G << /ca .5 >> >>");
+        using var renderer = PdfRendererFactory.CreateRenderer();
+        var (report, doc) = await ConvertAsync(pdf, Flattening(renderer) with { OutputProfile = CmykProfile(), RenderDpi = 72 });
+        await using var _ = doc;
+
+        report.Errors.ShouldBeEmpty();
+        var used = doc.Core.ResolveAny(doc.Core.ResolveStream(Resources(doc, "XObject")["PageImage"])!.Dictionary["ColorSpace"]);
+        (used as PdfName ?? (PdfName)((PdfArray)used!)[0]).Value.ShouldBe(space);
     }
 }

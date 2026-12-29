@@ -13,7 +13,8 @@ namespace Unchained.Pdf.Engine;
 /// <summary>
 ///     Changes a document so that it conforms to PDF/A (ISO 19005), as far as that does not change the look of its pages:
 ///     metadata, output intent, fonts of the caller, transparency without effect, annotation flags, and prohibited
-///     entries and filters. <see cref="PdfAValidator" /> tells what remains.
+///     entries and filters. It changes the look only as <see cref="ConvertAsync" /> says. <see cref="PdfAValidator" />
+///     tells what remains.
 /// </summary>
 internal sealed partial class PdfAConverter(PdfAConversionOptions options) : PdfConversionBase
 {
@@ -30,6 +31,36 @@ internal sealed partial class PdfAConverter(PdfAConversionOptions options) : Pdf
         ("Creator", Xmp + "CreatorTool"), ("Producer", Pdf + "Producer"), ("CreationDate", Xmp + "CreateDate"), (PdfName.ModDate.Value, Xmp + "ModifyDate")
     ];
     private bool IsPart1 => options.Profile is PdfAProfile.PdfA1A or PdfAProfile.PdfA1B;
+
+    /// <summary>
+    ///     The conversion with the two steps that need a document of their own: pages with real transparency become
+    ///     pictures (PDF/A-1 with a renderer), and DeviceCMYK becomes DeviceRGB when the output profile is RGB.
+    /// </summary>
+    internal async Task<byte[]> ConvertAsync(PdfDocumentAdapter adapter, CancellationToken ct)
+    {
+        if (adapter.Core.IsEncrypted)
+            return Convert(adapter.Core); // which refuses it
+
+        var intent = IntentProfile(adapter.Core, static _ => true);
+        var isRgb = (options.OutputProfile.IsEmpty ? intent?.Components : ReadProfile(options.OutputProfile)?.Components) is null or 3;
+        var cmyk = options.CmykProfile.IsEmpty
+            ? IntentProfile(adapter.Core, static p => p.Components == 4)
+            : ReadProfile(options.CmykProfile) is { Components: 4 } given ? given : throw new ArgumentException("The CMYK profile is no CMYK ICC profile that can be read.");
+
+        if (IsPart1 && options.RenderPage is not null)
+            adapter = await FlattenAsync(adapter, isRgb, ct).ConfigureAwait(false);
+        if (isRgb && CmykConversion.Apply(adapter.Core, cmyk) is { } converted)
+            adapter = MutationHelper.Serialize(adapter, converted);
+
+        return Convert(adapter.Core);
+    }
+
+    private static IccProfile? ReadProfile(ReadOnlyMemory<byte> data) => IccProfile.TryRead(new PdfStream(new PdfDictionary(), data), () => data);
+
+    // The first profile of the output intents of the document that fits.
+    private static IccProfile? IntentProfile(PdfDocumentCore core, Func<IccProfile, bool> fits) =>
+        (core.ResolveAny(core.Catalog["OutputIntents"]) as PdfArray)?.Elements.Select(e => core.ResolveStream(core.ResolveDict(e)?["DestOutputProfile"]))
+        .OfType<PdfStream>().Select(s => IccProfile.TryRead(s, () => core.DecodeStream(s))).FirstOrDefault(p => p is not null && fits(p));
 
     // PDF/A-1 is based on PDF 1.4.
     protected override string Version => IsPart1 ? "1.4" : base.Version;

@@ -166,10 +166,15 @@ internal static class MutationHelper
         PdfDocumentCore core,
         ICollection<TResult> result,
         string leafKey,
-        Func<PdfDictionary, PdfArray, int, bool, TResult?> extract
+        Func<PdfDictionary, PdfArray, int, bool, TResult?> extract,
+        HashSet<PdfDictionary>? seen = null
     )
     {
-        if (node.Get<PdfArray>(leafKey) is { } leafArray)
+        // A damaged tree can lead back to a node; visit each one once.
+        if (!(seen ??= new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance)).Add(node))
+            return;
+
+        if (core.ResolveAny(node[leafKey]) is PdfArray leafArray)
         {
             for (var i = 0; i + 1 < leafArray.Count; i += 2)
             {
@@ -180,10 +185,10 @@ internal static class MutationHelper
             }
         }
 
-        if (node.Get<PdfArray>(PdfName.Kids) is not { } kids)
+        if (core.ResolveAny(node[PdfName.Kids]) is not PdfArray kids)
             return;
 
         foreach (var childDict in kids.Elements.Select(core.ResolveDict).Where(static x => x != null))
-            CollectTree(childDict!, core, result, leafKey, extract);
+            CollectTree(childDict!, core, result, leafKey, extract, seen);
     }
 }

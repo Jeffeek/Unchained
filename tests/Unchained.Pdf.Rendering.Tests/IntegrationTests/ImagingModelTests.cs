@@ -44,6 +44,19 @@ public sealed class ImagingModelTests : RendererTestBase
 
             return (left, bottom, right, top);
         }
+
+        // In pixels that are fully black.
+        internal double InkAmount()
+        {
+            var sum = 0.0;
+            for (var y = 0; y < Height; y++)
+            {
+                for (var x = 0; x < Width; x++)
+                    sum += (255 - At(x, y).G) / 255.0;
+            }
+
+            return sum;
+        }
     }
 
     private static string Stream(string data, string entries = "") => $"<< {entries} /Length {data.Length} >>\nstream\n{data}\nendstream";
@@ -444,6 +457,199 @@ public sealed class ImagingModelTests : RendererTestBase
         picture.ShouldShow(85, 50, 255, 255, 255);
     }
 
+    // ── CJK substitute font (§9.7.5.2) ────────────────────────────────────────
+
+    // A CID font without a font program, so the bundled fonts have to supply the shapes.
+    private Task<Picture> DrawCjkAsync(string encoding, string ordering, string codes, string name = "Missing", string descriptor = "", string position = "10 20") => DrawAsync(
+        $"BT /F 80 Tf {position} Td <{codes}> Tj ET",
+        $"/Font << /F << /Type /Font /Subtype /Type0 /BaseFont /{name} /Encoding /{encoding} /DescendantFonts [<< /Type /Font /Subtype /CIDFontType0 /BaseFont /{name} {descriptor} /CIDSystemInfo << /Registry (Adobe) /Ordering ({ordering}) /Supplement 0 >> >>] >> >>"
+    );
+
+    [Theory, InlineData("UniJIS-UTF16-H", "Japan1", "6F22"), InlineData("90ms-RKSJ-H", "Japan1", "8ABF"), InlineData("UniKS-UTF16-H", "Korea1", "D55C"), InlineData("UniCNS-UTF16-H", "CNS1", "6F22")]
+    public async Task CidFontWithoutProgram_IsDrawnWithTheCjkFont(string encoding, string ordering, string codes)
+    {
+        var (left, bottom, right, top) = (await DrawCjkAsync(encoding, ordering, codes)).Ink();
+
+        (right - left).ShouldBeInRange(55, 80);
+        (top - bottom).ShouldBeInRange(55, 85);
+    }
+
+    [Fact]
+    public async Task CidFontWithoutProgram_HasTheShapesOfItsCharacterCollection()
+    {
+        // U+76F4 is written differently in Japan and in mainland China.
+        var japanese = await DrawCjkAsync("UniJIS-UTF16-H", "Japan1", "76F4");
+        var chinese = await DrawCjkAsync("UniGB-UTF16-H", "GB1", "76F4");
+        // Without a collection of its own the CMap tells the language.
+        var byCMap = await DrawCjkAsync("UniGB-UTF16-H", "Identity", "76F4");
+
+        japanese.Ink().Right.ShouldBeGreaterThan(0);
+        chinese.Ink().Right.ShouldBeGreaterThan(0);
+        chinese.Raw.ShouldNotBe(japanese.Raw);
+        byCMap.Raw.ShouldBe(chinese.Raw);
+    }
+
+    // The position vector puts the cell of 80 units where horizontal text at (10, 20) has it (§9.7.4.3).
+    private Task<Picture> DrawVerticalAsync(string encoding, string codes) => DrawCjkAsync(encoding, "Japan1", codes, position: "50 90");
+
+    [Theory,
+     InlineData("UniJIS-UTF16-V", "3002"),
+     InlineData("UniJIS-UTF16-V", "3001"),
+     InlineData("90ms-RKSJ-V", "8142"),
+     InlineData("90ms-RKSJ-V", "8141")]
+    public async Task VerticalCjkText_HasItsPunctuationInTheUpperRight(string encoding, string codes)
+    {
+        var (left, bottom, _, _) = (await DrawVerticalAsync(encoding, codes)).Ink();
+
+        left.ShouldBeGreaterThan(48);
+        bottom.ShouldBeGreaterThan(48);
+    }
+
+    // The long vowel mark runs down, and brackets lie on their side.
+    [Theory,
+     InlineData("UniJIS-UTF16-V", "30FC", true),
+     InlineData("90ms-RKSJ-V", "815B", true),
+     InlineData("UniJIS-UTF16-V", "300C", false),
+     InlineData("UniJIS-UTF16-V", "FF08", false),
+     InlineData("90ms-RKSJ-V", "8169", false)]
+    public async Task VerticalCjkText_TurnsMarksAndBrackets(string encoding, string codes, bool isUpright)
+    {
+        var (left, bottom, right, top) = (await DrawVerticalAsync(encoding, codes)).Ink();
+
+        right.ShouldBeGreaterThan(0);
+        (top - bottom > right - left).ShouldBe(isUpright, $"{left} {bottom} {right} {top}");
+    }
+
+    [Theory,
+     InlineData("Missing,Bold", ""),
+     InlineData("HeiseiKakuGo-W7", ""),
+     InlineData("Missing-Heavy", ""),
+     InlineData("Missing", "/FontDescriptor << /Type /FontDescriptor /FontName /Missing /Flags 262148 >>")]
+    public async Task BoldCjkFontWithoutProgram_IsEmboldened(string name, string descriptor)
+    {
+        // U+9B31, a dense character, whose counters have to stay open.
+        var regular = await DrawCjkAsync("UniJIS-UTF16-H", "Japan1", "9B31");
+        var bold = await DrawCjkAsync("UniJIS-UTF16-H", "Japan1", "9B31", name, descriptor);
+
+        (bold.InkAmount() / regular.InkAmount()).ShouldBeInRange(1.2, 1.6);
+        Math.Abs(bold.Ink().Left - regular.Ink().Left).ShouldBeLessThanOrEqualTo(2);
+        Math.Abs(bold.Ink().Right - regular.Ink().Right).ShouldBeLessThanOrEqualTo(2);
+    }
+
+    // ── Fill and stroke together (§11.7.4.4) ──────────────────────────────────
+
+    // A red square from 30 to 70, and a blue line of width 20 around it.
+    private const string SquareWithBorder = "1 0 0 rg 0 0 1 RG 20 w /G gs 30 30 40 40 re ";
+
+    [Theory,
+     InlineData("B", "/ca .5 /CA .5", 255, 128, 128, 128, 128, 255),
+     InlineData("b", "/ca .5 /CA .5", 255, 128, 128, 128, 128, 255),
+     InlineData("B*", "/ca .2 /CA .8", 255, 204, 204, 51, 51, 255),
+     InlineData("b*", "/ca 1 /CA .5", 255, 0, 0, 128, 128, 255),
+     InlineData("B", "/ca .5", 255, 128, 128, 0, 0, 255),
+     InlineData("B", "/ca .5 /CA 0", 255, 128, 128, 255, 255, 255)]
+    public async Task FillAndStroke_TheStrokeReplacesTheFillUnderIt(string op, string state, int fr, int fg, int fb, int sr, int sg, int sb)
+    {
+        var picture = await DrawAsync(SquareWithBorder + op, $"/ExtGState << /G << {state} >> >>");
+
+        picture.ShouldShow(50, 50, fr, fg, fb);
+        picture.ShouldShow(35, 50, sr, sg, sb);
+        picture.ShouldShow(25, 50, sr, sg, sb);
+        picture.ShouldShow(10, 50, 255, 255, 255);
+    }
+
+    [Fact]
+    public async Task FillAndStroke_WithABlendMode_EachBlendsWithWhatIsBelowBoth()
+    {
+        // Magenta multiplied with yellow is red; multiplied with the cyan fill as well it would be black.
+        var picture = await DrawAsync("1 1 0 rg 0 0 100 100 re f 0 1 1 rg 1 0 1 RG 20 w /G gs 30 30 40 40 re B", "/ExtGState << /G << /BM /Multiply >> >>");
+
+        picture.ShouldShow(50, 50, 0, 255, 0);
+        picture.ShouldShow(35, 50, 255, 0, 0);
+        picture.ShouldShow(25, 50, 255, 0, 0);
+    }
+
+    [Fact]
+    public async Task FillAndStroke_WithASoftMask_IsMaskedOnce()
+    {
+        var picture = await DrawAsync(
+            SquareWithBorder + "B",
+            "/ExtGState << /G << /SMask << /S /Luminosity /G 5 0 R >> >> >>",
+            more: [Stream(".5 g 0 0 100 100 re f", "/Type /XObject /Subtype /Form /BBox [0 0 100 100] /Group << /S /Transparency /CS /DeviceGray >>")]
+        );
+
+        picture.ShouldShow(50, 50, 255, 127, 127);
+        picture.ShouldShow(35, 50, 127, 127, 255);
+    }
+
+    [Theory,
+     // Overprinting with equal alphas keeps the cyan under the yellow line; otherwise the line knocks it out (NOTE 3).
+     InlineData("/ca .5 /CA .5", true),
+     InlineData("/ca 1 /CA 1", true),
+     InlineData("/ca .5 /CA .8", false),
+     InlineData("/ca .5 /CA 1", false)]
+    public async Task FillAndStroke_Overprinting(string alphas, bool keepsCyan)
+    {
+        var picture = await DrawAsync(
+            "1 0 0 0 k 0 0 1 0 K 20 w /G gs 30 30 40 40 re B",
+            $"/ExtGState << /G << /OP true /OPM 1 {alphas} >> >>",
+            "/MediaBox [0 0 100 100] /Group << /S /Transparency /CS /DeviceCMYK >>"
+        );
+
+        // Yellow alone has much red, over cyan it has much less.
+        var inside = picture.At(35, 50);
+        var outside = picture.At(25, 50);
+        (outside.R - inside.R > 60).ShouldBe(keepsCyan, $"{inside} {outside}");
+    }
+
+    [Fact]
+    public async Task FillAndStroke_OfText_TheStrokeReplacesTheFillUnderIt()
+    {
+        var picture = await DrawAsync("BT /F 100 Tf 2 Tr 1 0 0 rg 0 0 1 RG 4 w /G gs 35 15 Td (I) Tj ET", $"/ExtGState << /G << /ca .5 /CA .5 >> >> {Helvetica}");
+
+        // The line is on both sides of the stem, the fill shows between them.
+        picture.ShouldShow(48, 50, 255, 128, 128);
+        picture.ShouldShow(44, 50, 128, 128, 255);
+        picture.ShouldShow(53, 50, 128, 128, 255);
+        // The fill under the line would take away green, down to 64.
+        Enumerable.Range(0, 100).Min(x => picture.At(x, 50).G).ShouldBeGreaterThan(115);
+    }
+
+    // Two letters "I", the second 5 units right of the first: its fill lies over the right line of the first at 53,
+    // and its left line over the fill of the first at 49. §9.3.6: glyphs are filled and stroked "one at a time,
+    // producing the appearance of stacked opaque glyphs"; §9.3.8: they knock each other out unless /TK is false.
+    [Theory,
+     InlineData("2", "", 255, 0, 0, 0, 0, 255),
+     InlineData("6", "", 255, 0, 0, 0, 0, 255),
+     InlineData("2", "/ca .5 /CA .5", 255, 128, 128, 128, 128, 255),
+     InlineData("2", "/ca .5 /CA .5 /TK false", 192, 64, 128, 128, 64, 192),
+     InlineData("2", "/TK false", 255, 0, 0, 0, 0, 255)]
+    public async Task FillAndStroke_OfOverlappingGlyphs_StacksThem(string mode, string state, int r, int g, int b, int sr, int sg, int sb)
+    {
+        var picture = await DrawAsync($"/G gs BT /F 100 Tf {mode} Tr 1 0 0 rg 0 0 1 RG 4 w 35 15 Td [(I) 228 (I)] TJ ET", $"/ExtGState << /G << {state} >> >> {Helvetica}");
+
+        picture.ShouldShow(53, 50, r, g, b);
+        picture.ShouldShow(49, 50, sr, sg, sb);
+        picture.ShouldShow(44, 50, state.Contains("ca") ? 128 : 0, state.Contains("ca") ? 128 : 0, 255);
+        picture.ShouldShow(10, 50, 255, 255, 255);
+    }
+
+    // The second case has so many operators in its cell that one cell is drawn and copied.
+    [Theory, InlineData(0), InlineData(5000)]
+    public async Task FillAndStroke_WithAHalfTransparentPatternAsStroke_TheFillDoesNotShowThrough(int operators)
+    {
+        var cell = string.Concat(Enumerable.Repeat("n ", operators)) + "/H gs 0 0 1 rg 0 0 10 10 re f";
+        var picture = await DrawAsync(
+            "1 0 0 rg /Pattern CS /P SCN 20 w 30 30 40 40 re B",
+            "/Pattern << /P 5 0 R >>",
+            more: [Stream(cell, "/PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /Resources << /ExtGState << /H << /ca .5 >> >> >>")]
+        );
+
+        picture.ShouldShow(50, 50, 255, 0, 0);
+        picture.ShouldShow(35, 50, 128, 128, 255);
+        picture.ShouldShow(25, 50, 128, 128, 255);
+    }
+
     // ── Page size (§14.11.2, §7.9.5) ──────────────────────────────────────────
 
     [Theory,
@@ -580,7 +786,7 @@ public sealed class ImagingModelTests : RendererTestBase
 
     // ── ICC profiles (§8.6.5.5) ───────────────────────────────────────────────
 
-    private static string Profile(string space, string connection, params (string Name, byte[] Data)[] tags)
+    internal static string Profile(string space, string connection, params (string Name, byte[] Data)[] tags)
     {
         List<byte> data = [.. new byte[16], .. System.Text.Encoding.ASCII.GetBytes(space + connection), .. new byte[104]];
         data.AddRange(Big(tags.Length));
@@ -596,7 +802,7 @@ public sealed class ImagingModelTests : RendererTestBase
         return System.Text.Encoding.Latin1.GetString([.. data]);
     }
 
-    private static byte[] Big(int value) => [(byte)(value >> 24), (byte)(value >> 16), (byte)(value >> 8), (byte)value];
+    internal static byte[] Big(int value) => [(byte)(value >> 24), (byte)(value >> 16), (byte)(value >> 8), (byte)value];
 
     private static byte[] Xyz(double x, double y, double z) => [.. "XYZ \0\0\0\0"u8, .. Big((int)(x * 65536)), .. Big((int)(y * 65536)), .. Big((int)(z * 65536))];
 

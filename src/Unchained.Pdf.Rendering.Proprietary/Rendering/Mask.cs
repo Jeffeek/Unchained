@@ -23,6 +23,11 @@ internal sealed record Mask(int Left, int Top, int Right, int Bottom, byte[]? Co
         return bounds.IsEmpty ? Empty : bounds;
     }
 
+    /// <summary>The smallest rectangle around two fully covered ones.</summary>
+    internal Mask Around(Mask other) => IsEmpty ? other
+        : other.IsEmpty ? this
+        : new Mask(Math.Min(Left, other.Left), Math.Min(Top, other.Top), Math.Max(Right, other.Right), Math.Max(Bottom, other.Bottom));
+
     internal Mask Intersect(Mask other)
     {
         var bounds = Bounds(other);

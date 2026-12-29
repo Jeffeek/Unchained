@@ -15,7 +15,7 @@ public sealed class SubsetFontTests : PdfTestBase
 {
     // Drawn for these tests: every glyph is a box of its own size. S and x take their box from a subroutine.
     // The glyphs are .notdef S E C R T x y, and secretname in the CFF font.
-    private const string Cff =
+    internal const string Cff =
         "AQAEAQABAQEFVGlueQABAQET+BwCvYv3/PdIBcUPjfdNEtYRAAIBAQsPc2VjcmV0bmFtZVRpbnkAAAAANAAmACQAMwA1AFkAWgGHAAkBAQoPHCk2Q0hVYu8W7wbvBycGDr0WIAoO9wwW9wwG9wwH+w" +
         "wGDvcWFvcWBvcWB/sWBg73IBb3IAb3IAf7IAYO9yoW9yoG9yoH+yoGDr0WIQoO9z4W9z4G9z4H+z4GDvdIFvdIBvdIB/tIBg6NEwACAQEIDfcPBvcPBwu4BrgHCw==";
 
@@ -39,6 +39,10 @@ public sealed class SubsetFontTests : PdfTestBase
         "AwMDAwMDAwMDAwCjAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAKMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAw" +
         "MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMAowMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwCjAwMDAwMDAwMDAwMDAwMDAwMD" +
         "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAKY2xlYXJ0b21hcmsK";
+
+    // CID-keyed, made by invisible/PDF/bench/tools/tinyassets.py: CID 10 is glyph 1 and CID 20 is glyph 2.
+    private const string CidCff =
+        "AQAEAQABAQEFVGlueQABAQEZ+Bv4HIsMHvgdAu8MItYP2wwl9xUMJOMRAAQBAQYOEhhBZG9iZUlkZW50aXR5VGlueVRpbnktMAAAAAAKABQDAAEAAAAAAwADAQELFyOLFpUH+IgGgQcOixb3wAf4iAb7wAcOixb6GAf4iAb+GAcOAAEBAQn4Hgwmi/ciEg==";
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -176,5 +180,193 @@ public sealed class SubsetFontTests : PdfTestBase
         var pdf = Pdf("<< /Type /Font /Subtype /Type1 /BaseFont /ABCDEF+Tiny /FontDescriptor 6 0 R >>", Descriptor("/FontFile3 7 0 R"), Stream("no font"u8.ToArray(), "/Subtype /Type1C"));
 
         (await Should.ThrowAsync<PdfException>(() => RedactAsync(pdf))).Message.ShouldContain("ABCDEF+Tiny");
+    }
+
+    // ── SubsetFontsAsync ──────────────────────────────────────────────────────────
+
+    private static async Task<List<PdfObject>> SubsetAsync(byte[] source)
+    {
+        await using var doc = await LoadAsync(source, Ct);
+        await Processor.SubsetFontsAsync(doc, Ct);
+        using var ms = new MemoryStream();
+        await Processor.SaveAsync(doc, ms, cancellationToken: Ct);
+        await using var saved = await LoadAsync(ms.ToArray(), Ct);
+        return [.. ((PdfDocumentAdapter)saved).Core.CollectObjects().Select(static o => o.Value)];
+    }
+
+    private static string Name(List<PdfObject> objects, string type, string key) => Dictionary(objects, type).GetName(key).ShouldNotBeNull();
+
+    // §9.6.4: the name of a subset begins with six capital letters and a plus sign.
+    [Fact]
+    public async Task Subset_CffFont_KeepsTheShownOutlinesOnly()
+    {
+        var objects = await SubsetAsync(
+            Pdf(
+                "<< /Type /Font /Subtype /Type1 /BaseFont /Tiny /FontDescriptor 6 0 R /Encoding /WinAnsiEncoding >>",
+                "<< /Type /FontDescriptor /FontName /Tiny /Flags 32 /CharSet (/S/E/C/R/T/x/y) /FontFile3 7 0 R >>",
+                Stream(Convert.FromBase64String(Cff), "/Subtype /Type1C /Marker /P")
+            )
+        );
+
+        var after = CffFont.TryRead(Marked(objects, "P")).ShouldNotBeNull();
+        Enumerable.Range(1, 8).Select(after.HasOutline).ShouldBe([true, true, true, false, false, true, true, false]);
+        Name(objects, "Font", "BaseFont").ShouldMatch("^[A-Z]{6}\\+Tiny$");
+        Name(objects, "FontDescriptor", "FontName").ShouldBe(Name(objects, "Font", "BaseFont"));
+        Dictionary(objects, "FontDescriptor")["CharSet"].ShouldBeOfType<PdfString>().ToText().ShouldBe("/C/E/S/x/y");
+    }
+
+    [Fact]
+    public async Task Subset_Type1Font_KeepsTheShownGlyphsOnly()
+    {
+        var objects = await SubsetAsync(
+            Pdf(
+                "<< /Type /Font /Subtype /Type1 /BaseFont /ABCDEF+Tiny /FontDescriptor 6 0 R /Encoding /WinAnsiEncoding >>",
+                Descriptor("/FontFile 7 0 R"),
+                Stream(Convert.FromBase64String(Type1), "/Length1 1 /Length2 1 /Length3 1 /Marker /P")
+            )
+        );
+
+        var data = Marked(objects, "P");
+        Type1Font.TryRead(data).ShouldNotBeNull().GlyphNames.ShouldBe([".notdef", "S", "E", "C", "x", "y"]);
+        var program = objects.OfType<PdfStream>().Single(static s => s.Dictionary["Marker"] is PdfName).Dictionary;
+        new[] { "Length1", "Length2", "Length3" }.Sum(k => ((PdfInteger)program[k]!).Value).ShouldBe(data.Length);
+        // A name that has its six letters already keeps them.
+        Name(objects, "Font", "BaseFont").ShouldBe("ABCDEF+Tiny");
+        Name(objects, "FontDescriptor", "FontName").ShouldBe("ABCDEF+Tiny");
+    }
+
+    // §9.7.4.2: in a CID-keyed CFF font, the charset says which glyph belongs to a CID.
+    [Fact]
+    public async Task Subset_CidKeyedCffFont_KeepsTheShownCidOnly()
+    {
+        var objects = await SubsetAsync(
+            RawPdfBuilder.Build(
+                [
+                    "<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 600] /Contents 5 0 R /Resources << /Font << /F1 4 0 R >> >> >>",
+                    "<< /Type /Font /Subtype /Type0 /BaseFont /Tiny /Encoding /Identity-H /DescendantFonts [8 0 R] >>",
+                    Stream([.. "BT /F1 24 Tf 100 500 Td <0014> Tj ET"u8]),
+                    "<< /Type /FontDescriptor /FontName /Tiny /Flags 4 /FontFile3 7 0 R >>",
+                    // In hexadecimal, so that the smaller program is also the shorter stream; the font is tiny.
+                    Stream(Encoding.ASCII.GetBytes(Convert.ToHexString(Convert.FromBase64String(CidCff))), "/Subtype /CIDFontType0C /Filter /ASCIIHexDecode /Marker /P"),
+                    "<< /Type /Font /Subtype /CIDFontType0 /BaseFont /Tiny /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor 6 0 R >>"
+                ]
+            )
+        );
+
+        var before = CffFont.TryRead(Convert.FromBase64String(CidCff)).ShouldNotBeNull();
+        before.IsCid.ShouldBeTrue();
+        Enumerable.Range(1, 2).Select(before.HasOutline).ShouldBe([true, true]);
+        var after = CffFont.TryRead(Marked(objects, "P")).ShouldNotBeNull();
+        // A removed glyph loses its CID too.
+        Enumerable.Range(1, 2).Select(after.Cid).ShouldBe([0, 20]);
+        Enumerable.Range(1, 2).Select(after.HasOutline).ShouldBe([false, true]);
+        objects.OfType<PdfDictionary>().Where(static d => d.GetName("Type") == "Font").Select(static d => d.GetName("BaseFont"))
+            .Distinct().ShouldHaveSingleItem().ShouldNotBeNull().ShouldMatch("^[A-Z]{6}\\+Tiny$");
+    }
+
+    // §12.7.3.3: a form types with the fonts of its /DR, or with those that /DA names.
+    [Theory]
+    [InlineData("/DR << /Font << /Helv 4 0 R >> >>", "", "")]
+    [InlineData("", "/Helv 12 Tf 0 g", "/Helv 4 0 R")]
+    public async Task Subset_FontOfAForm_StaysComplete(string resources, string appearance, string appearanceFont)
+    {
+        var objects = await SubsetAsync(
+            RawPdfBuilder.Build(
+                [
+                    $"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [8 0 R] {resources} >> >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 600] /Contents 5 0 R /Annots [8 0 R] /Resources << /Font << /F1 4 0 R >> >> >>",
+                    "<< /Type /Font /Subtype /Type1 /BaseFont /Tiny /FontDescriptor 6 0 R /Encoding /WinAnsiEncoding >>",
+                    Stream([.. "BT /F1 24 Tf 100 500 Td (S) Tj ET"u8]),
+                    "<< /Type /FontDescriptor /FontName /Tiny /Flags 32 /FontFile3 7 0 R >>",
+                    Stream(Convert.FromBase64String(Cff), "/Subtype /Type1C /Marker /P"),
+                    $"<< /Type /Annot /Subtype /Widget /FT /Tx /T (a) /Rect [0 0 100 20] /DA ({appearance}) /AP << /N 9 0 R >> >>",
+                    $"<< /Type /XObject /Subtype /Form /BBox [0 0 100 20] /Resources << /Font << {appearanceFont} >> >> /Length 0 >>\nstream\n\nendstream"
+                ]
+            )
+        );
+
+        Marked(objects, "P").ShouldBe(Convert.FromBase64String(Cff));
+        Name(objects, "Font", "BaseFont").ShouldBe("Tiny");
+    }
+
+    // §12.5.6.6: the text of a free text annotation is typed anew with the font that its /DA names.
+    [Fact]
+    public async Task Subset_FontOfAFreeTextAnnotation_StaysComplete()
+    {
+        var objects = await SubsetAsync(
+            RawPdfBuilder.Build(
+                [
+                    "<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 600] /Annots [<< /Type /Annot /Subtype /FreeText /Rect [0 0 100 20] /Contents (S) /DA (/Helv 12 Tf 0 g) /AP << /N 7 0 R >> >>] >>",
+                    "<< /Type /Font /Subtype /Type1 /BaseFont /Tiny /FontDescriptor 5 0 R /Encoding /WinAnsiEncoding >>",
+                    "<< /Type /FontDescriptor /FontName /Tiny /Flags 32 /FontFile3 6 0 R >>",
+                    Stream(Convert.FromBase64String(Cff), "/Subtype /Type1C /Marker /P"),
+                    Stream([.. "BT /Helv 12 Tf 5 5 Td (S) Tj ET"u8], "/Type /XObject /Subtype /Form /BBox [0 0 100 20] /Resources << /Font << /Helv 4 0 R >> >>")
+                ]
+            )
+        );
+
+        Marked(objects, "P").ShouldBe(Convert.FromBase64String(Cff));
+        Name(objects, "Font", "BaseFont").ShouldBe("Tiny");
+    }
+
+    // §9.6.5: without resources of its own, a Type 3 font takes those of the page that uses it.
+    [Fact]
+    public async Task Subset_TextOfAType3FontWithoutResources_KeepsItsGlyphs()
+    {
+        var objects = await SubsetAsync(
+            RawPdfBuilder.Build(
+                [
+                    "<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 600] /Contents 5 0 R /Resources << /Font << /F1 4 0 R /T 8 0 R >> >> >>",
+                    "<< /Type /Font /Subtype /Type1 /BaseFont /Tiny /FontDescriptor 6 0 R /Encoding /WinAnsiEncoding >>",
+                    Stream([.. "BT /F1 24 Tf 100 500 Td (S) Tj /T 24 Tf (a) Tj ET"u8]),
+                    "<< /Type /FontDescriptor /FontName /Tiny /Flags 32 /FontFile3 7 0 R >>",
+                    Stream(Convert.FromBase64String(Cff), "/Subtype /Type1C /Marker /P"),
+                    "<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1 1] /FontMatrix [1 0 0 1 0 0] /FirstChar 97 /LastChar 97 /Widths [1] /Encoding << /Differences [97 /a] >> /CharProcs << /a 9 0 R >> >>",
+                    Stream([.. "1 0 d0 BT /F1 1 Tf (R) Tj ET"u8])
+                ]
+            )
+        );
+
+        var after = CffFont.TryRead(Marked(objects, "P")).ShouldNotBeNull();
+        Enumerable.Range(1, 8).Select(after.HasOutline).ShouldBe([true, false, false, true, false, false, false, false]);
+    }
+
+    // §12.7.6: a template is a hidden page, which a script can add to the document later.
+    [Fact]
+    public async Task Subset_TextOfATemplate_KeepsItsGlyphs()
+    {
+        var objects = await SubsetAsync(
+            RawPdfBuilder.Build(
+                [
+                    "<< /Type /Catalog /Pages 2 0 R /Names << /Templates << /Names [(T) 8 0 R] >> >> >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 600] /Contents 5 0 R /Resources << /Font << /F1 4 0 R >> >> >>",
+                    "<< /Type /Font /Subtype /Type1 /BaseFont /Tiny /FontDescriptor 6 0 R /Encoding /WinAnsiEncoding >>",
+                    Stream([.. "BT /F1 24 Tf 100 500 Td (S) Tj ET"u8]),
+                    "<< /Type /FontDescriptor /FontName /Tiny /Flags 32 /FontFile3 7 0 R >>",
+                    Stream(Convert.FromBase64String(Cff), "/Subtype /Type1C /Marker /P"),
+                    "<< /Type /Template /MediaBox [0 0 400 600] /Contents 9 0 R /Resources << /Font << /F1 4 0 R >> >> >>",
+                    Stream([.. "BT /F1 24 Tf 100 500 Td (R) Tj ET"u8])
+                ]
+            )
+        );
+
+        var after = CffFont.TryRead(Marked(objects, "P")).ShouldNotBeNull();
+        Enumerable.Range(1, 8).Select(after.HasOutline).ShouldBe([true, false, false, true, false, false, false, false]);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("/Filter /NoSuchDecode")]
+    public async Task Subset_UnreadableFont_StaysAsItIs(string filter)
+    {
+        var objects = await SubsetAsync(
+            Pdf("<< /Type /Font /Subtype /Type1 /BaseFont /Tiny /FontDescriptor 6 0 R >>", Descriptor("/FontFile3 7 0 R"), Stream("no font"u8.ToArray(), $"/Subtype /Type1C {filter}"))
+        );
+
+        Encoding.Latin1.GetString(objects.OfType<PdfStream>().Single(static s => s.Dictionary.GetName("Subtype") == "Type1C").Data.Span).ShouldBe("no font");
+        Name(objects, "Font", "BaseFont").ShouldBe("Tiny");
     }
 }

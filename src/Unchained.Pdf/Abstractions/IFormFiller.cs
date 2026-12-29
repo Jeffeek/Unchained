@@ -20,6 +20,11 @@ public interface IFormFiller
     ///     A value is longer than the field allows, is not an option or state of the field, is meant for a signature
     ///     field, or turns off a radio button group in which one button must stay on. No field is changed then.
     /// </exception>
+    /// <exception cref="Core.PdfException">
+    ///     A signature locks one of the fields (ISO 32000-1 §12.7.4.5, §12.8.2.4) or certifies the document as final
+    ///     (§12.8.2.2, <c>/P 1</c>): filling it would break that signature. No field is changed then. The ReadOnly flag of
+    ///     a field is meant for users and does not stop this method.
+    /// </exception>
     /// <param name="ct">Token to cancel the operation.</param>
     Task FillAsync(
         IPdfDocument document,
@@ -36,6 +41,7 @@ public interface IFormFiller
     /// <exception cref="ArgumentException">
     ///     As for a single value, or a field that holds one value gets several. No field is changed then.
     /// </exception>
+    /// <exception cref="Core.PdfException">A signature locks one of the fields or certifies the document as final. No field is changed then.</exception>
     /// <param name="ct">Token to cancel the operation.</param>
     Task FillAsync(
         IPdfDocument document,

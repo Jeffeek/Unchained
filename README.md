@@ -31,6 +31,12 @@
 | `Unchained.Docx` | DOCX · ODT |
 | `Unchained.Xlsx` | XLSX · ODS · CSV |
 
+Features:
+
+- `Unchained.Pdf`: several fonts in one form field, so that a character missing in the font of the field or the caller comes from another font. Today one font has to have every character of the value.
+- `Unchained.Pdf`: form field values in XFDF. Today XFDF carries only annotations; FDF carries both.
+- Own PDF renderer: text knockout for a whole text object (ISO 32000-1 §9.3.8). Today it works within one text-showing operator, so transparent letters of two operators in the same `BT`…`ET` show through each other where they overlap.
+
 ---
 
 ## Concept

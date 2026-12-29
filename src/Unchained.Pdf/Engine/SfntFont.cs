@@ -86,6 +86,18 @@ internal sealed class SfntFont
         return isLong ? U32(loca.Start + (4 * glyph) + 4) > U32(loca.Start + (4 * glyph)) : U16(loca.Start + (2 * glyph) + 2) > U16(loca.Start + (2 * glyph));
     }
 
+    /// <summary>How far a TrueType glyph reaches below and above the baseline, in units of the font size; null without a shape.</summary>
+    internal (double Low, double High)? Bounds(int glyph)
+    {
+        if (!HasOutline(glyph))
+            return null;
+
+        var isLong = U16(_tables[TrueTypeMetrics.TableHead].Start + 50) != 0;
+        var start = _tables[TrueTypeMetrics.TableGlyf].Start + (int)(isLong ? U32(_tables[TrueTypeMetrics.TableLoca].Start + (4 * glyph)) : 2u * U16(_tables[TrueTypeMetrics.TableLoca].Start + (2 * glyph)));
+        var units = (double)U16(_tables[TrueTypeMetrics.TableHead].Start + 18);
+        return (BinaryPrimitives.ReadInt16BigEndian(_data.AsSpan(start + 4)) / units, BinaryPrimitives.ReadInt16BigEndian(_data.AsSpan(start + 8)) / units); // yMin, yMax
+    }
+
     internal byte[]? CffProgram() => _tables.TryGetValue(Cff, out var t) ? _data.AsSpan(t.Start, t.Length).ToArray() : null;
 
     /// <summary>The glyphs for a character, for every way in which a reader may look it up (ISO 32000-1 §9.6.6.4).</summary>
@@ -95,8 +107,10 @@ internal sealed class SfntFont
         {
             if (map is { Platform: 3, Encoding: 0 } or { Platform: 1 })
             {
+                // A symbolic font may have its codes at 0x0000, 0xF000, 0xF100 or 0xF200 (ISO 32000-1 §9.6.6.4).
                 yield return map.Glyphs.GetValueOrDefault((uint)code);
-                yield return map.Glyphs.GetValueOrDefault(0xF000 | (uint)code);
+                for (var high = 0xF000u; high <= 0xF200; high += 0x100)
+                    yield return map.Glyphs.GetValueOrDefault(high | (uint)code);
             }
 
             if (text is not null && map.Platform != 1 && Rune.TryGetRuneAt(text, 0, out var rune))
@@ -233,8 +247,9 @@ internal sealed class SfntFont
         else
             throw new InvalidDataException("the font has no outlines");
 
+        // The parts of composite glyphs need their metrics too, as a composite can take them over.
         if (widths is not null)
-            (replaced[TrueTypeMetrics.TableHmtx], replaced[TrueTypeMetrics.TableHhea]) = WriteWidths(kept, widths);
+            (replaced[TrueTypeMetrics.TableHmtx], replaced[TrueTypeMetrics.TableHhea]) = WriteWidths([.. kept, .. Enumerable.Range(0, GlyphCount).Where(source.HasOutline)], widths);
         if (symbols is not null)
             replaced[TrueTypeMetrics.TableCmap] = [0, 0, 0, 1, 0, 3, 0, 0, 0, 0, 0, 12, .. WriteSegments([.. symbols.Select(static s => KeyValuePair.Create(0xF000 | s.Key, s.Value)).OrderBy(static s => s.Key)])];
         return source.Write(kept, replaced);
@@ -268,7 +283,7 @@ internal sealed class SfntFont
             var table = _data.AsSpan(hmtx.Start, hmtx.Length).ToArray();
             for (var glyph = 0; glyph < U16(hhea.Start + 34) && (4 * glyph) + 4 <= table.Length; glyph++)
             {
-                if (!kept.Contains(glyph))
+                if (!kept.Contains(glyph) && !HasOutline(glyph))
                     table.AsSpan(4 * glyph, 4).Clear();
             }
 

@@ -64,6 +64,68 @@ public sealed class FontCacheTests
     }
 
     [Fact]
+    public void GetCjkFace_EveryFaceHasHanAndHangul_AndAllReadTheSameData()
+    {
+        using var cache = new FontCache();
+        using var other = new FontCache();
+        var faces = Enum.GetValues<CjkFace>().Select(cache.GetCjkFace).ToList();
+
+        foreach (var face in faces)
+        {
+            face.GetCharIndex('漢').ShouldBeGreaterThan(0u);
+            face.GetCharIndex('한').ShouldBeGreaterThan(0u);
+            face.IsSubstitute.ShouldBeTrue();
+        }
+
+        // U+76F4 is written differently in Japan and in mainland China.
+        cache.GetCjkFace(CjkFace.Japanese).GetCharIndex('直').ShouldNotBe(cache.GetCjkFace(CjkFace.SimplifiedChinese).GetCharIndex('直'));
+        cache.GetCjkFace(CjkFace.Korean).ShouldBeSameAs(faces[(int)CjkFace.Korean]);
+        // Nothing is copied: every face of every cache reads the same memory.
+        faces.Append(other.GetCjkFace(CjkFace.Japanese)).Select(static f => f.Data).Distinct().Count().ShouldBe(1);
+    }
+
+    [Fact]
+    public void GetVerticalGlyph_IsTheFormThatVerticalWritingNeeds()
+    {
+        using var cache = new FontCache();
+        var face = cache.GetCjkFace(CjkFace.Japanese);
+        foreach (var character in "、。「」（）ー")
+            cache.GetVerticalGlyph(CjkFace.Japanese, character).ShouldBeGreaterThan(0u, character.ToString());
+        cache.GetVerticalGlyph(CjkFace.Japanese, '漢').ShouldBe(0u);
+
+        // The ideographic full stop moves from the lower left of the em square to the upper right.
+        var points = face.GetOutline(cache.GetVerticalGlyph(CjkFace.Japanese, '。'))!.Contours.SelectMany(static c => c).ToList();
+        points.Min(static p => p.X).ShouldBeGreaterThan(0.5);
+        points.Min(static p => p.Y).ShouldBeGreaterThan(0.38);
+    }
+
+    [Fact]
+    public void GetOutline_Emboldened_GrowsAroundItsMiddle_AndKeepsItsAdvance()
+    {
+        using var cache = new FontCache();
+        var face = cache.GetCjkFace(CjkFace.Japanese);
+        var glyph = face.GetCharIndex('一');
+
+        var regular = face.GetOutline(glyph)!;
+        var bold = face.GetOutline(glyph, 0.04)!;
+
+        (double Left, double Bottom, double Right, double Top) Box(GlyphOutline outline)
+        {
+            var points = outline.Contours.SelectMany(static c => c).ToList();
+            return (points.Min(static p => p.X), points.Min(static p => p.Y), points.Max(static p => p.X), points.Max(static p => p.Y));
+        }
+
+        var (before, after) = (Box(regular), Box(bold));
+        (before.Left - after.Left).ShouldBe(0.02, 0.003);
+        (after.Right - before.Right).ShouldBe(0.02, 0.003);
+        (before.Bottom - after.Bottom).ShouldBe(0.02, 0.003);
+        (after.Top - before.Top).ShouldBe(0.02, 0.003);
+        bold.Advance.ShouldBe(regular.Advance);
+        // Only the loaded copy changed.
+        Box(face.GetOutline(glyph)!).ShouldBe(before);
+    }
+
+    [Fact]
     public void GetFonts_EmbeddedBytes_AreUsed()
     {
         var bytes = BundledFonts.DejaVuSansRegular();

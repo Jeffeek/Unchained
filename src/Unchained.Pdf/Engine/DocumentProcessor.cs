@@ -117,7 +117,7 @@ public sealed class DocumentProcessor : IDocumentProcessor
         ArgumentNullException.ThrowIfNull(options);
 
         var adapter = CastAdapter(document);
-        var converted = await Task.Run(() => new PdfAConverter(options).Convert(adapter.Core), cancellationToken).ConfigureAwait(false);
+        var converted = await Task.Run(() => new PdfAConverter(options).ConvertAsync(adapter, cancellationToken), cancellationToken).ConfigureAwait(false);
         await outputStream.WriteAsync(converted, cancellationToken).ConfigureAwait(false);
     }
 
@@ -133,7 +133,7 @@ public sealed class DocumentProcessor : IDocumentProcessor
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
 
         var adapter = CastAdapter(document);
-        var converted = await Task.Run(() => new PdfAConverter(new PdfAConversionOptions(profile)).Convert(adapter.Core), cancellationToken).ConfigureAwait(false);
+        var converted = await Task.Run(() => new PdfAConverter(new PdfAConversionOptions(profile)).ConvertAsync(adapter, cancellationToken), cancellationToken).ConfigureAwait(false);
         await File.WriteAllBytesAsync(filePath, converted, cancellationToken).ConfigureAwait(false);
     }
 

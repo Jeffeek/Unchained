@@ -73,3 +73,6 @@
 *.yaml text eol=lf
 *.props text eol=lf
 *.targets text eol=lf
+
+# Git must not change line endings inside a PDF: offsets and encrypted data would break.
+*.pdf binary

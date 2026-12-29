@@ -19,7 +19,9 @@ internal static class FontGlyphs
     /// <summary>Whether the font is a part of a font, which has six capital letters in front of its name (§9.6.4).</summary>
     internal static bool IsSubset(PdfDocumentCore core, PdfDictionary font) =>
         ((ReadOnlySpan<string?>)[font.GetName(PdfName.BaseFont.Value), Descendant(core, font)?.GetName(PdfName.BaseFont.Value), Descriptor(core, font)?.GetName(PdfName.FontName.Value)])
-        .ToArray().Any(static name => name is [_, _, _, _, _, _, '+', ..] && name.AsSpan(0, 6).IndexOfAnyExceptInRange('A', 'Z') < 0);
+        .ToArray().Any(HasTag);
+
+    internal static bool HasTag(string? name) => name is [_, _, _, _, _, _, '+', ..] && name.AsSpan(0, 6).IndexOfAnyExceptInRange('A', 'Z') < 0;
 
     /// <summary>
     ///     Whether the font draws every character of <paramref name="codes" />. A subset may lack a glyph, whatever its

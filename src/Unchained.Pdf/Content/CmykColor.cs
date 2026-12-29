@@ -1,4 +1,4 @@
-namespace Unchained.Pdf.Rendering.Proprietary.Rendering;
+namespace Unchained.Pdf.Content;
 
 /// <summary>
 ///     Shows DeviceCMYK as printed ink looks. The formula of §10.3.5 gives much brighter colours than PDFium, MuPDF and

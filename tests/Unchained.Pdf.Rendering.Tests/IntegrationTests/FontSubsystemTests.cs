@@ -476,20 +476,12 @@ public sealed class FontUtilitiesTests : PdfTestBase
     // ── TrueTypeSubsetter unit tests ─────────────────────────────────────────────
 
     [Fact]
-    public void TrueTypeSubsetter_EmptyGlyphs_ReturnsOriginal()
-    {
-        var original = FontSubsystemTests.LoadBundledDejaVuBytesPublic();
-        var result = TrueTypeSubsetter.Subset(original, new HashSet<int>());
-        result.ShouldBeSameAs(original, "empty glyph set should return original unchanged");
-    }
-
-    [Fact]
     public void TrueTypeSubsetter_AllGlyphs_ReturnsOriginal()
     {
         var original = FontSubsystemTests.LoadBundledDejaVuBytesPublic();
         // Request all glyph IDs — subsetting should detect no savings and return original.
         var allGlyphs = Enumerable.Range(0, 65536).ToHashSet();
-        var result = TrueTypeSubsetter.Subset(original, allGlyphs);
+        var result = TrueTypeSubsetter.SubsetCore(original, allGlyphs);
         // Either returns original reference or same length.
         result.Length.ShouldBe(
             original.Length,
@@ -503,7 +495,7 @@ public sealed class FontUtilitiesTests : PdfTestBase
         var original = FontSubsystemTests.LoadBundledDejaVuBytesPublic();
         // Only keep glyphs for 'A'-'Z' (approx glyph IDs 36–61 for basic Latin).
         var usedGlyphs = Enumerable.Range(36, 26).ToHashSet();
-        var result = TrueTypeSubsetter.Subset(original, usedGlyphs);
+        var result = TrueTypeSubsetter.SubsetCore(original, usedGlyphs);
 
         // Result should be a valid TrueType (starts with 0x00010000 or 'OTTO').
         result.Length.ShouldBeGreaterThan(12);
@@ -520,23 +512,14 @@ public sealed class FontUtilitiesTests : PdfTestBase
     }
 
     [Fact]
-    public void TrueTypeSubsetter_ShortFont_ReturnsOriginal()
+    public void TrueTypeSubsetter_GarbageTableDirectory_ReturnsOriginal()
     {
-        // Fewer than 12 bytes → the early guard returns the input unchanged.
-        var tiny = new byte[] { 0x00, 0x01, 0x02 };
-        TrueTypeSubsetter.Subset(tiny, new HashSet<int> { 1 }).ShouldBeSameAs(tiny);
-    }
-
-    [Fact]
-    public void TrueTypeSubsetter_CorruptFont_ReturnsOriginal()
-    {
-        // 16+ bytes with a plausible header but garbage table directory → SubsetCore throws,
-        // the catch returns the original bytes intact.
+        // 16+ bytes with a plausible header but garbage table directory.
         var corrupt = new byte[64];
         corrupt[0] = 0x00;
         corrupt[1] = 0x01;
         corrupt[4] = 0x00;
         corrupt[5] = 0x05; // claims 5 tables that do not exist
-        TrueTypeSubsetter.Subset(corrupt, new HashSet<int> { 1, 2, 3 }).ShouldBeSameAs(corrupt);
+        TrueTypeSubsetter.SubsetCore(corrupt, [1, 2, 3]).ShouldBeSameAs(corrupt);
     }
 }

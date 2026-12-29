@@ -130,8 +130,10 @@ public interface IDocumentProcessor : IDisposable
     ///     writes the result to <paramref name="outputStream" />.
     ///     <para>
     ///         Fixes applied: XMP metadata, /ID, header version, sRGB output intent, annotation flags, LZW filters,
-    ///         additional actions of the catalog, and for PDF/A-1 transparency that has no visible effect. Fonts that the file
-    ///         lacks need <see cref="PdfAConversionOptions.FindFont" />. The result may still not conform; use
+    ///         additional actions of the catalog, DeviceCMYK (it becomes DeviceRGB, unless the output profile is CMYK), and
+    ///         for PDF/A-1 transparency that has no visible effect. Fonts that the file lacks need
+    ///         <see cref="PdfAConversionOptions.FindFont" />, and real transparency needs
+    ///         <see cref="PdfAConversionOptions.RenderPage" />. The result may still not conform; use
     ///         <see cref="DocumentProcessorExtensions" /> to get the remaining violations.
     ///     </para>
     /// </summary>
@@ -478,10 +480,11 @@ public interface IDocumentProcessor : IDisposable
     );
 
     /// <summary>
-    ///     Subsets all embedded TrueType fonts in the document to the glyphs actually used,
+    ///     Subsets the embedded TrueType, CFF and Type 1 fonts of the document to the glyphs that it shows,
     ///     significantly reducing file size for large-glyph-set fonts (CJK, symbol fonts).
     ///     Glyph 0 (.notdef) and composite-glyph components are always retained.
-    ///     Fonts that are not embedded, not TrueType, or already small are left unchanged.
+    ///     Fonts that a form can type with, whose use or program cannot be determined, or that would not get
+    ///     smaller are left unchanged.
     /// </summary>
     /// <param name="document">The document whose embedded fonts to subset.</param>
     /// <param name="cancellationToken">Token to cancel the operation.</param>

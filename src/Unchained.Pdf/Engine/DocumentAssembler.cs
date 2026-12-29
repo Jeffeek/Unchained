@@ -478,7 +478,7 @@ internal sealed partial class DocumentAssembler(MergeOptions options)
         private List<PdfIndirectReference> KeepItems(PdfObject? first, HashSet<int> seen, int depth)
         {
             var result = new List<PdfIndirectReference>();
-            for (var next = first; depth < 200 && next is PdfIndirectReference r && seen.Add(r.ObjectNumber) && _target.Resolve(r) is PdfDictionary item; next = item[PdfName.Next])
+            for (var next = first; depth < PdfConstants.MaxOutlineDepth && next is PdfIndirectReference r && seen.Add(r.ObjectNumber) && _target.Resolve(r) is PdfDictionary item; next = item[PdfName.Next])
             {
                 var children = KeepItems(item[PdfName.First], seen, depth + 1);
                 if (children.Count == 0 && (IsDeadDestination(item[PdfName.Dest]) || IsDeadAction(item[PdfName.A])))

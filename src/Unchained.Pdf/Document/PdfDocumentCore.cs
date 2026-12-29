@@ -52,6 +52,9 @@ internal sealed class PdfDocumentCore : IDisposable
     private bool IsStale(PdfIndirectReference reference) =>
         !_isRebuilt && _xref.TryGetEntry(reference.ObjectNumber, out var entry) && reference.Generation != (entry.Type == CrossReferenceEntryType.Compressed ? 0 : entry.Generation);
 
+    // Object numbers are only valid in the file that was parsed here.
+    internal object Identity { get; } = new();
+
     /// <summary>
     ///     When <see langword="true" />, <see cref="ResolveIndirect" /> returns
     ///     <see cref="PdfNull.Instance" /> instead of throwing when an object cannot be parsed.
@@ -439,6 +442,10 @@ internal sealed class PdfDocumentCore : IDisposable
     }
 
     // ── Serialization support ─────────────────────────────────────────────────
+
+    /// <summary>Where the "N G obj" header of an object starts, or null for an object that has no header of its own.</summary>
+    internal long? OffsetOf(int objectNumber) =>
+        _xref.TryGetEntry(objectNumber, out var entry) && entry is { IsFree: false, Type: not CrossReferenceEntryType.Compressed } ? entry.Offset : null;
 
     /// <summary>
     ///     Resolves every in-use indirect object in the document and returns them

@@ -18,7 +18,8 @@ internal static partial class PdfDate
         if (!DateTime.TryParseExact(digits, "yyyyMMddHHmmss", CultureInfo.InvariantCulture, DateTimeStyles.None, out var local))
             return null;
 
-        var minutes = (Number(3) * 60) + Number(4);
+        // Z says that the time is UT, so an offset after it is ignored (ISO 32000-1 §7.9.4).
+        var minutes = match.Groups[2].Value == "Z" ? 0 : (Number(3) * 60) + Number(4);
         try
         {
             return new DateTimeOffset(local, TimeSpan.FromMinutes(match.Groups[2].Value == "-" ? -minutes : minutes));

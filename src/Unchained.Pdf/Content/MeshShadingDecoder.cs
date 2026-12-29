@@ -301,7 +301,7 @@ internal static class MeshShadingDecoder
     }
 
     // MSB-first bit cursor over a byte span.
-    private sealed class BitCursor(ReadOnlyMemory<byte> data)
+    internal sealed class BitCursor(ReadOnlyMemory<byte> data)
     {
         private int _bit;
 

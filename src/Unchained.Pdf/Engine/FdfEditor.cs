@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Text;
+using Unchained.Drawing;
 using Unchained.Pdf.Abstractions;
 using Unchained.Pdf.Core;
 using Unchained.Pdf.Document;
@@ -15,6 +16,22 @@ namespace Unchained.Pdf.Engine;
 /// </param>
 public sealed class FdfEditor(ReadOnlyMemory<byte> font = default) : IFdfEditor
 {
+    private readonly ITextShaper? _shaper;
+
+    /// <summary>Creates an editor that also draws imported Arabic, Hebrew and Indic text.</summary>
+    /// <param name="font">A TrueType or OpenType file. The glyphs that are used are embedded.</param>
+    /// <param name="shaper">
+    ///     Chooses and places the glyphs of such text in <paramref name="font" />, for example
+    ///     <c>HarfBuzzTextShaper</c> of Unchained.Drawing.Text.
+    /// </param>
+    /// <exception cref="ArgumentException">The data is no such font.</exception>
+    public FdfEditor(ReadOnlyMemory<byte> font, ITextShaper shaper) : this(font)
+    {
+        _ = new EmbeddedFont(font);
+        ArgumentNullException.ThrowIfNull(shaper);
+        _shaper = shaper;
+    }
+
     private const int Password = 1 << 13;
     private const int PushButton = 1 << 16;
 
@@ -94,7 +111,7 @@ public sealed class FdfEditor(ReadOnlyMemory<byte> font = default) : IFdfEditor
         using var source = PdfDocumentCore.Repair(data);
         var fdf = source.ResolveDict(source.ResolveDict(source.Trailer[PdfName.Root])?["FDF"]) ?? throw new PdfException("The data is no FDF file: its catalog has no /FDF entry.");
 
-        var changes = new DocumentChanges(adapter, font);
+        var changes = new DocumentChanges(adapter, font, _shaper);
         var encoding = GetEncoding((source.ResolveAny(fdf[PdfName.Encoding]) as PdfName)?.Value);
         var fields = FormFieldNode.ReadAll(core).Where(static f => f.Number != 0).GroupBy(static f => f.Name).ToDictionary(static g => g.Key, static g => g.ToList());
         foreach (var (name, entries) in ReadFields(source, fdf[PdfName.Fields], encoding))

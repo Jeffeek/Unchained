@@ -13,6 +13,7 @@ namespace Unchained.Drawing.Text;
 ///     and the corresponding raw font bytes used to create both.
 ///     Standard 14 fonts are substituted with bundled DejaVu fonts (Bitstream Vera / SIL OFL).
 ///     Unrecognised fonts fall back to bundled NotoSans-Regular (SIL OFL).
+///     Chinese, Japanese and Korean characters come from the bundled Noto Sans CJK (SIL OFL), on request.
 /// </summary>
 internal sealed class FontCache : IDisposable
 {
@@ -23,6 +24,15 @@ internal sealed class FontCache : IDisposable
     private readonly Dictionary<string, (GlyphFace Face, Font HbFont, GCHandle Pin)> _fonts =
         new(StringComparer.OrdinalIgnoreCase);
     private readonly FreeTypeLibrary _ftLibrary;
+    private readonly GlyphFace?[] _cjk = new GlyphFace?[4];
+    private readonly Font?[] _cjkVertical = new Font?[4]; // HarfBuzz fonts, made only for vertical text
+
+    private const string CjkResource = "NotoSansCJK-Regular.ttc";
+
+    private static readonly Feature VerticalForms = new(Tag.Parse("vert"));
+
+    // Without one, HarfBuzz takes the language of the computer.
+    private static readonly Language NoLanguage = new("und");
 
     private bool _disposed;
 
@@ -43,6 +53,10 @@ internal sealed class FontCache : IDisposable
         }
 
         _fonts.Clear();
+        foreach (var font in _cjkVertical)
+            font?.Dispose();
+        foreach (var face in _cjk)
+            face?.Dispose();
         _ftLibrary.Dispose();
     }
 
@@ -86,6 +100,42 @@ internal sealed class FontCache : IDisposable
 
     public GlyphFace GetFace(string fontName, byte[]? embeddedBytes = null) =>
         GetFonts(fontName, embeddedBytes).Face;
+
+    /// <summary>Returns the bundled CJK font for one language. It is a substitute font without a HarfBuzz font.</summary>
+    public unsafe GlyphFace GetCjkFace(CjkFace language)
+    {
+        if (_cjk[(int)language] is { } cached)
+            return cached;
+
+        // A resource stream points into the loaded assembly, which outlives this cache: the faces share it without a copy.
+        using var stream = (UnmanagedMemoryStream)OpenResource(CjkResource);
+        return _cjk[(int)language] = new GlyphFace(_ftLibrary, (nint)stream.PositionPointer, (int)stream.Length, (int)language) { IsSubstitute = true };
+    }
+
+    /// <summary>
+    ///     The glyph that the <c>vert</c> feature of the CJK font puts in place of a character in vertical text, or 0
+    ///     when the character keeps its shape.
+    /// </summary>
+    public uint GetVerticalGlyph(CjkFace language, int codePoint)
+    {
+        var font = _cjkVertical[(int)language] ??= CreateVerticalFont(language);
+        using var buffer = new Buffer();
+        buffer.AddUtf32([codePoint]);
+        buffer.Direction = Direction.TopToBottom;
+        buffer.Language = NoLanguage;
+        buffer.GuessSegmentProperties(); // the script
+        font.Shape(buffer, VerticalForms);
+        var shaped = buffer.GetGlyphInfoSpan();
+        return shaped.Length == 1 && shaped[0].Codepoint != GetCjkFace(language).GetCharIndex((uint)codePoint) ? shaped[0].Codepoint : 0;
+    }
+
+    private static unsafe Font CreateVerticalFont(CjkFace language)
+    {
+        using var stream = (UnmanagedMemoryStream)OpenResource(CjkResource);
+        using var blob = new Blob((nint)stream.PositionPointer, (int)stream.Length, MemoryMode.ReadOnly);
+        using var face = new Face(blob, (int)language);
+        return new Font(face);
+    }
 
     private (GlyphFace Face, Font HbFont, GCHandle Pin) CreatePair(IReadOnlyCollection<byte> fontBytes)
     {
@@ -137,17 +187,22 @@ internal sealed class FontCache : IDisposable
 
     private static byte[] LoadEmbeddedFont(string resourceFileName)
     {
-        var asm = typeof(FontCache).Assembly;
-        var resourceName = $"Unchained.Drawing.Text.Fonts.{resourceFileName}";
-        using var stream = asm.GetManifestResourceStream(resourceName)
-                           ?? throw new InvalidOperationException(
-                               $"Bundled font resource '{resourceName}' not found in " +
-                               $"'{asm.GetName().Name}'. Ensure the font files are included " +
-                               "as EmbeddedResource in the project."
-                           );
+        using var stream = OpenResource(resourceFileName);
         using var ms = new MemoryStream();
         stream.CopyTo(ms);
         return ms.ToArray();
+    }
+
+    private static Stream OpenResource(string resourceFileName)
+    {
+        var asm = typeof(FontCache).Assembly;
+        var resourceName = $"Unchained.Drawing.Text.Fonts.{resourceFileName}";
+        return asm.GetManifestResourceStream(resourceName)
+               ?? throw new InvalidOperationException(
+                   $"Bundled font resource '{resourceName}' not found in " +
+                   $"'{asm.GetName().Name}'. Ensure the font files are included " +
+                   "as EmbeddedResource in the project."
+               );
     }
 
     /// <summary>
@@ -212,4 +267,13 @@ internal sealed class FontCache : IDisposable
             return $"EXCEPTION in DiagnoseGlyphRender: {ex.GetType().Name}: {ex.Message}\n{ex.StackTrace}";
         }
     }
+}
+
+/// <summary>The faces of the bundled CJK collection; the values are their indices in the file.</summary>
+internal enum CjkFace
+{
+    Japanese,
+    Korean,
+    SimplifiedChinese,
+    TraditionalChinese
 }

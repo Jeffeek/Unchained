@@ -15,6 +15,9 @@ internal sealed partial class PageRenderer
         var isType3 = font.Dictionary.IsSubtype("Type3");
         var path = new VectorPath(ScaleOf(content.Current.Ctm));
         var toUser = Matrix2D.Invert(content.Current.Ctm);
+        var mode = _gs.TextMode & 3;
+        // Where each glyph ends in the path; only needed where glyphs are both filled and stroked.
+        var ends = mode == RenderingConstants.TextModeFillStroke && !isType3 ? new List<int>() : null;
         if (!isType3 && !_glyphFonts.ContainsKey(font))
             _glyphFonts[font] = new GlyphFont(_core, font, _fontNames.GetValueOrDefault(content.Current.FontName, content.Current.FontName), _fonts);
 
@@ -37,6 +40,7 @@ internal sealed partial class PageRenderer
                         PaintType3Glyph(font, (int)glyph.Code, place);
                     else if (toUser is not null)
                         AddGlyph(path, _glyphFonts[font], glyph, Matrix2D.Multiply(place, toUser));
+                    ends?.Add(path.Subpaths.Count);
                 }
 
                 _ = content.AdvanceGlyph(glyph);
@@ -46,14 +50,108 @@ internal sealed partial class PageRenderer
         if (path.Subpaths.Count == 0)
             return;
 
-        // One text object is one element, so its glyphs do not show through each other (§9.3.8).
-        var mode = _gs.TextMode & 3;
-        if (mode is RenderingConstants.TextModeFill or RenderingConstants.TextModeFillStroke)
-            Paint(Rasterizer.Fill(path.ToDevice(content.Current.Ctm), false, _gs.Clip), _gs.Fill, _gs.FillAlpha, _gs.FillOverprint);
-        if (mode is RenderingConstants.TextModeStroke or RenderingConstants.TextModeFillStroke)
-            StrokePath(path);
+        if (ends is not null)
+            PaintStacked(path, ends);
+        else
+        {
+            // One text object is one element, so its glyphs do not show through each other (§9.3.8).
+            PaintShapes(
+                mode is RenderingConstants.TextModeFill or RenderingConstants.TextModeFillStroke ? Rasterizer.Fill(path.ToDevice(content.Current.Ctm), false, _gs.Clip) : null,
+                mode == RenderingConstants.TextModeStroke ? StrokeShape(path) : null
+            );
+        }
+
         if (_gs.TextMode >= RenderingConstants.TextModeFillClip)
             (_scope.TextClip ??= []).AddRange(path.ToDevice(content.Current.Ctm));
+    }
+
+    // §9.3.6: "If any of the glyphs overlap, the result shall be equivalent to filling and stroking them one at a
+    // time". Glyphs apart from each other look the same when painted together, which is quicker.
+    private void PaintStacked(VectorPath path, List<int> ends)
+    {
+        var current = _scope.Content.Current;
+        var glyphs = new List<(List<(double X, double Y)[]> Fill, List<(double X, double Y)[]> Stroke)>(ends.Count);
+        var boxes = new List<(double Left, double Top, double Right, double Bottom)>(ends.Count);
+        var (left, top, right, bottom) = (double.MaxValue, double.MaxValue, double.MinValue, double.MinValue);
+        for (int i = 0, start = 0; i < ends.Count; start = ends[i++])
+        {
+            if (ends[i] == start)
+                continue;
+
+            var part = new VectorPath(ScaleOf(current.Ctm));
+            part.Subpaths.AddRange(path.Subpaths.GetRange(start, ends[i] - start));
+            var glyph = (Fill: part.ToDevice(current.Ctm), Stroke: Stroker.Stroke(part, _gs, current.LineWidth, current.Ctm));
+            var box = (Left: double.MaxValue, Top: double.MaxValue, Right: double.MinValue, Bottom: double.MinValue);
+            Include(glyph.Fill);
+            Include(glyph.Stroke);
+            glyphs.Add(glyph);
+            boxes.Add(box);
+            (left, top, right, bottom) = (Math.Min(left, box.Left), Math.Min(top, box.Top), Math.Max(right, box.Right), Math.Max(bottom, box.Bottom));
+
+            void Include(List<(double X, double Y)[]> polygons)
+            {
+                foreach (var polygon in polygons)
+                {
+                    foreach (var (x, y) in polygon)
+                        box = (Math.Min(box.Left, x), Math.Min(box.Top, y), Math.Max(box.Right, x), Math.Max(box.Bottom, y));
+                }
+            }
+        }
+
+        if (!Overlap(boxes))
+        {
+            PaintShapes(
+                Rasterizer.Fill([.. glyphs.SelectMany(static g => g.Fill)], false, _gs.Clip),
+                Rasterizer.Fill([.. glyphs.SelectMany(static g => g.Stroke)], false, _gs.Clip)
+            );
+            return;
+        }
+
+        // §9.3.8: with text knockout, "later glyphs shall overwrite ('knock out') earlier ones". Opaque ones do so anyway.
+        var isOpaque = _gs is { FillAlpha: 1, StrokeAlpha: 1, BlendMode: RenderingConstants.BlendNormal, SoftMask: null, Fill.IsPattern: false, Stroke.IsPattern: false };
+        if (!_gs.TextKnockout || isOpaque)
+        {
+            PaintEach();
+            return;
+        }
+
+        // shortcut: each show operator is a knockout group of its own, not the whole text object (§9.3.8), so transparent
+        // glyphs of two operators show through each other where they overlap; keep the group from BT to ET when a real
+        // file needs it. Its bounds are not known at BT, so it would cover the whole clip.
+        var bounds = Outward((left, top, right, bottom)).Bounds(_gs.Clip).Bounds(_layer.Bounds);
+        // The glyphs take the transparency parameters one by one; the group goes on the page as it is.
+        PaintGroup(bounds, true, _gs with { Clip = bounds }, _ => PaintEach(), _gs with { BlendMode = RenderingConstants.BlendNormal }, 1, true);
+
+        void PaintEach()
+        {
+            foreach (var (fill, stroke) in glyphs)
+            {
+                var (inner, outline) = (Rasterizer.Fill(fill, false, _gs.Clip), Rasterizer.Fill(stroke, false, _gs.Clip));
+                // Many large glyphs on top of each other must not take forever.
+                _work -= (long)outline.Width * outline.Height / 100;
+                if (_work < 0)
+                    return;
+
+                PaintShapes(inner, outline);
+            }
+        }
+    }
+
+    // Whether any two of the rectangles share some area. After very many comparisons the answer is yes, which is safe.
+    private static bool Overlap(List<(double Left, double Top, double Right, double Bottom)> boxes)
+    {
+        var comparisons = 1_000_000;
+        boxes.Sort(static (a, b) => a.Left.CompareTo(b.Left));
+        for (var i = 0; i < boxes.Count; i++)
+        {
+            for (var j = i + 1; j < boxes.Count && boxes[j].Left < boxes[i].Right; j++)
+            {
+                if (--comparisons < 0 || (boxes[j].Top < boxes[i].Bottom && boxes[i].Top < boxes[j].Bottom))
+                    return true;
+            }
+        }
+
+        return false;
     }
 
     private void AddGlyph(VectorPath path, GlyphFont font, TextFont.Glyph glyph, double[] toUser)

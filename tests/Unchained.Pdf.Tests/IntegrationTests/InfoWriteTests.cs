@@ -324,6 +324,8 @@ public sealed class InfoWriteTests : PdfTestBase
         InlineData("D:20240615143005-05'30", "2024-06-15T14:30:05-05:30"),
         InlineData("D:20240615143005Z", "2024-06-15T14:30:05+00:00"),
         InlineData("D:20240615143005Z00'00'", "2024-06-15T14:30:05+00:00"),
+        InlineData("D:20240615143005Z05'00'", "2024-06-15T14:30:05+00:00"), // §7.9.4: Z is UT, an offset after it says nothing
+        InlineData("D:20240615143005Z05'30", "2024-06-15T14:30:05+00:00"),
         InlineData("D:202406", "2024-06-01T00:00:00+00:00"),
         InlineData("20240615", "2024-06-15T00:00:00+00:00"),
         InlineData("D:20241315", null),

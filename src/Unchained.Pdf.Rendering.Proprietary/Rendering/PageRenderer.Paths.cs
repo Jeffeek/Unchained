@@ -52,10 +52,10 @@ internal sealed partial class PageRenderer
         if (name is "s" or "b" or "b*")
             path.Close();
         var isStroked = name is "S" or "s" or "B" or "B*" or "b" or "b*";
-        if (name is not ("S" or "s" or "n"))
-            FillPath(path, name.EndsWith('*'), isStroked);
-        if (isStroked)
-            StrokePath(path);
+        PaintShapes(
+            name is "S" or "s" or "n" ? null : FillShape(path, name.EndsWith('*'), isStroked),
+            isStroked ? StrokeShape(path) : null
+        );
 
         // The clip changes after the path is painted (§8.5.4).
         if (_scope.PendingClip is { } rule && path.Subpaths.Count > 0)
@@ -68,7 +68,7 @@ internal sealed partial class PageRenderer
         (_scope.Path, _scope.PendingClip) = (null, null);
     }
 
-    private void FillPath(VectorPath path, bool evenOdd, bool isStroked)
+    private Mask FillShape(VectorPath path, bool evenOdd, bool isStroked)
     {
         var matrix = _scope.Content.Current.Ctm;
         var isRectangle = path.IsDeviceRectangle(matrix, out var r);
@@ -79,35 +79,101 @@ internal sealed partial class PageRenderer
         if (shape.IsEmpty && !isStroked && path.Subpaths.Exists(static s => s.Points.Count > 1))
             // A shape without an area still leaves a thin line (§8.5.3.3.1).
             shape = Rasterizer.Fill(Stroker.Stroke(path, _gs with { Dashes = [], LineCap = 0 }, 0, matrix), false, _gs.Clip);
-        Paint(shape, _gs.Fill, _gs.FillAlpha, _gs.FillOverprint);
+        return shape;
     }
 
-    private void StrokePath(VectorPath path)
+    private Mask StrokeShape(VectorPath path)
     {
         var current = _scope.Content.Current;
-        Paint(Rasterizer.Fill(Stroker.Stroke(path, _gs, current.LineWidth, current.Ctm), false, _gs.Clip), _gs.Stroke, _gs.StrokeAlpha, _gs.StrokeOverprint);
+        return Rasterizer.Fill(Stroker.Stroke(path, _gs, current.LineWidth, current.Ctm), false, _gs.Clip);
     }
 
-    private void Paint(Mask shape, PaintColor color, double alpha, bool overprints)
+    // Fill and stroke of one operator are one object, which transparency treats as a group (§11.7.4.4).
+    private void PaintShapes(Mask? fill, Mask? stroke)
+    {
+        var state = _gs;
+        // Overprinting only counts where the inks are known.
+        var overprints = _layer.Inks is not null && (state.FillOverprint || state.StrokeOverprint);
+        // An opaque stroke replaces the fill under it anyway, unless it would overprint a fill that it must knock out.
+        // A pattern may be transparent in itself.
+        var isDirect = fill is null || stroke is null ||
+                       (state is { StrokeAlpha: 1, BlendMode: RenderingConstants.BlendNormal, SoftMask: null, Stroke.IsPattern: false } && (!overprints || state.FillAlpha == 1));
+        if (isDirect)
+        {
+            if (fill is not null)
+                Paint(fill, state.Fill, state.FillAlpha, state.FillOverprint);
+            if (stroke is not null)
+                Paint(stroke, state.Stroke, state.StrokeAlpha, state.StrokeOverprint);
+            return;
+        }
+
+        var bounds = fill!.Bounds(state.Clip).Around(stroke!.Bounds(state.Clip)).Bounds(_layer.Bounds);
+        // With overprinting and equal alphas, the group gets alpha and blend mode as a whole, and the stroke overprints
+        // the fill. Otherwise it is a knockout group whose two parts keep their own, and both overprint only what is below.
+        var isKnockout = !overprints || state.FillAlpha != state.StrokeAlpha;
+        var outer = _layer;
+        PaintGroup(
+            bounds,
+            isKnockout,
+            isKnockout
+                ? state with { Clip = bounds }
+                : state with { Clip = bounds, FillAlpha = 1, StrokeAlpha = 1, BlendMode = RenderingConstants.BlendNormal, SoftMask = null },
+            group =>
+            {
+                var below = isKnockout ? outer : group;
+                Paint(fill, state.Fill, _gs.FillAlpha, state.FillOverprint, below);
+                Paint(stroke, state.Stroke, _gs.StrokeAlpha, state.StrokeOverprint, below);
+            },
+            isKnockout ? state with { BlendMode = RenderingConstants.BlendNormal } : state,
+            isKnockout ? 1 : state.StrokeAlpha,
+            isKnockout
+        );
+    }
+
+    // Paints into a non-isolated group with the state "inside", and puts the finished group on the layer with "onto".
+    // The clip applies once, to the finished group.
+    private void PaintGroup(Mask bounds, bool isKnockout, GraphicsState inside, Action<Layer> paint, GraphicsState onto, double alpha, bool ignoresSoftMask)
+    {
+        _work -= (long)bounds.Width * bounds.Height / 100;
+        if (!IsVisible || bounds.IsEmpty || _work < 0)
+            return;
+
+        var (outer, state) = (_layer, _gs);
+        var group = new Layer(bounds, outer, false, isKnockout, outer.Inks is not null);
+        try
+        {
+            (_layer, _gs) = (group, inside);
+            paint(group);
+            (_layer, _gs) = (outer, onto);
+            Paint(bounds, new PaintSource.Painted(group), alpha, ignoresSoftMask);
+        }
+        finally
+        {
+            (_layer, _gs) = (outer, state);
+        }
+    }
+
+    // An overprinting colour keeps inks of "below", by default the layer that it goes on.
+    private void Paint(Mask shape, PaintColor color, double alpha, bool overprints, Layer? below = null)
     {
         if (color.Space?.IsInvisible == true || !IsVisible)
             return;
 
         var region = shape.Bounds(_gs.Clip);
-        if (!region.IsEmpty && (color.IsPattern ? CreatePattern(color, region) : CreateSolid(color, overprints)) is { } source)
+        if (!region.IsEmpty && (color.IsPattern ? CreatePattern(color, region) : CreateSolid(color, overprints, below ?? _layer)) is { } source)
             Paint(shape, source, alpha);
     }
 
-    private PaintSource CreateSolid(PaintColor color, bool overprints)
+    private PaintSource CreateSolid(PaintColor color, bool overprints, Layer below)
     {
         var isCmyk = color is { Space.Kind: PdfConstants.DeviceCmyk, Values.Length: >= 4 };
         var solid = new PaintSource.Solid((color.Rgb.R, color.Rgb.G, color.Rgb.B, 1), isCmyk ? color.Values : null);
-        if (!overprints || _layer.Inks is null)
+        if (!overprints || below.Inks is null)
             return solid;
 
         // §11.7.4.3: which inks a colour touches, and which it leaves alone.
         if (isCmyk)
-            return _gs.OverprintMode == 1 ? new PaintSource.Overprint(_layer, [.. color.Values.Take(4).Select(static v => v > 0 ? v : (double?)null)], null) : solid;
+            return _gs.OverprintMode == 1 ? new PaintSource.Overprint(below, [.. color.Values.Take(4).Select(static v => v > 0 ? v : (double?)null)], null) : solid;
         if (color.Space is not { TintTransform: { } tint, Colorants: { Count: > 0 } names } space || names.Contains("All") || color.Values.Length < names.Count)
             return solid;
 
@@ -120,7 +186,7 @@ internal sealed partial class PageRenderer
         }
 
         if (!spots.Any(static v => v > 0))
-            return new PaintSource.Overprint(_layer, process, null);
+            return new PaintSource.Overprint(below, process, null);
 
         double[] inks;
         if ((space.Base ?? ColorSpaceInfo.Device(space.AlternateSpace)).Kind == PdfConstants.DeviceCmyk && tint.Eval(spots) is { Length: >= 4 } mixed)
@@ -131,7 +197,7 @@ internal sealed partial class PageRenderer
             inks = [c, m, y, k];
         }
 
-        return new PaintSource.Overprint(_layer, process, inks);
+        return new PaintSource.Overprint(below, process, inks);
     }
 
     private void Paint(Mask shape, PaintSource source, double alpha, bool ignoresSoftMask = false)
