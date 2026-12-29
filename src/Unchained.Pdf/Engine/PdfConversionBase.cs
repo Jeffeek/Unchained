@@ -112,11 +112,11 @@ internal abstract class PdfConversionBase
 
         // /ID — preserve existing or generate
         var existingId = core.Trailer.Get<PdfArray>(PdfName.ID);
-        trailerEntries[PdfName.ID.Value] = existingId ?? GenerateId();
+        trailerEntries[PdfName.ID.Value] = existingId is null ? GenerateId() : IncrementalUpdate.RenewIdentifier(existingId, objects);
 
         var buf = new ArrayBufferWriter<byte>();
         using var writer = new PdfWriter(buf);
-        writer.Write(objects, new PdfDictionary(trailerEntries), Version);
+        writer.Write(PdfReachability.Prune(objects, new PdfDictionary(trailerEntries)), new PdfDictionary(trailerEntries), Version);
         return buf.WrittenMemory.ToArray();
 
         static PdfIndirectReference CreateMetadataObject(ICollection<PdfIndirectObject> objects, int metaObjNum, ReadOnlySpan<byte> xmpBytes)

@@ -63,7 +63,7 @@ internal sealed partial class PageRenderer
             coverage[i] = (byte)((picture[x, y].A * shape[x, y]) + 0.5);
         }
 
-        Paint(region with { Coverage = coverage }, _gs.Fill, _gs.FillAlpha);
+        Paint(region with { Coverage = coverage }, _gs.Fill, _gs.FillAlpha, _gs.FillOverprint);
     }
 
     private void PaintForm(PdfStream form, double[] parentMatrix)
@@ -81,14 +81,16 @@ internal sealed partial class PageRenderer
         var group = _core.ResolveDict(dict["Group"]);
         var isKnockout = IsTrue(group?["K"]);
         var isIsolated = IsTrue(group?["I"]);
-        var isPlain = _gs is { FillAlpha: 1, SoftMask: null, BlendMode: RenderingConstants.BlendNormal } && !isKnockout && !isIsolated;
+        // In a knockout group, a form with a group of its own is one member, its objects are not.
+        var isPlain = _gs is { FillAlpha: 1, SoftMask: null, BlendMode: RenderingConstants.BlendNormal } && !isKnockout && !isIsolated && !_layer.NeedsShape;
         if (group is null || isPlain)
         {
             RunNested(form, resources, matrix, _gs with { Clip = clip });
             return;
         }
 
-        var layer = DrawGroup(form, resources, matrix, new Layer(clip.Bounds(_layer.Bounds), isIsolated ? null : _layer, isKnockout));
+        var keepsInks = _layer.Inks is not null && PageColorSpaceResolver.Resolve(_core, group["CS"], resources) is null or { Components: 4 };
+        var layer = DrawGroup(form, resources, matrix, new Layer(clip.Bounds(_layer.Bounds), _layer, isIsolated, isKnockout, keepsInks));
         if (layer is not null)
             Paint(clip, new PaintSource.Painted(layer), _gs.FillAlpha);
     }

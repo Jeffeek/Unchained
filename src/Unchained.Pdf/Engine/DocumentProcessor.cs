@@ -97,18 +97,27 @@ public sealed class DocumentProcessor : IDocumentProcessor
     }
 
     /// <inheritdoc />
-    public async Task ConvertToPdfAAsync(
+    public Task ConvertToPdfAAsync(
         IPdfDocument document,
         Stream outputStream,
         PdfAProfile profile = PdfAProfile.PdfA1B,
+        CancellationToken cancellationToken = default
+    ) => ConvertToPdfAAsync(document, outputStream, new PdfAConversionOptions(profile), cancellationToken);
+
+    /// <inheritdoc />
+    public async Task ConvertToPdfAAsync(
+        IPdfDocument document,
+        Stream outputStream,
+        PdfAConversionOptions options,
         CancellationToken cancellationToken = default
     )
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(outputStream);
+        ArgumentNullException.ThrowIfNull(options);
 
         var adapter = CastAdapter(document);
-        var converted = await Task.Run(() => new PdfAConverter(profile).Convert(adapter.Core), cancellationToken).ConfigureAwait(false);
+        var converted = await Task.Run(() => new PdfAConverter(options).Convert(adapter.Core), cancellationToken).ConfigureAwait(false);
         await outputStream.WriteAsync(converted, cancellationToken).ConfigureAwait(false);
     }
 
@@ -124,7 +133,7 @@ public sealed class DocumentProcessor : IDocumentProcessor
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
 
         var adapter = CastAdapter(document);
-        var converted = await Task.Run(() => new PdfAConverter(profile).Convert(adapter.Core), cancellationToken).ConfigureAwait(false);
+        var converted = await Task.Run(() => new PdfAConverter(new PdfAConversionOptions(profile)).Convert(adapter.Core), cancellationToken).ConfigureAwait(false);
         await File.WriteAllBytesAsync(filePath, converted, cancellationToken).ConfigureAwait(false);
     }
 

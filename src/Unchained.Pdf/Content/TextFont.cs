@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Text;
 using Unchained.Pdf.Core;
 using Unchained.Pdf.Document;
@@ -14,10 +15,11 @@ internal sealed class TextFont
 {
     private const double DefaultAscent = 0.75;
     private const double DefaultDescent = -0.25;
-    private const double VerticalOriginY = 0.88; // default /DW2
 
     private static readonly Encoding WinAnsi = CodePagesEncodingProvider.Instance.GetEncoding(1252)!;
 
+    private Dictionary<string, byte[]>? _codes;
+    private readonly string?[]? _cidTexts;
     private readonly CMap? _cmap;
     private readonly IReadOnlyDictionary<int, double>? _cidWidths;
     private readonly double _defaultWidth;
@@ -26,6 +28,8 @@ internal sealed class TextFont
     private readonly IReadOnlyDictionary<uint, string>? _toUnicode;
     private readonly UnicodeCodes _unicodeCodes;
     private readonly double[]? _widths;
+    private readonly Dictionary<int, (double Advance, double X, double Y)> _verticals = [];
+    private readonly (double Advance, double Y) _defaultVertical = (-1000, 880); // §9.7.4.3, Table 117
 
     private TextFont(PdfDocumentCore core, PdfDictionary? font)
     {
@@ -46,10 +50,16 @@ internal sealed class TextFont
             _unicodeCodes = encoding.StartsWith("Uni", StringComparison.Ordinal) && encoding.Contains("UTF16") ? UnicodeCodes.Utf16
                 : (encoding.StartsWith("Uni", StringComparison.Ordinal) && encoding.Contains("UCS2")) || toUnicode is PdfName { Value: "Identity-H" or "Identity-V" } ? UnicodeCodes.Ucs2
                 : UnicodeCodes.None;
+            // The CIDs of these collections have a known meaning (§9.10.2).
+            var system = core.ResolveDict(cidFont?["CIDSystemInfo"]);
+            if (system is not null && core.ResolveAny(system["Registry"]) is PdfString registry && registry.ToText() == "Adobe" && core.ResolveAny(system["Ordering"]) is PdfString ordering)
+                _cidTexts = PredefinedCMaps.GetTexts(ordering.ToText());
             _defaultWidth = core.ResolveAny(cidFont?[PdfName.DW]).ReadIntOrReal(1000);
             _cidWidths = PageFontResolver.ParseCidWidths(core, cidFont?["W"]);
-            // shortcut: /W2 is not read, so such text counts as unknown; read it when vertical CJK files need it
-            IsKnown = _cmap is not null && (!_cmap.Vertical || cidFont?["W2"] is null);
+            if (core.ResolveAny(cidFont?["DW2"]).ReadDoubleArray() is { Length: >= 2 } vertical)
+                _defaultVertical = (vertical[1], vertical[0]);
+            ReadVerticals(core, core.ResolveAny(cidFont?["W2"]) as PdfArray);
+            IsKnown = _cmap is not null;
         }
         else
         {
@@ -108,11 +118,13 @@ internal sealed class TextFont
         {
             var (code, length, cid) = _cmap.Next(text);
             var width = _cidWidths!.GetValueOrDefault(cid, _defaultWidth) / 1000;
-            return Vertical
-                // ReSharper disable BadListLineBreaks
-                ? new Glyph(code, length, -1, -width / 2, -VerticalOriginY, width, cid)
-                : new Glyph(code, length, width, 0, 0, width, cid);
-                // ReSharper restore BadListLineBreaks
+            if (!Vertical)
+                // ReSharper disable once BadListLineBreaks
+                return new Glyph(code, length, width, 0, 0, width, cid);
+
+            var (advance, x, y) = _verticals.GetValueOrDefault(cid, (_defaultVertical.Advance, width * 500, _defaultVertical.Y));
+            // ReSharper disable once BadListLineBreaks
+            return new Glyph(code, length, advance / 1000, -x / 1000, -y / 1000, width, cid);
         }
 
         if (SimpleEncoding is null)
@@ -132,6 +144,55 @@ internal sealed class TextFont
         return new Glyph(text[0], 1, w * _scale, 0, 0, w * _scale);
     }
 
+    /// <summary>The codes of <paramref name="text" />, or null if the font has no code for one of its characters.</summary>
+    internal byte[]? Encode(string text)
+    {
+        if (SimpleEncoding is not null)
+            return SimpleEncoding.Encode(text, out _);
+
+        _codes ??= ReadCodes();
+        var result = new List<byte>(text.Length * 2);
+        foreach (var rune in text.EnumerateRunes())
+        {
+            if (!_codes.TryGetValue(Rune.IsControl(rune) ? " " : rune.ToString(), out var code))
+                return null;
+            result.AddRange(code);
+        }
+
+        return [.. result];
+    }
+
+    private Dictionary<string, byte[]> ReadCodes()
+    {
+        var result = new Dictionary<string, byte[]>();
+        // shortcut: codes with one or two bytes unless /ToUnicode lists longer ones, extend when a form font needs more
+        var bytes = new byte[4];
+        foreach (var code in _toUnicode?.Keys ?? Enumerable.Range(0, 0x10000).Select(static c => (uint)c))
+        {
+            BinaryPrimitives.WriteUInt32BigEndian(bytes, code);
+            for (var length = code > 0xFFFF ? 4 : code > 0xFF ? 2 : 1; length <= 4; length++)
+            {
+                var glyph = Next(bytes.AsSpan(4 - length));
+                if (glyph.Length != length || glyph.Code != code)
+                    continue;
+
+                if (ToText(glyph) is { } text and not "\uFFFD")
+                    _ = result.TryAdd(text, bytes[(4 - length)..]);
+                break;
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>The widths and vertical metrics of single CIDs, in thousandths of the font size.</summary>
+    internal IReadOnlyDictionary<int, double>? CidWidths => _cidWidths;
+
+    internal IReadOnlyDictionary<int, (double Advance, double X, double Y)> Verticals => _verticals;
+
+    /// <summary>The text that /ToUnicode gives a glyph.</summary>
+    internal string? MappedText(Glyph glyph) => _toUnicode?.GetValueOrDefault(glyph.Code);
+
     /// <summary>
     ///     The text of a glyph (§9.10.2), or null for a glyph without any. U+FFFD marks a code
     ///     that the file does not explain.
@@ -145,10 +206,41 @@ internal sealed class TextFont
 
         return _unicodeCodes switch
         {
-            UnicodeCodes.None => "\uFFFD",
+            UnicodeCodes.None => glyph.Cid > 0 && glyph.Cid < _cidTexts?.Length ? _cidTexts[glyph.Cid] ?? "\uFFFD" : "\uFFFD",
             _ when glyph.Length == 4 => new string([(char)(glyph.Code >> 16), (char)glyph.Code]),
             _ => ((char)glyph.Code).ToString()
         };
+    }
+
+    // "c [w1y vx vy ...]" or "cFirst cLast w1y vx vy" (§9.7.4.3).
+    private void ReadVerticals(PdfDocumentCore core, PdfArray? w2)
+    {
+        for (var i = 0; w2 is not null && i + 1 < w2.Count;)
+        {
+            var first = core.ResolveAny(w2[i]).ReadInt();
+            if (core.ResolveAny(w2[i + 1]) is PdfArray list)
+            {
+                for (var k = 0; k + 2 < list.Count; k += 3)
+                    _verticals[first + (k / 3)] = Read(list, k);
+                i += 2;
+            }
+            else
+            {
+                if (i + 4 < w2.Count)
+                {
+                    var last = Math.Min(core.ResolveAny(w2[i + 1]).ReadInt(), first + FontConstants.MaxCidRangeSize - 1);
+                    for (var cid = first; cid <= last; cid++)
+                        _verticals[cid] = Read(w2, i + 2);
+                }
+
+                i += 5;
+            }
+        }
+
+        return;
+
+        (double Advance, double X, double Y) Read(PdfArray array, int at) =>
+            (core.ResolveAny(array[at]).ReadIntOrReal(), core.ResolveAny(array[at + 1]).ReadIntOrReal(), core.ResolveAny(array[at + 2]).ReadIntOrReal());
     }
 
     private static IReadOnlyDictionary<uint, string>? ReadToUnicode(PdfDocumentCore core, PdfStream stream)

@@ -45,8 +45,12 @@ internal sealed class PdfDocumentCore : IDisposable
         Source = source;
         _xref = xref;
         Trailer = trailer;
-        _parser = new PdfParser(source) { ResolveReference = Dereference };
+        _parser = new PdfParser(source) { ResolveReference = Dereference, IsStale = IsStale };
     }
+
+    // The table of a recovered file is not reliable enough to reject anything.
+    private bool IsStale(PdfIndirectReference reference) =>
+        !_isRebuilt && _xref.TryGetEntry(reference.ObjectNumber, out var entry) && reference.Generation != (entry.Type == CrossReferenceEntryType.Compressed ? 0 : entry.Generation);
 
     /// <summary>
     ///     When <see langword="true" />, <see cref="ResolveIndirect" /> returns
@@ -85,6 +89,15 @@ internal sealed class PdfDocumentCore : IDisposable
 
     /// <summary><see langword="true" /> when the source PDF was password-protected.</summary>
     public bool IsEncrypted => _encryption is not null;
+
+    /// <summary>The password that opened the file.</summary>
+    internal string? Password { get; private set; }
+
+    /// <summary>The object that holds the /Encrypt dictionary, or -1.</summary>
+    internal int EncryptObjectNumber => _encryptObjNum;
+
+    /// <summary>Encrypts an object the way the rest of this file is encrypted; the generation is part of the key.</summary>
+    internal PdfIndirectObject Encrypt(PdfIndirectObject obj) => _encryption?.EncryptObject(obj, obj.Generation) ?? obj;
 
     /// <summary>
     ///     The encryption algorithm used to protect this document,
@@ -173,15 +186,18 @@ internal sealed class PdfDocumentCore : IDisposable
         if (structure is { } s && s.Xref.InUseObjectNumbers.All(n => IsEntryRight(s.Xref, n)))
         {
             var core = new PdfDocumentCore(source, s.Xref, s.Trailer);
-            core.InitializeEncryption(password);
-            if (core.HasPageTree())
-                return core;
+            if (!s.Trailer.Entries.Values.OfType<PdfIndirectReference>().Any(core.IsStale))
+            {
+                core.InitializeEncryption(password);
+                if (core.HasPageTree())
+                    return core;
+            }
         }
 
         var repaired = Repair(source, structure, password);
         return repaired.HasPageTree() ? repaired : throw new PdfException("The file is damaged and its page tree cannot be recovered.");
 
-        bool IsEntryRight(CrossReferenceTable xref, int number) => xref.GetEntry(number) is var e && (e.Type == CrossReferenceEntryType.Compressed || new PdfParser(source).HasHeaderAt(e.Offset, number));
+        bool IsEntryRight(CrossReferenceTable xref, int number) => xref.GetEntry(number) is var e && (e.Type == CrossReferenceEntryType.Compressed || new PdfParser(source).HasHeaderAt(e.Offset, number, e.Generation));
     }
 
     /// <summary>
@@ -342,6 +358,7 @@ internal sealed class PdfDocumentCore : IDisposable
         if (Trailer.Get<PdfArray>(PdfName.ID) is [PdfString idStr, ..])
             fileId = idStr.Bytes.ToArray();
 
+        Password = password;
         _encryption = PdfEncryption.CreateReadContext(encryptDict, fileId, password ?? string.Empty)
                       ?? throw new PdfEncryptedException(
                           $"Unsupported PDF encryption (V={encryptDict.Get<PdfInteger>("V")?.Value}, " +
@@ -487,7 +504,7 @@ internal sealed class PdfDocumentCore : IDisposable
 
         // Header section: N pairs of "<objectNumber> <byteOffset>" separated by whitespace.
         // All byte offsets are relative to the start of the body (i.e., offset <first>).
-        var headerParser = new PdfParser(decoded);
+        var headerParser = new PdfParser(decoded) { IsStale = IsStale };
         var headerLexer = new Lexer(decoded);
 
         var index = new (int ObjNum, int Offset)[n];

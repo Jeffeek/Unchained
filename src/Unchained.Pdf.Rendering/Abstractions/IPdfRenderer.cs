@@ -4,7 +4,7 @@ using Unchained.Pdf.Models;
 namespace Unchained.Pdf.Rendering.Abstractions;
 
 /// <summary>
-///     Rasterizes PDF pages to PNG (and later JPEG) byte arrays.
+///     Rasterizes PDF pages to PNG, JPEG or BMP byte arrays.
 ///     <para>
 ///         Dispose when rendering is complete to release native resources.
 ///     </para>

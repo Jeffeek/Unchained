@@ -178,6 +178,15 @@ public sealed class ImagingModelTests : RendererTestBase
         (right - left).ShouldBeInRange(76, 82);
     }
 
+    [Theory, InlineData("Helvetica", 52), InlineData("Times-Roman", 46)]
+    public async Task SubstituteFont_HasTheShapesOfTheStandardFont(string name, int height)
+    {
+        // The height of x in the metrics of the standard fonts; that of DejaVu is 55 and 52.
+        var (_, top, _, bottom) = (await DrawAsync("BT /F 100 Tf 10 10 Td (x) Tj ET", $"/Font << /F << /Type /Font /Subtype /Type1 /BaseFont /{name} >> >>")).Ink();
+
+        (bottom - top + 1).ShouldBeInRange(height - 1, height + 2);
+    }
+
     [Theory, InlineData("Helvetica-Oblique"), InlineData("Times-Italic"), InlineData("Courier-BoldOblique")]
     public async Task ItalicFont_LeansToTheRight(string name)
     {
@@ -453,4 +462,173 @@ public sealed class ImagingModelTests : RendererTestBase
 
     [Fact]
     public Task PageBeyondTheLimit_IsAnError() => Should.ThrowAsync<PdfException>(() => DrawAsync("", page: "/MediaBox [0 0 1000000 1000000]"));
+
+    // ── Second round ──────────────────────────────────────────────────────────
+
+    // Made by invisible/PDF/bench/tools/tinyassets.py.
+    private const string JpxWithOpacity =
+        "AAAADGpQICANCocKAAAAFGZ0eXBqcDIgAAAAAGpwMiAAAABPanAyaAAAABZpaGRyAAAACAAAAAgABAcHAAAAAAAPY29scgEAAAAAABAAAAAiY2RlZgAEAAAAAAABAAEAAAACAAIAAAADAAMAAQAAAAABN2pwMmP/T/9RADIAAAAAAAgAAAAIAAAAAAAAAAAAAAAIAAAACAAAAAAAAAAAAAQHAQEHAQEHAQEHAQH/UgAMAAAAAQAABAQAAf9cAARAQP9kACUAAUNyZWF0ZWQgYnkgT3BlbkpQRUcgdmVyc2lvbiAyLjUuNP+QAAoAAAAAALwAAf+T34HAJokM/IHZAL7QDBwinRwDAgp7SjzYfmw/Nh+bD82H5sPzYfmw/Nh+bD82H5sPzYfmw/Nh+bD82H/fgCgRUFSjb9+BsBFQQnbCw6dHOAYSBP1gAAL8Tl1RtWn7Ec2H5sPzYfmw/Nh+bD82H5sPzYfmw/Nh+bD82H5sP9+BeCaJCyyBx8smaPn9GJiwkH/oprBgWj7EiVWy8GBaVTOKIMC0q8xlgwLSttpoGBaf/9k=";
+
+    // An OpenType file around a CFF program with CIDs: CID 10 is glyph 1 and 300 units high, CID 20 is glyph 2 and 900 units high.
+    private const string CidFont =
+        "T1RUTwAHAEAAAgAwQ0ZGILDl/IgAAAEsAAAAjmNtYXAADABGAAAA4AAAACxoZWFkLceSAgAAAHwAAAA2aGhlYQOFAAIAAAC0AAAAJGhtdHgB9AAAAAABvAAAAAhtYXhwAANQAAAAANgAAAAGcG9zdAADAAAAAAEMAAAAIAABAAAAAQAA3CHGiF8PPPUAAwPoAAAAAOdYqJEAAAAA51iokQAAAAAAAAAAAAAAAwACAAAAAAAAAAEAAAOEAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAABQAAADAAAAAAACAAAAAwAAABQAAwABAAAAFAAEABgAAAACAAIAAAAA//8AAP//AAEAAAADAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAEAQABAQEFVGlueQABAQEZ+Bv4HIsMHvgdAu8MItYP2wwl9xUMJOMRAAQBAQYOEhhBZG9iZUlkZW50aXR5VGlueVRpbnktMAAAAAAKABQDAAEAAAAAAwADAQELFyOLFpUH+IgGgQcOixb3wAf4iAb7wAcOixb6GAf4iAb+GAcOAAEBAQn4Hgwmi/ciEgAAAfQAAAAAAAA=";
+
+    private static string Binary(string base64, string entries) => Stream(System.Text.Encoding.Latin1.GetString(Convert.FromBase64String(base64)), entries);
+
+    [Theory, InlineData(0, 0, 0, 255), InlineData(1, 255, 255, 255)]
+    public async Task JpxOpacity_IsUsedWhenSMaskInDataSaysSo(int code, int r, int g, int b)
+    {
+        // The right half is blue, its upper part is transparent and its lower part half so (Table 89).
+        var picture = await DrawAsync(
+            "80 0 0 80 0 0 cm /I Do",
+            "/XObject << /I 5 0 R >>",
+            more: [Binary(JpxWithOpacity, $"/Type /XObject /Subtype /Image /Width 8 /Height 8 /ColorSpace /DeviceRGB /Filter /JPXDecode /SMaskInData {code}")]
+        );
+
+        picture.ShouldShow(20, 60, 255, 0, 0);
+        picture.ShouldShow(60, 60, r, g, b);
+        picture.ShouldShow(60, 20, code == 0 ? 0 : 127, code == 0 ? 0 : 127, 255);
+    }
+
+    [Fact]
+    public async Task CidFontInsideOpenType_FindsGlyphsByCid()
+    {
+        var picture = await DrawAsync(
+            "BT /F 50 Tf 10 10 Td <000A0014> Tj ET",
+            "/Font << /F << /Type /Font /Subtype /Type0 /BaseFont /Tiny /Encoding /Identity-H /DescendantFonts [<< /Type /Font /Subtype /CIDFontType0 /BaseFont /Tiny /DW 600 /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor << /Type /FontDescriptor /FontName /Tiny /Flags 4 /FontFile3 5 0 R >> >>] >> >>",
+            more: [Binary(CidFont, "/Subtype /OpenType")]
+        );
+
+        picture.ShouldShow(20, 20, 0, 0, 0);
+        picture.ShouldShow(20, 40, 255, 255, 255);
+        picture.ShouldShow(50, 50, 0, 0, 0);
+    }
+
+    [Fact]
+    public async Task GroupInsideAKnockoutGroup_ReplacesWhatItCovers_NotOnlyWhereItIsOpaque()
+    {
+        // The inner group is half transparent, so without its shape the red square would show through (§11.4.6).
+        const string group = "/Type /XObject /Subtype /Form /BBox [0 0 100 100] /Group << /S /Transparency /I true ";
+        const string half = "/ExtGState << /G << /ca .5 >> >>";
+        var picture = await DrawAsync(
+            "/X Do",
+            "/XObject << /X 5 0 R >>",
+            more:
+            [
+                Stream("1 0 0 rg 0 0 60 60 re f /Y Do", group + "/K true >> /Resources << /XObject << /Y 6 0 R >> >>"),
+                Stream("/G gs 0 0 1 rg 40 40 60 60 re f", $"{group} >> /Resources << {half} >>")
+            ]
+        );
+
+        picture.ShouldShow(20, 20, 255, 0, 0);
+        picture.ShouldShow(80, 80, 128, 128, 255);
+        picture.ShouldShow(50, 50, 128, 128, 255);
+    }
+
+    [Fact]
+    public async Task MissingPattern_PaintsNothing()
+    {
+        // The colour after "cs" is a pattern that paints nothing (§8.6.8), and there is no other to replace it.
+        var picture = await DrawAsync("/Pattern cs /P1 scn 10 10 80 80 re f");
+
+        picture.Ink().Right.ShouldBe(-1);
+    }
+
+    [Theory,
+     // Black text over yellow keeps the yellow; without /OP it knocks the yellow out.
+     InlineData("/OP true /OPM 1", "0 0 0 .5 k", true),
+     InlineData("/OP true /OPM 0", "0 0 0 .5 k", false),
+     InlineData("/OPM 1", "0 0 0 .5 k", false),
+     InlineData("/OP true", "/Spot cs .5 scn", true)]
+    public async Task Overprint_KeepsTheOtherInks(string state, string color, bool keepsYellow)
+    {
+        var picture = await DrawAsync(
+            $"0 0 1 0 k 0 0 100 100 re f /G gs {color} 20 20 60 60 re f",
+            $"/ExtGState << /G << {state} >> >> /ColorSpace << /Spot [/Separation /Gold /DeviceCMYK << /FunctionType 2 /Domain [0 1] /N 1 /C0 [0 0 0 0] /C1 [0 0 0 1] >>] >>",
+            "/MediaBox [0 0 100 100] /Group << /S /Transparency /CS /DeviceCMYK >>"
+        );
+
+        var (r, g, b) = picture.At(50, 50);
+        (r - b > 60 && g - b > 60).ShouldBe(keepsYellow, $"{r} {g} {b}");
+        picture.ShouldShow(5, 5, 255, 242, 0);
+    }
+
+    [Theory,
+     InlineData("/Subtype /Text /Name /Help /C [1 1 0]", 11, 88),
+     InlineData("/Subtype /Text", 11, 88),
+     InlineData("/Subtype /Stamp /Name /NotApproved", 12, 88),
+     InlineData("/Subtype /Caret", 50, 15),
+     InlineData("/Subtype /FreeText /DA (/Helv 12 Tf 1 0 0 rg) /Contents (A line of text)", 10, 50)]
+    public async Task Annotation_WithoutAppearance_IsDrawn(string entries, int x, int y)
+    {
+        var picture = await DrawAsync("", page: $"/MediaBox [0 0 100 100] /Annots [<< /Type /Annot {entries} /Rect [10 10 90 90] >>]");
+
+        picture.At(x, y).ShouldNotBe((255, 255, 255));
+        var (left, bottom, right, top) = picture.Ink();
+        (left >= 10 && bottom >= 10 && right < 90 && top < 90).ShouldBeTrue($"{left} {bottom} {right} {top}");
+    }
+
+    [Fact]
+    public async Task Note_KeepsItsSizeAndDirection_OnATurnedPage()
+    {
+        // The upper left corner of the note is at (10, 90), which is at (90, 90) of the picture (§12.5.6.4).
+        var picture = await DrawAsync("", page: "/MediaBox [0 0 100 100] /Rotate 90 /Annots [<< /Type /Annot /Subtype /Text /C [0 0 1] /Rect [10 50 40 90] >>]");
+
+        picture.ShouldShow(93, 87, 0, 0, 255);
+        picture.ShouldShow(87, 87, 255, 255, 255);
+    }
+
+    // ── ICC profiles (§8.6.5.5) ───────────────────────────────────────────────
+
+    private static string Profile(string space, string connection, params (string Name, byte[] Data)[] tags)
+    {
+        List<byte> data = [.. new byte[16], .. System.Text.Encoding.ASCII.GetBytes(space + connection), .. new byte[104]];
+        data.AddRange(Big(tags.Length));
+        var start = 132 + (12 * tags.Length);
+        foreach (var (name, bytes) in tags)
+        {
+            data.AddRange([.. System.Text.Encoding.ASCII.GetBytes(name), .. Big(start), .. Big(bytes.Length)]);
+            start += bytes.Length;
+        }
+
+        foreach (var (_, bytes) in tags)
+            data.AddRange(bytes);
+        return System.Text.Encoding.Latin1.GetString([.. data]);
+    }
+
+    private static byte[] Big(int value) => [(byte)(value >> 24), (byte)(value >> 16), (byte)(value >> 8), (byte)value];
+
+    private static byte[] Xyz(double x, double y, double z) => [.. "XYZ \0\0\0\0"u8, .. Big((int)(x * 65536)), .. Big((int)(y * 65536)), .. Big((int)(z * 65536))];
+
+    private static byte[] Gamma(byte whole) => [.. "curv\0\0\0\0"u8, .. Big(1), whole, 0];
+
+    [Theory, InlineData("1 0 0", 255, 0, 0), InlineData(".5 .5 .5", 188, 188, 188), InlineData("0 .2 0", 0, 124, 0)]
+    public async Task IccProfile_WithCurvesAndMatrix_IsApplied(string color, int r, int g, int b)
+    {
+        // The primaries of sRGB with linear values: half the light is 188 of 255.
+        var profile = Profile("RGB ", "XYZ ", ("rXYZ", Xyz(.4361, .2225, .0139)), ("gXYZ", Xyz(.3851, .7169, .0971)), ("bXYZ", Xyz(.1431, .0606, .7141)), ("rTRC", Gamma(1)), ("gTRC", Gamma(1)), ("bTRC", Gamma(1)));
+        var picture = await DrawAsync($"/C cs {color} sc 0 0 100 100 re f", "/ColorSpace << /C [/ICCBased 5 0 R] >>", more: [Stream(profile, "/N 3")]);
+
+        picture.ShouldShow(50, 50, r, g, b);
+    }
+
+    [Theory, InlineData("0 0 0 0", 255, 255, 255), InlineData("0 0 0 1", 0, 0, 0), InlineData("1 0 0 0", 119, 119, 119), InlineData("0 0 0 .5", 119, 119, 119)]
+    public async Task IccProfile_WithATable_IsApplied(string color, int r, int g, int b)
+    {
+        // Two points per ink. Paper is L* 100, cyan alone L* 50, and any black L* 0; a* and b* are 0 at 128.
+        var line = Enumerable.Range(0, 256).Select(static i => (byte)i).ToArray();
+        var grid = Enumerable.Range(0, 16).SelectMany(static i => new byte[] { (i & 1) != 0 ? (byte)0 : (i & 8) != 0 ? (byte)128 : (byte)255, 128, 128 });
+        byte[] table = [.. "mft1\0\0\0\0"u8, 4, 3, 2, 0, .. new byte[36], .. line, .. line, .. line, .. line, .. grid, .. line, .. line, .. line];
+        var picture = await DrawAsync($"/C cs {color} sc 0 0 100 100 re f", "/ColorSpace << /C [/ICCBased 5 0 R] >>", more: [Stream(Profile("CMYK", "Lab ", ("A2B0", table)), "/N 4")]);
+
+        picture.ShouldShow(50, 50, r, g, b);
+    }
+
+    [Fact]
+    public async Task IccProfile_ThatIsDamaged_LeavesTheAlternateSpace()
+    {
+        var picture = await DrawAsync("/C cs 0 1 0 sc 0 0 100 100 re f", "/ColorSpace << /C [/ICCBased 5 0 R] >>", more: [Stream("no profile", "/N 3 /Alternate /DeviceRGB")]);
+
+        picture.ShouldShow(50, 50, 0, 255, 0);
+    }
 }

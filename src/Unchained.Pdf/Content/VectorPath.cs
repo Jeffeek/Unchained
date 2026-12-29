@@ -1,6 +1,6 @@
 using Unchained.Drawing.Primitives;
 
-namespace Unchained.Pdf.Rendering.Proprietary.Rendering;
+namespace Unchained.Pdf.Content;
 
 /// <summary>A path in user space. Curves become lines as they are added.</summary>
 /// <param name="scale">Device pixels per user space unit, which decides how fine curves have to be.</param>

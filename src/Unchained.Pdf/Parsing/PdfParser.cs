@@ -35,6 +35,9 @@ internal sealed class PdfParser(ReadOnlyMemory<byte> source)
     /// <summary>Resolves an indirect /Length; without it the stream is measured by its <c>endstream</c>.</summary>
     internal Func<PdfIndirectReference, PdfObject>? ResolveReference { get; init; }
 
+    /// <summary>Tells whether a reference names a generation that does not exist, which makes it null (§7.3.10).</summary>
+    internal Func<PdfIndirectReference, bool>? IsStale { get; init; }
+
     /// <summary><see langword="true" /> once a stream was read whose /Length is wrong.</summary>
     internal bool FoundWrongLength { get; private set; }
 
@@ -151,7 +154,7 @@ internal sealed class PdfParser(ReadOnlyMemory<byte> source)
     }
 
     // Disambiguates between a bare integer and the start of an indirect reference "N G R".
-    private static PdfObject ReadIntegerOrRef(PdfToken first, Lexer lexer)
+    private PdfObject ReadIntegerOrRef(PdfToken first, Lexer lexer)
     {
         var next = lexer.Peek();
         if (next.Kind != PdfTokenKind.Integer)
@@ -163,10 +166,11 @@ internal sealed class PdfParser(ReadOnlyMemory<byte> source)
         if (third.Kind == PdfTokenKind.IndirectRef)
         {
             _ = lexer.ReadNext(); // consume R
-            return new PdfIndirectReference(
+            var reference = new PdfIndirectReference(
                 (int)ParseRawInteger(first.Raw.Span),
                 (int)ParseRawInteger(second.Raw.Span)
             );
+            return IsStale?.Invoke(reference) == true ? PdfNull.Instance : reference;
         }
 
         lexer.Seek(saved);
@@ -287,14 +291,14 @@ internal sealed class PdfParser(ReadOnlyMemory<byte> source)
     // ── Recovery ──────────────────────────────────────────────────────────────
 
     /// <summary>Whether the object header "<paramref name="number" /> G obj" starts at <paramref name="offset" />.</summary>
-    internal bool HasHeaderAt(long offset, int number)
+    internal bool HasHeaderAt(long offset, int number, int? generation = null)
     {
         var span = source.Span;
         if (offset <= 0 || offset >= span.Length)
             return false;
 
         span = span[(int)offset..].TrimStart(" \t\r\n\f\0"u8);
-        return ReadDigits(ref span) == number && ReadDigits(ref span) >= 0 && span.StartsWith("obj"u8);
+        return ReadDigits(ref span) == number && ReadDigits(ref span) is >= 0 and var found && (generation ?? found) == found && span.StartsWith("obj"u8);
 
         static long ReadDigits(ref ReadOnlySpan<byte> span)
         {

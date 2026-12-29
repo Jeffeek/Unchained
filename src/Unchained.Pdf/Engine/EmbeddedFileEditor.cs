@@ -130,7 +130,7 @@ public sealed class EmbeddedFileEditor : IEmbeddedFileEditor
         if (streamObj is null)
             return null;
 
-        var mimeType = fileSpec[PdfName.Subtype] is PdfName mtn ? mtn.Value : null;
+        var mimeType = core.ResolveAny(streamObj.Dictionary[PdfName.Subtype]) is PdfName mtn ? mtn.Value : null;
 
         byte[] data;
         try
@@ -175,7 +175,7 @@ public sealed class EmbeddedFileEditor : IEmbeddedFileEditor
             )
         };
         if (file.MimeType is not null)
-            efStreamEntries[PdfName.Subtype.Value] = PdfName.Get(file.MimeType.Replace("/", "#2F"));
+            efStreamEntries[PdfName.Subtype.Value] = PdfName.Get(file.MimeType);
 
         var efStreamRef = builder.Add(
                 new PdfStream(new PdfDictionary(efStreamEntries), compressed)

@@ -1,5 +1,4 @@
 using System.Formats.Asn1;
-using System.Globalization;
 using System.Security.Cryptography.Pkcs;
 using System.Security.Cryptography.X509Certificates;
 using Unchained.Pdf.Core;
@@ -77,7 +76,7 @@ internal static class PdfSignatureVerifier
         // Extract metadata
         var reason = ReadString(sigValue, "Reason");
         var location = ReadString(sigValue, "Location");
-        var signingTime = ReadPdfDate(ReadString(sigValue, "M"));
+        var signingTime = PdfDate.Parse(ReadString(sigValue, "M"));
 
         // Anything besides this signature's own value in the gap would be unsigned content.
         if (off0 != 0 || !GapHoldsOnlyContents(pdfBytes, len0, off1, contentsStr))
@@ -101,22 +100,29 @@ internal static class PdfSignatureVerifier
             location,
             signingTime,
             (long)off1 + len1 == pdfBytes.Length,
-            () => SignatureUpdates.OnlyAddSignatures(pdfBytes.AsMemory(0, off1 + len1), core)
+            () => SignatureUpdates.OnlyAddSignatures(pdfBytes.AsMemory(0, off1 + len1), core, IsFinal(sigValue, core))
         );
     }
 
+    // §12.8.2.2, Table 254 — a certification with /P 1 allows no change at all.
+    private static bool IsFinal(PdfDictionary sigValue, PdfDocumentCore core) =>
+        (core.ResolveAny(sigValue["Reference"]) as PdfArray)?.Elements.Select(core.ResolveDict)
+        .Any(r => r?.GetName("TransformMethod") == "DocMDP" && core.ResolveAny(core.ResolveDict(r["TransformParams"])?["P"]) is PdfInteger { Value: 1 }) == true;
+
     /// <summary>Whether any object of the file is a signature.</summary>
-    internal static bool HasSignature(ReadOnlyMemory<byte> file)
+    internal static bool HasSignature(ReadOnlyMemory<byte> file, string? password = null)
     {
         try
         {
-            return PdfDocumentCore.Parse(file).CollectObjects().Any(static o => o.Value is PdfDictionary d && d[PdfName.ByteRange] is not null);
+            return HasSignature(PdfDocumentCore.Parse(file, password));
         }
         catch (PdfException)
         {
             return false; // a damaged file has to be rewritten anyway
         }
     }
+
+    internal static bool HasSignature(PdfDocumentCore core) => core.CollectObjects().Any(static o => o.Value is PdfDictionary d && d[PdfName.ByteRange] is not null);
 
     private static bool GapHoldsOnlyContents(byte[] pdfBytes, int start, int end, PdfString contents)
     {
@@ -272,27 +278,6 @@ internal static class PdfSignatureVerifier
             len--;
 
         return result[..len];
-    }
-
-    // ReSharper disable once CommentTypo
-    // Parse PDF date string D:YYYYMMDDHHmmSSZ
-    private static DateTimeOffset? ReadPdfDate(string? dateStr)
-    {
-        if (dateStr is null || !dateStr.StartsWith("D:", StringComparison.Ordinal))
-            return null;
-
-        var s = dateStr[2..];
-        return s.Length < 14
-            ? null
-            : DateTimeOffset.TryParseExact(
-                s[..14],
-                "yyyyMMddHHmmss",
-                CultureInfo.InvariantCulture,
-                DateTimeStyles.AssumeUniversal,
-                out var result
-            )
-                ? result
-                : null;
     }
 
     private static PdfSignatureInfo Invalid(string fieldName, string reason, X509Certificate2? cert = null) =>

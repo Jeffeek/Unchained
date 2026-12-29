@@ -805,4 +805,15 @@ public sealed class PdfATests : PdfTestBase
             result.ShouldNotBeNull(Path.GetFileName(path));
         }
     }
+
+    [Fact]
+    public async Task PdfA2U_ConvertedFile_HasTheConformanceThatTheValidatorExpects()
+    {
+        await using var doc = await LoadAsync(PdfFixtures.SinglePage(), TestContext.Current.CancellationToken);
+        using var output = new MemoryStream();
+        await Processor.ConvertToPdfAAsync(doc, output, PdfAProfile.PdfA2U, TestContext.Current.CancellationToken);
+
+        (await Processor.ValidatePdfAAsync(output.ToArray(), PdfAProfile.PdfA2U, TestContext.Current.CancellationToken)).Violations.ShouldNotContain(static v => v.Description.Contains("conformance"));
+        (await Processor.ValidatePdfAAsync(output.ToArray(), PdfAProfile.PdfA2B, TestContext.Current.CancellationToken)).Violations.ShouldContain(static v => v.Description.Contains("conformance"));
+    }
 }

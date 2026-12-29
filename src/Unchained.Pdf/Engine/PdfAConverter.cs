@@ -1,5 +1,8 @@
+using System.Globalization;
 using System.Text;
+using System.Xml;
 using System.Xml.Linq;
+using Unchained.Pdf.Content;
 using Unchained.Pdf.Core;
 using Unchained.Pdf.Document;
 using Unchained.Pdf.Engine.PageResources;
@@ -8,19 +11,28 @@ using Unchained.Pdf.Models;
 namespace Unchained.Pdf.Engine;
 
 /// <summary>
-///     Performs structural PDF/A conformance fixes on a PDF document.
-///     <para>
-///         Handles the structural requirements that can be fixed programmatically:
-///         pdfaid XMP metadata, /ID in trailer, removing prohibited catalog entries,
-///         and setting annotation Print flags. Does NOT embed fonts, add output intents,
-///         or remove transparency — those require additional resources or content rewriting.
-///         Validate after conversion to see any remaining violations.
-///     </para>
+///     Changes a document so that it conforms to PDF/A (ISO 19005), as far as that does not change the look of its pages:
+///     metadata, output intent, fonts of the caller, transparency without effect, annotation flags, and prohibited
+///     entries and filters. <see cref="PdfAValidator" /> tells what remains.
 /// </summary>
-internal sealed class PdfAConverter(PdfAProfile profile) : PdfConversionBase
+internal sealed partial class PdfAConverter(PdfAConversionOptions options) : PdfConversionBase
 {
+    internal static readonly XNamespace Rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
+    private static readonly XNamespace Conformance = "http://www.aiim.org/pdfa/ns/id/";
+    internal static readonly XNamespace DublinCore = "http://purl.org/dc/elements/1.1/";
+    private static readonly XNamespace Xmp = "http://ns.adobe.com/xap/1.0/";
+    private static readonly XNamespace Pdf = "http://ns.adobe.com/pdf/1.3/";
+
+    /// <summary>The entries of /Info and the properties that must have the same value (ISO 19005-1 §6.7.3).</summary>
+    internal static readonly (string Key, XName Property)[] InfoProperties =
+    [
+        (PdfName.Title.Value, DublinCore + "title"), ("Author", DublinCore + "creator"), ("Subject", DublinCore + "description"), ("Keywords", Pdf + "Keywords"),
+        ("Creator", Xmp + "CreatorTool"), ("Producer", Pdf + "Producer"), ("CreationDate", Xmp + "CreateDate"), (PdfName.ModDate.Value, Xmp + "ModifyDate")
+    ];
+    private bool IsPart1 => options.Profile is PdfAProfile.PdfA1A or PdfAProfile.PdfA1B;
+
     // PDF/A-1 is based on PDF 1.4.
-    protected override string Version => profile is PdfAProfile.PdfA1A or PdfAProfile.PdfA1B ? "1.4" : base.Version;
+    protected override string Version => IsPart1 ? "1.4" : base.Version;
 
     protected override ReadOnlySpan<byte> BuildXmp(PdfDocumentCore core, IReadOnlyDictionary<string, PdfObject> catalogEntries)
     {
@@ -29,7 +41,7 @@ internal sealed class PdfAConverter(PdfAProfile profile) : PdfConversionBase
             ? XmpDocumentHelper.TryParse(existing) ?? XmpDocumentHelper.CreateMinimalXmp()
             : XmpDocumentHelper.CreateMinimalXmp();
 
-        SetPdfaidProperties(xmpDoc, profile);
+        SetProperties(xmpDoc, core);
         return Encoding.UTF8.GetBytes(xmpDoc.ToString());
     }
 
@@ -39,81 +51,233 @@ internal sealed class PdfAConverter(PdfAProfile profile) : PdfConversionBase
 
     protected override void PostCatalogRebuild(List<PdfIndirectObject> objects, PdfDocumentCore core)
     {
-        // Remove prohibited catalog entries
-        var (catalogObjNum, catalogIdx) = ResolveCatalog(core, objects);
-        if (catalogIdx >= 0 && objects[catalogIdx].Value is PdfDictionary cat)
-        {
-            var entries = new Dictionary<string, PdfObject>(cat.Entries);
-            _ = entries.Remove("AA");
-            _ = entries.Remove("Collection");
-            objects[catalogIdx] = new PdfIndirectObject(catalogObjNum, objects[catalogIdx].Generation, new PdfDictionary(entries));
-        }
+        var next = objects.Max(static o => o.ObjectNumber) + 1;
+        var added = new List<PdfIndirectObject>();
 
-        // Fix annotation Print flags
-        FixAnnotationFlags(objects, core);
+        FixFonts(objects, core, Add);
+        if (IsPart1)
+            RemoveIdleTransparency(objects, core, Add);
+        ReplaceLzw(objects, core);
+        FixCatalog(objects, core, Add);
+        FixAnnotations(objects, core, Add);
+        objects.AddRange(added);
+        return;
+
+        PdfIndirectReference Add(PdfObject value)
+        {
+            added.Add(new PdfIndirectObject(next, 0, value));
+            return new PdfIndirectReference(next++, 0);
+        }
     }
 
-    private static void SetPdfaidProperties(XContainer xmpDoc, PdfAProfile profile)
+    private void FixCatalog(List<PdfIndirectObject> objects, PdfDocumentCore core, Func<PdfObject, PdfIndirectReference> add)
     {
-        XNamespace rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
-        XNamespace pdfaid = "http://www.aiim.org/pdfa/ns/id/";
-
-        var rdfRoot = xmpDoc.Descendants(rdf + "RDF").FirstOrDefault();
-        if (rdfRoot is null)
+        var (number, index) = ResolveCatalog(core, objects);
+        if (index < 0 || objects[index].Value is not PdfDictionary catalog)
             return;
 
-        var desc = rdfRoot.Elements(rdf + "Description").FirstOrDefault(d => d.Attribute(rdf + "about") is not null)
-                   ?? new XElement(rdf + "Description", new XAttribute(rdf + "about", ""));
-        if (!rdfRoot.Elements(rdf + "Description").Contains(desc))
-            rdfRoot.Add(desc);
-        if (desc.Attribute(XNamespace.Xmlns + "pdfaid") is null)
-            desc.Add(new XAttribute(XNamespace.Xmlns + "pdfaid", pdfaid.NamespaceName));
-
-        var (part, conformance) = profile switch
+        var entries = new Dictionary<string, PdfObject>(catalog.Entries);
+        _ = entries.Remove("AA");
+        _ = entries.Remove("Collection");
+        entries["OutputIntents"] = WithOutputIntent(core.ResolveAny(catalog["OutputIntents"]) as PdfArray, core, add);
+        // The viewer must not redraw the fields (ISO 19005-1 §6.9).
+        if (core.ResolveDict(catalog[PdfName.AcroForm]) is { } form && ContentRedactor.Without(form, "NeedAppearances") is { } changed)
         {
-            PdfAProfile.PdfA1B => ("1", "B"),
+            Replace(objects, form, changed);
+            if (catalog[PdfName.AcroForm] is PdfDictionary)
+                entries[PdfName.AcroForm.Value] = changed;
+        }
+
+        objects[index] = new PdfIndirectObject(number, objects[index].Generation, new PdfDictionary(entries));
+    }
+
+    // Tells what the device colors mean (ISO 19005-1 §6.2.2, ISO 32000-1 §14.11.5).
+    private PdfArray WithOutputIntent(PdfArray? existing, PdfDocumentCore core, Func<PdfObject, PdfIndirectReference> add)
+    {
+        var intents = existing?.Elements.Select(core.ResolveDict).OfType<PdfDictionary>().ToList() ?? [];
+        var known = intents.Find(static i => i["DestOutputProfile"] is not null);
+        if (options.OutputProfile.IsEmpty && known?.GetName("S") == "GTS_PDFA1")
+            return existing!;
+
+        PdfObject? profile = options.OutputProfile.IsEmpty ? known?["DestOutputProfile"] : null;
+        if (profile is null)
+        {
+            var data = options.OutputProfile.IsEmpty ? SrgbProfile.Create() : options.OutputProfile.ToArray();
+            var stream = new PdfStream(new PdfDictionary(), data);
+            var components = IccProfile.TryRead(stream, () => data)?.Components ?? throw new ArgumentException("The output profile is no ICC profile that can be read.");
+            profile = add(ContentRedactor.Compress(new PdfDictionary(new Dictionary<string, PdfObject> { ["N"] = new PdfInteger(components) }), data));
+        }
+
+        var intent = new PdfDictionary(
+            new Dictionary<string, PdfObject>
+            {
+                [PdfName.Type.Value] = PdfName.OutputIntent,
+                [PdfName.S.Value] = PdfName.Get("GTS_PDFA1"),
+                [PdfName.OutputConditionIdentifier.Value] = known?[PdfName.OutputConditionIdentifier] is { } name && options.OutputProfile.IsEmpty ? name : PdfString.FromText(options.OutputCondition),
+                [PdfName.Info.Value] = known?[PdfName.Info] is { } info && options.OutputProfile.IsEmpty ? info : PdfString.FromText(options.OutputCondition),
+                ["DestOutputProfile"] = profile
+            }
+        );
+        // All intents have to use the same profile.
+        return new PdfArray([intent, .. intents.Where(static i => i.GetName("S") != "GTS_PDFA1").Select(i => i["DestOutputProfile"] is null ? i : WithEntry(i, "DestOutputProfile", profile))]);
+    }
+
+    // LZW is not allowed (ISO 19005-1 §6.1.10).
+    private static void ReplaceLzw(List<PdfIndirectObject> objects, PdfDocumentCore core)
+    {
+        for (var i = 0; i < objects.Count; i++)
+        {
+            if (objects[i].Value is not PdfStream stream)
+                continue;
+
+            var filter = core.ResolveAny(stream.Dictionary[PdfName.Filter]);
+            var names = (filter as PdfArray)?.Elements.Select(core.ResolveAny).OfType<PdfName>().Select(static n => n.Value).ToList() ?? [(filter as PdfName)?.Value ?? string.Empty];
+            if (!names.Contains("LZWDecode") || names.Exists(static n => n is "DCTDecode" or "CCITTFaxDecode" or "JBIG2Decode" or "JPXDecode" or "Crypt"))
+                continue;
+
+            var dict = ContentRedactor.Without(stream.Dictionary, PdfName.Filter.Value, PdfName.DecodeParms.Value, PdfName.Length.Value)!;
+            objects[i] = new PdfIndirectObject(objects[i].ObjectNumber, 0, ContentRedactor.Compress(dict, core.DecodeStream(stream).ToArray()));
+        }
+    }
+
+    private void SetProperties(XContainer xmpDoc, PdfDocumentCore core)
+    {
+        var root = xmpDoc.Descendants(Rdf + "RDF").FirstOrDefault();
+        if (root is null)
+            return;
+
+        var description = root.Elements(Rdf + "Description").FirstOrDefault(d => d.Attribute(Rdf + "about") is not null)
+                          ?? new XElement(Rdf + "Description", new XAttribute(Rdf + "about", ""));
+        if (description.Parent is null)
+            root.Add(description);
+        foreach (var (prefix, name) in (ReadOnlySpan<(string, XNamespace)>)[("pdfaid", Conformance), ("dc", DublinCore), ("xmp", Xmp), ("pdf", Pdf)])
+        {
+            if (description.GetPrefixOfNamespace(name) is null)
+                description.Add(new XAttribute(XNamespace.Xmlns + prefix, name.NamespaceName));
+        }
+
+        var (part, conformance) = options.Profile switch
+        {
             PdfAProfile.PdfA1A => ("1", "A"),
             PdfAProfile.PdfA2B => ("2", "B"),
             PdfAProfile.PdfA2U => ("2", "U"),
             PdfAProfile.PdfA3B => ("3", "B"),
             _ => ("1", "B")
         };
+        Set(Conformance + "part", part);
+        Set(Conformance + "conformance", conformance);
 
-        XmpDocumentHelper.SetOrAdd(desc, pdfaid + "part", part);
-        XmpDocumentHelper.SetOrAdd(desc, pdfaid + "conformance", conformance);
-    }
+        // What /Info says must be here too, with the same value (ISO 19005-1 §6.7.3).
+        if (core.Info is not { } info)
+            return;
 
-    private static void FixAnnotationFlags(List<PdfIndirectObject> objects, PdfDocumentCore core)
-    {
-        for (var page = 1; page <= core.PageCount; page++)
+        foreach (var (key, name) in InfoProperties)
         {
-            var pageDict = core.GetPage(page);
-            var annots = core.ResolveAnnots(pageDict);
-            if (annots is null)
+            if (core.ResolveAny(info[key]) is not PdfString entry)
                 continue;
 
-            foreach (var idx in annots.Elements
-                         .OfType<PdfIndirectReference>()
-                         .Select(r => objects.FindIndex(o => o.ObjectNumber == r.ObjectNumber))
-                         .Where(static idx => idx >= 0))
+            var text = Clean(entry.ToText());
+            if (PdfDate.Parse(text) is { } date && key.EndsWith("Date", StringComparison.Ordinal))
+                Set(name, date.ToString("yyyy-MM-ddTHH:mm:sszzz", CultureInfo.InvariantCulture));
+            else if (key == "Author")
+                Set(name, new XElement(Rdf + "Seq", new XElement(Rdf + "li", text)));
+            else if (name.Namespace == DublinCore)
+                Set(name, new XElement(Rdf + "Alt", new XElement(Rdf + "li", new XAttribute(XNamespace.Xml + "lang", "x-default"), text)));
+            else
+                Set(name, text);
+        }
+
+        return;
+
+        // A property can be an element or an attribute of any description.
+        void Set(XName name, object value)
+        {
+            foreach (var d in root.Elements(Rdf + "Description"))
             {
-                if (objects[idx].Value is not PdfDictionary annot)
-                    continue;
-
-                var subtype = annot.GetName(PdfName.Subtype.Value) ?? string.Empty;
-                if (subtype == PdfName.Widget.Value)
-                    continue;
-
-                var flags = (int)(annot.Get<PdfInteger>(PdfName.F.Value)?.Value ?? 0);
-                if ((flags & 4) != 0)
-                    continue;
-
-                var updated = new Dictionary<string, PdfObject>(annot.Entries)
-                {
-                    ["F"] = new PdfInteger(flags | 4)
-                };
-                objects[idx] = new PdfIndirectObject(objects[idx].ObjectNumber, objects[idx].Generation, new PdfDictionary(updated));
+                d.Attribute(name)?.Remove();
+                d.Elements(name).Remove();
             }
+
+            description.Add(new XElement(name, value));
+        }
+    }
+
+    /// <summary>The text without the characters that XML cannot hold.</summary>
+    internal static string Clean(string text) => string.Concat(text.Where(XmlConvert.IsXmlChar));
+
+    // /Rect, made larger where the points of the annotation and its line lie outside.
+    private static PdfArray CoverPoints(PdfDictionary annotation, PdfDocumentCore core)
+    {
+        var box = AnnotationAppearance.GetRect(core, annotation)!.ToArray();
+        var width = Math.Max(1, FieldAppearance.ReadBorderWidth(core, annotation));
+        var lists = new[] { "QuadPoints", "L", "Vertices" }.Select(k => core.ResolveAny(annotation[k]))
+            .Concat((core.ResolveAny(annotation["InkList"]) as PdfArray)?.Elements.Select(core.ResolveAny) ?? []);
+        foreach (var points in lists.Select(static l => l.ReadDoubleArray()).OfType<double[]>())
+        {
+            for (var i = 0; i < points.Length; i++)
+            {
+                box[i % 2] = Math.Min(box[i % 2], points[i] - (5 * width)); // room for line ends
+                box[(i % 2) + 2] = Math.Max(box[(i % 2) + 2], points[i] + (5 * width));
+            }
+        }
+
+        return new PdfArray([.. box.Select(static v => new PdfReal(v))]);
+    }
+
+    private void FixAnnotations(List<PdfIndirectObject> objects, PdfDocumentCore core, Func<PdfObject, PdfIndirectReference> add)
+    {
+        var index = new Dictionary<int, int>();
+        for (var i = 0; i < objects.Count; i++)
+            index[objects[i].ObjectNumber] = i;
+
+        foreach (var number in core.PageTree.Leaves.Select(static l => l.ObjNum).Distinct())
+        {
+            if (!index.TryGetValue(number, out var at) || objects[at].Value is not PdfDictionary page || core.ResolveAny(page[PdfName.Annots]) is not PdfArray annotations)
+                continue;
+
+            var direct = false;
+            var fixedOnes = annotations.Elements.Select(entry =>
+                {
+                    if (entry is PdfDictionary own)
+                    {
+                        direct = true;
+                        return Fix(own);
+                    }
+
+                    if (entry is PdfIndirectReference r && index.TryGetValue(r.ObjectNumber, out var i) && objects[i].Value is PdfDictionary annotation)
+                        objects[i] = new PdfIndirectObject(r.ObjectNumber, 0, Fix(annotation));
+                    return entry;
+                }
+            ).ToArray();
+            if (!direct)
+                continue;
+
+            if (page[PdfName.Annots] is PdfIndirectReference list && index.TryGetValue(list.ObjectNumber, out var l))
+                objects[l] = new PdfIndirectObject(list.ObjectNumber, 0, new PdfArray(fixedOnes));
+            else
+                objects[at] = new PdfIndirectObject(number, 0, WithEntry(page, PdfName.Annots.Value, new PdfArray(fixedOnes)));
+        }
+
+        return;
+
+        PdfDictionary Fix(PdfDictionary annotation)
+        {
+            // It must print, and have one look only (ISO 19005-1 §6.5.3).
+            var entries = new Dictionary<string, PdfObject>(annotation.Entries) { ["F"] = new PdfInteger(core.ResolveAny(annotation[PdfName.F]).ReadInt() | 4) };
+            if (core.ResolveDict(annotation[PdfName.AP]) is { } looks && ContentRedactor.Without(looks, "D", "R") is { } normal)
+                entries[PdfName.AP.Value] = normal;
+
+            // The file has to bring the look that a viewer would make up (ISO 19005-2 §6.3.3), unless that breaks another rule.
+            if (annotation[PdfName.AP] is null && AnnotationShape.Create(core, annotation) is { } shape &&
+                core.ResolveDict(shape.Dictionary[PdfName.Resources])?[PdfName.Font] is null && !(IsPart1 && (FindTransparency(shape, core) is not null || IsTransparencyGroup(shape.Dictionary, core))))
+            {
+                // The shape has the coordinates of the page. A viewer fits /BBox into /Rect (§12.5.5), so both have to be the same.
+                var box = CoverPoints(annotation, core);
+                entries[PdfName.Rect.Value] = box;
+                entries[PdfName.AP.Value] = new PdfDictionary(new Dictionary<string, PdfObject> { [PdfName.N.Value] = add(new PdfStream(WithEntry(shape.Dictionary, PdfName.BBox.Value, box), shape.Data)) });
+            }
+
+            return new PdfDictionary(entries);
         }
     }
 }

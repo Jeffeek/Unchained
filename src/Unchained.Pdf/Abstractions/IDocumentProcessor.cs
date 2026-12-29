@@ -84,7 +84,7 @@ public interface IDocumentProcessor : IDisposable
     /// <summary>
     ///     Validates <paramref name="pdfBytes" /> against the specified PDF/A conformance profile.
     ///     Returns a <see cref="PdfAValidationResult" /> listing every violation found.
-    ///     An empty violation list means the document is fully conformant.
+    ///     The most common rules are checked, not all of them, so an empty list is no proof of conformance.
     /// </summary>
     /// <param name="pdfBytes">Raw bytes of the PDF to validate.</param>
     /// <param name="profile">PDF/A profile to check against (default PDF/A-1b).</param>
@@ -126,13 +126,13 @@ public interface IDocumentProcessor : IDisposable
     Task<IPdfDocument> RepairAsync(byte[] bytes, CancellationToken cancellationToken = default);
 
     /// <summary>
-    ///     Applies structural PDF/A conformance fixes to <paramref name="document" /> and
+    ///     Converts <paramref name="document" /> to PDF/A as far as that does not change the look of its pages, and
     ///     writes the result to <paramref name="outputStream" />.
     ///     <para>
-    ///         Fixes applied: pdfaid XMP metadata, /ID in trailer, removal of /AA from catalog,
-    ///         Print flag on annotations, header version. Does not embed fonts, add output intents, or remove
-    ///         transparency, so the result may not conform. Use
-    ///         <see cref="DocumentProcessorExtensions.ConvertToPdfAWithReportAsync" /> to get the remaining violations.
+    ///         Fixes applied: XMP metadata, /ID, header version, sRGB output intent, annotation flags, LZW filters,
+    ///         additional actions of the catalog, and for PDF/A-1 transparency that has no visible effect. Fonts that the file
+    ///         lacks need <see cref="PdfAConversionOptions.FindFont" />. The result may still not conform; use
+    ///         <see cref="DocumentProcessorExtensions" /> to get the remaining violations.
     ///     </para>
     /// </summary>
     /// <param name="document">Source document (must not be encrypted).</param>
@@ -145,6 +145,22 @@ public interface IDocumentProcessor : IDisposable
         PdfAProfile profile = PdfAProfile.PdfA1B,
         CancellationToken cancellationToken = default
     );
+
+    /// <summary>
+    ///     Converts like the overload with a profile, and embeds the fonts and the output profile that
+    ///     <paramref name="options" /> supplies.
+    /// </summary>
+    /// <param name="document">Source document (must not be encrypted).</param>
+    /// <param name="outputStream">Destination stream for the converted PDF.</param>
+    /// <param name="options">Profile, fonts and output profile.</param>
+    /// <param name="cancellationToken">Token to cancel the operation.</param>
+    /// <exception cref="ArgumentException">A supplied font is no TrueType font, or the output profile cannot be read.</exception>
+    Task ConvertToPdfAAsync(
+        IPdfDocument document,
+        Stream outputStream,
+        PdfAConversionOptions options,
+        CancellationToken cancellationToken = default
+    ) => throw new NotSupportedException();
 
     /// <summary>
     ///     Applies structural PDF/A fixes and writes the result to <paramref name="filePath" />.

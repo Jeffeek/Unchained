@@ -14,6 +14,9 @@ internal sealed record GraphicsState
     internal PaintColor Stroke { get; init; } = PaintColor.Black;
     internal double FillAlpha { get; init; } = 1;
     internal double StrokeAlpha { get; init; } = 1;
+    internal bool FillOverprint { get; init; }
+    internal bool StrokeOverprint { get; init; }
+    internal int OverprintMode { get; init; }
     internal string BlendMode { get; init; } = RenderingConstants.BlendNormal;
     internal SoftMask? SoftMask { get; init; }
     internal int LineCap { get; init; }
@@ -34,6 +37,9 @@ internal sealed record PaintColor(ColorSpaceInfo? Space, (byte R, byte G, byte B
 
     internal bool IsPattern => Space?.Kind == "Pattern";
     internal PdfObject? Pattern { get; init; }
+
+    /// <summary>The components in <see cref="Space" />.</summary>
+    internal double[] Values { get; init; } = [];
 }
 
 /// <summary>The opacity that a soft mask gives to every pixel (§11.5).</summary>

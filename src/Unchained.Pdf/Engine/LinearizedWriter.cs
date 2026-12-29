@@ -26,8 +26,9 @@ internal static class LinearizedWriter
     /// <param name="trailer">Trailer entries; <c>/Encrypt</c> must be a reference.</param>
     /// <param name="core">The document that the objects come from.</param>
     /// <param name="version">Version digits for the header.</param>
+    /// <param name="firstPage">The index of the page that shows when the file is opened (§F.3.7).</param>
     /// <param name="encryption">Encrypts every object but the encryption dictionary.</param>
-    internal static byte[]? Write(IReadOnlyList<PdfIndirectObject> objects, PdfDictionary trailer, PdfDocumentCore core, string version, PdfEncryptionContext? encryption = null)
+    internal static byte[]? Write(IReadOnlyList<PdfIndirectObject> objects, PdfDictionary trailer, PdfDocumentCore core, string version, int firstPage, PdfEncryptionContext? encryption = null)
     {
         var values = objects.ToDictionary(static o => o.ObjectNumber, static o => o.Value);
         var (leaves, nodes) = core.PageTree;
@@ -36,6 +37,8 @@ internal static class LinearizedWriter
             leaves.Any(l => values.GetValueOrDefault(l.ObjNum) is not PdfDictionary) || leaves.DistinctBy(static l => l.ObjNum).Count() != leaves.Count)
             return null;
 
+        // §F.3.8: the other pages follow in their order.
+        leaves = [leaves[firstPage], .. leaves.Where((_, i) => i != firstPage)];
         PushDownInherited(values, leaves, nodes);
         var plan = Plan.Create(values, trailer, root.ObjectNumber, catalog, leaves, nodes);
 
@@ -100,7 +103,7 @@ internal static class LinearizedWriter
             Append(buffer, $"%PDF-{version}\n%");
             buffer.Write((ReadOnlySpan<byte>)[0xE2, 0xE3, 0xCF, 0xD3, (byte)'\n']);
             var parameters = buffer.WrittenCount;
-            Append(buffer, $"{parameterNumber} 0 obj\n<<\n/Linearized 1\n/L {length,-10}\n/H [{hintOffset,-10} {hintLength,-10}]\n/O {numbers[plan.Pages[0].Objects[0]]}\n/E {pageEnd,-10}\n/N {leaves.Count}\n/T {mainEntry,-10}\n>>\nendobj\n");
+            Append(buffer, $"{parameterNumber} 0 obj\n<<\n/Linearized 1\n/L {length,-10}\n/H [{hintOffset,-10} {hintLength,-10}]\n/O {numbers[plan.Pages[0].Objects[0]]}\n/E {pageEnd,-10}\n/N {leaves.Count}\n{(firstPage > 0 ? $"/P {firstPage}\n" : string.Empty)}/T {mainEntry,-10}\n>>\nendobj\n");
             var table = buffer.WrittenCount;
             Append(buffer, $"xref\n{parameterNumber} {firstGroup.Count + 2}\n{parameters:D10} 00000 n\r\n");
             foreach (var entry in entries)
@@ -261,7 +264,6 @@ internal static class LinearizedWriter
     /// <summary>Which old object numbers go where, in file order.</summary>
     private sealed record Plan(List<int> DocumentLevel, List<PagePlan> Pages, List<int> Shared, List<int> Rest, List<int> Outlines)
     {
-        // shortcut: page 1 counts as the first page even if /OpenAction leads elsewhere; add /P when opening there must be fast
         internal static Plan Create(Dictionary<int, PdfObject> values, PdfDictionary trailer, int root, PdfDictionary catalog, List<(int ObjNum, PdfDictionary Dict)> leaves, HashSet<int> nodes)
         {
             var documentLevel = new List<int> { root };

@@ -7,13 +7,14 @@ namespace Unchained.Pdf.Abstractions;
 ///     from the saved file, then paints the area with the region's fill colour.
 ///     <para>
 ///         Every glyph that touches a region is removed as a whole; the rest of the line keeps its
-///         position. Image samples in a region are overwritten. Vector shapes are removed when they
-///         lie completely inside a region. The same applies inside form XObjects. Annotations that touch
+///         position. Image samples in a region are overwritten. Vector shapes are cut
+///         at the edge of a region. The same applies inside form XObjects. Annotations that touch
 ///         a region are deleted, form fields lose their value, and replacement texts for screen
-///         readers are cleared.
+///         readers are cleared. Letters that the document no longer shows also leave its subset fonts.
 ///     </para>
 ///     <para>
-///         Not covered: the same words in bookmarks, metadata, attachments or on other pages.
+///         The same words in bookmarks, metadata, attachments or on other pages stay. The overload with
+///         <see cref="RedactionOptions" /> reports them and can remove them.
 ///     </para>
 /// </summary>
 public interface IRedactor
@@ -30,4 +31,20 @@ public interface IRedactor
         IReadOnlyList<RedactionRegion> regions,
         CancellationToken ct = default
     );
+
+    /// <summary>
+    ///     Applies all <paramref name="regions" /> like the other overload, then looks for the redacted text in the
+    ///     rest of the document and removes it there on request.
+    /// </summary>
+    /// <param name="document">Document to redact in place.</param>
+    /// <param name="regions">Rectangular regions to redact. May be empty when <paramref name="options" /> name terms.</param>
+    /// <param name="options">What to look for, and whether to remove it.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>Where the redacted text was found, and what could not be searched.</returns>
+    Task<RedactionReport> RedactAsync(
+        IPdfDocument document,
+        IReadOnlyList<RedactionRegion> regions,
+        RedactionOptions options,
+        CancellationToken ct = default
+    ) => throw new NotSupportedException("This redactor does not search the rest of the document.");
 }

@@ -17,13 +17,16 @@ public sealed class XfdfEditor : IXfdfEditor
 {
     private static readonly XNamespace XfdfNs = "http://ns.adobe.com/xfdf/";
 
-    // The types that have an element of their own. Files and sounds would lose their data, so they are left out.
+    // The types that have an element of their own. A popup is a part of its annotation; movies, screens, widgets, printer's marks and trap networks have none.
     private static readonly AnnotationSubtype[] Types =
     [
         AnnotationSubtype.Text, AnnotationSubtype.Highlight, AnnotationSubtype.Link, AnnotationSubtype.FreeText, AnnotationSubtype.Square, AnnotationSubtype.Circle,
         AnnotationSubtype.Line, AnnotationSubtype.Polygon, AnnotationSubtype.PolyLine, AnnotationSubtype.Underline, AnnotationSubtype.Squiggly, AnnotationSubtype.StrikeOut,
-        AnnotationSubtype.Stamp, AnnotationSubtype.Caret, AnnotationSubtype.Ink
+        AnnotationSubtype.Stamp, AnnotationSubtype.Caret, AnnotationSubtype.Ink, AnnotationSubtype.FileAttachment, AnnotationSubtype.Sound
     ];
+
+    // The names of sound encodings here and in PDF (Table 294).
+    private static readonly (string Text, string Name)[] SoundEncodings = [("raw", "Raw"), ("signed", "Signed"), ("mulaw", "muLaw"), ("alaw", "ALaw")];
 
     private static readonly (string Attribute, string Key)[] Texts =
         [("title", "T"), ("subject", "Subj"), ("name", "NM"), ("date", "M"), ("creationdate", "CreationDate")];
@@ -40,8 +43,12 @@ public sealed class XfdfEditor : IXfdfEditor
         {
             foreach (var dict in core.ResolveAnnots(core.GetPage(page))?.Elements.Select(core.ResolveDict) ?? [])
             {
-                if (dict is not null && Types.Any(t => dict.IsSubtype(t.ToString())))
-                    annots.Add(ToElement(core, dict, page - 1)); // XFDF uses 0-based page index
+                if (dict is null || !Types.Any(t => dict.IsSubtype(t.ToString())))
+                    continue;
+
+                var element = ToElement(core, dict, page - 1); // XFDF uses 0-based page index
+                if (!dict.IsSubtype("FileAttachment") && !dict.IsSubtype("Sound") || AddData(core, dict, element))
+                    annots.Add(element);
             }
         }
 
@@ -71,7 +78,7 @@ public sealed class XfdfEditor : IXfdfEditor
             Attribute(attribute, (Get(key) as PdfString)?.ToText());
         var flags = Get("F").ReadInt();
         if (flags != 0)
-            Attribute("flags", string.Join(',', Flags.Where((_, i) => (flags & (1 << i)) != 0)));
+            Attribute("flags", WriteFlags(flags));
         Attribute("opacity", Number(Get("CA")));
         Attribute("width", Number(core.ResolveDict(dict["BS"])?["W"]));
         Attribute("icon", (Get("Name") as PdfName)?.Value);
@@ -98,6 +105,17 @@ public sealed class XfdfEditor : IXfdfEditor
             element.Add(new XElement(XfdfNs + "inklist", strokes.Elements.Select(s => new XElement(XfdfNs + "gesture", JoinPoints(core.ResolveAny(s).ReadDoubleArray())))));
         if (core.ResolveDict(dict["A"]) is { } action && (core.ResolveAny(action["URI"]) as PdfString)?.ToText() is { } uri)
             element.Add(new XElement(XfdfNs + "OnActivation", new XElement(XfdfNs + "Action", new XAttribute("Trigger", "U"), new XElement(XfdfNs + "URI", new XAttribute("Name", uri)))));
+        if (dict.IsSubtype("Stamp") && core.ResolveDict(dict[PdfName.AP]) is { } appearance)
+            Child("appearance", XfdfContent.WriteAppearance(core, appearance));
+        if (core.ResolveDict(dict["Popup"]) is { } popup && AnnotationAppearance.GetRect(core, popup) is { } place)
+        {
+            var popupFlags = core.ResolveAny(popup[PdfName.F]).ReadInt();
+            var child = new XElement(XfdfNs + "popup", new XAttribute("page", page), new XAttribute("rect", Join(place)!), new XAttribute("open", core.ResolveAny(popup["Open"]) is PdfBoolean { Value: true } ? "yes" : "no"));
+            if (popupFlags != 0)
+                child.Add(new XAttribute("flags", WriteFlags(popupFlags)));
+            element.Add(child);
+        }
+
         return element;
 
         PdfObject? Get(string key) => core.ResolveAny(dict[key]);
@@ -114,6 +132,49 @@ public sealed class XfdfEditor : IXfdfEditor
                 element.Add(new XElement(XfdfNs + name, value));
         }
     }
+
+    // The file or sound of an annotation; false if there is none.
+    private static bool AddData(PdfDocumentCore core, PdfDictionary dict, XElement element)
+    {
+        if (core.ResolveStream(dict["Sound"]) is { } sound)
+        {
+            element.Add(new XAttribute("rate", Number(core.ResolveAny(sound.Dictionary["R"])) ?? "0"));
+            element.Add(new XAttribute("channels", core.ResolveAny(sound.Dictionary["C"]) is PdfInteger channels ? channels.Value : 1));
+            element.Add(new XAttribute("bits", core.ResolveAny(sound.Dictionary["B"]) is PdfInteger bits ? bits.Value : 8));
+            element.Add(new XAttribute("encoding", Array.Find(SoundEncodings, e => e.Name == (core.ResolveAny(sound.Dictionary["E"]) as PdfName)?.Value).Text ?? "raw"));
+            element.Add(XfdfContent.WriteData(XfdfNs, core, sound));
+            return true;
+        }
+
+        var specification = core.ResolveAny(dict["FS"]);
+        var file = specification as PdfDictionary;
+        if ((core.ResolveAny(file?["UF"]) ?? core.ResolveAny(file?["F"]) ?? specification) is not PdfString name)
+            return false;
+
+        element.Add(new XAttribute("file", name.ToText()));
+        var embedded = core.ResolveDict(file?["EF"]);
+        if (core.ResolveStream(embedded?["UF"] ?? embedded?["F"]) is not { } data)
+            return true;
+
+        var parameters = core.ResolveDict(data.Dictionary["Params"]);
+        element.Add(new XAttribute("size", core.DecodeStream(data).Length));
+        foreach (var (attribute, key) in FileDates)
+        {
+            if (core.ResolveAny(parameters?[key]) is PdfString date)
+                element.Add(new XAttribute(attribute, date.ToText()));
+        }
+
+        if (core.ResolveAny(data.Dictionary[PdfName.Subtype]) is PdfName type)
+            element.Add(new XAttribute("mimetype", type.Value));
+        element.Add(XfdfContent.WriteData(XfdfNs, core, data));
+        return true;
+    }
+
+    private static readonly (string Attribute, string Key)[] FileDates = [("creation", "CreationDate"), ("modification", "ModDate")];
+
+    private static string WriteFlags(int flags) => string.Join(',', Flags.Where((_, i) => (flags & (1 << i)) != 0));
+
+    private static PdfInteger ReadFlags(string flags) => new(flags.Split(',').Distinct().Sum(static f => Array.IndexOf(Flags, f.Trim()) is var bit and >= 0 ? 1 << bit : 0));
 
     private static string? Number(PdfObject? value) => value.ReadIntOrRealNullable()?.ToString("G9", CultureInfo.InvariantCulture);
 
@@ -139,26 +200,71 @@ public sealed class XfdfEditor : IXfdfEditor
     private static void Import(IPdfDocument document, string xfdfXml)
     {
         var elements = XDocument.Parse(xfdfXml).Root?.Element(XfdfNs + "annots")?.Elements() ?? [];
-        var annotations = elements.Select(static e => (Page: int.TryParse(e.Attribute("page")?.Value, out var page) ? page : -1, Dict: ToDictionary(e)))
-            .Where(static a => a is { Page: >= 0, Dict: not null });
-        foreach (var page in annotations.GroupBy(static a => a.Page, static a => a.Dict!))
-            AnnotationEditor.AddAnnotations(document, page.Key + 1, page); // XFDF is 0-based; Unchained is 1-based
+        var adapter = MutationHelper.Cast(nameof(document), document);
+        var core = adapter.Core;
+        var changes = new DocumentChanges(adapter);
+        var annotations = elements.Select(static e => (Element: e, Page: int.TryParse(e.Attribute("page")?.Value, out var page) ? page : -1))
+            .Where(a => a.Page >= 0 && a.Page < core.PageCount);
+        foreach (var page in annotations.GroupBy(static a => a.Page, static a => a.Element))
+        {
+            var added = new List<PdfObject>();
+            foreach (var element in page)
+            {
+                if (ToDictionary(element, changes.Add) is not { } dict)
+                    continue;
+
+                // §12.5.6.14 — a popup and its annotation name each other.
+                if (Numbers(element.Element(XfdfNs + "popup")?.Attribute("rect")?.Value) is { Length: 4 } rect)
+                {
+                    var popup = element.Element(XfdfNs + "popup")!;
+                    var parent = changes.Reserve();
+                    var child = changes.Add(
+                        new PdfDictionary(
+                            new Dictionary<string, PdfObject>
+                            {
+                                [PdfName.Type.Value] = PdfName.Annot,
+                                [PdfName.Subtype.Value] = PdfName.Get("Popup"),
+                                [PdfName.Rect.Value] = ToArray(rect)!,
+                                [PdfName.Parent.Value] = parent,
+                                ["Open"] = popup.Attribute("open")?.Value == "yes" ? PdfBoolean.True : PdfBoolean.False,
+                                [PdfName.F.Value] = ReadFlags(popup.Attribute("flags")?.Value ?? string.Empty)
+                            }
+                        )
+                    );
+                    changes.Fill(parent, new PdfDictionary(new Dictionary<string, PdfObject>(dict.Entries) { ["Popup"] = child }));
+                    added.AddRange([parent, child]);
+                }
+                else
+                    added.Add(changes.Add(dict));
+            }
+
+            var (number, target) = core.PageTree.Leaves[page.Key];
+            if (added.Count > 0)
+                changes.Set(number, PdfName.Annots, new PdfArray([.. core.ResolveAnnots(target)?.Elements ?? [], .. added]));
+        }
+
+        changes.Apply();
     }
 
-    private static PdfDictionary? ToDictionary(XElement element)
+    private static PdfDictionary? ToDictionary(XElement element, Func<PdfObject, PdfIndirectReference> add)
     {
         var type = Array.FindIndex(Types, t => t.ToString().Equals(element.Name.LocalName, StringComparison.OrdinalIgnoreCase));
         if (type < 0 || Numbers(element.Attribute("rect")?.Value) is not [var x, var y, var x2, var y2])
             return null;
 
-        var annotation = new Annotation(Types[type], (float)x, (float)y, (float)(x2 - x), (float)(y2 - y), element.Element(XfdfNs + "contents")?.Value, ParseHexColor(Text("color")));
+        var isData = Types[type] is AnnotationSubtype.FileAttachment or AnnotationSubtype.Sound;
+        var data = isData ? ReadData(element, Types[type], add) : null;
+        if (isData && data is null)
+            return null;
+
+        var annotation = new Annotation(isData ? AnnotationSubtype.Text : Types[type], (float)x, (float)y, (float)(x2 - x), (float)(y2 - y), element.Element(XfdfNs + "contents")?.Value, ParseHexColor(Text("color")));
         var entries = new Dictionary<string, PdfObject>(AnnotationEditor.BuildAnnotationDict(annotation).Entries);
         foreach (var (attribute, key) in Texts)
             Set(key, Text(attribute) is { } text ? PdfString.FromText(text) : null);
         if (ParseHexColor(Text("interior-color")) is { } interior)
             Set("IC", ToArray([.. interior]));
         if (Text("flags") is { } flags)
-            Set("F", new PdfInteger(flags.Split(',').Sum(static f => Array.IndexOf(Flags, f.Trim()) is var bit and >= 0 ? 1 << bit : 0)));
+            Set("F", ReadFlags(flags));
         if (Numbers(Text("opacity")) is [var opacity])
             Set("CA", new PdfReal(opacity));
         if (Numbers(Text("width")) is [var width])
@@ -178,6 +284,14 @@ public sealed class XfdfEditor : IXfdfEditor
         Set("InkList", strokes is { Count: > 0 } ? new PdfArray(strokes) : null);
         if (element.Descendants(XfdfNs + "URI").FirstOrDefault()?.Attribute("Name")?.Value is { } uri)
             Set("A", new PdfDictionary(new Dictionary<string, PdfObject> { ["S"] = PdfName.Get("URI"), ["URI"] = PdfString.FromText(uri) }));
+        if (data is var (key2, content))
+        {
+            Set(PdfName.Subtype.Value, PdfName.Get(Types[type].ToString()));
+            Set(key2, content);
+        }
+
+        if (Types[type] == AnnotationSubtype.Stamp && element.Element(XfdfNs + "appearance")?.Value is { } appearance)
+            Set(PdfName.AP.Value, XfdfContent.ReadAppearance(appearance, add));
         return new PdfDictionary(entries);
 
         string? Text(string attribute) => element.Attribute(attribute)?.Value;
@@ -187,6 +301,58 @@ public sealed class XfdfEditor : IXfdfEditor
             if (value is not null)
                 entries[key] = value;
         }
+    }
+
+    // §7.11.3, §7.11.4 and §13.3 — the file specification or the sound object; null without the entries that it needs.
+    private static (string Key, PdfObject Value)? ReadData(XElement element, AnnotationSubtype type, Func<PdfObject, PdfIndirectReference> add)
+    {
+        var data = element.Element(XfdfNs + "data");
+        var entries = new Dictionary<string, PdfObject>();
+        if (type == AnnotationSubtype.Sound)
+        {
+            if (Numbers(element.Attribute("rate")?.Value) is not [> 0 and var rate])
+                return null;
+
+            entries[PdfName.Type.Value] = PdfName.Get("Sound");
+            entries["R"] = new PdfReal(rate);
+            foreach (var (attribute, key) in (ReadOnlySpan<(string, string)>)[("channels", "C"), ("bits", "B")])
+            {
+                if (int.TryParse(element.Attribute(attribute)?.Value, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number > 0)
+                    entries[key] = new PdfInteger(number);
+            }
+
+            if (Array.Find(SoundEncodings, e => e.Text.Equals(element.Attribute("encoding")?.Value, StringComparison.OrdinalIgnoreCase)).Name is { } encoding)
+                entries["E"] = PdfName.Get(encoding);
+            return XfdfContent.ReadData(data, entries) is { } sound ? ("Sound", add(sound)) : null;
+        }
+
+        if (element.Attribute("file")?.Value is not { Length: > 0 } name)
+            return null;
+
+        var file = new Dictionary<string, PdfObject> { [PdfName.Type.Value] = PdfName.Filespec, ["F"] = PdfString.FromText(name), ["UF"] = PdfString.FromText(name) };
+        entries[PdfName.Type.Value] = PdfName.EmbeddedFile;
+        if (element.Attribute("mimetype")?.Value is { Length: > 0 } mime)
+            entries[PdfName.Subtype.Value] = PdfName.Get(mime);
+        var parameters = new Dictionary<string, PdfObject>();
+        foreach (var (attribute, key) in FileDates)
+        {
+            if (element.Attribute(attribute)?.Value is { } date)
+                parameters[key] = PdfString.FromText(date);
+        }
+
+        if (int.TryParse(element.Attribute("size")?.Value, NumberStyles.None, CultureInfo.InvariantCulture, out var size))
+            parameters["Size"] = new PdfInteger(size);
+        if (parameters.Count > 0)
+            entries["Params"] = new PdfDictionary(parameters);
+        if (XfdfContent.ReadData(data, entries) is { } stream)
+        {
+            var reference = add(stream);
+            file["EF"] = new PdfDictionary(new Dictionary<string, PdfObject> { ["F"] = reference, ["UF"] = reference });
+        }
+        else if (data is not null)
+            return null;
+
+        return ("FS", new PdfDictionary(file));
     }
 
     // Numbers separated by commas or semicolons; null unless all of them are valid.

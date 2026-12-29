@@ -108,12 +108,13 @@ internal sealed class PdfEncryptionContext
     ///     Returns a new <see cref="PdfIndirectObject" /> with all <see cref="PdfString" /> values
     ///     and <see cref="PdfStream" /> data encrypted. Used during the write path.
     /// </summary>
-    internal PdfIndirectObject EncryptObject(PdfIndirectObject obj)
+    /// <param name="obj">The object to encrypt.</param>
+    /// <param name="generation">The generation it is written with, which is part of the key (§7.6.2); 0 in a new file.</param>
+    internal PdfIndirectObject EncryptObject(PdfIndirectObject obj, int generation = 0)
     {
-        // The writer gives every object generation 0, and the generation is part of the key (§7.6.2).
-        var encrypted = EncryptValue(obj.Value, obj.ObjectNumber, 0);
+        var encrypted = EncryptValue(obj.Value, obj.ObjectNumber, generation);
 
-        return encrypted == obj.Value ? obj : new PdfIndirectObject(obj.ObjectNumber, 0, encrypted);
+        return encrypted == obj.Value ? obj : new PdfIndirectObject(obj.ObjectNumber, generation, encrypted);
     }
 
     private PdfObject DecryptValue(PdfObject value, int objNum, int gen) => value switch
@@ -142,7 +143,7 @@ internal sealed class PdfEncryptionContext
         if (stream.Dictionary.IsType("XRef"))
             return stream;
 
-        var method = stream.Dictionary.IsType(PdfName.Metadata.Value) && !_encryptMetadata ? Method.Identity : _streamMethod;
+        var method = IsPlainMetadata(stream) ? Method.Identity : _streamMethod;
         var entries = new Dictionary<string, PdfObject>(DecryptDictionary(stream.Dictionary, objNum, gen).Entries);
 
         // The stream can name its own crypt filter (§7.4.10). It is undone here, so it is not part of the filters any more.
@@ -161,7 +162,9 @@ internal sealed class PdfEncryptionContext
     }
 
     private PdfStream EncryptPdfStream(PdfStream stream, int objNum, int gen) =>
-        new(EncryptDictionary(stream.Dictionary, objNum, gen), EncryptStream(stream.Data.Span, objNum, gen));
+        new(EncryptDictionary(stream.Dictionary, objNum, gen), IsPlainMetadata(stream) ? stream.Data.ToArray() : EncryptStream(stream.Data.Span, objNum, gen));
+
+    private bool IsPlainMetadata(PdfStream stream) => !_encryptMetadata && stream.Dictionary.IsType(PdfName.Metadata.Value);
 
     // The value of a signature is written after encryption and stays readable (ISO 32000-2 §7.6.2).
     private static bool IsSignatureValue(PdfDictionary dict, string key) => key == PdfName.Contents.Value && dict[PdfName.ByteRange] is not null;

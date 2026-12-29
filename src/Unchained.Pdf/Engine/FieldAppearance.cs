@@ -28,21 +28,25 @@ internal sealed partial class FieldAppearance
     private readonly PdfDocumentCore _core;
     private readonly PdfObject _font;
     private readonly string _fontKey;
-    private readonly SimpleEncoding _encoding;
+    private readonly EmbeddedFont? _embedded;
     private readonly TextFont _metrics;
 
-    private FieldAppearance(PdfDocumentCore core, string fontKey, PdfObject font)
+    private FieldAppearance(PdfDocumentCore core, string fontKey, PdfObject font, EmbeddedFont? embedded = null)
     {
         _core = core;
         _fontKey = fontKey;
         _font = font;
-        _encoding = SimpleEncoding.Read(core, core.ResolveDict(font));
-        _metrics = TextFont.Create(core, core.ResolveDict(font));
+        _embedded = embedded;
+        _metrics = TextFont.Create(core, embedded is null ? core.ResolveDict(font) : null);
     }
 
-    /// <summary>The new normal appearance of a widget, or null when no font can show the text.</summary>
-    internal static PdfStream? Create(PdfDocumentCore core, FormFieldNode field, PdfDictionary widget, string text)
+    /// <summary>
+    ///     The new normal appearance of a widget, or null when no font can show the text. <paramref name="spare" /> is
+    ///     used when neither the font of the form nor Helvetica has every character.
+    /// </summary>
+    internal static PdfStream? Create(PdfDocumentCore core, FormFieldNode field, PdfDictionary widget, IReadOnlyList<string> values, (EmbeddedFont Font, PdfIndirectReference Reference)? spare)
     {
+        var text = values.Count > 0 ? values[0] : string.Empty;
         var form = core.ResolveDict(core.Catalog[PdfName.AcroForm]);
         var flags = core.GetInherited(field.Dict, PdfName.Get("Ff")).ReadInt();
         var isChoice = (core.GetInherited(field.Dict, PdfName.FT) as PdfName)?.Value == "Ch";
@@ -50,11 +54,7 @@ internal sealed partial class FieldAppearance
         var oldResources = core.ResolveDict(old?.Dictionary[PdfName.Resources]);
 
         // "/Helv 12 Tf 0 g": the font, its size, and whatever else the text needs.
-        var style = (core.GetInherited(widget, PdfName.Get("DA")) as PdfString ?? core.ResolveAny(form?[PdfName.Get("DA")]) as PdfString)?.ToText() ?? string.Empty;
-        var match = FontOperator().Match(style);
-        var key = match.Success ? match.Groups[1].Value : "Helv";
-        _ = double.TryParse(match.Groups[2].ValueSpan, NumberStyles.Float, CultureInfo.InvariantCulture, out var size);
-        style = match.Success ? style.Remove(match.Index, match.Length) : style;
+        var (key, size, style) = ReadStyle((core.GetInherited(widget, PdfName.Get("DA")) as PdfString ?? core.ResolveAny(form?[PdfName.Get("DA")]) as PdfString)?.ToText() ?? string.Empty);
 
         IReadOnlyList<string> lines = isChoice && (flags & Combo) == 0 ? [.. field.GetOptions(core).Select(static o => o.Display)]
             : (flags & Password) != 0 && !isChoice ? [new string('*', text.Length)]
@@ -62,7 +62,7 @@ internal sealed partial class FieldAppearance
             : [text];
 
         var formFont = core.ResolveDict(core.ResolveDict(form?["DR"])?[PdfName.Font])?[key] ?? core.ResolveDict(oldResources?[PdfName.Font])?[key];
-        if (Select(core, key, formFont, lines) is not { } writer)
+        if (Select(core, key, formFont, lines, spare) is not { } writer)
             return null;
 
         var rect = AnnotationAppearance.GetRect(core, widget) ?? [0, 0, 0, 0];
@@ -86,7 +86,7 @@ internal sealed partial class FieldAppearance
         else
             WriteDecoration(new ContentStreamWriter(content), core, widget, decoration, width, height);
 
-        var selected = isChoice && (flags & Combo) == 0 ? text : null;
+        var selected = isChoice && (flags & Combo) == 0 ? values : null;
         var maxLength = (flags & Comb) != 0 && (flags & (Multiline | Password)) == 0 && !isChoice ? core.GetInherited(field.Dict, PdfName.Get("MaxLen")).ReadInt() : 0;
         var align = (core.GetInherited(field.Dict, PdfName.Get("Q")) ?? core.ResolveAny(form?["Q"])).ReadInt();
         writer.Write(content, box, lines, style, size, align, maxLength, (flags & Multiline) != 0 && !isChoice, selected);
@@ -109,28 +109,53 @@ internal sealed partial class FieldAppearance
         );
     }
 
+    /// <summary>
+    ///     Writes text in the default appearance <paramref name="appearance" /> into <paramref name="box" />. A font size
+    ///     of 0 fits it into the box. Returns the resources that it needs, or null when no font can show it.
+    /// </summary>
+    internal static PdfDictionary? WriteText(PdfDocumentCore core, ArrayBufferWriter<byte> content, double[] box, string text, string appearance, int align, bool wraps)
+    {
+        var (key, size, style) = ReadStyle(appearance);
+        IReadOnlyList<string> lines = wraps ? text.ReplaceLineEndings("\n").Split('\n') : [text];
+        var form = core.ResolveDict(core.Catalog[PdfName.AcroForm]);
+        if (Select(core, key, core.ResolveDict(core.ResolveDict(form?["DR"])?[PdfName.Font])?[key], lines) is not { } writer)
+            return null;
+
+        writer.Write(content, box, lines, style, size, align, 0, wraps, null);
+        return writer.AddFont(null);
+    }
+
+    private static (string Key, double Size, string Style) ReadStyle(string appearance)
+    {
+        var match = FontOperator().Match(appearance);
+        _ = double.TryParse(match.Groups[2].ValueSpan, NumberStyles.Float, CultureInfo.InvariantCulture, out var size);
+        return match.Success ? (match.Groups[1].Value, size, appearance.Remove(match.Index, match.Length)) : ("Helv", size, appearance);
+    }
+
     [GeneratedRegex(@"/(\S+)\s+([-+]?[\d.]+)\s+Tf\b")]
     private static partial Regex FontOperator();
 
     private static PdfArray Numbers(double[] values) => new([.. values.Select(static v => new PdfReal(v))]);
 
-    // The font of the form if it has every character, then Helvetica, then Helvetica with more accented letters.
-    private static FieldAppearance? Select(PdfDocumentCore core, string key, PdfObject? formFont, IReadOnlyList<string> lines)
+    // The font of the form if it has every character, then Helvetica, then Helvetica with more accented letters, then the spare font.
+    private static FieldAppearance? Select(PdfDocumentCore core, string key, PdfObject? formFont, IReadOnlyList<string> lines, (EmbeddedFont Font, PdfIndirectReference Reference)? spare = null)
     {
         var text = string.Concat(lines);
+        if (text.EnumerateRunes().Any(NeedsShaping))
+            return null;
+
         var dict = core.ResolveDict(formFont);
-        // The font of a subset may lack the glyph, whatever its encoding says.
-        if (dict is not null && !dict.IsSubtype("Type0") && dict.GetName(PdfName.BaseFont.Value) is not [_, _, _, _, _, _, '+', ..])
+        if (dict is not null)
         {
             var own = new FieldAppearance(core, key, formFont!);
-            if (own._encoding.Encode(text, out _) is not null)
+            if (!own._metrics.Vertical && own._metrics.Encode(text) is { } codes && FontGlyphs.HasAll(core, own._metrics, codes))
                 return own;
         }
 
         var fallbackKey = dict is null ? key : key + "Text";
         var helvetica = StandardFont.Create(PdfConstants.FontHelvetica);
         var fallback = new FieldAppearance(core, fallbackKey, helvetica);
-        if (fallback._encoding.Encode(text, out _) is not null)
+        if (fallback.Encode(text) is not null)
             return fallback;
 
         // The missing letters take the codes of WinAnsi characters that the text does not use.
@@ -144,7 +169,7 @@ internal sealed partial class FieldAppearance
         }
 
         if (code > 256)
-            return null;
+            return WithSpare();
 
         var encoding = new Dictionary<string, PdfObject>
         {
@@ -153,8 +178,23 @@ internal sealed partial class FieldAppearance
             [PdfName.Differences.Value] = new PdfArray([.. differences])
         };
         fallback = new FieldAppearance(core, fallbackKey, new PdfDictionary(new Dictionary<string, PdfObject>(helvetica.Entries) { [PdfName.Encoding.Value] = new PdfDictionary(encoding) }));
-        return fallback._encoding.Encode(text, out _) is null ? null : fallback;
+        return fallback.Encode(text) is null ? WithSpare() : fallback;
+
+        FieldAppearance? WithSpare()
+        {
+            if (spare is not { } s || s.Font.Encode(text) is null)
+                return null;
+
+            s.Font.Use(text);
+            return new FieldAppearance(core, key + "Spare", s.Reference, s.Font);
+        }
     }
+
+    // shortcut: letters that join, move or run from right to left (Hebrew, Arabic, the Indic scripts and their neighbours) are left to the viewer; needs a text shaper
+    private static bool NeedsShaping(Rune rune) =>
+        rune.Value is (>= 0x0590 and < 0x0E00) or (>= 0x0F00 and < 0x10A0) or (>= 0x1780 and < 0x1800) or (>= 0xFB1D and < 0xFE00) or (>= 0xFE70 and < 0xFEFF) or (>= 0x10800 and < 0x11FFF) or (>= 0x1E800 and < 0x1F000);
+
+    private byte[]? Encode(string text) => _embedded is null ? _metrics.Encode(text) : _embedded.Encode(text);
 
     // From "/Tx BMC" to the last "EMC"; (0, 0) without one.
     private static (int Start, int End) FindText(ReadOnlySpan<byte> content)
@@ -222,7 +262,7 @@ internal sealed partial class FieldAppearance
         int align,
         int combCells,
         bool wraps,
-        string? selected
+        IReadOnlyList<string>? selected
     )
     {
         const double margin = 2;
@@ -251,8 +291,10 @@ internal sealed partial class FieldAppearance
         w.Op("W n"u8);
 
         var y = wraps || isList ? bottom + height - margin - (size * 0.9) : bottom + ((height - (size * CapHeight)) / 2);
-        if (isList && lines.ToList().IndexOf(selected!) is var row and >= 0)
+        for (var row = 0; isList && row < lines.Count; row++)
         {
+            if (!selected!.Contains(lines[row]))
+                continue;
             foreach (var component in (ReadOnlySpan<float>)[0.6f, 0.757f, 0.855f])
                 w.Float(component);
             w.Op("rg"u8);
@@ -272,9 +314,10 @@ internal sealed partial class FieldAppearance
             {
                 // §12.7.4.3 — one character in the middle of each cell.
                 var cell = width / combCells;
-                var first = align switch { 1 => (combCells - line.Length) / 2, 2 => combCells - line.Length, _ => 0 };
-                for (var i = 0; i < line.Length; i++)
-                    Show(line.Substring(i, 1), left + ((first + i + 0.5) * cell) - (Measure(line.Substring(i, 1), size) / 2));
+                var characters = line.EnumerateRunes().Select(static r => r.ToString()).ToList();
+                var first = align switch { 1 => (combCells - characters.Count) / 2, 2 => combCells - characters.Count, _ => 0 };
+                for (var i = 0; i < characters.Count; i++)
+                    Show(characters[i], left + ((first + i + 0.5) * cell) - (Measure(characters[i], size) / 2));
             }
             else
                 Show(line, left + margin + (align switch { 1 => 0.5, 2 => 1, _ => 0 } * (room - Measure(line, size))));
@@ -291,7 +334,7 @@ internal sealed partial class FieldAppearance
             w.Float((float)(x - lastX));
             w.Float((float)(y - lastY));
             w.Op("Td"u8);
-            w.LiteralString(_encoding.Encode(text, out _));
+            w.LiteralString(Encode(text));
             w.Op("Tj"u8);
             (lastX, lastY) = (x, y);
         }
@@ -299,9 +342,18 @@ internal sealed partial class FieldAppearance
 
     private double Measure(string text, double size)
     {
+        if (_embedded is not null)
+            return _embedded.Measure(text) * size;
+
         var width = 0.0;
-        foreach (var code in _encoding.Encode(text, out _)!)
-            width += _metrics.Next([code]).Advance;
+        ReadOnlySpan<byte> codes = _metrics.Encode(text);
+        while (!codes.IsEmpty)
+        {
+            var glyph = _metrics.Next(codes);
+            width += glyph.Advance;
+            codes = codes[glyph.Length..];
+        }
+
         return width * size;
     }
 
@@ -318,6 +370,17 @@ internal sealed partial class FieldAppearance
                 {
                     result.Add(line);
                     longer = word;
+                }
+
+                // Text without spaces, such as Chinese, breaks where the line is full.
+                while (longer.Length > 1 && Measure(longer, size) > room)
+                {
+                    var fits = 1;
+                    while (fits < longer.Length - 1 && Measure(longer[..(fits + 1)], size) <= room)
+                        fits++;
+                    fits += char.IsHighSurrogate(longer[fits - 1]) ? 1 : 0;
+                    result.Add(longer[..fits]);
+                    longer = longer[fits..];
                 }
 
                 line = longer;

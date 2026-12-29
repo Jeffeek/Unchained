@@ -52,6 +52,18 @@ public sealed class FontCacheTests
     }
 
     [Fact]
+    public void GetFace_Liberation_IsAFontOfItsOwn_AndHelveticaStaysTheSame()
+    {
+        using var cache = new FontCache();
+        double WidthOfM(string font) => cache.GetFace(font) is var face ? face.GetOutline(face.GetCharIndex('m'))!.Advance : 0;
+
+        foreach (var name in from family in new[] { "Sans", "Serif", "Mono" } from style in new[] { "Regular", "Bold", "Italic", "BoldItalic" } select $"Liberation{family}-{style}")
+            cache.GetFace(name).GetCharIndex('m').ShouldBeGreaterThan(0u);
+        WidthOfM("LiberationSans-Regular").ShouldBe(0.833, 0.001);
+        WidthOfM("Helvetica").ShouldBe(0.974, 0.001);
+    }
+
+    [Fact]
     public void GetFonts_EmbeddedBytes_AreUsed()
     {
         var bytes = BundledFonts.DejaVuSansRegular();

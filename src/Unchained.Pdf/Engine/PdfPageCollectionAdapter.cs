@@ -78,7 +78,7 @@ internal sealed class PdfPageAdapter(PdfDictionary page, int pageNumber, PdfDocu
 
     /// <inheritdoc />
     public IReadOnlyList<TextSpan> GetTextSpans() =>
-        TextExtractor.Extract(core, PageContentReader.GetPageOperators(page, core), core.ResolveDict(core.GetInherited(page, PdfName.Resources)));
+        TextExtractor.Extract(core, PageContentReader.GetPageOperators(page, core), core.ResolveDict(core.GetInherited(page, PdfName.Resources)), page);
 
     /// <inheritdoc />
     public string ExtractText() =>

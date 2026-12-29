@@ -217,7 +217,7 @@ internal static class ContentStreamParser
             // EI scan (encoded data normally ends with an unambiguous marker before EI).
             var components = ComponentsForColorSpace(cs);
             var expectedLen = filters.Count == 0 && components > 0
-                ? (long)w * h * components * bpc / 8
+                ? (((long)w * components * bpc) + 7) / 8 * h // every row starts at a whole byte
                 : 0;
 
             var rawBytes = ExtractInlineImageBytes(lexer, source, expectedLen);
@@ -449,8 +449,7 @@ internal static class ContentStreamParser
                 return rgb;
             }
             // DeviceGray 1 bpc — bit-packed rows.
-            // PDF §8.9.5.1: for 1-bpc images the sample value 0 = white (minimum),
-            // 1 = black (maximum), i.e. 0 = paper, 1 = ink (CCITT fax convention).
+            // With the default /Decode of DeviceGray, [0 1], a 0 is black and a 1 is white (§8.9.5.2, Table 90).
             case null or PdfConstants.DeviceGray or "G" when bpc == 1:
             {
                 var src = data.Span;
@@ -465,8 +464,7 @@ internal static class ContentStreamParser
                             break;
 
                         var bit = src[byteIdx].BitMsbFirst(col);
-                        // bit=0 → white (paper), bit=1 → black (ink)
-                        var v = (byte)(bit == 0 ? 255 : 0);
+                        var v = (byte)(bit == 0 ? 0 : 255);
                         var j = ((row * w) + col) * 3;
                         rgb[j] = rgb[j + 1] = rgb[j + 2] = v;
                     }

@@ -33,7 +33,8 @@ internal static class TrueTypeSubsetter
         }
     }
 
-    private static byte[] SubsetCore(byte[] b, IEnumerable<int> usedGlyphIds)
+    /// <summary>The same, but a damaged font is an error.</summary>
+    internal static byte[] SubsetCore(byte[] b, IEnumerable<int> usedGlyphIds)
     {
         var numTables = ReadU16(b, 4);
 

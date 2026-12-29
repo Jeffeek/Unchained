@@ -86,8 +86,8 @@ internal static class PdfSigner
 
         // Rewriting a signed file would destroy the signatures in it (§7.5.6, §12.8.1).
         var trailer = BuildTrailer(objects, core);
-        var isUpdate = !document.Original.IsEmpty && PdfSignatureVerifier.HasSignature(document.Original);
-        var buf = isUpdate ? IncrementalUpdate.Write(document.Original, objects, trailer) : WriteObjects(objects, trailer);
+        var isUpdate = !document.Original.IsEmpty && PdfSignatureVerifier.HasSignature(document.Original, document.OriginalPassword);
+        var buf = isUpdate ? IncrementalUpdate.Write(document.Original, document.OriginalPassword, objects, trailer) : WriteObjects(objects, trailer);
         var newBytes = isUpdate ? document.Original.Length : 0;
 
         // ── Step 5: locate the /Contents placeholder (<0000…0000>) ───────────
@@ -143,7 +143,7 @@ internal static class PdfSigner
             [PdfName.ByteRange.Value] = ByteRangePlaceholder,
             // Placeholder hex-zero string — patched in Step 9
             [PdfName.Contents.Value] = new PdfString(new byte[SignatureReservedBytes], true),
-            [PdfName.M.Value] = PdfString.FromLatin1(FormatPdfDate(now))
+            [PdfName.M.Value] = PdfString.FromLatin1(PdfDate.Format(now))
         };
 
         if (opts.Reason is not null)
@@ -253,8 +253,9 @@ internal static class PdfSigner
     {
         var buf = new ArrayBufferWriter<byte>();
         using var writer = new PdfWriter(buf);
+        if (trailer[PdfName.ID] is { } id)
+            trailer = new PdfDictionary(new Dictionary<string, PdfObject>(trailer.Entries) { [PdfName.ID.Value] = IncrementalUpdate.RenewIdentifier(id, objects) });
         writer.Write(objects, trailer);
-
         return buf.WrittenMemory.ToArray();
     }
 
@@ -367,15 +368,5 @@ internal static class PdfSigner
         cms.ComputeSignature(signer);
 
         return cms.Encode();
-    }
-
-    // ── Utilities ─────────────────────────────────────────────────────────────
-
-    // ReSharper disable once CommentTypo
-    // PDF date format: D:YYYYMMDDHHmmSSZ (UTC)
-    private static string FormatPdfDate(DateTimeOffset dt)
-    {
-        var u = dt.UtcDateTime;
-        return $"D:{u:yyyyMMddHHmmss}Z";
     }
 }

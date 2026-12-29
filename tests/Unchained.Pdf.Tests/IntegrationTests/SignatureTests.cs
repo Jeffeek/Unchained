@@ -1,12 +1,16 @@
 using Shouldly;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Security.Cryptography.Pkcs;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using Unchained.Pdf.Abstractions;
 using Unchained.Pdf.Core;
+using Unchained.Pdf.Document;
 using Unchained.Pdf.Engine;
+using Unchained.Pdf.Engine.PageResources;
 using Unchained.Pdf.Models;
+using Unchained.Pdf.Parsing;
 using Unchained.Pdf.Tests.Shared;
 using Xunit;
 
@@ -185,6 +189,186 @@ public sealed class SignatureTests : PdfTestBase
         twice.Select(static s => s.IsSignatureValid).ShouldBe([true, true]);
     }
 
+    // The page has number 3 and the form 4. With a permission the file is certified (§12.8.2.2), which the library itself cannot do.
+    private static byte[] Certified(int permission)
+    {
+        const string gap = "0000000000";
+        var file = Raw(
+            WithForm("4 0 R"),
+            "<< /Fields [5 0 R] /SigFlags 3 >>",
+            "<< /FT /Sig /T (Author) /V 6 0 R /Type /Annot /Subtype /Widget /Rect [0 0 0 0] >>",
+            $"<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached /ByteRange [0 {gap} {gap} {gap}] /Contents <{new string('0', 6000)}> " +
+            $"/Reference [<< /TransformMethod /DocMDP /TransformParams << /Type /TransformParams /P {permission} /V /1.2 >> >>] >>"
+        );
+        var text = Encoding.Latin1.GetString(file);
+        var start = text.IndexOf("/Contents <", StringComparison.Ordinal) + 10;
+        var end = start + 6002;
+        text = text.Replace($"[0 {gap} {gap} {gap}]", $"[0 {start:D10} {end:D10} {text.Length - end:D10}]");
+
+        var cms = new SignedCms(new ContentInfo(Encoding.Latin1.GetBytes(text[..start] + text[end..])), true);
+        using var cert = CreateSelfSignedCert();
+        cms.ComputeSignature(new CmsSigner(cert) { DigestAlgorithm = new Oid("2.16.840.1.101.3.4.2.1") });
+        return Encoding.Latin1.GetBytes(text[..(start + 1)] + Convert.ToHexString(cms.Encode()).PadRight(6000, '0') + text[(end - 1)..]);
+    }
+
+    private static PdfObject Parse(string value) => new PdfParser(Encoding.Latin1.GetBytes(value)).ReadValue(new Lexer(Encoding.Latin1.GetBytes(value)));
+
+    private const string LaterSignature = "/V << /Type /Sig /ByteRange [0 1 2 3] /Contents <00> >>";
+
+    // ISO 32000-1 §12.8.2.2, Table 254: signing is allowed unless /P is 1. ETSI EN 319 142-1 §5.4.2.3 and §5.4.3: no
+    // restriction applies to validation data (/DSS) and document time-stamps.
+    [
+        Theory,
+        InlineData("visible", 2, true),
+        InlineData("visible", 1, false),
+        InlineData("kids", 2, true),
+        InlineData("timestamp", 1, true),
+        InlineData("dss", 1, true),
+        InlineData("dss twice", 1, true),
+        InlineData("visible unsigned", 2, false),
+        InlineData("action", 2, false),
+        InlineData("borrowed signature", 2, false),
+        InlineData("text field", 2, false),
+        InlineData("dss and page", 2, false),
+        InlineData("name tree", 2, false)
+    ]
+    public async Task UpdateAfterASignature_IsJudgedByWhatItAdds(string kind, int permission, bool isAllowed)
+    {
+        var signed = Certified(permission);
+        (await Processor.VerifySignaturesAsync(signed, TestContext.Current.CancellationToken)).ShouldHaveSingleItem().IsSignatureValid.ShouldBeTrue();
+
+        var changed = await ChangedAsync(
+            signed,
+            doc =>
+            {
+                Change(kind.StartsWith("dss", StringComparison.Ordinal) ? "dss" : kind);
+                if (kind == "dss twice")
+                    Change("more dss");
+                return Task.CompletedTask;
+
+                void Change(string part)
+                {
+                    var adapter = (PdfDocumentAdapter)doc;
+                    var changes = new DocumentChanges(adapter);
+                    switch (part)
+                    {
+                        case "dss":
+                            var certificate = changes.Add(new PdfStream((PdfDictionary)Parse("<< /Length 1 >>"), "c"u8.ToArray()));
+                            changes.Set(1, PdfName.Get("DSS"), changes.Add(new PdfDictionary(new Dictionary<string, PdfObject> { ["Certs"] = changes.Add(new PdfArray([certificate])) })));
+                            changes.Set(1, PdfName.Get("Extensions"), Parse("<< /ESIC << /BaseVersion /1.7 /ExtensionLevel 2 >> >>"));
+                            break;
+                        case "more dss":
+                        {
+                            var store = (PdfIndirectReference)adapter.Core.Catalog["DSS"]!;
+                            changes.Set(store.ObjectNumber, PdfName.Get("VRI"), Parse("<< /AB << /TU (D:20250101) >> >>"));
+                            break;
+                        }
+                        case "name tree":
+                            changes.Set(1, PdfName.Get("Names"), Parse("<< /JavaScript << /Names [] >> >>"));
+                            break;
+                        default:
+                            AddField(changes, adapter.Core, part);
+                            break;
+                    }
+
+                    if (kind == "dss and page")
+                        changes.Set(3, PdfName.Get("Rotate"), new PdfInteger(90));
+                    changes.Apply();
+                }
+            }
+        );
+
+        changed.Length.ShouldBeGreaterThan(signed.Length);
+        var signature = (await Processor.VerifySignaturesAsync(changed, TestContext.Current.CancellationToken))[0];
+        signature.IsSignedRevisionValid.ShouldBeTrue();
+        signature.IsSignatureValid.ShouldBe(isAllowed);
+    }
+
+    // A field that covers a part of the page, in the form and on the page.
+    private static void AddField(DocumentChanges changes, PdfDocumentCore core, string kind)
+    {
+        var look = changes.Add(new PdfStream((PdfDictionary)Parse("<< /Type /XObject /Subtype /Form /BBox [0 0 100 50] /Length 0 >>"), default));
+        var value = changes.Add(((PdfDictionary)Parse($"<< {LaterSignature} >>"))["V"]!);
+        var widget = $"/Type /Annot /Subtype /Widget /F 132 /Rect [10 10 110 60] /AP << /N {look.ObjectNumber} 0 R >>";
+        var signature = $"/FT /Sig /T (Second) /V {value.ObjectNumber} 0 R";
+        var field = changes.Reserve();
+        var place = field;
+        switch (kind)
+        {
+            case "kids":
+                place = changes.Add(Parse($"<< {widget} /Parent {field.ObjectNumber} 0 R >>"));
+                changes.Fill(field, Parse($"<< {signature} /Kids [{place.ObjectNumber} 0 R] >>"));
+                break;
+            case "timestamp":
+                value = changes.Add(Parse("<< /Type /DocTimeStamp /SubFilter /ETSI.RFC3161 /ByteRange [0 1 2 3] /Contents <00> >>"));
+                changes.Fill(field, Parse($"<< /FT /Sig /T (Time) /V {value.ObjectNumber} 0 R /Type /Annot /Subtype /Widget /Rect [0 0 0 0] >>"));
+                break;
+            default:
+                changes.Fill(
+                    field,
+                    Parse(
+                        kind switch
+                        {
+                            "visible unsigned" => $"<< /FT /Sig /T (Second) {widget} >>",
+                            "action" => $"<< {signature} {widget} /A << /S /URI /URI (http://example.com) >> >>",
+                            "borrowed signature" => $"<< {widget} /Parent 5 0 R >>",
+                            "text field" => $"<< /FT /Tx /T (Second) /V (x) {widget} >>",
+                            _ => $"<< {signature} {widget} >>"
+                        }
+                    )
+                );
+                break;
+        }
+
+        if (kind != "borrowed signature")
+            changes.Set(4, PdfName.Fields, new PdfArray([.. ((PdfArray)core.ResolveDict(new PdfIndirectReference(4, 0))!["Fields"]!).Elements, field]));
+        changes.Set(3, PdfName.Annots, new PdfArray([place]));
+    }
+
+    [Fact]
+    public async Task PreparedVisibleField_SignedLater_IsAllowed()
+    {
+        var pdf = Raw(
+            WithForm("4 0 R"),
+            "<< /Fields [5 0 R 6 0 R] /SigFlags 3 >>",
+            "<< /FT /Sig /T (First) >>",
+            "<< /FT /Sig /T (Second) /Type /Annot /Subtype /Widget /Rect [10 10 110 60] >>"
+        );
+        var signed = await SignedAsync(pdf);
+        var changed = await ChangedAsync(
+            signed,
+            static doc =>
+            {
+                var changes = new DocumentChanges((PdfDocumentAdapter)doc);
+                var look = changes.Add(new PdfStream((PdfDictionary)Parse("<< /Type /XObject /Subtype /Form /BBox [0 0 100 50] /Length 0 >>"), default));
+                changes.Set(6, PdfName.V, changes.Add(((PdfDictionary)Parse($"<< {LaterSignature} >>"))["V"]!));
+                changes.Set(6, PdfName.AP, new PdfDictionary(new Dictionary<string, PdfObject> { ["N"] = look }));
+                changes.Set(6, PdfName.F, new PdfInteger(132));
+                changes.Apply();
+                return Task.CompletedTask;
+            }
+        );
+        (await Processor.VerifySignaturesAsync(changed, TestContext.Current.CancellationToken)).Single(static s => s.FieldName == "Signature1").IsSignatureValid.ShouldBeTrue();
+    }
+
+    // The signed page names an annotation that does not exist; an update must not be able to fill the hole.
+    [Fact]
+    public async Task ObjectThatTheSignedFileMisses_CannotBeAdded()
+    {
+        var signed = await SignedAsync(
+            RawPdfBuilder.Build(["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Annots [40 0 R] >>"])
+        );
+        var number = Encoding.Latin1.GetString(signed).LastIndexOf("startxref", StringComparison.Ordinal);
+        var previous = Encoding.Latin1.GetString(signed)[(number + 10)..].Split('\n')[0];
+        await using var doc = await LoadAsync(signed, TestContext.Current.CancellationToken);
+        var root = ((PdfIndirectReference)((PdfDocumentAdapter)doc).Core.Trailer["Root"]!).ObjectNumber;
+        var body = "\n40 0 obj\n<< /Type /Annot /Subtype /Square /Rect [0 0 200 200] /IC [1 1 1] >>\nendobj\n";
+        var update = $"{body}xref\n40 1\n{signed.Length + 1:D10} 00000 n\r\ntrailer\n<< /Size 41 /Root {root} 0 R /Prev {previous} >>\nstartxref\n{signed.Length + body.Length}\n%%EOF\n";
+        var signature = (await Processor.VerifySignaturesAsync([.. signed, .. Encoding.Latin1.GetBytes(update)], TestContext.Current.CancellationToken)).ShouldHaveSingleItem();
+        signature.IsSignedRevisionValid.ShouldBeTrue();
+        signature.IsSignatureValid.ShouldBeFalse();
+    }
+
     [Fact]
     public async Task SigningARedactedFile_DoesNotKeepTheRemovedContent()
     {
@@ -228,6 +412,81 @@ public sealed class SignatureTests : PdfTestBase
             doc.Pages[1].Rotate.ShouldBe(90);
             doc.Pages[1].GetFontNameMap()["F1"].ShouldBe("Helvetica");
         }
+    }
+
+    [Fact]
+    public async Task HasSignatures_TellsThatAnOrdinarySaveDoesHarm()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using (var unsigned = await LoadAsync(PdfFixtures.SinglePage(), ct))
+            unsigned.HasSignatures.ShouldBeFalse();
+
+        var signed = await SignedAsync(PdfFixtures.SinglePage());
+        await using var doc = await LoadAsync(signed, ct);
+        doc.HasSignatures.ShouldBeTrue();
+        await new PageOrganizer().RotatePagesAsync(doc, [1], 90, true, ct);
+        doc.HasSignatures.ShouldBeTrue();
+
+        using var saved = new MemoryStream();
+        await Processor.SaveAsync(doc, saved, cancellationToken: ct);
+        (await Processor.VerifySignaturesAsync(saved.ToArray(), ct)).ShouldHaveSingleItem().IsSignedRevisionValid.ShouldBeFalse();
+    }
+
+    // §14.4: the first part of /ID names the document, the second one this version of it.
+    [Fact]
+    public async Task EverySave_ChangesTheSecondPartOfTheIdentifierOnly()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var doc = await LoadAsync(Raw("<< /Type /Catalog /Pages 2 0 R >>"), ct);
+        var (first, second) = doc.Id.ShouldNotBeNull();
+
+        async Task<byte[]> Save(IPdfDocument d, SaveOptions options)
+        {
+            using var ms = new MemoryStream();
+            await Processor.SaveAsync(d, ms, options, ct);
+            return ms.ToArray();
+        }
+
+        var once = await Save(doc, new SaveOptions());
+        (await Save(doc, new SaveOptions())).ShouldBe(once);
+        await using var copy = await LoadAsync(once, ct);
+        copy.Id!.Value.First.ShouldBe(first);
+        copy.Id!.Value.Second.ShouldNotBe(second);
+        foreach (var file in (byte[][])[await Save(copy, new SaveOptions()), await Save(copy, new SaveOptions(Linearize: true)), await SignedAsync(once)])
+        {
+            await using var saved = await LoadAsync(file, ct);
+            saved.Id!.Value.First.ShouldBe(first);
+            saved.Id!.Value.Second.ShouldNotBe(copy.Id!.Value.Second);
+        }
+    }
+
+    // The first edit drops the object stream, the second one could then use its number.
+    [Fact]
+    public async Task IncrementalSave_KeepsTheObjectStreamsOfTheOriginal()
+    {
+        const string objects = "4 0 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>";
+        var body = "%PDF-1.5\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n" +
+                   "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /Font << /F1 4 0 R >> >> >>\nendobj\n" +
+                   $"5 0 obj\n<< /Type /ObjStm /N 1 /First 4 /Length {objects.Length} >>\nstream\n{objects}\nendstream\nendobj\n";
+        int At(string header) => body.IndexOf(header, StringComparison.Ordinal);
+        var rows = $"01{At("1 0 obj"):X4}0001{At("2 0 obj"):X4}0001{At("3 0 obj"):X4}0002000500" + $"01{At("5 0 obj"):X4}0001{body.Length:X4}00";
+        var original = Encoding.Latin1.GetBytes(
+            $"{body}6 0 obj\n<< /Type /XRef /Size 7 /Root 1 0 R /W [1 2 1] /Index [1 6] /Filter /ASCIIHexDecode /Length {rows.Length} >>\nstream\n{rows}\nendstream\nendobj\nstartxref\n{body.Length}\n%%EOF"
+        );
+
+        var changed = await ChangedAsync(
+            original,
+            static async doc =>
+            {
+                await new PageOrganizer().RotatePagesAsync(doc, [1], 90, true, TestContext.Current.CancellationToken);
+                await new AnnotationEditor().AddAnnotationAsync(doc, 1, new Annotation(AnnotationSubtype.Text, 10, 10, 20, 20, "Note"), TestContext.Current.CancellationToken);
+            }
+        );
+
+        await using var doc = await LoadAsync(changed, TestContext.Current.CancellationToken);
+        doc.WasRepaired.ShouldBeFalse();
+        doc.Pages[1].GetFontNameMap()["F1"].ShouldBe("Helvetica");
+        doc.Pages[1].GetAnnotations().ShouldHaveSingleItem().Contents.ShouldBe("Note");
     }
 
     [Fact]

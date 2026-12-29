@@ -267,7 +267,7 @@ public sealed class RedactionLeakTests : PdfTestBase
     [Fact]
     public async Task TextInAnUnknownEncoding_StopsOnlyWhenItCanReachTheRegion()
     {
-        const string cjk = "<< /Type /Font /Subtype /Type0 /BaseFont /X /Encoding /GBK-EUC-H /DescendantFonts [<< /Type /Font /Subtype /CIDFontType0 /BaseFont /X >>] >>";
+        const string cjk = "<< /Type /Font /Subtype /Type0 /BaseFont /X /Encoding /Unknown-H /DescendantFonts [<< /Type /Font /Subtype /CIDFontType0 /BaseFont /X >>] >>";
         const string res = "/Dummy << >> /Font << /F1 4 0 R /F2 6 0 R >>";
 
         await Should.ThrowAsync<PdfException>(static () => RedactAsync(Pdf("BT /F2 24 Tf 20 500 Td (abcdef) Tj ET", res, more: [cjk])));
@@ -292,6 +292,31 @@ public sealed class RedactionLeakTests : PdfTestBase
         // Glyphs are 20, 20, 20, 10, 10, 10 wide from x 50; the region starts at 90, so the first two stay.
         var parts = ((PdfArray)(await ReadPageAsync(pdf)).Operators.Single(static o => o.Name == "TJ").Operands[0]).Elements;
         parts.OfType<PdfString>().ShouldHaveSingleItem().Bytes.ToArray().ShouldBe([0, 0x41, 0, 0x42]);
+    }
+
+    // §9.7.4.3: advance and origin come from /W2 or /DW2. The region covers y 480 to 520.
+    [
+        Theory,
+        InlineData("", new[] { 0x41, 0x45 }),
+        InlineData("/DW2 [500 -2000]", new[] { 0x41, 0x43, 0x44, 0x45 }),
+        InlineData("/W2 [65 [-2000 500 880] 66 69 -500 500 880]", new[] { 0x41, 0x45 }),
+        InlineData("/W2 [65 69 -1000 -8000 880]", new[] { 0x41, 0x42, 0x43, 0x44, 0x45 })
+    ]
+    public async Task VerticalText_IsRedactedByItsOwnMetrics(string metrics, int[] kept)
+    {
+        var pdf = await RedactAsync(
+            Pdf(
+                "BT /F2 20 Tf 100 545 Td <00410042004300440045> Tj ET", "/Font << /F2 6 0 R >>",
+                more:
+                [
+                    $"<< /Type /Font /Subtype /Type0 /BaseFont /X /Encoding /Identity-V /DescendantFonts [<< /Type /Font /Subtype /CIDFontType2 /BaseFont /X /DW 1000 {metrics} /FontDescriptor << /Type /FontDescriptor /Ascent 880 /Descent -120 >> >>] >>"
+                ]
+            )
+        );
+
+        var show = (await ReadPageAsync(pdf)).Operators.Single(static o => o.Name is "TJ" or "Tj").Operands[0];
+        var bytes = (show as PdfArray)?.Elements.OfType<PdfString>().SelectMany(static s => s.Bytes.ToArray()) ?? ((PdfString)show).Bytes.ToArray();
+        bytes.Where(static (_, i) => i % 2 == 1).Select(static b => (int)b).ShouldBe(kept);
     }
 
     [Fact]

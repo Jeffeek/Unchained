@@ -53,7 +53,8 @@ internal static class PdfReachability
         return [.. objects.Where(o => reachable.Contains(o.ObjectNumber))];
     }
 
-    private static HashSet<int> Walk(IEnumerable<PdfObject> roots, HashSet<int> reachable, Func<int, PdfObject?> resolve)
+    /// <summary>Adds every object number that the roots lead to; an object that <paramref name="resolve" /> does not give is an end.</summary>
+    internal static HashSet<int> Walk(IEnumerable<PdfObject> roots, HashSet<int> reachable, Func<int, PdfObject?> resolve)
     {
         var queue = new Queue<PdfObject>(roots);
 

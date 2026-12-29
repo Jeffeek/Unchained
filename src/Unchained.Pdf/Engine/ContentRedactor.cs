@@ -18,8 +18,18 @@ internal sealed class ContentRedactor(PdfDocumentCore core, ObjectGraphBuilder b
 {
     private const double Tolerance = 1e-3;
 
+    private static readonly ContentOperator EmptyRectangle = new("re", [new PdfInteger(0), new PdfInteger(0), new PdfInteger(0), new PdfInteger(0)]);
+
     /// <summary>The number of removed items; zero means that nothing is painted in the regions.</summary>
     internal int Removed { get; private set; }
+
+    /// <summary>All glyphs in the order they are drawn, except text in an unknown encoding.</summary>
+    internal List<ShownGlyph> Shown { get; } = [];
+
+    internal bool HasUnknownText { get; private set; }
+
+    /// <summary>Numbers in <see cref="Shown" /> of glyphs to remove wherever they are.</summary>
+    internal IReadOnlySet<int> Picked { get; init; } = new HashSet<int>();
 
     /// <summary>Marked-content ids whose content was changed.</summary>
     internal HashSet<long> RemovedContentIds { get; } = [];
@@ -38,6 +48,9 @@ internal sealed class ContentRedactor(PdfDocumentCore core, ObjectGraphBuilder b
         );
         return (result.Content, result.Resources);
     }
+
+    /// <summary>Rewrites an appearance stream on its own; null when nothing changes.</summary>
+    internal PdfStream? RewriteAppearance(PdfStream form) => RewriteForm(form, new Stream(new ContentState(core, null, new ContentState.Values()), null), 0);
 
     // ── Content streams ───────────────────────────────────────────────────────────
 
@@ -92,7 +105,19 @@ internal sealed class ContentRedactor(PdfDocumentCore core, ObjectGraphBuilder b
                 stream.Marks.Add(new Mark(stream.Output.Count));
                 stream.Output.Add(op);
             break;
-            case "BT" or "Td" or "TD" or "Tm" or "T*":
+            case "BT":
+                stream.ClipText = default;
+                stream.UnknownMove = 0;
+                stream.Output.Add(op);
+            break;
+            case "ET":
+                stream.Output.Add(op);
+                // Without its last glyph the text would no longer clip what is painted next (§9.3.6).
+                if (stream.ClipText is { Removed: true, Kept: false })
+                    stream.Output.AddRange([EmptyRectangle, new ContentOperator("W", []), new ContentOperator("n", [])]);
+                stream.ClipText = default;
+            break;
+            case "Td" or "TD" or "Tm" or "T*":
                 stream.UnknownMove = 0;
                 stream.Output.Add(op);
             break;
@@ -165,6 +190,7 @@ internal sealed class ContentRedactor(PdfDocumentCore core, ObjectGraphBuilder b
             if (!font.IsKnown)
             {
                 // The codes cannot be read, so assume the widest case: one em for every byte.
+                HasUnknownText = true;
                 stream.UnknownMove += rest.Length;
                 if (Touches(font.Vertical
                         ? TextBox(state, -0.5, -stream.UnknownMove, 0.5, 0)
@@ -184,15 +210,25 @@ internal sealed class ContentRedactor(PdfDocumentCore core, ObjectGraphBuilder b
                 if (stream.UnknownMove > 0 && Touches(TextBox(state, left, glyph.Y + font.Descent, right + stream.UnknownMove, glyph.Y + font.Ascent)))
                     throw new PdfException("text behind an encoding that is not supported can reach the region.");
 
+                var before = state.GlyphMatrix;
                 var move = state.AdvanceGlyph(glyph);
+                var after = state.GlyphMatrix;
+                touched |= Picked.Contains(Shown.Count);
+                Shown.Add(new ShownGlyph(font.ToText(glyph) ?? string.Empty, (before[4], before[5]), (after[4], after[5]), Vector2D.Magnitude(before[2], before[3]), touched));
                 if (touched)
                 {
                     changed = true;
                     Removed++;
+                    if (state.Current.RenderMode >= 4)
+                        stream.ClipText = stream.ClipText with { Removed = true };
                     Adjust(size == 0 ? 0 : -1000 * move / size);
                 }
                 else
+                {
                     KeepBytes(rest[..glyph.Length]);
+                    if (state.Current.RenderMode >= 4 && !string.IsNullOrWhiteSpace(font.ToText(glyph)))
+                        stream.ClipText = stream.ClipText with { Kept = true };
+                }
 
                 rest = rest[glyph.Length..];
             }
@@ -538,33 +574,136 @@ internal sealed class ContentRedactor(PdfDocumentCore core, ObjectGraphBuilder b
 
     // ── Vector paths (§8.5) ───────────────────────────────────────────────────────
 
-    // Removes the subpaths that lie completely inside a region. `paint` is null when the path was never painted.
+    // Cuts the regions out of the path. `paint` is null when the path was never painted.
     private void FlushPath(Stream stream, ContentOperator? paint)
     {
         var path = stream.Path;
-        var all = path.Subpaths.SelectMany(static s => s.Operators).ToList();
         var state = stream.State.Current;
-        if (paint is null or { Name: "n" } || !path.Subpaths.Any(s => s.Corners.Count > 0 && Touches(Box.Around(s.Corners).Corners)))
-            stream.Output.AddRange(all.Concat(path.Clip).Append(paint).OfType<ContentOperator>());
+        var shapes = path.Subpaths.SelectMany(static s => s.Shape.Subpaths).ToList();
+        if (paint?.Name is "s" or "b" or "b*" && shapes.Count > 0)
+            shapes[^1].IsClosed = true;
+
+        var evenOdd = paint?.Name is "f*" or "B*" or "b*";
+        var fills = paint?.Name is "f" or "F" or "f*" or "B" or "B*" or "b" or "b*";
+        var strokes = paint?.Name is "S" or "s" or "B" or "B*" or "b" or "b*";
+        var cutter = new PathCutter(regions, state);
+        var fillTouched = fills && cutter.FillTouches(shapes, evenOdd);
+        var lines = strokes ? shapes.ToDictionary(static s => s, cutter.CutStroke) : [];
+        var strokeTouched = lines.Values.Any(static l => l is not null);
+        // An upright rectangle as a clip shows nothing by itself.
+        var clipTouched = path.Clip.Count > 0 && shapes.Any(cutter.OutlineTouches) &&
+                          !path.Subpaths.TrueForAll(static s => s.Shape.IsDeviceRectangle(Matrix2D.Identity(), out _));
+
+        if (!fillTouched && !strokeTouched && !clipTouched)
+            stream.Output.AddRange(path.Subpaths.SelectMany(static s => s.Operators).Concat(path.Clip).Append(paint).OfType<ContentOperator>());
         else
         {
-            if (paint.Name is not ("S" or "s") && state.FillPattern is { } pattern &&
-                core.ResolveAny(core.ResolveDict(stream.Resources?[PdfName.Pattern])?[pattern]) is PdfStream cell &&
-                ContentStreamParser.Parse(core.DecodeStream(cell)).Any(static o => o.Name is "Tj" or "TJ" or "'" or "\"" or "Do" or "BI"))
-                throw new PdfException("a pattern with text or images is painted in the region.");
+            if (fillTouched)
+                RejectPatternWithContent(stream, state.FillPattern);
+            if (strokeTouched)
+                RejectPatternWithContent(stream, state.StrokePattern);
 
-            var stroke = paint.Name is "f" or "F" or "f*" ? 0 : state.LineWidth / 2 * Math.Max(Vector2D.Magnitude(state.Ctm[0], state.Ctm[1]), Vector2D.Magnitude(state.Ctm[2], state.Ctm[3]));
-            var kept = path.Subpaths.Where(s => !IsInside(s.Corners, stroke)).ToList();
-            Removed += path.Subpaths.Count - kept.Count;
-            var clip = path.Clip.Count > 0 && kept.Count < path.Subpaths.Count;
-            if (kept.Count > 0)
-                stream.Output.AddRange(kept.SelectMany(static s => s.Operators).Concat(clip ? [] : path.Clip).Append(paint));
-            if (clip) // the clip still needs the whole path
-                stream.Output.AddRange(all.Concat(path.Clip).Append(new ContentOperator("n", [])));
+            Removed++;
+            // shortcut: fill and stroke become two objects, wrap them in a knockout group if they overlap with transparency
+            if (fills)
+                Paint(fillTouched ? CutArea() : All(), evenOdd ? "f*" : "f");
+            if (strokes)
+                StrokeLines();
+            if (path.Clip.Count > 0)
+            {
+                var clip = clipTouched ? CutArea() : All();
+                stream.Output.AddRange((clip.Count > 0 ? clip : [EmptyRectangle]).Concat(path.Clip));
+                stream.Output.Add(new ContentOperator("n", []));
+            }
         }
 
         path.Subpaths.Clear();
         path.Clip.Clear();
+        return;
+
+        List<ContentOperator> All() => [.. path.Subpaths.SelectMany(static s => s.Operators)];
+
+        void Paint(List<ContentOperator> outline, string name)
+        {
+            if (outline.Count == 0)
+                return;
+
+            stream.Output.AddRange(outline);
+            stream.Output.Add(new ContentOperator(name, []));
+        }
+
+        List<ContentOperator> CutArea()
+        {
+            var result = new List<ContentOperator>();
+            foreach (var (operators, shape) in path.Subpaths)
+            {
+                var pieces = shape.Subpaths.ConvertAll(cutter.CutFill);
+                if (pieces.TrueForAll(static p => p is null))
+                    result.AddRange(operators);
+                else
+                {
+                    for (var i = 0; i < pieces.Count; i++)
+                    {
+                        foreach (var piece in pieces[i] ?? [cutter.ToUser(shape.Subpaths[i])])
+                            result.AddRange(Outline(piece, true));
+                    }
+                }
+            }
+
+            return result;
+        }
+
+        void StrokeLines()
+        {
+            var result = new List<ContentOperator>();
+            foreach (var (operators, shape) in path.Subpaths)
+            {
+                if (shape.Subpaths.TrueForAll(s => lines[s] is null))
+                {
+                    result.AddRange(operators);
+                    if (paint!.Name is "s" or "b" or "b*" && shape.Subpaths.Count > 0 && ReferenceEquals(shape.Subpaths[^1], shapes[^1]))
+                        result.Add(new ContentOperator("h", []));
+                    continue;
+                }
+
+                foreach (var subpath in shape.Subpaths)
+                {
+                    if (lines[subpath] is not { } pieces)
+                        result.AddRange(Outline(cutter.ToUser(subpath), subpath.IsClosed));
+                    else if (state.Dashes.Length == 0)
+                        result.AddRange(pieces.SelectMany(static l => Outline(l.Points, false)));
+                    else
+                    {
+                        // Every piece goes on with the dashes where the whole line had them.
+                        foreach (var line in pieces)
+                        {
+                            stream.Output.Add(new ContentOperator("q", []));
+                            stream.Output.Add(new ContentOperator("d", [new PdfArray([.. state.Dashes.Select(static d => new PdfReal(d))]), new PdfReal(state.DashPhase + line.Start)]));
+                            Paint([.. Outline(line.Points, false)], "S");
+                            stream.Output.Add(new ContentOperator("Q", []));
+                        }
+                    }
+                }
+            }
+
+            Paint(result, "S");
+        }
+
+        static IEnumerable<ContentOperator> Outline(List<(double X, double Y)> points, bool close)
+        {
+            for (var i = 0; i < points.Count; i++)
+                yield return new ContentOperator(i == 0 ? "m" : "l", [new PdfReal(points[i].X), new PdfReal(points[i].Y)]);
+            if (close)
+                yield return new ContentOperator("h", []);
+        }
+    }
+
+    private void RejectPatternWithContent(Stream stream, string? pattern)
+    {
+        if (pattern is not null &&
+            core.ResolveAny(core.ResolveDict(stream.Resources?[PdfName.Pattern])?[pattern]) is PdfStream cell &&
+            ContentStreamParser.Parse(core.DecodeStream(cell)).Any(static o => o.Name is "Tj" or "TJ" or "'" or "\"" or "Do" or "BI"))
+            throw new PdfException("a pattern with text or images is painted in the region.");
     }
 
     // ── Geometry ──────────────────────────────────────────────────────────────────
@@ -642,6 +781,9 @@ internal sealed class ContentRedactor(PdfDocumentCore core, ObjectGraphBuilder b
         /// <summary>Resources that this content still names, for the categories that can hold removed content.</summary>
         internal HashSet<(string Category, string Name)> Used { get; } = [];
 
+        /// <summary>Which glyphs of the text object are part of the clip.</summary>
+        internal (bool Removed, bool Kept) ClipText { get; set; }
+
         internal PathBuffer Path { get; } = new();
         internal int Depth { get; set; }
 
@@ -683,7 +825,10 @@ internal sealed class ContentRedactor(PdfDocumentCore core, ObjectGraphBuilder b
 
     private sealed class PathBuffer
     {
-        internal List<(List<ContentOperator> Operators, List<(double X, double Y)> Corners)> Subpaths { get; } = [];
+        // Fine enough for curves on a page that is shown ten times larger.
+        private const double CurveScale = 10;
+
+        internal List<(List<ContentOperator> Operators, VectorPath Shape)> Subpaths { get; } = [];
         internal List<ContentOperator> Clip { get; } = [];
 
         internal void Add(ContentOperator op, double[] ctm)
@@ -695,20 +840,48 @@ internal sealed class ContentRedactor(PdfDocumentCore core, ObjectGraphBuilder b
             }
 
             if (Subpaths.Count == 0 || op.Name is "m" or "re")
-                Subpaths.Add(([], []));
-            var (operators, corners) = Subpaths[^1];
+                Subpaths.Add(([], new VectorPath(CurveScale)));
+            var (operators, shape) = Subpaths[^1];
             operators.Add(op);
+
             var n = op.Operands;
-            if (op.Name == "re" && n.Count >= 4)
+            switch (op.Name)
             {
-                var (x, y) = (n[0].ReadIntOrReal(), n[1].ReadIntOrReal());
-                corners.AddRange(Quad(ctm, x, y, x + n[2].ReadIntOrReal(), y + n[3].ReadIntOrReal()));
-                return;
+                case "m" when n.Count >= 2:
+                    var start = At(0);
+                    shape.MoveTo(start.X, start.Y);
+                break;
+                case "l" when n.Count >= 2:
+                    var end = At(0);
+                    shape.LineTo(end.X, end.Y);
+                break;
+                case "c" when n.Count >= 6:
+                    Curve(At(0), At(2), At(4));
+                break;
+                case "v" when n.Count >= 4:
+                    Curve(null, At(0), At(2));
+                break;
+                case "y" when n.Count >= 4:
+                    Curve(At(0), At(2), At(2));
+                break;
+                case "h":
+                    shape.Close();
+                break;
+                case "re" when n.Count >= 4:
+                    var (x, y) = (n[0].ReadIntOrReal(), n[1].ReadIntOrReal());
+                    var corners = Quad(ctm, x, y, x + n[2].ReadIntOrReal(), y + n[3].ReadIntOrReal());
+                    shape.MoveTo(corners[0].X, corners[0].Y);
+                    foreach (var corner in corners.Skip(1))
+                        shape.LineTo(corner.X, corner.Y);
+                    shape.Close();
+                break;
             }
 
-            // A curve stays inside its control points.
-            for (var i = 0; i + 1 < n.Count; i += 2)
-                corners.Add(Matrix2D.Transform(ctm, n[i].ReadIntOrReal(), n[i + 1].ReadIntOrReal()));
+            return;
+
+            (double X, double Y) At(int i) => Matrix2D.Transform(ctm, n[i].ReadIntOrReal(), n[i + 1].ReadIntOrReal());
+
+            void Curve((double X, double Y)? a, (double X, double Y) b, (double X, double Y) c) => shape.CurveTo(a?.X, a?.Y, b.X, b.Y, c.X, c.Y);
         }
     }
 

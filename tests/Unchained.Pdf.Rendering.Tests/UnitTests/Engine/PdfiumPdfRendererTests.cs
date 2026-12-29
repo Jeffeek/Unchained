@@ -129,12 +129,44 @@ public sealed class PdfiumPdfRendererTests
     }
 
     [Fact]
-    public async Task RenderDocumentAsync_ThrowsNotImplementedException()
+    public async Task RenderDocumentAsync_GivesOneImagePerPage()
     {
-        await using var doc = await LoadTestDocumentAsync();
+        await using var doc = await Processor.LoadAsync(new MemoryStream(PdfFixtures.MultiPage(3)), TestContext.Current.CancellationToken);
         using var renderer = new PdfiumPdfRenderer();
 
-        await Should.ThrowAsync<NotImplementedException>(async () => await renderer.RenderDocumentAsync(doc, new RenderOptions { Dpi = 96 }, TestContext.Current.CancellationToken));
+        var pages = await renderer.RenderDocumentAsync(doc, new RenderOptions { Dpi = 72 }, TestContext.Current.CancellationToken);
+
+        pages.Count.ShouldBe(3);
+        for (var i = 0; i < 3; i++)
+            pages[i].ShouldBe(await renderer.RenderPageAsync(doc.Pages[i + 1], new RenderOptions { Dpi = 72 }, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Format_AndJpegQuality_AreUsed()
+    {
+        await using var doc = await Processor.LoadAsync(new MemoryStream(PdfFixtures.WithTextContent()), TestContext.Current.CancellationToken);
+        using var renderer = new PdfiumPdfRenderer();
+
+        var bmp = await renderer.RenderPageAsync(doc.Pages[1], new RenderOptions(72, OutputFormat.Bmp), TestContext.Current.CancellationToken);
+        var good = await renderer.RenderPageAsync(doc.Pages[1], new RenderOptions(72, OutputFormat.Jpeg, 95), TestContext.Current.CancellationToken);
+        var bad = await renderer.RenderPageAsync(doc.Pages[1], new RenderOptions(72, OutputFormat.Jpeg, 10), TestContext.Current.CancellationToken);
+
+        bmp.AsSpan(0, 2).SequenceEqual("BM"u8).ShouldBeTrue();
+        good.AsSpan(0, 2).SequenceEqual((ReadOnlySpan<byte>)[0xFF, 0xD8]).ShouldBeTrue();
+        bad.Length.ShouldBeLessThan(good.Length);
+    }
+
+    [Fact]
+    public async Task EncryptedDocument_LooksLikeTheOriginal()
+    {
+        await using var doc = await Processor.LoadAsync(new MemoryStream(PdfFixtures.WithTextContent()), TestContext.Current.CancellationToken);
+        using var output = new MemoryStream();
+        await Processor.SaveAsync(doc, output, new SaveOptions(Encryption: new EncryptionOptions("user", "owner")), TestContext.Current.CancellationToken);
+        await using var encrypted = await Processor.LoadAsync(new MemoryStream(output.ToArray()), "user", TestContext.Current.CancellationToken);
+        using var renderer = new PdfiumPdfRenderer();
+
+        (await renderer.RenderPageAsync(encrypted.Pages[1], new RenderOptions(72), TestContext.Current.CancellationToken))
+            .ShouldBe(await renderer.RenderPageAsync(doc.Pages[1], new RenderOptions(72), TestContext.Current.CancellationToken));
     }
 
     [Fact]

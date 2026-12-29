@@ -24,8 +24,9 @@ public sealed class PdfSignatureInfo
     public string FieldName { get; init; } = string.Empty;
 
     /// <summary>
-    ///     <see langword="true" /> when the signed bytes are intact and nothing was changed after signing,
-    ///     apart from further signatures that are not visible on a page.
+    ///     <see langword="true" /> when the signed bytes are intact and nothing was changed after signing, apart from
+    ///     further signatures and data for validating them (<c>/DSS</c>). A signature that certifies a final document
+    ///     (ISO 32000-1 §12.8.2.2, <c>/P 1</c>) allows only validation data and document time-stamps.
     ///     <see langword="false" /> when the signature does not verify, or when the file was extended afterwards;
     ///     <see cref="IsSignedRevisionValid" /> and <see cref="CoversWholeDocument" /> tell these apart.
     /// </summary>

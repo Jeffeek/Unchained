@@ -1,9 +1,11 @@
+
 using System.Text;
 using Unchained.Drawing.Constants;
 using Unchained.Drawing.Text;
 using Unchained.Pdf.Content;
 using Unchained.Pdf.Core;
 using Unchained.Pdf.Document;
+using Unchained.Pdf.Engine;
 using Unchained.Pdf.Engine.PageResources;
 
 namespace Unchained.Pdf.Rendering.Proprietary.Rendering;
@@ -24,13 +26,16 @@ internal sealed class GlyphFont
     private static readonly Encoding MacRoman = CodePagesEncodingProvider.Instance.GetEncoding(10000)!;
 
     private readonly Dictionary<(uint Code, int Length), (GlyphOutline? Outline, double[] Shape)> _cache = [];
+
+    private readonly GlyphFace? _backup;
+    private readonly double _backupSlant;
     private readonly byte[]? _cidToGlyph;
     private readonly GlyphFace _face;
     private readonly TextFont _font;
+    private readonly Dictionary<int, int>? _glyphOfCid;
     private readonly bool _hasEncoding;
     private readonly bool _isSymbolic;
     private readonly bool _isTrueType;
-    private readonly double _slant;
 
     internal GlyphFont(PdfDocumentCore core, TextFont font, string fallbackName, FontCache fonts)
     {
@@ -46,12 +51,20 @@ internal sealed class GlyphFont
         _isTrueType = program is not null;
         program ??= core.ResolveStream(descriptor?[PdfName.FontFile]) ?? core.ResolveStream(descriptor?["FontFile3"]);
         var baseFont = font.BaseFont.Length > 0 ? font.BaseFont : fallbackName;
-        var (substitute, slant) = ChooseSubstitute(baseFont, flags);
-        _face = fonts.GetFonts(substitute, Decode(core, program)).Face;
+        var (substitute, similar, slant) = ChooseSubstitute(baseFont, flags);
+        var data = Decode(core, program);
+        _face = fonts.GetFonts(similar, data).Face;
         if (_face.IsSubstitute)
-            _slant = slant;
+        {
+            // The similar font has the right shapes, the other one more characters.
+            (_backup, _backupSlant) = (_face, slant);
+            _face = fonts.GetFace(substitute);
+        }
+
         if (core.ResolveAny(holder?["CIDToGIDMap"]) is PdfStream map)
             _cidToGlyph = Decode(core, map);
+        if (font.SimpleEncoding is null && !_isTrueType && !_face.IsSubstitute && data is not null && SfntFont.TryRead(data)?.CffProgram() is { } cff && CffFont.TryRead(cff) is { IsCid: true } cid)
+            _glyphOfCid = Enumerable.Range(0, cid.GlyphCount).DistinctBy(cid.Cid).ToDictionary(cid.Cid);
     }
 
     /// <summary>The outline of a character and the matrix that fits it into the text; null when there is nothing to draw.</summary>
@@ -61,19 +74,28 @@ internal sealed class GlyphFont
             return known;
 
         var index = _font.SimpleEncoding is null ? FindComposite(glyph) : FindSimple((int)glyph.Code);
-        var outline = index is { } i ? _face.GetOutline(i) : null;
+        var (face, slant) = (_face, 0.0);
+        if (index is null && _backup is not null)
+        {
+            (face, slant) = (_backup, _backupSlant);
+            index = FindText(face, _font.SimpleEncoding is null ? _font.ToText(glyph) : _font.SimpleEncoding.Text((int)glyph.Code));
+        }
+
+        var outline = index is { } i ? face.GetOutline(i) : null;
         // A substitute must not run into the next character.
         var narrowing = _face.IsSubstitute && glyph.Width > 0 && outline?.Advance > glyph.Width ? glyph.Width / outline.Advance : 1;
-        return _cache[(glyph.Code, glyph.Length)] = (outline, [narrowing, 0, _slant, 1, 0, 0]);
+        return _cache[(glyph.Code, glyph.Length)] = (outline, [narrowing, 0, slant, 1, 0, 0]);
     }
 
     private uint? FindComposite(TextFont.Glyph glyph)
     {
         if (_face.IsSubstitute)
-            return FindText(_font.ToText(glyph));
+            return FindText(_face, _font.ToText(glyph));
 
-        // FreeType takes the CID itself for a bare CFF program with CIDs, which is what the format allows here (§9.7.4.2).
-        // shortcut: the same program inside an OpenType file would need its charset; add when such a file turns up
+        // FreeType takes the CID itself for a bare CFF program with CIDs, but not for one inside an OpenType file (§9.7.4.2).
+        if (_glyphOfCid is not null)
+            return _glyphOfCid.TryGetValue(glyph.Cid, out var index) ? (uint)index : null;
+
         return _cidToGlyph is null
             ? (uint)glyph.Cid
             : (2 * glyph.Cid) + 1 < _cidToGlyph.Length
@@ -85,7 +107,7 @@ internal sealed class GlyphFont
     {
         var text = _font.SimpleEncoding!.Text(code);
         if (_face.IsSubstitute)
-            return FindText(text);
+            return FindText(_face, text);
 
         var name = _font.SimpleEncoding.Name(code);
         return _isTrueType ? FindTrueType(code, name, text) : FindNamed(code, name, text);
@@ -102,7 +124,7 @@ internal sealed class GlyphFont
         if ((_isSymbolic || !_hasEncoding) && byCode is not null)
             return byCode;
 
-        return FindText(text)
+        return FindText(_face, text)
                ?? (text is { Length: 1 } && MacRoman.GetBytes(text) is [not (byte)'?'] mac ? FirstOf(_face.GetCharIndex(1, 0, mac[0])) : null)
                ?? (name is null ? null : FirstOf(_face.GetNameIndex(name)))
                ?? byCode;
@@ -116,12 +138,12 @@ internal sealed class GlyphFont
         return (name is null ? null : FirstOf(_face.GetNameIndex(name)))
                ?? builtIn
                ?? (text is { Length: 1 } && GlyphNames.ToName(text[0]) is { } usual ? FirstOf(_face.GetNameIndex(usual)) : null)
-               ?? FindText(text)
+               ?? FindText(_face, text)
                ?? FirstOf(_face.GetCharIndex(adobePlatform, -1, (uint)code));
     }
 
-    private uint? FindText(string? text) =>
-        text is null || !Rune.TryGetRuneAt(text, 0, out var rune) ? null : FirstOf(_face.GetCharIndex((uint)rune.Value));
+    private static uint? FindText(GlyphFace face, string? text) =>
+        string.IsNullOrEmpty(text) || !Rune.TryGetRuneAt(text, 0, out var rune) ? null : FirstOf(face.GetCharIndex((uint)rune.Value));
 
     private static uint? FirstOf(params ReadOnlySpan<uint> glyphs)
     {
@@ -146,16 +168,19 @@ internal sealed class GlyphFont
         }
     }
 
-    private static (string Name, double Slant) ChooseSubstitute(string baseFont, int flags)
+
+    private static (string Name, string Similar, double Slant) ChooseSubstitute(string baseFont, int flags)
     {
         var name = baseFont is [_, _, _, _, _, _, '+', ..] ? baseFont[7..] : baseFont;
         var isBold = Has("bold", "black", "heavy", "demi") || (flags & ForceBoldFlag) != 0;
         var isItalic = Has("italic", "oblique") || (flags & ItalicFlag) != 0;
         var slant = isItalic ? ObliqueSlant : 0;
+        var style = (isBold, isItalic) switch { (true, true) => "BoldItalic", (true, _) => "Bold", (_, true) => "Italic", _ => "Regular" };
         if ((flags & FixedPitchFlag) != 0 || Has("courier", "mono", "consol", "typewriter"))
-            return (isBold ? FontFallbackNames.CourierBold : FontFallbackNames.Courier, slant);
+            return ("LiberationMono-" + style, isBold ? FontFallbackNames.CourierBold : FontFallbackNames.Courier, slant);
         if (((flags & SerifFlag) != 0 || Has(
                 "times",
+                "symbol",
                 "georgia",
                 "garamond",
                 "palatino",
@@ -164,9 +189,9 @@ internal sealed class GlyphFont
                 "century",
                 "minion"
             )) && !Has("helvetica", "arial", "sans"))
-            return (isBold ? FontFallbackNames.TimesBold : FontFallbackNames.TimesRoman, slant);
+            return ("LiberationSerif-" + style, isBold ? FontFallbackNames.TimesBold : FontFallbackNames.TimesRoman, slant);
 
-        return (isBold ? isItalic ? FontFallbackNames.HelveticaBoldOblique : FontFallbackNames.HelveticaBold : isItalic ? FontFallbackNames.HelveticaOblique : FontFallbackNames.Helvetica, 0);
+        return ("LiberationSans-" + style, isBold ? isItalic ? FontFallbackNames.HelveticaBoldOblique : FontFallbackNames.HelveticaBold : isItalic ? FontFallbackNames.HelveticaOblique : FontFallbackNames.Helvetica, 0);
 
         bool Has(params ReadOnlySpan<string> parts)
         {

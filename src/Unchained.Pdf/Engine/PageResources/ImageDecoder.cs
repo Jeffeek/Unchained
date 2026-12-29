@@ -1,3 +1,4 @@
+using Unchained.Drawing.Decoders;
 using Unchained.Pdf.Core;
 using Unchained.Pdf.Document;
 using Unchained.Pdf.Models;
@@ -42,7 +43,8 @@ internal static class ImageDecoder
 
         var (width, height) = (samples.Width, samples.Height);
         var interpolate = core.ResolveAny(dict["Interpolate"]) is PdfBoolean { Value: true };
-        var decode = core.ResolveAny(dict[PdfName.Decode]).ReadDoubleArray();
+        // JPEG 2000 pictures ignore /Decode, unless they are masks (§7.4.9).
+        var decode = samples is { IsJpx: true, IsStencil: false } ? null : core.ResolveAny(dict[PdfName.Decode]).ReadDoubleArray();
         if (samples.IsStencil)
         {
             // A 0 marks the page, unless /Decode is [1 0] (§8.9.6.2).
@@ -62,6 +64,15 @@ internal static class ImageDecoder
             space = ColorSpaceInfo.Device(samples.Channels switch { 1 => PdfConstants.DeviceGray, 4 => PdfConstants.DeviceCmyk, _ => PdfConstants.DeviceRgb });
 
         var rgb = ToRgb(samples, space, decode, cmyk);
+        var kind = core.ResolveAny(dict["SMaskInData"]).ReadInt();
+        if (samples.Opacity is not null && kind is (1 or 2))
+        {
+            // With 2, the colours are already multiplied with the opacity (Table 89).
+            if (kind == 2)
+                RemoveMatte(rgb, samples.Opacity, default);
+            return new DecodedImage(width, height, rgb, samples.Opacity, width, height, interpolate, true);
+        }
+
         var mask = core.ResolveStream(dict[PdfName.SMask]) ?? core.ResolveStream(dict["Mask"]);
         var isSoft = core.ResolveStream(dict[PdfName.SMask]) is not null;
         if (mask is not null)
@@ -152,7 +163,7 @@ internal static class ImageDecoder
         return rgb;
     }
 
-    private static DecodedImage? ReadSoftMask(PdfDocumentCore core, PdfStream mask)
+    internal static DecodedImage? ReadSoftMask(PdfDocumentCore core, PdfStream mask)
     {
         if (Samples.Read(core, mask, 1) is not { } samples)
             return null;
@@ -201,6 +212,11 @@ internal static class ImageDecoder
     {
         private int Stride => ((Width * Channels * Bits) + 7) / 8;
 
+        /// <summary>The opacity channel of a JPEG 2000 picture.</summary>
+        internal byte[]? Opacity { get; private init; }
+
+        internal bool IsJpx { get; private init; }
+
         internal int Rows => (int)Math.Min(Height, (Data.Length + (long)Stride - 1) / Stride);
         internal bool IsPlainRgb => Channels == 3 && Bits == 8;
 
@@ -237,11 +253,18 @@ internal static class ImageDecoder
             var bits = codec switch
             {
                 "CCITTFaxDecode" or "CCF" or "JBIG2Decode" => 1,
-                "DCTDecode" or "DCT" or "JPXDecode" => 8,
+                "DCTDecode" or "DCT" => 8,
                 _ => isStencil ? 1 : core.ResolveAny(dict[PdfName.BitsPerComponent]).ReadInt(8)
             };
             if (bits is not (1 or 2 or 4 or 8 or 16))
                 return null;
+
+            if (codec == "JPXDecode")
+            {
+                // The picture knows its size and channels best.
+                var picture = JpxDecoder.DecodePicture(core.DecodeStream(WithoutLastFilter(image, filter)));
+                return new Samples(picture.Width, picture.Height, 8, picture.Channels, isStencil, picture.Colors) { IsJpx = true, Opacity = picture.Opacity };
+            }
 
             var data = core.DecodeStream(image);
             var pixels = (long)width * height;
@@ -249,10 +272,19 @@ internal static class ImageDecoder
             // The JPEG decoders tell the number of channels by the size alone. Raw data that holds whole pixels of
             // another space than the declared one means that the declaration is wrong.
             var channels = isStencil || codec is "CCITTFaxDecode" or "CCF" or "JBIG2Decode" ? 1
-                : codec is "DCTDecode" or "DCT" or "JPXDecode" ? (int)(data.Length / pixels)
+                : codec is "DCTDecode" or "DCT" ? (int)(data.Length / pixels)
                 : bits == 8 && perPixel is 1 or 3 or 4 ? perPixel
                 : components ?? (int)Math.Clamp(data.Length * 8L / (pixels * bits), 1, 4);
             return channels is < 1 or > 32 || data.IsEmpty ? null : new Samples(width, height, bits, channels, isStencil, data);
+        }
+
+        private static PdfStream WithoutLastFilter(PdfStream image, PdfObject? filters)
+        {
+            var entries = new Dictionary<string, PdfObject>(image.Dictionary.Entries);
+            _ = entries.Remove(PdfName.Filter.Value);
+            if (filters is PdfArray { Count: > 1 } several)
+                entries[PdfName.Filter.Value] = new PdfArray([.. several.Elements.SkipLast(1)]);
+            return new PdfStream(new PdfDictionary(entries), image.Data);
         }
     }
 }

@@ -44,13 +44,15 @@ internal sealed partial class PageRenderer
     /// <param name="pageMatrix">Maps the default user space of the page to pixels.</param>
     /// <param name="core">The document, which resolves references.</param>
     /// <param name="resources">The resources of the page.</param>
-    internal PageRenderer(RasterBuffer buffer, FontCache fonts, double[] pageMatrix, PdfDocumentCore? core, PdfDictionary? resources)
+    /// <param name="group">The transparency group of the page.</param>
+    internal PageRenderer(RasterBuffer buffer, FontCache fonts, double[] pageMatrix, PdfDocumentCore? core, PdfDictionary? resources, PdfDictionary? group = null)
     {
         _buffer = buffer;
         // Without a document there are no references, so nothing asks for it.
         (_fonts, _pageMatrix, _core, _resources) = (fonts, pageMatrix, core!, resources);
         var bounds = new Mask(0, 0, buffer.Width, buffer.Height);
-        _layer = new Layer(bounds);
+        // §11.7.4.3 applies in a group with the colour space DeviceCMYK. Elsewhere a screen may ignore overprinting (§8.6.7).
+        _layer = new Layer(bounds, group is not null && PageColorSpaceResolver.Resolve(_core, group["CS"], resources) is { Components: 4 } && Overprints(resources, 0, new HashSet<int>()));
         _gs = new GraphicsState { Clip = bounds };
         _layers = core is null ? null : new OptionalContent(core);
         _scope = CreateScope(resources, pageMatrix, false);
@@ -105,7 +107,8 @@ internal sealed partial class PageRenderer
             return;
 
         // The upper left corner stays, the rest turns back against the rotation of the page (§12.5.3).
-        if ((flags & noRotate) != 0 && double.Hypot(_pageMatrix[0], _pageMatrix[1]) is > 0 and var scale)
+        // Notes never turn or grow (§12.5.6.4). /NoZoom needs nothing: a picture shows the page at its real size, whatever the resolution.
+        if (((flags & noRotate) != 0 || annotation.IsSubtype("Text")) && double.Hypot(_pageMatrix[0], _pageMatrix[1]) is > 0 and var scale)
         {
             var (cos, sin) = (_pageMatrix[0] / scale, _pageMatrix[1] / scale);
             placement = Matrix2D.Multiply(Matrix2D.Multiply(placement, Matrix2D.Translate(-rect[0], -rect[3])), [cos, sin, -sin, cos, rect[0], rect[3]]);
@@ -122,6 +125,11 @@ internal sealed partial class PageRenderer
         var color = PaintColor.Black with { Rgb = (r, g, b) };
         _gs = _gs with { Fill = color, Stroke = color };
     }
+
+    private bool Overprints(PdfDictionary? resources, int depth, ISet<int> seen) =>
+        resources is not null && depth <= MaxDepth &&
+        (_core.ResolveDict(resources[PdfName.ExtGState])?.Entries.Values.Any(e => _core.ResolveDict(e) is { } parameters && (IsTrue(parameters["OP"]) || IsTrue(parameters["op"]))) == true ||
+         _core.GetFormXObjectResources(resources, seen).Any(r => Overprints(r, depth + 1, seen)));
 
     private Scope CreateScope(PdfDictionary? resources, double[] matrix, bool ignoresColor) =>
         new(resources, matrix, ignoresColor, new ContentState(_core, resources, (_scope?.Content.Current ?? new ContentState.Values()) with { Ctm = matrix }, _textFonts));
@@ -265,12 +273,7 @@ internal sealed partial class PageRenderer
         }
     }
 
-    // An array of zeros or with a negative number is an error; the line is solid then (§8.4.3.6).
-    private void SetDashes(PdfObject? value, double phase)
-    {
-        var dashes = value.ReadDoubleArray() ?? [];
-        _gs = _gs with { Dashes = Array.TrueForAll(dashes, static d => d >= 0 && double.IsFinite(d)) && dashes.Sum() > 0 ? dashes : [], DashPhase = phase };
-    }
+    private void SetDashes(PdfObject? value, double phase) => _gs = _gs with { Dashes = ContentState.ReadDashes(value), DashPhase = phase };
 
     private void ApplyParameters(PdfDictionary parameters)
     {
@@ -296,6 +299,15 @@ internal sealed partial class PageRenderer
                 break;
                 case "CA":
                     _gs = _gs with { StrokeAlpha = Math.Clamp(value.ReadIntOrReal(1), 0, 1) };
+                break;
+                case "OP":
+                    _gs = _gs with { StrokeOverprint = IsTrue(value), FillOverprint = IsTrue(parameters["op"] ?? value) };
+                break;
+                case "op":
+                    _gs = _gs with { FillOverprint = IsTrue(value) };
+                break;
+                case "OPM":
+                    _gs = _gs with { OverprintMode = value.ReadInt() };
                 break;
                 case "BM":
                     // The first known name of an array counts (§11.6.3).
@@ -333,9 +345,9 @@ internal sealed partial class PageRenderer
                 if (op.Operands.LastOrDefault() is not PdfName pattern)
                     return ToColor(current.Space, values);
 
-                // Grey stands in for a pattern that does not exist.
+                // Without the pattern, the colour stays what it was: after "cs", one that paints nothing (§8.6.8).
                 return _scope.Content.Resource(PdfName.Pattern, pattern.Value) is not { } resource
-                    ? new PaintColor(null, (160, 160, 160))
+                    ? current
                     : ToColor(current.IsPattern ? current.Space!.Base : null, values) with { Space = new ColorSpaceInfo { Kind = "Pattern", Base = current.Space?.Base }, Pattern = resource };
         }
     }
@@ -344,7 +356,7 @@ internal sealed partial class PageRenderer
     private static PaintColor ToColor(ColorSpaceInfo? space, double[] values)
     {
         var usable = space ?? ColorSpaceInfo.Device(values.Length switch { 1 => PdfConstants.DeviceGray, >= 4 => PdfConstants.DeviceCmyk, _ => PdfConstants.DeviceRgb });
-        return new PaintColor(space, values.Length < usable.Components ? default : usable.ToRgb(values, null, CmykColor.ToRgb));
+        return new PaintColor(space, values.Length < usable.Components ? default : usable.ToRgb(values, null, CmykColor.ToRgb)) { Values = values };
     }
 
     private ColorSpaceInfo? GetColorSpace(string name)

@@ -1,7 +1,9 @@
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using Unchained.Pdf.Core;
 using Unchained.Pdf.Document;
+using Unchained.Pdf.Engine;
 using Unchained.Pdf.Engine.PageResources;
 
 namespace Unchained.Pdf.Content;
@@ -14,7 +16,7 @@ internal sealed partial class SimpleEncoding
     private const string SymbolHigh = "€ϒ′≤⁄∞ƒ♣♦♥♠↔←↑→↓°±″≥×∝∂•÷≠≡≈…⏐⎯↵ℵℑℜ℘⊗⊕∅∩∪⊃⊇⊄⊂⊆∈∉∠∇®©™∏√⋅¬∧∨⇔⇐⇑⇒⇓◊\u2329®©™∑⎛⎜⎝⎡⎢⎣⎧⎨⎩⎪\0\u232A∫⌠⎮⌡⎞⎟⎠⎤⎥⎦⎫⎬⎭";
 
     // Codes 0xA1 to 0xFB of the StandardEncoding column of Annex D.2.
-    private const string StandardHigh =
+    internal const string StandardHigh =
         "¡¢£⁄¥ƒ§¤'“«‹›ﬁﬂ\0–†‡·\0¶•‚„”»…‰\0¿\0`´ˆ˜¯˘˙¨\0˚¸\0˝˛ˇ—\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0Æ\0ª\0\0\0\0ŁØŒº\0\0\0\0\0æ\0\0\0ı\0\0łøœß";
 
     private static readonly string?[] WinAnsi = Fill(static (code, table) => table[code] = code < 32 ? '\0' : table[code], CodePagesEncodingProvider.Instance.GetEncoding(1252)!);
@@ -55,6 +57,28 @@ internal sealed partial class SimpleEncoding
         })
     );
 
+    // Annex D.4: the codes of MacExpertEncoding and their glyph names.
+    private static readonly string[] MacExpert =
+        """
+        20 space 21 exclamsmall 22 Hungarumlautsmall 23 centoldstyle 24 dollaroldstyle 25 dollarsuperior 26 ampersandsmall 27 Acutesmall 28 parenleftsuperior
+        29 parenrightsuperior 2A twodotenleader 2B onedotenleader 2C comma 2D hyphen 2E period 2F fraction 30 zerooldstyle 31 oneoldstyle 32 twooldstyle 33
+        threeoldstyle 34 fouroldstyle 35 fiveoldstyle 36 sixoldstyle 37 sevenoldstyle 38 eightoldstyle 39 nineoldstyle 3A colon 3B semicolon 3D
+        threequartersemdash 3F questionsmall 44 Ethsmall 47 onequarter 48 onehalf 49 threequarters 4A oneeighth 4B threeeighths 4C fiveeighths 4D seveneighths
+        4E onethird 4F twothirds 56 ff 57 fi 58 fl 59 ffi 5A ffl 5B parenleftinferior 5D parenrightinferior 5E Circumflexsmall 5F hypheninferior 60 Gravesmall
+        61 Asmall 62 Bsmall 63 Csmall 64 Dsmall 65 Esmall 66 Fsmall 67 Gsmall 68 Hsmall 69 Ismall 6A Jsmall 6B Ksmall 6C Lsmall 6D Msmall 6E Nsmall 6F Osmall
+        70 Psmall 71 Qsmall 72 Rsmall 73 Ssmall 74 Tsmall 75 Usmall 76 Vsmall 77 Wsmall 78 Xsmall 79 Ysmall 7A Zsmall 7B colonmonetary 7C onefitted 7D rupiah
+        7E Tildesmall 81 asuperior 82 centsuperior 87 Aacutesmall 88 Agravesmall 89 Acircumflexsmall 8A Adieresissmall 8B Atildesmall 8C Aringsmall 8D
+        Ccedillasmall 8E Eacutesmall 8F Egravesmall 90 Ecircumflexsmall 91 Edieresissmall 92 Iacutesmall 93 Igravesmall 94 Icircumflexsmall 95 Idieresissmall
+        96 Ntildesmall 97 Oacutesmall 98 Ogravesmall 99 Ocircumflexsmall 9A Odieresissmall 9B Otildesmall 9C Uacutesmall 9D Ugravesmall 9E Ucircumflexsmall 9F
+        Udieresissmall A1 eightsuperior A2 fourinferior A3 threeinferior A4 sixinferior A5 eightinferior A6 seveninferior A7 Scaronsmall A9 centinferior AA
+        twoinferior AC Dieresissmall AE Caronsmall AF osuperior B0 fiveinferior B2 commainferior B3 periodinferior B4 Yacutesmall B6 dollarinferior B9
+        Thornsmall BB nineinferior BC zeroinferior BD Zcaronsmall BE AEsmall BF Oslashsmall C0 questiondownsmall C1 oneinferior C2 Lslashsmall C9 Cedillasmall
+        CF OEsmall D0 figuredash D1 hyphensuperior D6 exclamdownsmall D8 Ydieresissmall DA onesuperior DB twosuperior DC threesuperior DD foursuperior DE
+        fivesuperior DF sixsuperior E0 sevensuperior E1 ninesuperior E2 zerosuperior E4 esuperior E5 rsuperior E6 tsuperior E9 isuperior EA ssuperior EB
+        dsuperior F1 lsuperior F2 Ogoneksmall F3 Brevesmall F4 Macronsmall F5 bsuperior F6 nsuperior F7 msuperior F8 commasuperior F9 periodsuperior FA
+        Dotaccentsmall FB Ringsmall
+        """.Split((char[])[' ', '\n', '\r'], StringSplitOptions.RemoveEmptyEntries);
+
     private static readonly SimpleEncoding WinAnsiFont = new(WinAnsi);
     private static readonly SimpleEncoding SymbolFont = new(Symbol);
     private static readonly SimpleEncoding DingbatsFont = new(Dingbats);
@@ -69,6 +93,9 @@ internal sealed partial class SimpleEncoding
     internal string? Name(int code) => _names[code];
 
     internal string? Text(int code) => _text[code];
+
+    /// <summary>The code of a character in the Mac OS Roman character set, or null.</summary>
+    internal static int? MacRomanCode(string? text) => text is not null && Array.IndexOf(MacRoman, text) is >= 0 and var code ? code : null;
 
     internal static SimpleEncoding ForStandardFont(string baseFont) => baseFont switch { "Symbol" => SymbolFont, "ZapfDingbats" => DingbatsFont, _ => WinAnsiFont };
 
@@ -111,6 +138,7 @@ internal sealed partial class SimpleEncoding
         if (baseFont is [_, _, _, _, _, _, '+', ..])
             baseFont = baseFont[7..];
 
+        var hasBase = name is not null;
         var result = new SimpleEncoding(
             (string?[])(name switch
             {
@@ -118,14 +146,19 @@ internal sealed partial class SimpleEncoding
                 _ when baseFont is "Symbol" or "ZapfDingbats" => ForStandardFont(baseFont)._text,
                 "WinAnsiEncoding" => WinAnsi,
                 "MacRomanEncoding" => MacRoman,
-                // shortcut: the encoding inside an embedded CFF program is not read; needed for such fonts without /Encoding
                 _ => font is null || font.IsSubtype("TrueType") ? WinAnsi : Standard
             }).Clone()
         );
 
+        for (var i = 0; name == "MacExpertEncoding" && i < MacExpert.Length; i += 2)
+            result.Set(int.Parse(MacExpert[i], NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture), MacExpert[i + 1]);
+
         // Without a base encoding, the one of the embedded program applies (§9.6.6.1, Table 114).
-        if (name is null && core.ResolveStream(core.ResolveDict(font?[PdfName.FontDescriptor])?[PdfName.FontFile]) is { } program)
+        var descriptor = hasBase ? null : core.ResolveDict(font?[PdfName.FontDescriptor]);
+        if (core.ResolveStream(descriptor?[PdfName.FontFile]) is { } program)
             result.ReadProgram(core.DecodeStream(program).Span);
+        else if (core.ResolveStream(descriptor?["FontFile3"]) is { } compact)
+            result.ReadCompactProgram(core.DecodeStream(compact).ToArray());
 
         var code = 0;
         foreach (var item in (core.ResolveAny(dict?[PdfName.Differences]) as PdfArray)?.Elements ?? [])
@@ -159,6 +192,18 @@ internal sealed partial class SimpleEncoding
         {
             if (int.TryParse(match.Groups[1].ValueSpan, out var code) && code < 256)
                 Set(code, match.Groups[2].Value);
+        }
+    }
+
+    private void ReadCompactProgram(byte[] program)
+    {
+        if (CffFont.TryRead(SfntFont.TryRead(program)?.CffProgram() ?? program) is not { IsCid: false, HasStandardEncoding: false } font)
+            return;
+
+        for (var code = 0; code < 256; code++)
+        {
+            if (font.EncodedGlyph(code) is > 0 and var glyph && glyph < font.GlyphCount)
+                Set(code, font.Name(glyph));
         }
     }
 

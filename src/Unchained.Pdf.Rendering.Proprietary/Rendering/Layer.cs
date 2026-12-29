@@ -13,16 +13,24 @@ internal sealed class Layer
     private readonly byte[] _data;
     private readonly bool _isKnockout;
 
-    internal Layer(Mask bounds)
+    // How much of each pixel the objects cover, whatever their opacity; kept for members of a knockout group (§11.4.6).
+    private readonly byte[]? _shape;
+
+    internal Layer(Mask bounds, bool keepsInks = false)
     {
         Bounds = bounds;
         _data = new byte[bounds.Width * bounds.Height * 4];
+        Inks = keepsInks ? new InkPlane(bounds) : null;
     }
 
-    internal Layer(Mask bounds, Layer? parent, bool isKnockout) : this(bounds)
+    /// <summary>A transparency group that is going to be painted on <paramref name="parent" />.</summary>
+    internal Layer(Mask bounds, Layer parent, bool isIsolated, bool isKnockout, bool keepsInks) : this(bounds, keepsInks)
     {
         _isKnockout = isKnockout;
-        if (parent is null)
+        if (parent.NeedsShape)
+            _shape = new byte[bounds.Width * bounds.Height];
+        // In a knockout group every member starts from what the group itself started from (§11.4.6, NOTE 6).
+        if (isIsolated || parent is { _isKnockout: true, _backdrop: null })
             return;
 
         _backdrop = new byte[_data.Length];
@@ -31,14 +39,33 @@ internal sealed class Layer
             for (var x = bounds.Left; x < bounds.Right; x++)
             {
                 var (from, to) = (parent.IndexOf(x, y), IndexOf(x, y));
-                parent._data.AsSpan(from, 3).CopyTo(_backdrop.AsSpan(to));
-                parent._data.AsSpan(from, 3).CopyTo(_data.AsSpan(to));
-                _backdrop[to + 3] = ToByte(parent.AlphaWithBackdrop(from));
+                var source = parent._isKnockout ? parent._backdrop! : parent._data;
+                source.AsSpan(from, 3).CopyTo(_backdrop.AsSpan(to));
+                source.AsSpan(from, 3).CopyTo(_data.AsSpan(to));
+                _backdrop[to + 3] = parent._isKnockout ? source[from + 3] : ToByte(parent.AlphaWithBackdrop(from));
+                Inks?.CopyFrom(parent.Inks, x, y);
             }
         }
     }
 
     internal Mask Bounds { get; }
+
+    /// <summary>The inks of a group whose colour space is DeviceCMYK, when something is overprinted; null otherwise.</summary>
+    internal InkPlane? Inks { get; }
+
+    /// <summary>Whether the shape of an object counts apart from its opacity.</summary>
+    internal bool NeedsShape => _isKnockout || _shape is not null;
+
+    /// <summary>What the objects of a group in a knockout group cover, 0 to 1.</summary>
+    internal double GetShape(int x, int y) => (_shape is null ? _data[IndexOf(x, y) + 3] : _shape[IndexOf(x, y) / 4]) / 255.0;
+
+    /// <summary>The colour under the next object; false where nothing was painted yet.</summary>
+    internal bool TryGetColor(int x, int y, out (byte R, byte G, byte B) color)
+    {
+        var i = IndexOf(x, y);
+        color = (_data[i], _data[i + 1], _data[i + 2]);
+        return AlphaWithBackdrop(i) > 0;
+    }
 
     /// <summary>Paints one pixel. <paramref name="shape" /> is how much of it the object covers.</summary>
     // ReSharper disable BadListLineBreaks
@@ -48,6 +75,8 @@ internal sealed class Layer
         var i = IndexOf(x, y);
         var pixel = _data.AsSpan(i, 4);
         var isNormal = blendMode == RenderingConstants.BlendNormal;
+        if (_shape is not null)
+            _shape[i / 4] = ToByte(Union(_shape[i / 4] / 255.0, shape));
         if (_isKnockout)
         {
             // Every object replaces the earlier ones, to the extent that it covers them (§11.4.6).

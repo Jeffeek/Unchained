@@ -139,7 +139,13 @@ await processor.SignAsync(doc, cert, "signed.pdf",
 var signatures = await processor.VerifySignaturesAsync(pdfBytes);
 foreach (var sig in signatures)
     Console.WriteLine($"{sig.SignerName}: valid={sig.IsSignatureValid}, covers whole file={sig.CoversWholeDocument}");
+
+// Change a signed file: an ordinary save breaks its signatures, an incremental one appends the changes
+await processor.SaveAsync(doc, "changed.pdf", new SaveOptions { Incremental = doc.HasSignatures });
 ```
+
+An incremental save keeps the signed bytes, but the signer may not allow the change.
+`VerifySignaturesAsync` reports that.
 
 ### Encryption
 
@@ -171,7 +177,17 @@ foreach (var violation in result.Errors)
 // Convert
 using var output = new MemoryStream();
 await processor.ConvertToPdfAAsync(doc, output, PdfAProfile.PdfA1B);
+
+// PDF/A needs every font inside the file. The library brings no fonts, so supply the missing ones
+await processor.ConvertToPdfAAsync(doc, output, new PdfAConversionOptions(PdfAProfile.PdfA2B)
+{
+    FindFont = name => File.ReadAllBytes(name.Contains("Bold") ? "LiberationSans-Bold.ttf" : "LiberationSans-Regular.ttf")
+});
 ```
+
+The conversion does not flatten real transparency (use PDF/A-2 for such files) and does not convert
+CMYK colors (supply a CMYK `OutputProfile`). `ConvertToPdfAWithReportAsync` lists what is left. The
+validator does not check every rule of the standard; use veraPDF when you need proof of conformance.
 
 ### PDF/UA validation
 

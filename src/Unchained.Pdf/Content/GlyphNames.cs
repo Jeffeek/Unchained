@@ -18,6 +18,8 @@ internal static class GlyphNames
         ordmasculine 00BA guillemotright 00BB onequarter 00BC onehalf 00BD threequarters 00BE questiondown 00BF AE 00C6 Eth 00D0 multiply 00D7 Oslash 00D8 Thorn 00DE
         germandbls 00DF ae 00E6 eth 00F0 divide 00F7 oslash 00F8 thorn 00FE Dcroat 0110 dcroat 0111 dmacron 0111 Hbar 0126 hbar 0127 dotlessi 0131 dotlessj 0237 IJ 0132 ij 0133
         kgreenlandic 0138 Ldot 013F ldot 0140 Lslash 0141 lslash 0142 napostrophe 0149 Eng 014A eng 014B OE 0152 oe 0153 Tbar 0166 tbar 0167 longs 017F florin 0192
+        onedotenleader 2024 twodotenleader 2025 threequartersemdash 2014 figuredash 2012 colonmonetary 20A1 onefitted 0031 rupiah 20A8
+        oneeighth 215B threeeighths 215C fiveeighths 215D seveneighths 215E onethird 2153 twothirds 2154
         circumflex 02C6 caron 02C7 breve 02D8 dotaccent 02D9 ring 02DA ogonek 02DB tilde 02DC hungarumlaut 02DD
         Alpha 0391 Beta 0392 Gamma 0393 Delta 0394 Epsilon 0395 Zeta 0396 Eta 0397 Theta 0398 Iota 0399 Kappa 039A Lambda 039B Mu 039C Nu 039D Xi 039E Omicron 039F Pi 03A0
         Rho 03A1 Sigma 03A3 Tau 03A4 Upsilon 03A5 Phi 03A6 Chi 03A7 Psi 03A8 Omega 03A9 alpha 03B1 beta 03B2 gamma 03B3 delta 03B4 epsilon 03B5 zeta 03B6 eta 03B7 theta 03B8
@@ -98,6 +100,13 @@ internal static class GlyphNames
             return name;
         if (Names.TryGetValue(name, out var known))
             return known;
+
+        // The special forms of the expert fonts stand for the plain character.
+        foreach (var form in (ReadOnlySpan<string>)["small", "oldstyle", "superior", "inferior"])
+        {
+            if (name.Length > form.Length && name.EndsWith(form, StringComparison.Ordinal))
+                return Single(name[..^form.Length]) ?? Single(name[..^form.Length].ToLowerInvariant());
+        }
 
         // uniXXXX holds UTF-16 units, uXXXX to uXXXXXX one code point.
         if (name.StartsWith("uni", StringComparison.Ordinal) && name.Length >= 7 && name.Length % 4 == 3 && ReadUnits(name.AsSpan(3)) is { } units)

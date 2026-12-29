@@ -66,6 +66,18 @@ internal sealed class PdfWriter(IBufferWriter<byte> output) : IDisposable
         WriteTrailer(new PdfDictionary(new Dictionary<string, PdfObject>(trailer.Entries) { [PdfName.Size.Value] = new PdfInteger(maxObjNum + 1) }), xrefOffset);
     }
 
+    /// <summary>Writes a Forms Data Format file, which needs no cross-reference table (§12.7.7.2).</summary>
+    internal void WriteFdf(IReadOnlyList<PdfIndirectObject> objects, PdfDictionary trailer)
+    {
+        WriteBytes("%FDF-1.2\n"u8);
+        WriteBinaryMarker();
+        foreach (var obj in objects)
+            WriteIndirectObject(obj);
+        WriteBytes("trailer\n"u8);
+        WriteDictionary(trailer);
+        WriteBytes("\n%%EOF\n"u8);
+    }
+
     /// <summary>Writes an existing file unchanged and appends an update section to it (§7.5.6).</summary>
     /// <param name="original">The existing file.</param>
     /// <param name="objects">New and changed objects, sorted by number.</param>

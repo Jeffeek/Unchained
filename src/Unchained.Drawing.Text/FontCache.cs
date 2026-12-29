@@ -131,6 +131,7 @@ internal sealed class FontCache : IDisposable
         FontFallbackNames.TimesRoman or FontFallbackNames.FallbackTimesItalic => "DejaVuSerif-Regular.ttf",
         FontFallbackNames.CourierBold or FontFallbackNames.CourierBoldOblique => "DejaVuSansMono-Bold.ttf",
         FontFallbackNames.Courier or FontFallbackNames.CourierOblique => "DejaVuSansMono-Regular.ttf",
+        _ when fontName.StartsWith("Liberation", StringComparison.Ordinal) => fontName + ".ttf",
         _ => "NotoSans-Regular.ttf"
     };
 

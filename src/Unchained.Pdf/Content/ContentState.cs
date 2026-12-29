@@ -44,11 +44,31 @@ internal sealed class ContentState(PdfDocumentCore core, PdfDictionary? resource
             case "w" when n.Count >= 1:
                 Current = Current with { LineWidth = n[0].ReadIntOrReal() };
             break;
+            case "J" when n.Count >= 1:
+                Current = Current with { LineCap = n[0].ReadInt() };
+            break;
+            case "j" when n.Count >= 1:
+                Current = Current with { LineJoin = n[0].ReadInt() };
+            break;
+            case "M" when n.Count >= 1:
+                Current = Current with { MiterLimit = n[0].ReadIntOrReal() };
+            break;
+            case "d" when n.Count >= 2:
+                Current = Current with { Dashes = ReadDashes(n[0]), DashPhase = n[1].ReadIntOrReal() };
+            break;
             case "gs" when n is [PdfName name, ..]:
             {
                 var gs = Resource(PdfName.ExtGState, name.Value) as PdfDictionary;
                 if (core.ResolveAny(gs?["LW"]) is { } width)
                     Current = Current with { LineWidth = width.ReadIntOrReal() };
+                if (core.ResolveAny(gs?["LC"]) is { } cap)
+                    Current = Current with { LineCap = cap.ReadInt() };
+                if (core.ResolveAny(gs?["LJ"]) is { } join)
+                    Current = Current with { LineJoin = join.ReadInt() };
+                if (core.ResolveAny(gs?["ML"]) is { } limit)
+                    Current = Current with { MiterLimit = limit.ReadIntOrReal(10) };
+                if (core.ResolveAny(gs?["D"]) is PdfArray { Count: >= 2 } dash)
+                    Current = Current with { Dashes = ReadDashes(core.ResolveAny(dash[0])), DashPhase = dash[1].ReadIntOrReal() };
                 if (core.ResolveAny(gs?[PdfName.Font]) is PdfArray { Count: >= 2 } font)
                     SetFont(string.Empty, core.ResolveDict(font[0]), font[1].ReadIntOrReal());
                 break;
@@ -58,6 +78,12 @@ internal sealed class ContentState(PdfDocumentCore core, PdfDictionary? resource
             break;
             case "g" or "rg" or "k" or "cs" or "sc":
                 Current = Current with { FillPattern = null };
+            break;
+            case "SCN":
+                Current = Current with { StrokePattern = (n.LastOrDefault() as PdfName)?.Value };
+            break;
+            case "G" or "RG" or "K" or "CS" or "SC":
+                Current = Current with { StrokePattern = null };
             break;
             case "BT":
                 _textMatrix = _lineMatrix = Matrix2D.Identity();
@@ -79,6 +105,9 @@ internal sealed class ContentState(PdfDocumentCore core, PdfDictionary? resource
             break;
             case "Ts" when n.Count >= 1:
                 Current = Current with { Rise = n[0].ReadIntOrReal() };
+            break;
+            case "Tr" when n.Count >= 1:
+                Current = Current with { RenderMode = n[0].ReadInt() };
             break;
             case "Td" when n.Count >= 2:
                 MoveLine(n[0].ReadIntOrReal(), n[1].ReadIntOrReal());
@@ -131,6 +160,13 @@ internal sealed class ContentState(PdfDocumentCore core, PdfDictionary? resource
         Current = Current with { FontName = name, Font = textFont, FontSize = size };
     }
 
+    /// <summary>An array of zeros or with a negative number is an error; the line is solid then (§8.4.3.6).</summary>
+    internal static double[] ReadDashes(PdfObject? value)
+    {
+        var dashes = value.ReadDoubleArray() ?? [];
+        return Array.TrueForAll(dashes, static d => d >= 0 && double.IsFinite(d)) && dashes.Sum() > 0 ? dashes : [];
+    }
+
     private static double[] ReadMatrix(ContentOperator op) => [.. op.Operands.Take(6).Select(static o => o.ReadIntOrReal())];
 
     /// <summary>The state that <c>q</c> saves, text parameters included (§8.4.1, Table 52).</summary>
@@ -140,7 +176,13 @@ internal sealed class ContentState(PdfDocumentCore core, PdfDictionary? resource
 
         internal double[] Ctm { get; init; } = Matrix2D.Identity();
         internal double LineWidth { get; init; } = 1;
+        internal int LineCap { get; init; }
+        internal int LineJoin { get; init; }
+        internal double MiterLimit { get; init; } = 10;
+        internal double[] Dashes { get; init; } = [];
+        internal double DashPhase { get; init; }
         internal string? FillPattern { get; init; }
+        internal string? StrokePattern { get; init; }
         internal string FontName { get; init; } = string.Empty;
         internal TextFont Font { get; init; } = NoFont;
         internal double FontSize { get; init; }
@@ -149,5 +191,6 @@ internal sealed class ContentState(PdfDocumentCore core, PdfDictionary? resource
         internal double Scale { get; init; } = 1;
         internal double Leading { get; init; }
         internal double Rise { get; init; }
+        internal int RenderMode { get; init; }
     }
 }

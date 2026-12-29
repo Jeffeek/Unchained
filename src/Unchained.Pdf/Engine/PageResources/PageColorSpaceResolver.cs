@@ -146,9 +146,11 @@ internal static class PageColorSpaceResolver
                 // The number of components decides; an alternate space that does not fit is an error.
                 var alternate = core.ResolveAny(altObj) is PdfArray ? Resolve(core, altObj, null, depth + 1) : null;
                 var count = core.ResolveAny(iccStream?.Dictionary[PdfName.N]).ReadInt();
+                var profile = iccStream is null ? null : IccProfile.TryRead(iccStream, () => core.DecodeStream(iccStream));
                 return new ColorSpaceInfo
                 {
                     Kind = PdfConstants.IccBased,
+                    Profile = profile?.Components == count && !profile.IsPlain ? profile : null,
                     AlternateSpace = altName,
                     Base = alternate?.Components == count
                         ? alternate

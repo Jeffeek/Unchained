@@ -12,15 +12,44 @@ namespace Unchained.Pdf.Engine;
 /// </summary>
 public sealed class FormFiller : IFormFiller
 {
+    private const int NoToggleToOff = 1 << 14;
+    private const int Radio = 1 << 15;
     private const int PushButton = 1 << 16;
     private const int Editable = 1 << 18;
+    private const int MultiSelect = 1 << 21;
     private const int Hidden = 1 << 1;
     private const int NoView = 1 << 5;
+
+    private readonly ReadOnlyMemory<byte> _font;
+
+    /// <summary>Creates a filler that uses the fonts of the form, and Helvetica.</summary>
+    public FormFiller()
+    {
+    }
+
+    /// <summary>Creates a filler with a font for the text that neither the fonts of the form nor Helvetica can show.</summary>
+    /// <param name="font">
+    ///     A TrueType or OpenType file. The characters that are used are embedded. Scripts that join or reorder
+    ///     letters, such as Arabic, are still left to the viewer.
+    /// </param>
+    /// <exception cref="ArgumentException">The data is no such font.</exception>
+    public FormFiller(ReadOnlyMemory<byte> font)
+    {
+        _ = new EmbeddedFont(font);
+        _font = font;
+    }
 
     /// <inheritdoc />
     public Task FillAsync(
         IPdfDocument document,
         IReadOnlyDictionary<string, string> values,
+        CancellationToken ct = default
+    ) => FillAsync(document, values.ToDictionary(static v => v.Key, static v => (IReadOnlyList<string>)[v.Value]), ct);
+
+    /// <inheritdoc />
+    public Task FillAsync(
+        IPdfDocument document,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> values,
         CancellationToken ct = default
     ) => Task.Run(() => Fill(document, values), ct);
 
@@ -28,50 +57,64 @@ public sealed class FormFiller : IFormFiller
     public Task FlattenAsync(IPdfDocument document, CancellationToken ct = default) =>
         Task.Run(() => Flatten(document), ct);
 
-    private static void Fill(IPdfDocument document, IReadOnlyDictionary<string, string> values)
+    private void Fill(IPdfDocument document, IReadOnlyDictionary<string, IReadOnlyList<string>> values)
     {
         if (values.Count == 0)
             return;
 
         var adapter = MutationHelper.Cast(nameof(document), document);
-        var changes = new Changes(adapter);
+        var changes = new DocumentChanges(adapter, _font);
         foreach (var field in FormFieldNode.ReadAll(adapter.Core).Where(f => f.Number != 0 && values.ContainsKey(f.Name)))
-            SetValue(adapter.Core, changes, field, values[field.Name]);
+            SetValue(adapter.Core, changes, field, values[field.Name], true);
 
         changes.Apply();
     }
 
-    private static void SetValue(PdfDocumentCore core, Changes changes, FormFieldNode field, string value)
+    /// <summary>Sets the value of a field and draws it. <paramref name="isInput" /> is false for data that replaces whatever is there.</summary>
+    internal static void SetValue(PdfDocumentCore core, DocumentChanges changes, FormFieldNode field, IReadOnlyList<string> values, bool isInput)
     {
-        switch ((core.GetInherited(field.Dict, PdfName.FT) as PdfName)?.Value)
+        var type = (core.GetInherited(field.Dict, PdfName.FT) as PdfName)?.Value;
+        if (values.Count > 1 && (type != "Ch" || (Flags(core, field) & MultiSelect) == 0))
+            throw new ArgumentException($"The field '{field.Name}' holds one value, but got {values.Count}.", nameof(values));
+
+        var value = values.Count > 0 ? values[0] : string.Empty;
+        switch (type)
         {
             case "Btn":
-                SetButton(core, changes, field, value);
+                SetButton(core, changes, field, value, isInput);
             return;
             case "Sig":
-                throw new ArgumentException($"The field '{field.Name}' is a signature field; it is filled by signing.", nameof(value));
+                throw new ArgumentException($"The field '{field.Name}' is a signature field; it is filled by signing.", nameof(values));
             case "Ch":
             {
-                var options = field.GetOptions(core);
-                var index = options.ToList().FindIndex(o => o.Export == value);
-                if (index < 0)
-                    index = options.ToList().FindIndex(o => o.Display == value);
-                if (index < 0 && options.Count > 0 && (Flags(core, field) & Editable) == 0)
-                    throw new ArgumentException($"The field '{field.Name}' has no option '{value}'. Its options are: {string.Join(", ", options.Select(static o => o.Display))}.", nameof(value));
-
-                changes.Set(field.Number, PdfName.V, PdfString.FromText(index < 0 ? value : options[index].Export));
-                changes.Set(field.Number, PdfName.Get("I"), index < 0 || field.Dict["I"] is null ? null : new PdfArray([new PdfInteger(index)]));
-                Redraw(core, changes, field, index < 0 ? value : options[index].Display);
+                var options = field.GetOptions(core).ToList();
+                var chosen = values.Select(v => (Index: Find(v), Text: v)).DistinctBy(static c => c).OrderBy(static c => c.Index)
+                    .Select(c => c.Index < 0 ? (c.Index, Export: c.Text, Display: c.Text) : (c.Index, options[c.Index].Export, options[c.Index].Display)).ToList();
+                changes.Set(field.Number, PdfName.V, chosen.Count == 0 ? null : chosen.Count == 1 ? PdfString.FromText(chosen[0].Export) : new PdfArray([.. chosen.Select(static c => PdfString.FromText(c.Export))]));
+                // With several values /I is required to tell equal options apart.
+                var isIndexed = chosen.Count > 0 && chosen[0].Index >= 0 && (chosen.Count > 1 || field.Dict["I"] is not null);
+                changes.Set(field.Number, PdfName.Get("I"), isIndexed ? new PdfArray([.. chosen.Select(static c => new PdfInteger(c.Index))]) : null);
+                Redraw(core, changes, field, [.. chosen.Select(static c => c.Display)]);
                 return;
+
+                int Find(string text)
+                {
+                    var index = options.FindIndex(o => o.Export == text);
+                    if (index < 0)
+                        index = options.FindIndex(o => o.Display == text);
+                    return index >= 0 || options.Count == 0 || (Flags(core, field) & Editable) != 0
+                        ? index
+                        : throw new ArgumentException($"The field '{field.Name}' has no option '{text}'. Its options are: {string.Join(", ", options.Select(static o => o.Display))}.", nameof(values));
+                }
             }
             case "Tx":
             {
                 if (core.GetInherited(field.Dict, PdfName.Get("MaxLen")) is PdfInteger { Value: >= 0 and var limit } && value.Length > limit)
-                    throw new ArgumentException($"The field '{field.Name}' holds at most {limit} characters, but the value has {value.Length}.", nameof(value));
+                    throw new ArgumentException($"The field '{field.Name}' holds at most {limit} characters, but the value has {value.Length}.", nameof(values));
 
                 changes.Set(field.Number, PdfName.V, PdfString.FromText(value));
                 changes.Set(field.Number, PdfName.Get("RV"), null); // the rich form of the old value
-                Redraw(core, changes, field, value);
+                Redraw(core, changes, field, [value]);
                 return;
             }
             default:
@@ -80,21 +123,21 @@ public sealed class FormFiller : IFormFiller
         }
     }
 
-    private static int Flags(PdfDocumentCore core, FormFieldNode field) => core.GetInherited(field.Dict, PdfName.Get("Ff")).ReadInt();
+    internal static int Flags(PdfDocumentCore core, FormFieldNode field) => core.GetInherited(field.Dict, PdfName.Get("Ff")).ReadInt();
 
     // A widget whose text no font can show loses its appearance, and the form asks the viewer to draw it (§12.7.2).
-    private static void Redraw(PdfDocumentCore core, Changes changes, FormFieldNode field, string text)
+    private static void Redraw(PdfDocumentCore core, DocumentChanges changes, FormFieldNode field, IReadOnlyList<string> texts)
     {
         foreach (var (number, widget) in field.Widgets.Where(static w => w.Number != 0))
         {
-            var appearance = FieldAppearance.Create(core, field, widget, text);
+            var appearance = FieldAppearance.Create(core, field, widget, texts, changes.SpareFont);
             changes.Set(number, PdfName.AP, appearance is null ? null : new PdfDictionary(new Dictionary<string, PdfObject> { [PdfName.N.Value] = changes.Add(appearance) }));
             changes.NeedsAppearances |= appearance is null;
         }
     }
 
     // §12.7.4.2 — the value of a check box or radio button is the name of an appearance state.
-    private static void SetButton(PdfDocumentCore core, Changes changes, FormFieldNode field, string value)
+    private static void SetButton(PdfDocumentCore core, DocumentChanges changes, FormFieldNode field, string value, bool isInput)
     {
         if ((Flags(core, field) & PushButton) != 0)
             return; // has no value
@@ -109,6 +152,10 @@ public sealed class FormFiller : IFormFiller
             : states.All(static s => s is null) ? value
             : throw new ArgumentException($"The field '{field.Name}' has no state '{value}'. Its states are: {string.Join(", ", states.Where(static s => s is not null).Distinct())}.", nameof(value));
 
+        // §12.7.4.2.1, Table 226 — one button of such a group stays on.
+        if (isInput && state == "Off" && (Flags(core, field) & (Radio | NoToggleToOff)) == (Radio | NoToggleToOff) && field.GetValues(core) is [not "Off"])
+            throw new ArgumentException($"The field '{field.Name}' cannot be turned off: one of its buttons must be on.", nameof(value));
+
         changes.Set(field.Number, PdfName.V, PdfName.Get(state));
         for (var i = 0; i < states.Count; i++)
         {
@@ -122,11 +169,11 @@ public sealed class FormFiller : IFormFiller
 
     // ── Flatten ───────────────────────────────────────────────────────────────
 
-    private static void Flatten(IPdfDocument document)
+    private void Flatten(IPdfDocument document)
     {
         var adapter = MutationHelper.Cast(nameof(document), document);
         var core = adapter.Core;
-        var changes = new Changes(adapter);
+        var changes = new DocumentChanges(adapter, _font);
         var fields = new Dictionary<int, FormFieldNode>();
         foreach (var field in FormFieldNode.ReadAll(core))
         {
@@ -177,85 +224,23 @@ public sealed class FormFiller : IFormFiller
     }
 
     // The appearance as a form that a page can paint.
-    private static PdfStream? GetAppearance(PdfDocumentCore core, Changes changes, PdfDictionary widget, FormFieldNode? field, bool isStale)
+    private static PdfStream? GetAppearance(PdfDocumentCore core, DocumentChanges changes, PdfDictionary widget, FormFieldNode? field, bool isStale)
     {
         var appearance = core.ResolveStream(AnnotationAppearance.GetNormal(core, widget));
         var type = field is null ? null : (core.GetInherited(field.Dict, PdfName.FT) as PdfName)?.Value;
-        var value = field?.GetValue(core);
-        if (type is "Tx" or "Ch" && !string.IsNullOrEmpty(value) && (appearance is null || isStale))
+        var values = field?.GetValues(core) ?? [];
+        if (type is "Tx" or "Ch" && values.Any(static v => v.Length > 0) && (appearance is null || isStale))
         {
-            return FieldAppearance.Create(core, field!, widget, field!.GetOptions(core).FirstOrDefault(o => o.Export == value, (Export: value!, Display: value!)).Display)
+            var options = field!.GetOptions(core);
+            return FieldAppearance.Create(core, field, widget, [.. values.Select(v => options.FirstOrDefault(o => o.Export == v, (Export: v, Display: v)).Display)], changes.SpareFont)
                    ?? throw new PdfException($"The field '{field.Name}' cannot be flattened: no font can show its value.");
         }
 
-        if (appearance is null && type == "Btn" && value is not (null or "" or "Off") && core.ResolveDict(widget[PdfName.AP])?[PdfName.N] is null)
+        if (appearance is null && type == "Btn" && values is [not ("" or "Off")] && core.ResolveDict(widget[PdfName.AP])?[PdfName.N] is null)
             throw new PdfException($"The field '{field!.Name}' cannot be flattened: it is on, but has no appearance.");
 
         return appearance is null || appearance.Dictionary.IsSubtype(PdfConstants.XObjectForm)
             ? appearance
             : new PdfStream(new PdfDictionary(new Dictionary<string, PdfObject>(appearance.Dictionary.Entries) { [PdfName.Subtype.Value] = PdfName.Get(PdfConstants.XObjectForm) }), appearance.Data);
-    }
-
-    // The changed objects of a document, applied together.
-    private sealed class Changes
-    {
-        private readonly PdfDocumentAdapter _adapter;
-        private readonly ObjectGraphBuilder _builder;
-        private readonly List<PdfIndirectObject> _existing;
-        private readonly Dictionary<int, Dictionary<string, PdfObject>> _entries = [];
-
-        internal Changes(PdfDocumentAdapter adapter)
-        {
-            _adapter = adapter;
-            (_existing, _builder) = MutationHelper.CollectWithBuilder(adapter);
-        }
-
-        internal bool NeedsAppearances { get; set; }
-        internal bool RemoveForm { get; set; }
-
-        internal PdfIndirectReference Add(PdfObject value) => _builder.Add(value).ToReference();
-
-        /// <summary>Sets an entry of a dictionary object, or removes it when the value is null.</summary>
-        internal void Set(int number, PdfName key, PdfObject? value)
-        {
-            if (!_entries.TryGetValue(number, out var entries))
-                _entries[number] = entries = new Dictionary<string, PdfObject>(((PdfDictionary)_adapter.Core.ResolveIndirect(number).Value).Entries);
-
-            if (value is null)
-                _ = entries.Remove(key.Value);
-            else
-                entries[key.Value] = value;
-        }
-
-        internal void Append(int number, PdfDictionary page, byte[] content, IEnumerable<(string, string, PdfObject)> resources)
-        {
-            var rebuilt = PageContentComposer.AppendIsolated(page, content, resources, _adapter.Core, Add);
-            foreach (var key in (ReadOnlySpan<PdfName>)[PdfName.Contents, PdfName.Resources])
-                Set(number, key, rebuilt[key]);
-        }
-
-        internal void Apply()
-        {
-            if (_entries.Count == 0 && !RemoveForm)
-                return;
-
-            List<PdfIndirectObject> objects = [.. _existing.Select(o => _entries.TryGetValue(o.ObjectNumber, out var e) ? new PdfIndirectObject(o.ObjectNumber, o.Generation, new PdfDictionary(e)) : o), .. _builder.Objects];
-            if (NeedsAppearances || RemoveForm)
-            {
-                objects = MutationHelper.ModifyCatalog(
-                    _adapter,
-                    objects,
-                    catalog =>
-                    {
-                        if (RemoveForm)
-                            _ = catalog.Remove(PdfName.AcroForm.Value);
-                        else if (_adapter.Core.ResolveDict(catalog[PdfName.AcroForm.Value]) is { } form)
-                            catalog[PdfName.AcroForm.Value] = new PdfDictionary(new Dictionary<string, PdfObject>(form.Entries) { ["NeedAppearances"] = PdfBoolean.True });
-                    }
-                );
-            }
-
-            MutationHelper.SerializeAndReplace(_adapter, objects);
-        }
     }
 }

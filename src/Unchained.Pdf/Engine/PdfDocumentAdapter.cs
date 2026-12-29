@@ -22,6 +22,7 @@ internal sealed class PdfDocumentAdapter : IPdfDocument
     {
         Core = core;
         Original = core.Source;
+        OriginalPassword = core.Password;
         Pages = new PdfPageCollectionAdapter(core, this);
     }
 
@@ -29,6 +30,8 @@ internal sealed class PdfDocumentAdapter : IPdfDocument
 
     /// <summary>The file as it was loaded, or empty when nothing of it may reach the output, as after a redaction.</summary>
     internal ReadOnlyMemory<byte> Original { get; private set; }
+
+    internal string? OriginalPassword { get; }
 
     internal void ForgetOriginal() => Original = default;
 
@@ -56,8 +59,8 @@ internal sealed class PdfDocumentAdapter : IPdfDocument
                     GetInfoString(info, "Keywords"),
                     GetInfoString(info, "Creator"),
                     GetInfoString(info, "Producer"),
-                    null,
-                    null
+                    PdfDate.Parse(GetInfoString(info, "CreationDate")),
+                    PdfDate.Parse(GetInfoString(info, PdfName.ModDate.Value))
                 );
         }
     }
@@ -76,6 +79,12 @@ internal sealed class PdfDocumentAdapter : IPdfDocument
 
     /// <inheritdoc />
     public bool WasRepaired => Core.WasRepaired;
+
+    /// <inheritdoc />
+    public bool HasSignatures => PdfSignatureVerifier.HasSignature(Core);
+
+    /// <inheritdoc />
+    public bool HasXfaForm => Core.ResolveAny(Core.ResolveDict(Core.Catalog[PdfName.AcroForm])?["XFA"]) is PdfStream or PdfArray { Count: > 0 };
 
     /// <inheritdoc />
     public bool IsLinearized => Core.IsLinearized;
@@ -279,7 +288,14 @@ internal sealed class PdfDocumentAdapter : IPdfDocument
 
     /// <inheritdoc />
     public IReadOnlyList<FormField> GetFormFields() =>
-        [.. FormFieldNode.ReadAll(Core).Select(f => new FormField(f.Name, (Core.GetInherited(f.Dict, PdfName.FT) as PdfName)?.Value ?? string.Empty, f.GetValue(Core)))];
+    [
+        .. FormFieldNode.ReadAll(Core).Select(f =>
+            {
+                var values = f.GetValues(Core);
+                return new FormField(f.Name, (Core.GetInherited(f.Dict, PdfName.FT) as PdfName)?.Value ?? string.Empty, values is [var value] ? value : null) { Values = values.Count > 1 ? values : null };
+            }
+        )
+    ];
 
     /// <summary>
     ///     Disposes the current core and replaces it with <paramref name="newCore" />.
@@ -312,7 +328,7 @@ internal sealed class PdfDocumentAdapter : IPdfDocument
             if (Original.IsEmpty)
                 throw new PdfException("A redacted document cannot be saved incrementally: the original file still holds the removed content.");
 
-            return IncrementalUpdate.Write(Original, Core.CollectObjects(), Core.Trailer);
+            return IncrementalUpdate.Write(Original, OriginalPassword, Core.CollectObjects(), Core.Trailer);
         }
 
         var objects = Core.CollectObjects().ToList();
@@ -353,6 +369,8 @@ internal sealed class PdfDocumentAdapter : IPdfDocument
             trailerEntries[PdfName.ID.Value] = fileIdentifier;
 
         objects = PdfReachability.Prune(objects, new PdfDictionary(trailerEntries));
+        if (options?.Encryption is null && trailerEntries.TryGetValue(PdfName.ID.Value, out var identifier))
+            trailerEntries[PdfName.ID.Value] = IncrementalUpdate.RenewIdentifier(identifier, objects);
 
         // ── Encryption ───────────────────────────────────────────────────────
         if (options?.Encryption is { } encOpts)
@@ -369,12 +387,12 @@ internal sealed class PdfDocumentAdapter : IPdfDocument
 
             var encryptObject = new PdfIndirectObject(encObjNum, 0, encryptDict);
             var trailer = new PdfDictionary(trailerEntries);
-            if (options.Linearize && LinearizedWriter.Write([.. objects, encryptObject], trailer, Core, version, ctx) is { } linearized)
+            if (options.Linearize && LinearizedWriter.Write([.. objects, encryptObject], trailer, Core, version, FindOpenPage(), ctx) is { } linearized)
                 return linearized;
 
             // Encrypt all objects except the /Encrypt dict itself.
             var encryptedObjects = objects
-                .Select(ctx.EncryptObject)
+                .Select(o => ctx.EncryptObject(o))
                 .Append(encryptObject)
                 .ToList();
 
@@ -388,7 +406,7 @@ internal sealed class PdfDocumentAdapter : IPdfDocument
         {
             var trailer = new PdfDictionary(trailerEntries);
 
-            if (options?.Linearize == true && LinearizedWriter.Write(objects, trailer, Core, version) is { } linearized)
+            if (options?.Linearize == true && LinearizedWriter.Write(objects, trailer, Core, version, FindOpenPage()) is { } linearized)
                 return linearized;
 
             var buffer = new ArrayBufferWriter<byte>();
@@ -464,14 +482,24 @@ internal sealed class PdfDocumentAdapter : IPdfDocument
         return result;
     }
 
-    // Resolves a destination directly from a PdfObject (array or GoTo action dict).
+    // The index of the page that /OpenAction shows, 0 without one (§12.3.2, §12.6.4.2).
+    private int FindOpenPage()
+    {
+        var target = Core.ResolveAny(Core.Catalog[PdfName.OpenAction]);
+        if (target is PdfDictionary action)
+            target = action.GetName("S") == "GoTo" ? Core.ResolveAny(action["D"]) : null;
+        var name = target is PdfName n ? n.Value : (target as PdfString)?.ToText();
+        var page = target is null ? 0 : name is null ? ResolveDestPageFromObject(target) : GetNamedDestinations().FirstOrDefault(d => d.Name == name)?.PageNumber ?? 0;
+        return Math.Max(0, page - 1);
+    }
+
+    // Resolves a destination: an array, or a dictionary that has it in /D (§12.3.2.3).
     private int ResolveDestPageFromObject(PdfObject dest)
     {
         var arr = dest switch
         {
             PdfArray a => a,
-            PdfDictionary d when d.GetName("S") == "GoTo" =>
-                d.Get<PdfArray>(PdfName.Dest),
+            PdfDictionary d => Core.ResolveAny(d["D"] ?? d[PdfName.Dest]) as PdfArray,
             _ => null
         };
         if (arr is null || arr.Count == 0)

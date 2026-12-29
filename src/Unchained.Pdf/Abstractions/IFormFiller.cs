@@ -17,8 +17,8 @@ public interface IFormFiller
     ///     an option; a check box takes the name of a state, or "true" and "false".
     /// </param>
     /// <exception cref="ArgumentException">
-    ///     A value is longer than the field allows, is not an option or state of the field, or is meant for a signature
-    ///     field. No field is changed then.
+    ///     A value is longer than the field allows, is not an option or state of the field, is meant for a signature
+    ///     field, or turns off a radio button group in which one button must stay on. No field is changed then.
     /// </exception>
     /// <param name="ct">Token to cancel the operation.</param>
     Task FillAsync(
@@ -26,6 +26,22 @@ public interface IFormFiller
         IReadOnlyDictionary<string, string> values,
         CancellationToken ct = default
     );
+
+    /// <summary>
+    ///     Sets fields like <see cref="FillAsync(IPdfDocument, IReadOnlyDictionary{string, string}, CancellationToken)" />,
+    ///     and selects several options of a list that allows it. An empty list of values clears the field.
+    /// </summary>
+    /// <param name="document">The document containing the AcroForm. Must not be disposed.</param>
+    /// <param name="values">Map of fully-qualified field name to the new values.</param>
+    /// <exception cref="ArgumentException">
+    ///     As for a single value, or a field that holds one value gets several. No field is changed then.
+    /// </exception>
+    /// <param name="ct">Token to cancel the operation.</param>
+    Task FillAsync(
+        IPdfDocument document,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> values,
+        CancellationToken ct = default
+    ) => throw new NotSupportedException();
 
     /// <summary>
     ///     Paints every visible field into the page content, then removes the fields and the <c>/AcroForm</c>

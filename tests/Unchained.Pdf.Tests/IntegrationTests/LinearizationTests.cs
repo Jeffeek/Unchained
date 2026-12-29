@@ -332,6 +332,30 @@ public sealed class LinearizationTests : PdfTestBase
         text[ReadEntry(text, "Prev")[0]..].ShouldStartWith("xref\n0 ");
     }
 
+    [Theory,
+     InlineData("/OpenAction [5 0 R /Fit]"),
+     InlineData("/OpenAction << /S /GoTo /D [5 0 R /Fit] >>"),
+     InlineData("/OpenAction << /S /GoTo /D (end) >> /Names << /Dests << /Names [(end) << /D [5 0 R /Fit] >>] >> >>"),
+     InlineData("/OpenAction << /S /GoTo /D /end >> /Dests << /end [5 0 R /Fit] >>")]
+    public async Task OpenAction_DecidesWhichPageComesFirst(string catalog)
+    {
+        var bytes = await LinearizeAsync(Sample(catalog), TestContext.Current.CancellationToken);
+        var text = Encoding.Latin1.GetString(bytes);
+
+        // §F.3.7 and §F.3.8: the third page is in the first-page section, then come the first and the second one.
+        ReadEntry(text, "P").ShouldBe([2]);
+        var hint = ReadEntry(text, "H");
+        text[(hint[0] + hint[1])..].ShouldStartWith($"{ReadEntry(text, "O")[0]} 0 obj");
+        var order = new[] { "Third page", "First page", "Second page" }.Select(t => text.IndexOf(t, StringComparison.Ordinal)).ToArray();
+        order.ShouldBeInOrder();
+        order[0].ShouldBeLessThan(ReadEntry(text, "E")[0]);
+        order[1].ShouldBeGreaterThan(ReadEntry(text, "E")[0]);
+
+        await using var again = await LoadAsync(bytes, TestContext.Current.CancellationToken);
+        again.Pages[1].ExtractText().ShouldContain("First page");
+        again.Pages[3].ExtractText().ShouldContain("Third page");
+    }
+
     [Fact]
     public async Task BothTables_ListEveryObject_AtItsPlace()
     {

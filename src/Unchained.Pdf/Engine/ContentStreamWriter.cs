@@ -10,10 +10,10 @@ namespace Unchained.Pdf.Engine;
 /// </summary>
 internal sealed class ContentStreamWriter(IBufferWriter<byte> buffer)
 {
-    // Writes "value " (float formatted with G6, followed by a space).
+    // Writes "value ". A PDF number has no exponent (§7.3.3).
     internal void Float(float v)
     {
-        WriteAscii(v.ToString("G6", CultureInfo.InvariantCulture));
+        WriteAscii(v.ToString("0.######", CultureInfo.InvariantCulture));
         buffer.Write(" "u8);
     }
 

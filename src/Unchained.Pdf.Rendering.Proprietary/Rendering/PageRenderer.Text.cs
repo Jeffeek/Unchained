@@ -49,7 +49,7 @@ internal sealed partial class PageRenderer
         // One text object is one element, so its glyphs do not show through each other (§9.3.8).
         var mode = _gs.TextMode & 3;
         if (mode is RenderingConstants.TextModeFill or RenderingConstants.TextModeFillStroke)
-            Paint(Rasterizer.Fill(path.ToDevice(content.Current.Ctm), false, _gs.Clip), _gs.Fill, _gs.FillAlpha);
+            Paint(Rasterizer.Fill(path.ToDevice(content.Current.Ctm), false, _gs.Clip), _gs.Fill, _gs.FillAlpha, _gs.FillOverprint);
         if (mode is RenderingConstants.TextModeStroke or RenderingConstants.TextModeFillStroke)
             StrokePath(path);
         if (_gs.TextMode >= RenderingConstants.TextModeFillClip)

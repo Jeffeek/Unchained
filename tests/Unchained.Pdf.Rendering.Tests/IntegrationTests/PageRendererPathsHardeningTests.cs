@@ -130,13 +130,11 @@ public sealed class PageRendererPathsHardeningTests : RendererTestBase
     }
 
     [Fact]
-    public async Task PatternFill_NoComponents_UsesGreyApproximation()
+    public async Task PatternFill_UnknownPattern_PaintsNothing()
     {
-        // scn with only a pattern name (no numerics) and an unknown pattern → FillIsPattern
-        // stays true → DrawFill paints the neutral grey (160) approximation. Use a non-rect
-        // path so the polygon fill path (not FillRect) runs.
+        // The initial colour of a Pattern space causes nothing to be painted (§8.6.8), and scn finds nothing to replace it.
         var n = await NonWhiteAsync(Page100("/Pattern cs /P1 scn 10 10 m 90 20 l 50 90 l f"));
-        n.ShouldBeGreaterThan(100);
+        n.ShouldBe(0);
     }
 
     [Fact]

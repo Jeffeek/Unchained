@@ -3,6 +3,7 @@ using System.Text;
 using Shouldly;
 using Unchained.Pdf.Abstractions;
 using Unchained.Pdf.Core;
+using Unchained.Pdf.Document;
 using Unchained.Pdf.Engine;
 using Unchained.Pdf.Engine.PageResources;
 using Unchained.Pdf.Models;
@@ -91,6 +92,133 @@ public sealed class ConversionFidelityTests : PdfTestBase
         var (xfdf, copy) = await RoundTripAsync($"/Subtype /{type}");
         xfdf.ShouldNotContain("page=");
         copy.ShouldBeNull();
+    }
+
+    private static async Task<(string Xfdf, PdfDocumentCore Core)> CopyAsync(string annotations, params string[] objects)
+    {
+        await using var source = await LoadAsync(
+            RawPdfBuilder.Build(
+                ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 600] /Annots [{annotations}] >>", .. objects]
+            ),
+            Ct
+        );
+        var xfdf = new XfdfEditor().ExportAnnotationsToXfdf(source);
+        var target = await LoadAsync(PdfFixtures.SinglePage(), Ct);
+        await new XfdfEditor().ImportAnnotationsFromXfdfAsync(target, xfdf, Ct);
+        return (xfdf, ((PdfDocumentAdapter)await SaveAndReloadAsync(target, Ct)).Core);
+    }
+
+    private static string Decode(PdfDocumentCore core, PdfObject? stream) => Encoding.Latin1.GetString(core.DecodeStream(core.ResolveStream(stream)!).Span);
+
+    // Adobe, "XML Forms Data Format Specification", version 2.0, "fileattachment" and "popup".
+    [Fact]
+    public async Task Xfdf_KeepsAttachedFilesAndPopups()
+    {
+        var (xfdf, core) = await CopyAsync(
+            "4 0 R 5 0 R",
+            "<< /Type /Annot /Subtype /FileAttachment /Rect [1 2 21 22] /Name /Tag /Contents (note) /Popup 5 0 R /FS << /Type /Filespec /F (a.txt) /UF <FEFF017D002E007400780074> /EF << /F 6 0 R >> >> >>",
+            "<< /Type /Annot /Subtype /Popup /Parent 4 0 R /Open true /F 28 /Rect [30 30 90 90] >>",
+            "<< /Type /EmbeddedFile /Subtype /text#2Fplain /Params << /ModDate (D:20250102030405Z) >> /Length 5 >>\nstream\n\u0001<&>\u00ff\nendstream"
+        );
+        xfdf.ShouldContain("mimetype=\"text/plain\"");
+
+        var annotations = core.ResolveAnnots(core.GetPage(1))!;
+        annotations.Count.ShouldBe(2);
+        var file = core.ResolveDict(annotations[0])!;
+        file.GetName("Subtype").ShouldBe("FileAttachment");
+        file.GetName("Name").ShouldBe("Tag");
+        file["Popup"].ShouldBe(annotations[1]);
+        var specification = core.ResolveDict(file["FS"])!;
+        ((PdfString)specification["UF"]!).ToText().ShouldBe("Ž.txt");
+        var data = core.ResolveStream(core.ResolveDict(specification["EF"])!["F"])!;
+        Decode(core, data).ShouldBe("\u0001<&>\u00ff");
+        data.Dictionary.GetName("Subtype").ShouldBe("text/plain");
+        core.ResolveDict(data.Dictionary["Params"])!["Size"].ReadInt().ShouldBe(5);
+
+        var popup = core.ResolveDict(annotations[1])!;
+        popup["Parent"].ShouldBe(annotations[0]);
+        popup["Open"].ShouldBe(PdfBoolean.True);
+        popup["F"].ReadInt().ShouldBe(28);
+        Plain(popup["Rect"]!).ShouldBe("[30.000 30.000 90.000 90.000]");
+    }
+
+    [Fact]
+    public async Task Xfdf_KeepsSounds()
+    {
+        var (_, core) = await CopyAsync("4 0 R", "<< /Type /Annot /Subtype /Sound /Rect [1 2 21 22] /Name /Mic /Sound 5 0 R >>", "<< /Type /Sound /R 8000 /C 2 /B 16 /E /muLaw /Length 4 >>\nstream\n\u0000\u0001\u0002\u0003\nendstream");
+        var annotation = core.ResolveDict(core.ResolveAnnots(core.GetPage(1))![0])!;
+        annotation.GetName("Subtype").ShouldBe("Sound");
+        var sound = core.ResolveStream(annotation["Sound"])!;
+        Decode(core, sound).ShouldBe("\u0000\u0001\u0002\u0003");
+        sound.Dictionary["R"].ReadIntOrReal().ShouldBe(8000);
+        sound.Dictionary["C"].ReadInt().ShouldBe(2);
+        sound.Dictionary["B"].ReadInt().ShouldBe(16);
+        sound.Dictionary.GetName("E").ShouldBe("muLaw");
+    }
+
+    [Fact]
+    public async Task Xfdf_KeepsTheAppearanceOfAStamp()
+    {
+        var (_, core) = await CopyAsync(
+            "4 0 R",
+            "<< /Type /Annot /Subtype /Stamp /Rect [1 2 21 22] /AP << /N 5 0 R >> >>",
+            // The form names itself, which must not go on forever.
+            "<< /Type /XObject /Subtype /Form /BBox [0 0 10.5 10] /StructParent 3 /Resources << /ColorSpace << /C [/Indexed /DeviceRGB 1 <0001027F80FF>] >> /ExtGState << /G << /AIS false >> >> /XObject << /X 6 0 R >> >> /Length 7 >>\nstream\n/X Do\n%\nendstream",
+            "<< /Type /XObject /Subtype /Form /BBox [0 0 5 5] /Length 6 >>\nstream\n0 g % \nendstream"
+        );
+        var form = core.ResolveStream(core.ResolveDict(core.ResolveDict(core.ResolveAnnots(core.GetPage(1))![0])!["AP"])!["N"])!;
+        Decode(core, form).ShouldStartWith("/X Do");
+        Plain(form.Dictionary["BBox"]!).ShouldBe("[0.000 0.000 10.500 10.000]");
+        form.Dictionary["StructParent"].ShouldBeNull();
+        var resources = core.ResolveDict(form.Dictionary["Resources"])!;
+        ((PdfString)((PdfArray)core.ResolveDict(resources["ColorSpace"])!["C"]!)[3]).Bytes.ToArray().ShouldBe([0, 1, 2, 0x7F, 0x80, 0xFF]);
+        core.ResolveDict(core.ResolveDict(resources["ExtGState"])!["G"])!["AIS"].ShouldBe(PdfBoolean.False);
+        Decode(core, core.ResolveDict(resources["XObject"])!["X"]).ShouldStartWith("0 g");
+    }
+
+    [Fact]
+    public async Task Xfdf_AnAppearanceThatContainsItself_IsLeftOut()
+    {
+        var (xfdf, core) = await CopyAsync(
+            "4 0 R",
+            "<< /Type /Annot /Subtype /Stamp /Rect [1 2 21 22] /AP << /N 5 0 R >> >>",
+            "<< /Type /XObject /Subtype /Form /BBox [0 0 10 10] /Resources << /XObject << /X 5 0 R /Y 5 0 R >> >> /Length 0 >>\nstream\n\nendstream"
+        );
+        xfdf.ShouldNotContain("<appearance");
+        core.ResolveAnnots(core.GetPage(1))!.Count.ShouldBe(1);
+    }
+
+    // Written by others: printable data, a damaged appearance, nesting without end, and data that is no data.
+    [
+        Theory,
+        InlineData("<fileattachment page='0' rect='1,2,3,4' file='a.txt'><data mode='filtered' encoding='ascii' length='5' filter=''>a&lt;b\nc</data></fileattachment>", true),
+        InlineData("<fileattachment page='0' rect='1,2,3,4' file='a.txt'><data mode='raw' encoding='hex' length='1' filter=''>4G</data></fileattachment>", false),
+        InlineData("<sound page='0' rect='1,2,3,4' rate='0'><data mode='raw' encoding='hex' length='1' filter=''>41</data></sound>", false),
+        InlineData("<stamp page='0' rect='1,2,3,4'><appearance>!!</appearance></stamp>", true),
+        InlineData("<stamp page='9' rect='1,2,3,4'/>", false)
+    ]
+    public async Task Xfdf_DataOfOtherPrograms(string element, bool isKept)
+    {
+        await using var doc = await LoadAsync(PdfFixtures.SinglePage(), Ct);
+        await new XfdfEditor().ImportAnnotationsFromXfdfAsync(doc, $"<xfdf xmlns='http://ns.adobe.com/xfdf/'><annots>{element}</annots></xfdf>", Ct);
+        doc.Pages[1].GetAnnotations().Count.ShouldBe(isKept ? 1 : 0);
+        var core = ((PdfDocumentAdapter)doc).Core;
+        if (element.Contains("filtered"))
+            Decode(core, core.ResolveDict(core.ResolveDict(core.ResolveDict(core.ResolveAnnots(core.GetPage(1))![0])!["FS"])!["EF"])!["F"]).ShouldBe("a<b\nc");
+    }
+
+    [Fact]
+    public async Task Xfdf_AppearanceNestedWithoutEnd_IsIgnored()
+    {
+        var xml = $"<DICT KEY=\"AP\">{string.Concat(Enumerable.Repeat("<DICT KEY=\"N\">", 5000))}{string.Concat(Enumerable.Repeat("</DICT>", 5000))}</DICT>";
+        await using var doc = await LoadAsync(PdfFixtures.SinglePage(), Ct);
+        await new XfdfEditor().ImportAnnotationsFromXfdfAsync(
+            doc,
+            $"<xfdf xmlns='http://ns.adobe.com/xfdf/'><annots><stamp page='0' rect='1,2,3,4'><appearance>{Convert.ToBase64String(Encoding.UTF8.GetBytes(xml))}</appearance></stamp></annots></xfdf>",
+            Ct
+        );
+        var core = ((PdfDocumentAdapter)doc).Core;
+        core.ResolveDict(core.ResolveAnnots(core.GetPage(1))![0])!["AP"].ShouldBeNull();
     }
 
     [Fact]

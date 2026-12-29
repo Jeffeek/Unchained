@@ -7,13 +7,16 @@ namespace Unchained.Pdf.Engine;
 
 /// <summary>
 ///     Draws markup annotations that bring no appearance of their own from their other entries (ISO 32000-1 §12.5.6).
-///     Notes, stamps, carets and free texts are left out: how they look is up to every viewer.
+///     How notes, stamps and carets look is up to every viewer; these are simple pictures of what they mean.
 /// </summary>
 internal static class AnnotationShape
 {
     // Control points at this part of the radius make four curves look like a circle.
     private const double Kappa = 0.5523;
     private const double Everywhere = 1e6;
+
+    // A note has the same size everywhere (§12.5.6.4).
+    private const double NoteSize = 20;
 
     /// <summary>The appearance in the coordinates of the page, or null for other types and incomplete annotations.</summary>
     internal static PdfStream? Create(PdfDocumentCore core, PdfDictionary annotation)
@@ -24,8 +27,13 @@ internal static class AnnotationShape
         var content = new ArrayBufferWriter<byte>();
         var w = new ContentStreamWriter(content);
         var type = (core.ResolveAny(annotation[PdfName.Subtype]) as PdfName)?.Value;
+        PdfDictionary? text = null;
         var isDrawn = type switch
         {
+            "FreeText" => (text = DrawFreeText(w, content, core, annotation, rect)) is not null,
+            "Stamp" => (text = DrawStamp(w, content, core, annotation, rect)) is not null,
+            "Text" => (text = DrawNote(w, content, core, annotation, rect)) is not null,
+            "Caret" => DrawCaret(w, core, annotation, rect),
             "Highlight" or "Underline" or "StrikeOut" or "Squiggly" => DrawMarkup(w, core, annotation, type),
             "Square" or "Circle" => DrawFrame(w, core, annotation, rect, type == "Circle"),
             "Line" => DrawLines(w, core, annotation, [core.ResolveAny(annotation["L"])], false),
@@ -36,7 +44,7 @@ internal static class AnnotationShape
         if (!isDrawn)
             return null;
 
-        var resources = new Dictionary<string, PdfObject>();
+        var resources = new Dictionary<string, PdfObject>(text?.Entries ?? new Dictionary<string, PdfObject>());
         // Marked text stays readable under the colour.
         if (type == "Highlight")
         {
@@ -56,6 +64,120 @@ internal static class AnnotationShape
             ),
             content.WrittenMemory.ToArray()
         );
+    }
+
+    // §12.5.6.6: a box with text, and perhaps a line that leads to what it is about.
+    private static PdfDictionary? DrawFreeText(ContentStreamWriter w, ArrayBufferWriter<byte> content, PdfDocumentCore core, PdfDictionary annotation, double[] rect)
+    {
+        var (left, bottom, right, top) = Inner(core, annotation, rect, 0);
+        if (right <= left || top <= bottom)
+            return null;
+
+        if (FieldAppearance.WriteColor(w, core, annotation["C"], false))
+        {
+            FieldAppearance.WriteRect(w, left, bottom, right - left, top - bottom);
+            w.Op("f"u8);
+        }
+
+        var width = FieldAppearance.ReadBorderWidth(core, annotation);
+        if (width > 0 && core.ResolveAny(annotation["IT"]) is not PdfName { Value: "FreeTextTypeWriter" })
+        {
+            w.Float((float)width);
+            w.Op("w"u8);
+            FieldAppearance.WriteRect(w, left + (width / 2), bottom + (width / 2), right - left - width, top - bottom - width);
+            var line = core.ResolveAny(annotation["CL"]).ReadDoubleArray() ?? [];
+            for (var i = 0; i + 1 < line.Length; i += 2)
+                Point(w, line[i], line[i + 1], i == 0 ? "m"u8 : "l"u8);
+            w.Op("S"u8);
+        }
+
+        var text = (core.ResolveAny(annotation[PdfName.Contents]) as PdfString)?.ToText() ?? string.Empty;
+        var style = (core.ResolveAny(annotation["DA"]) as PdfString)?.ToText() ?? string.Empty;
+        return FieldAppearance.WriteText(core, content, [left + width, bottom + width, right - width, top - width], text, style, core.ResolveAny(annotation["Q"]).ReadInt(), true);
+    }
+
+    // §12.5.6.12: "NotForPublicRelease" becomes NOT FOR PUBLIC RELEASE in a frame.
+    private static PdfDictionary? DrawStamp(ContentStreamWriter w, ArrayBufferWriter<byte> content, PdfDocumentCore core, PdfDictionary annotation, double[] rect)
+    {
+        var name = (core.ResolveAny(annotation[PdfName.Name]) as PdfName)?.Value ?? "Draft";
+        var words = string.Concat(name.TrimStart('#').Select(static (c, i) => i > 0 && char.IsUpper(c) ? $" {c}" : char.ToUpperInvariant(c).ToString()));
+        var width = Math.Min(rect[2] - rect[0], rect[3] - rect[1]) / 12;
+        if (width <= 0)
+            return null;
+
+        w.Op("q"u8);
+        _ = SetColor(w, core, annotation, true, [0.75, 0, 0]);
+        w.Float((float)width);
+        w.Op("w"u8);
+        FieldAppearance.WriteRect(w, rect[0] + (width / 2), rect[1] + (width / 2), rect[2] - rect[0] - width, rect[3] - rect[1] - width);
+        w.Op("S"u8);
+        _ = SetColor(w, core, annotation, false, [0.75, 0, 0]);
+        var resources = FieldAppearance.WriteText(core, content, [rect[0] + (2 * width), rect[1] + (2 * width), rect[2] - (2 * width), rect[3] - (2 * width)], words.ToUpperInvariant(), string.Empty, 1, false);
+        w.Op("Q"u8);
+        return resources;
+    }
+
+    // §12.5.6.4: a small sheet at the upper left corner, with a sign for its kind.
+    private static PdfDictionary? DrawNote(ContentStreamWriter w, ArrayBufferWriter<byte> content, PdfDocumentCore core, PdfDictionary annotation, double[] rect)
+    {
+        var (left, bottom) = (rect[0], rect[3] - NoteSize);
+        w.Op("q"u8);
+        _ = SetColor(w, core, annotation, false, [1, 1, 0]);
+        FieldAppearance.WriteRect(w, left + 1, bottom + 1, NoteSize - 2, NoteSize - 2);
+        w.Op("B"u8);
+        w.Op("0 g"u8);
+        var sign = (core.ResolveAny(annotation[PdfName.Name]) as PdfName)?.Value switch
+        {
+            "Help" => "?",
+            "Paragraph" or "NewParagraph" => "\u00B6",
+            "Insert" => "^",
+            "Comment" => "\u201C",
+            "Key" => "*",
+            _ => string.Empty
+        };
+        if (sign.Length == 0)
+        {
+            for (var y = bottom + 5; y < rect[3] - 4; y += 3.5)
+            {
+                Point(w, left + 4, y, "m"u8);
+                Point(w, left + NoteSize - 4, y, "l"u8);
+            }
+
+            w.Op("S"u8);
+        }
+
+        var resources = FieldAppearance.WriteText(core, content, [left, bottom, left + NoteSize, rect[3]], sign, string.Empty, 1, false);
+        w.Op("Q"u8);
+        return resources;
+    }
+
+    // §12.5.6.11: a wedge that points to where text was edited. shortcut: the paragraph sign of /Sy is not drawn; add when a file needs it
+    private static bool DrawCaret(ContentStreamWriter w, PdfDocumentCore core, PdfDictionary annotation, double[] rect)
+    {
+        var (left, bottom, right, top) = Inner(core, annotation, rect, 0);
+        if (right <= left || top <= bottom || !SetColor(w, core, annotation, false, [0]))
+            return false;
+
+        var middle = (left + right) / 2;
+        Point(w, left, bottom, "m"u8);
+        Curve(w, middle, bottom, middle, bottom, middle, top);
+        Curve(w, middle, bottom, middle, bottom, right, bottom);
+        w.Op("f"u8);
+        return true;
+    }
+
+    // /Rect without the margins of /RD and half a line on every side.
+    private static (double Left, double Bottom, double Right, double Top) Inner(PdfDocumentCore core, PdfDictionary annotation, double[] rect, double width)
+    {
+        var margin = core.ResolveAny(annotation["RD"]).ReadDoubleArray() is { Length: >= 4 } d ? d : [0, 0, 0, 0];
+        return (rect[0] + margin[0] + (width / 2), rect[1] + margin[1] + (width / 2), rect[2] - margin[2] - (width / 2), rect[3] - margin[3] - (width / 2));
+    }
+
+    private static void Curve(ContentStreamWriter w, double x1, double y1, double x2, double y2, double x3, double y3)
+    {
+        foreach (var value in (ReadOnlySpan<double>)[x1, y1, x2, y2])
+            w.Float((float)value);
+        Point(w, x3, y3, "c"u8);
     }
 
     private static bool DrawMarkup(ContentStreamWriter w, PdfDocumentCore core, PdfDictionary annotation, string type)
@@ -103,8 +225,7 @@ internal static class AnnotationShape
     private static bool DrawFrame(ContentStreamWriter w, PdfDocumentCore core, PdfDictionary annotation, double[] rect, bool isCircle)
     {
         var width = FieldAppearance.ReadBorderWidth(core, annotation);
-        var margin = core.ResolveAny(annotation["RD"]).ReadDoubleArray() is { Length: >= 4 } d ? d : [0, 0, 0, 0];
-        var (left, bottom, right, top) = (rect[0] + margin[0] + (width / 2), rect[1] + margin[1] + (width / 2), rect[2] - margin[2] - (width / 2), rect[3] - margin[3] - (width / 2));
+        var (left, bottom, right, top) = Inner(core, annotation, rect, width);
         if (right <= left || top <= bottom || Begin(w, core, annotation, width, true) is not { } paint)
             return false;
 
@@ -112,10 +233,10 @@ internal static class AnnotationShape
         {
             var (x, y, rx, ry) = ((left + right) / 2, (bottom + top) / 2, (right - left) / 2, (top - bottom) / 2);
             Point(w, right, y, "m"u8);
-            Curve(right, y + (ry * Kappa), x + (rx * Kappa), top, x, top);
-            Curve(x - (rx * Kappa), top, left, y + (ry * Kappa), left, y);
-            Curve(left, y - (ry * Kappa), x - (rx * Kappa), bottom, x, bottom);
-            Curve(x + (rx * Kappa), bottom, right, y - (ry * Kappa), right, y);
+            Curve(w, right, y + (ry * Kappa), x + (rx * Kappa), top, x, top);
+            Curve(w, x - (rx * Kappa), top, left, y + (ry * Kappa), left, y);
+            Curve(w, left, y - (ry * Kappa), x - (rx * Kappa), bottom, x, bottom);
+            Curve(w, x + (rx * Kappa), bottom, right, y - (ry * Kappa), right, y);
         }
         else
             FieldAppearance.WriteRect(w, left, bottom, right - left, top - bottom);
@@ -123,13 +244,6 @@ internal static class AnnotationShape
         w.Op("h"u8);
         w.Op(paint);
         return true;
-
-        void Curve(double x1, double y1, double x2, double y2, double x3, double y3)
-        {
-            foreach (var value in (ReadOnlySpan<double>)[x1, y1, x2, y2])
-                w.Float((float)value);
-            Point(w, x3, y3, "c"u8);
-        }
     }
 
     private static bool DrawLines(ContentStreamWriter w, PdfDocumentCore core, PdfDictionary annotation, IEnumerable<PdfObject?> lines, bool isClosed)

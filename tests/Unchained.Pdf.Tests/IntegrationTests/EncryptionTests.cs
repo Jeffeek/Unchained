@@ -12,6 +12,56 @@ namespace Unchained.Pdf.Tests.IntegrationTests;
 /// </summary>
 public sealed class EncryptionTests : PdfTestBase
 {
+    // ── Appended updates (ISO 32000-1 §7.5.6, §7.6) ───────────────────────────
+
+    [
+        Theory,
+        InlineData(PdfEncryptionAlgorithm.Rc4_128),
+        InlineData(PdfEncryptionAlgorithm.Aes128),
+        InlineData(PdfEncryptionAlgorithm.Aes256)
+    ]
+    public async Task IncrementalSave_KeepsTheEncryption(PdfEncryptionAlgorithm algorithm)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var plain = await LoadAsync(PdfFixtures.WithTextContent("First"), ct);
+        using var file = new MemoryStream();
+        await Processor.SaveAsync(plain, file, new SaveOptions(Encryption: new EncryptionOptions("user", "owner", algorithm)), ct);
+        var original = file.ToArray();
+
+        // Two edits, because the first one drops /Encrypt and frees its number.
+        await using var doc = await Processor.LoadAsync(new MemoryStream(original), "user", ct);
+        var editor = new AnnotationEditor();
+        await editor.AddAnnotationAsync(doc, 1, new Annotation(AnnotationSubtype.Text, 10, 10, 20, 20, "Note one"), ct);
+        await editor.AddAnnotationAsync(doc, 1, new Annotation(AnnotationSubtype.Text, 40, 10, 20, 20, "Note two"), ct);
+        using var saved = new MemoryStream();
+        await Processor.SaveAsync(doc, saved, new SaveOptions { Incremental = true }, ct);
+        var updated = saved.ToArray();
+
+        updated.AsSpan(0, original.Length).SequenceEqual(original).ShouldBeTrue();
+        System.Text.Encoding.Latin1.GetString(updated).ShouldNotContain("Note");
+        await Should.ThrowAsync<PdfEncryptedException>(() => Processor.LoadAsync(new MemoryStream(updated), "wrong", ct));
+        foreach (var password in (string[])["user", "owner"])
+        {
+            await using var copy = await Processor.LoadAsync(new MemoryStream(updated), password, ct);
+            copy.WasRepaired.ShouldBeFalse();
+            copy.CryptoAlgorithm.ShouldBe(algorithm);
+            copy.Pages[1].ExtractText().ShouldContain("First");
+            copy.Pages[1].GetAnnotations().Select(static a => a.Contents).ShouldBe(["Note one", "Note two"]);
+        }
+    }
+
+    [Fact]
+    public async Task IncrementalSave_OfARedactedEncryptedFile_Throws()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var plain = await LoadAsync(PdfFixtures.WithRawContent("BT /F1 12 Tf 100 500 Td (SECRET) Tj ET"), ct);
+        using var file = new MemoryStream();
+        await Processor.SaveAsync(plain, file, new SaveOptions(Encryption: new EncryptionOptions("user")), ct);
+        await using var doc = await Processor.LoadAsync(new MemoryStream(file.ToArray()), "user", ct);
+        await new Redactor().RedactAsync(doc, [new RedactionRegion(1, 90, 490, 100, 30)], ct);
+        await Should.ThrowAsync<PdfException>(() => Processor.SaveAsync(doc, new MemoryStream(), new SaveOptions { Incremental = true }, ct));
+    }
+
     // ── Encryption round-trips ────────────────────────────────────────────────
 
     [Fact]
@@ -278,5 +328,16 @@ public sealed class EncryptionTests : PdfTestBase
 
         // Loading without password should fail
         await Should.ThrowAsync<PdfEncryptedException>(() => Processor.LoadAsync(new MemoryStream(bytes), TestContext.Current.CancellationToken));
+    }
+
+    // The names of other products' keys differ in form but not in meaning, so either form opens the file.
+    [Theory, InlineData("\uFB01x", "fix"), InlineData("e\u0301", "\u00E9"), InlineData("\u2168", "IX"), InlineData("\u1112\u1161\u11AB", "\uD55C"), InlineData("a\u0323\u0302", "\u1EAD"), InlineData("\u3000", " ")]
+    public async Task Password_IsNormalized(string typed, string other)
+    {
+        await using var doc = await LoadAsync(PdfFixtures.SinglePage(), TestContext.Current.CancellationToken);
+        using var output = new MemoryStream();
+        await Processor.SaveAsync(doc, output, new SaveOptions(Encryption: new EncryptionOptions(typed, "owner")), TestContext.Current.CancellationToken);
+        await using var opened = await Processor.LoadAsync(new MemoryStream(output.ToArray()), other, TestContext.Current.CancellationToken);
+        opened.PageCount.ShouldBe(1);
     }
 }

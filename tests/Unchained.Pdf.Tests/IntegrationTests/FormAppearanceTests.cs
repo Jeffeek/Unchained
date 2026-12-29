@@ -223,6 +223,74 @@ public sealed class FormAppearanceTests : PdfTestBase
         await Should.ThrowAsync<ArgumentException>(() => FillAsync(doc, "color", "blue"));
     }
 
+    // §12.7.4.2.1, Table 226 — with NoToggleToOff exactly one button is selected at all times.
+    [
+        Theory,
+        InlineData(49152, "/red", true),
+        InlineData(32768, "/red", false),
+        InlineData(49152, "/Off", false)
+    ]
+    public async Task Fill_RadioGroup_NoToggleToOff_KeepsAButtonOn(int flags, string value, bool isRefused)
+    {
+        var pdf = Build(
+            "6 0 R",
+            "7 0 R",
+            "",
+            $"<< /FT /Btn /Ff {flags} /T (color) /V {value} /Kids [7 0 R] >>",
+            $"<< {Wd} /Parent 6 0 R /AS {value} /Rect [100 400 120 420] /AP << /N << /red 8 0 R >> >> >>",
+            Form("0 1 0 rg 0 0 20 20 re f", "20 20")
+        );
+        await using var doc = await LoadAsync(pdf, Ct);
+        if (isRefused)
+            (await Should.ThrowAsync<ArgumentException>(() => FillAsync(doc, "color", "Off"))).Message.ShouldContain("color");
+        else
+            await FillAsync(doc, "color", "Off");
+        doc.GetFormFields()[0].Value.ShouldBe(isRefused ? "red" : "Off");
+        Annotation(doc, 0).GetName("AS").ShouldBe(isRefused ? "red" : "Off");
+    }
+
+    private static byte[] ListField(int flags, string entries) =>
+        Build("6 0 R", "6 0 R", "", $"<< {Wd} /FT /Ch /Ff {flags} /T (list) /Opt [[(1) (One)] [(2) (Two)] [(3) (Three)]] /Rect [100 340 300 400] {entries} >>");
+
+    private static Task FillManyAsync(IPdfDocument doc, params string[] values) =>
+        new FormFiller().FillAsync(doc, new Dictionary<string, IReadOnlyList<string>> { ["list"] = values }, Ct);
+
+    // §12.7.4.4, Table 231 — several values are an array, and /I holds their positions in ascending order.
+    [Fact]
+    public async Task Fill_MultiSelect_StoresEveryValueAndMarksEveryLine()
+    {
+        await using var doc = await LoadAsync(ListField(1 << 21, "/V (2) /I [1]"), Ct);
+        doc.GetFormFields()[0].ShouldBe(new FormField("list", "Ch", "2"));
+        await FillManyAsync(doc, "Three", "1");
+        await using var reloaded = await SaveAndReloadAsync(doc, Ct);
+
+        reloaded.GetFormFields()[0].Values.ShouldBe(["1", "3"]);
+        ((PdfArray)Annotation(reloaded, 0)["I"]!).Elements.Select(static e => ((PdfInteger)e).Value).ShouldBe([0, 2]);
+        Appearance(reloaded, 0).Text.Split(" re\nf").Length.ShouldBe(3); // two bars
+
+        await FillManyAsync(reloaded);
+        reloaded.GetFormFields()[0].Value.ShouldBeNull();
+        Annotation(reloaded, 0)["I"].ShouldBeNull();
+        Appearance(reloaded, 0).Text.Split(" re\nf").Length.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Fill_SeveralValues_NeedTheMultiSelectFlag()
+    {
+        await using var doc = await LoadAsync(ListField(0, "/V (2)"), Ct);
+        await Should.ThrowAsync<ArgumentException>(() => FillManyAsync(doc, "1", "3"));
+        doc.GetFormFields()[0].Value.ShouldBe("2");
+    }
+
+    [Fact]
+    public async Task Flatten_MultiSelect_PaintsTheSelection()
+    {
+        await using var doc = await LoadAsync(ListField(1 << 21, "/V [(1) (3)]"), Ct);
+        await new FormFiller().FlattenAsync(doc, Ct);
+        doc.Pages[1].ExtractText().ShouldContain("Three");
+        doc.Pages[1].GetTextSpans().Count.ShouldBe(3);
+    }
+
     [Fact]
     public async Task Flatten_PaintsEveryFieldAtItsPlace()
     {

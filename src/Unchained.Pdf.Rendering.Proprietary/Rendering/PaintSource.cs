@@ -10,9 +10,56 @@ internal abstract class PaintSource
 {
     internal abstract (byte R, byte G, byte B, double A) this[int x, int y] { get; }
 
-    internal sealed class Solid((byte R, byte G, byte B, double A) color) : PaintSource
+    /// <summary>How much of the pixel the source covers, whatever its opacity. <paramref name="alpha" /> is what the indexer gave.</summary>
+    internal virtual double GetShape(int x, int y, double alpha) => alpha;
+
+    /// <summary>The inks behind a colour that the indexer gave.</summary>
+    internal virtual (double C, double M, double Y, double K, bool IsGuess) GetInks(int x, int y, (byte R, byte G, byte B) color) => InkPlane.Guess(color);
+
+    internal sealed class Solid((byte R, byte G, byte B, double A) color, double[]? inks = null) : PaintSource
     {
         internal override (byte R, byte G, byte B, double A) this[int x, int y] => color;
+
+        internal override (double C, double M, double Y, double K, bool IsGuess) GetInks(int x, int y, (byte R, byte G, byte B) solid) =>
+            inks is null ? base.GetInks(x, y, solid) : (inks[0], inks[1], inks[2], inks[3], false);
+    }
+
+    /// <summary>
+    ///     A colour that leaves some inks as they are. <paramref name="process" /> replaces the process inks where it has
+    ///     a value, and <paramref name="spot" /> shows a spot colour as process inks on top of the others.
+    ///     shortcut: a spot colour printed twice gets darker instead of being replaced; needs one plane per spot colour
+    /// </summary>
+    internal sealed class Overprint(Layer layer, double?[] process, double[]? spot) : PaintSource
+    {
+        internal override (byte R, byte G, byte B, double A) this[int x, int y]
+        {
+            get
+            {
+                var (r, g, b) = ToRgb(GetInks(x, y, default));
+                if (!layer.TryGetColor(x, y, out var under) || layer.Inks![x, y] is not { IsGuess: true } guess)
+                    return (r, g, b, 1);
+
+                // The inks are a guess, so only the change of the colour counts.
+                var before = ToRgb(guess);
+                return (Change(under.R, before.R, r), Change(under.G, before.G, g), Change(under.B, before.B, b), 1);
+            }
+        }
+
+        internal override (double C, double M, double Y, double K, bool IsGuess) GetInks(int x, int y, (byte R, byte G, byte B) color)
+        {
+            var old = layer.TryGetColor(x, y, out _) ? layer.Inks![x, y] : default;
+            return (Mix(0, old.C), Mix(1, old.M), Mix(2, old.Y), Mix(3, old.K), old.IsGuess);
+        }
+
+        private double Mix(int i, double old) => 1 - ((1 - (process[i] ?? old)) * (1 - (spot?[i] ?? 0)));
+
+        private static byte Change(byte color, byte before, byte after) => (byte)Math.Clamp(color * Math.Max(after, 1.0) / Math.Max(before, 1.0), 0, 255);
+
+        private static (byte R, byte G, byte B) ToRgb((double C, double M, double Y, double K, bool IsGuess) inks)
+        {
+            var (r, g, b) = CmykColor.ToRgb(inks.C, inks.M, inks.Y, inks.K);
+            return (ColorMath.ToByteRounded(r), ColorMath.ToByteRounded(g), ColorMath.ToByteRounded(b));
+        }
     }
 
     /// <summary>A finished group, a set of pattern cells or a mesh.</summary>
@@ -29,6 +76,12 @@ internal abstract class PaintSource
                 return (r, g, b, a / 255.0);
             }
         }
+
+        internal override double GetShape(int x, int y, double alpha) =>
+            x < layer.Bounds.Left || x >= layer.Bounds.Right || y < layer.Bounds.Top || y >= layer.Bounds.Bottom ? 0 : layer.GetShape(x, y);
+
+        internal override (double C, double M, double Y, double K, bool IsGuess) GetInks(int x, int y, (byte R, byte G, byte B) color) =>
+            layer.Inks is null ? base.GetInks(x, y, color) : layer.Inks[x, y];
     }
 
     /// <summary>One pattern cell, repeated. Used when drawing every cell would take too long.</summary>
@@ -120,6 +173,9 @@ internal abstract class PaintSource
                 return ((byte)(color[0] + 0.5), (byte)(color[1] + 0.5), (byte)(color[2] + 0.5), alpha);
             }
         }
+
+        // A soft mask is opacity, every other mask is shape (§11.6.4.3).
+        internal override double GetShape(int x, int y, double alpha) => image.HasSoftMask ? 1 : alpha;
 
         private void Sample(byte[] data, int width, int height, int x, int y, Span<double> result)
         {

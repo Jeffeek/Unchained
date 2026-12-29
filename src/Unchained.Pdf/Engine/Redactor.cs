@@ -22,12 +22,20 @@ public sealed class Redactor : IRedactor
         IPdfDocument document,
         IReadOnlyList<RedactionRegion> regions,
         CancellationToken ct = default
-    ) => Task.Run(() => Redact(document, regions), ct);
+    ) => Task.Run(() => Redact(document, regions, null), ct);
 
-    private static void Redact(IPdfDocument document, IReadOnlyList<RedactionRegion> regions)
+    /// <inheritdoc />
+    public Task<RedactionReport> RedactAsync(
+        IPdfDocument document,
+        IReadOnlyList<RedactionRegion> regions,
+        RedactionOptions options,
+        CancellationToken ct = default
+    ) => Task.Run(() => Redact(document, regions, options), ct);
+
+    private static RedactionReport Redact(IPdfDocument document, IReadOnlyList<RedactionRegion> regions, RedactionOptions? options)
     {
-        if (regions.Count == 0)
-            return;
+        if (regions.Count == 0 && options?.Terms is not { Count: > 0 })
+            return new RedactionReport([], [], []);
 
         var adapter = MutationHelper.Cast(nameof(document), document);
         var pageCount = adapter.Core.PageCount;
@@ -44,22 +52,39 @@ public sealed class Redactor : IRedactor
         var byPage = regions.GroupBy(static r => r.PageNumber).ToDictionary(static g => g.Key, static g => g.ToList());
         var pass = new Pass(adapter, byPage, true);
         var result = MutationHelper.Serialize(adapter, pass.Objects);
+        var replaced = pass.Replaced;
+
+        IReadOnlyList<string> terms = options is null ? [] : options.Terms ?? pass.RemovedLines;
+        TermRemover? search = null;
+        if (terms.Count > 0)
+        {
+            search = new TermRemover(result, terms, byPage.Keys, options!.RemoveElsewhere);
+            replaced.UnionWith(search.Replaced);
+            if (search.HasChanges)
+                result = MutationHelper.Serialize(adapter, search.Objects);
+        }
 
         // A replaced object can still be listed in resources that other pages share. Drop it unless it is drawn there.
-        var unused = pass.Replaced.Except(DrawnXObjects(result.Core)).ToHashSet();
-        if (unused.Count > 0)
+        var usage = FontUsage.Collect(result.Core);
+        var changed = FontCleaner.Clean(adapter.Core, result.Core, usage);
+        foreach (var unused in replaced.Except(usage.XObjects))
+            changed[unused] = PdfNull.Instance;
+        if (changed.Count > 0)
         {
             result = MutationHelper.Serialize(
                 adapter,
-                [.. result.Core.CollectObjects().Select(o => unused.Contains(o.ObjectNumber) ? new PdfIndirectObject(o.ObjectNumber, 0, PdfNull.Instance) : o)]
+                [.. result.Core.CollectObjects().Select(o => changed.TryGetValue(o.ObjectNumber, out var value) ? new PdfIndirectObject(o.ObjectNumber, 0, value) : o)]
             );
         }
 
         if (new Pass(result, byPage, false).Removed > 0)
             throw new PdfException("Redaction failed its own check: the written document still has content in a region. The document was not changed.");
+        if (search is { HasChanges: true } && new TermRemover(result, terms, byPage.Keys, false).Occurrences.Count > search.Occurrences.Count(static o => !o.IsRemoved))
+            throw new PdfException("Redaction failed its own check: the written document still has one of the terms. The document was not changed.");
 
         adapter.ReplaceCore(result.Core);
         adapter.ForgetOriginal();
+        return new RedactionReport(terms, search?.Occurrences ?? [], search?.NotSearched ?? []);
     }
 
     private static string BuildCover(IEnumerable<RedactionRegion> regions)
@@ -73,59 +98,6 @@ public sealed class Redactor : IRedactor
         }
 
         return sb.ToString();
-    }
-
-    // ── What is still drawn ───────────────────────────────────────────────────────
-
-    // Object numbers of all XObjects that a page, appearance, pattern, soft mask or Type 3 glyph draws.
-    private static HashSet<int> DrawnXObjects(PdfDocumentCore core)
-    {
-        var drawn = new HashSet<int>();
-        var visited = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
-        foreach (var o in core.CollectObjects())
-        {
-            var dict = core.ResolveDictOrStreamDict(o.Value);
-            if (dict is null)
-                continue;
-
-            if (dict.IsPage() && dict[PdfName.Contents] is { } contents)
-                Visit(PageContentReader.DecodeContents(core, contents), core.GetInherited(dict, PdfName.Resources) as PdfDictionary);
-            VisitStreams(dict[PdfName.AP], null);
-            VisitStreams(core.ResolveDict(dict[PdfName.SMask])?[PdfName.G], null);
-            VisitStreams(dict[PdfName.CharProcs], core.ResolveDict(dict[PdfName.Resources]));
-            if (o.Value is PdfStream && dict[PdfName.PatternType] is not null)
-                VisitStreams(o.Value, null);
-        }
-
-        return drawn;
-
-        void VisitStreams(PdfObject? obj, PdfDictionary? resources)
-        {
-            switch (core.ResolveAny(obj))
-            {
-                case PdfStream stream when visited.Add(stream):
-                    Visit(core.DecodeStream(stream), core.ResolveDict(stream.Dictionary[PdfName.Resources]) ?? resources);
-                break;
-                case PdfDictionary dict when visited.Add(dict):
-                    foreach (var value in dict.Entries.Values)
-                        VisitStreams(value, resources);
-                break;
-            }
-        }
-
-        void Visit(ReadOnlyMemory<byte> content, PdfDictionary? resources)
-        {
-            var xObjects = core.ResolveDict(resources?[PdfName.XObject]);
-            foreach (var op in ContentStreamParser.Parse(content))
-            {
-                if (op is not { Name: "Do", Operands: [PdfName name, ..] } || xObjects?[name] is not PdfIndirectReference reference)
-                    continue;
-
-                _ = drawn.Add(reference.ObjectNumber);
-                if (core.ResolveStream(reference) is { } stream && !stream.Dictionary.IsSubtype("Image"))
-                    VisitStreams(stream, resources);
-            }
-        }
     }
 
     // ── One pass over the document ────────────────────────────────────────────────
@@ -168,6 +140,10 @@ public sealed class Redactor : IRedactor
         }
 
         internal int Removed { get; private set; }
+
+        /// <summary>What was removed, line by line. Shorter pieces than three letters or digits are left out: they are everywhere.</summary>
+        internal List<string> RemovedLines { get; } = [];
+
         internal HashSet<int> Replaced { get; } = [];
 
         internal List<PdfIndirectObject> Objects =>
@@ -187,6 +163,7 @@ public sealed class Redactor : IRedactor
             var (content, resources) = redactor.RewritePage(page, cover || page[PdfName.Contents] is not PdfArray written ? page[PdfName.Contents] : written[0]);
             Removed += redactor.Removed;
             Replaced.UnionWith(redactor.Replaced);
+            AddLines(ShownText.Join(redactor.Shown, true).Text);
 
             // The thumbnail and private application data can hold a copy of the page (§12.3.4, §14.5).
             var entries = new Dictionary<string, PdfObject>((ContentRedactor.Without(page, "Thumb", "PieceInfo") ?? page).Entries);
@@ -210,6 +187,10 @@ public sealed class Redactor : IRedactor
             );
             _changed[pageObject] = new PdfDictionary(entries);
         }
+
+        private void AddLines(string text) => RemovedLines.AddRange(
+            text.Split('\n', '\r').Select(static l => l.Trim()).Where(l => l.Count(char.IsLetterOrDigit) >= 3 && !RemovedLines.Contains(l)).Distinct()
+        );
 
         // ── Annotations and fields (§12.5, §12.7) ─────────────────────────────────
 
@@ -278,6 +259,8 @@ public sealed class Redactor : IRedactor
                 if (!seen.Add(reference.ObjectNumber) || Current(reference) is not { } dict)
                     return;
 
+                if (_core.ResolveAny(dict[PdfName.V]) is PdfString value)
+                    AddLines(value.ToText());
                 if (ContentRedactor.Without(dict, "V", "DV", "RV", "Opt", "I", "TI", "TU", "DS", "MK", "AP", "A", "AA") is { } cleared)
                 {
                     Removed++;

@@ -74,6 +74,9 @@ internal sealed class ColorSpaceInfo
     /// <summary>The full alternate or base space, when it is more than the device space named by the other properties.</summary>
     internal ColorSpaceInfo? Base { get; init; }
 
+    /// <summary>The profile of an ICCBased space; null when it is damaged, or does what the alternate space does anyway.</summary>
+    internal IccProfile? Profile { get; init; }
+
     /// <summary>The colorant names of a Separation or DeviceN space.</summary>
     internal IReadOnlyList<string> Colorants { get; init; } = [];
 
@@ -147,6 +150,9 @@ internal sealed class ColorSpaceInfo
                 return components.Length >= 3
                     ? (B255(components[0]), B255(components[1]), B255(components[2]))
                     : ((byte)128, (byte)128, (byte)128);
+
+            case PdfConstants.IccBased when Profile is not null && components.Length >= Profile.Components:
+                return Profile.ToRgb(components);
 
             case PdfConstants.IccBased when Base is not null:
                 return Base.ToRgb(components, null, cmyk);

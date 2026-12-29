@@ -20,4 +20,8 @@ public sealed record TextSpan(
     double Width,
     double FontSize,
     string FontName
-);
+)
+{
+    /// <summary>Whether the text runs from top to bottom.</summary>
+    internal bool IsVertical { get; init; }
+}

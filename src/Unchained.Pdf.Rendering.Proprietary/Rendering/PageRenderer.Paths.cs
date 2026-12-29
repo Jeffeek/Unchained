@@ -1,4 +1,6 @@
 using Unchained.Drawing.Primitives;
+using Unchained.Pdf.Content;
+using Unchained.Pdf.Core;
 using Unchained.Pdf.Models;
 using Unchained.Pdf.Engine.PageResources;
 
@@ -7,6 +9,7 @@ namespace Unchained.Pdf.Rendering.Proprietary.Rendering;
 // Paths (§8.5) and the step that puts color on the page.
 internal sealed partial class PageRenderer
 {
+    private static readonly string[] ProcessColorants = ["Cyan", "Magenta", "Yellow", "Black"];
     private void BuildPath(ContentOperator op)
     {
         var p = op.Operands;
@@ -76,23 +79,59 @@ internal sealed partial class PageRenderer
         if (shape.IsEmpty && !isStroked && path.Subpaths.Exists(static s => s.Points.Count > 1))
             // A shape without an area still leaves a thin line (§8.5.3.3.1).
             shape = Rasterizer.Fill(Stroker.Stroke(path, _gs with { Dashes = [], LineCap = 0 }, 0, matrix), false, _gs.Clip);
-        Paint(shape, _gs.Fill, _gs.FillAlpha);
+        Paint(shape, _gs.Fill, _gs.FillAlpha, _gs.FillOverprint);
     }
 
     private void StrokePath(VectorPath path)
     {
         var current = _scope.Content.Current;
-        Paint(Rasterizer.Fill(Stroker.Stroke(path, _gs, current.LineWidth, current.Ctm), false, _gs.Clip), _gs.Stroke, _gs.StrokeAlpha);
+        Paint(Rasterizer.Fill(Stroker.Stroke(path, _gs, current.LineWidth, current.Ctm), false, _gs.Clip), _gs.Stroke, _gs.StrokeAlpha, _gs.StrokeOverprint);
     }
 
-    private void Paint(Mask shape, PaintColor color, double alpha)
+    private void Paint(Mask shape, PaintColor color, double alpha, bool overprints)
     {
         if (color.Space?.IsInvisible == true || !IsVisible)
             return;
 
         var region = shape.Bounds(_gs.Clip);
-        if (!region.IsEmpty && (color.IsPattern ? CreatePattern(color, region) : new PaintSource.Solid((color.Rgb.R, color.Rgb.G, color.Rgb.B, 1))) is { } source)
+        if (!region.IsEmpty && (color.IsPattern ? CreatePattern(color, region) : CreateSolid(color, overprints)) is { } source)
             Paint(shape, source, alpha);
+    }
+
+    private PaintSource CreateSolid(PaintColor color, bool overprints)
+    {
+        var isCmyk = color is { Space.Kind: PdfConstants.DeviceCmyk, Values.Length: >= 4 };
+        var solid = new PaintSource.Solid((color.Rgb.R, color.Rgb.G, color.Rgb.B, 1), isCmyk ? color.Values : null);
+        if (!overprints || _layer.Inks is null)
+            return solid;
+
+        // §11.7.4.3: which inks a colour touches, and which it leaves alone.
+        if (isCmyk)
+            return _gs.OverprintMode == 1 ? new PaintSource.Overprint(_layer, [.. color.Values.Take(4).Select(static v => v > 0 ? v : (double?)null)], null) : solid;
+        if (color.Space is not { TintTransform: { } tint, Colorants: { Count: > 0 } names } space || names.Contains("All") || color.Values.Length < names.Count)
+            return solid;
+
+        var process = new double?[4];
+        var spots = color.Values[..names.Count];
+        for (var i = 0; i < spots.Length; i++)
+        {
+            if (Array.IndexOf(ProcessColorants, names[i]) is >= 0 and var ink)
+                (process[ink], spots[i]) = (spots[i], 0);
+        }
+
+        if (!spots.Any(static v => v > 0))
+            return new PaintSource.Overprint(_layer, process, null);
+
+        double[] inks;
+        if ((space.Base ?? ColorSpaceInfo.Device(space.AlternateSpace)).Kind == PdfConstants.DeviceCmyk && tint.Eval(spots) is { Length: >= 4 } mixed)
+            inks = mixed;
+        else
+        {
+            var (c, m, y, k, _) = InkPlane.Guess(space.ToRgb(spots, null, CmykColor.ToRgb));
+            inks = [c, m, y, k];
+        }
+
+        return new PaintSource.Overprint(_layer, process, inks);
     }
 
     private void Paint(Mask shape, PaintSource source, double alpha, bool ignoresSoftMask = false)
@@ -102,6 +141,7 @@ internal sealed partial class PageRenderer
 
         var softMask = ignoresSoftMask ? null : _gs.SoftMask;
         var region = shape.Bounds(_gs.Clip).Bounds(_layer.Bounds);
+        var needsShape = _layer.NeedsShape;
         for (var y = region.Top; y < region.Bottom; y++)
         {
             for (var x = region.Left; x < region.Right; x++)
@@ -111,17 +151,15 @@ internal sealed partial class PageRenderer
                     continue;
 
                 var (r, g, b, a) = source[x, y];
-                if (a > 0)
-                {
-                    _layer.Paint(
-                        x,
-                        y,
-                        (r, g, b),
-                        coverage / 65025.0,
-                        alpha * a * (softMask?.At(x, y) ?? 1),
-                        _gs.BlendMode
-                    );
-                }
+                var part = needsShape ? source.GetShape(x, y, a) : a > 0 ? 1 : 0;
+                if (part <= 0)
+                    continue;
+
+                part *= coverage / 65025.0;
+                var opacity = alpha * a * (coverage / 65025.0) / part * (softMask?.At(x, y) ?? 1);
+                _layer.Inks?.Paint(x, y, source.GetInks(x, y, (r, g, b)), part * opacity);
+                // ReSharper disable once BadListLineBreaks
+                _layer.Paint(x, y, (r, g, b), part, opacity, _gs.BlendMode);
             }
         }
     }

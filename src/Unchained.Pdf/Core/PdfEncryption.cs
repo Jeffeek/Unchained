@@ -392,12 +392,13 @@ internal static class PdfEncryption
 
     // SASLprep (RFC 4013) without its checks: odd spaces become spaces, invisible characters go, then NFKC.
     private static byte[] PreparePasswordV5(string password) => TruncateV5(
-        string.Concat(
+        Nfkc.Normalize(
+            string.Concat(
                 password
                     .Where(static c => c is not ('\u00AD' or '\u034F' or '\u1806' or >= '\u180B' and <= '\u180D' or (>= '\u200B' and <= '\u200D') or '\u2060' or >= '\uFE00' and <= '\uFE0F' or '\uFEFF'))
                     .Select(static c => char.GetUnicodeCategory(c) == UnicodeCategory.SpaceSeparator ? ' ' : c)
             )
-            .Normalize(NormalizationForm.FormKC)
+        )
     );
 
     private static byte[] TruncateV5(string password)

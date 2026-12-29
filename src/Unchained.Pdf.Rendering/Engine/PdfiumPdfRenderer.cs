@@ -1,9 +1,9 @@
 using PDFiumCore;
-using System.Buffers.Binary;
-using System.IO.Compression;
 using System.Runtime.InteropServices;
-using Unchained.Drawing.Constants;
+using Unchained.Drawing;
+using Unchained.Drawing.Encoders;
 using Unchained.Pdf.Abstractions;
+using Unchained.Pdf.Engine;
 using Unchained.Pdf.Models;
 using Unchained.Pdf.Rendering.Abstractions;
 
@@ -52,22 +52,16 @@ internal sealed class PdfiumPdfRenderer : IPdfRenderer
         }
     }
 
-    public Task<byte[]> RenderPageAsync(IPdfPage page, RenderOptions options, CancellationToken ct = default)
+    public async Task<byte[]> RenderPageAsync(IPdfPage page, RenderOptions options, CancellationToken ct = default)
     {
         if (page.PageNumber < 1 || page.PageNumber > page.Document.PageCount)
             throw new ArgumentOutOfRangeException(nameof(page.PageNumber));
 
-        if (!EnsureInit())
-            throw new InvalidOperationException("Pdfium native library not available.");
-
-        var bytes = page.Document.Bytes.ToArray() ?? throw new InvalidOperationException("Document bytes not available.");
-        var pageNumber = page.PageNumber;
-        var (dpi, drawAnnotations) = (options.Dpi, options.DrawAnnotations);
-
-        return Task.Run(() => RenderPage(bytes, pageNumber, dpi, drawAnnotations), ct);
+        return (await RenderAsync(page.Document, page.PageNumber, page.PageNumber, options, ct).ConfigureAwait(false))[0];
     }
 
-    public Task<IReadOnlyList<byte[]>> RenderDocumentAsync(IPdfDocument document, RenderOptions options, CancellationToken ct = default) => throw new NotImplementedException();
+    public Task<IReadOnlyList<byte[]>> RenderDocumentAsync(IPdfDocument document, RenderOptions options, CancellationToken ct = default) =>
+        RenderAsync(document, 1, document.PageCount, options, ct);
 
     public void Dispose()
     {
@@ -76,23 +70,57 @@ internal sealed class PdfiumPdfRenderer : IPdfRenderer
 
     // ── Core render path ──────────────────────────────────────────────────────
 
-    private static byte[] RenderPage(IReadOnlyCollection<byte> pdfBytes, int pageNumber, int dpi, bool drawAnnotations)
+    private static Task<IReadOnlyList<byte[]>> RenderAsync(IPdfDocument document, int first, int last, RenderOptions options, CancellationToken ct)
+    {
+        if (!EnsureInit())
+            throw new InvalidOperationException("Pdfium native library not available.");
+
+        return Task.Run(
+            IReadOnlyList<byte[]> () =>
+            {
+                // The document is already open, so Pdfium gets a copy without encryption instead of the password.
+                var bytes = document is PdfDocumentAdapter { IsEncrypted: true } encrypted ? encrypted.Serialize(null) : document.Bytes.ToArray();
+                var results = new List<byte[]>(last - first + 1);
+
+                // Pdfium keeps reading the bytes until the document is closed.
+                var pin = GCHandle.Alloc(bytes, GCHandleType.Pinned);
+                try
+                {
+                    // One page at a time, so that other threads get their turn.
+                    for (var page = first; page <= last; page++)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        results.Add(Encode(RenderPage(pin.AddrOfPinnedObject(), bytes.Length, page, options), options));
+                    }
+                }
+                finally
+                {
+                    pin.Free();
+                }
+
+                return results;
+            },
+            ct
+        );
+    }
+
+    private static byte[] Encode(RasterBuffer image, RenderOptions options) => options.Format switch
+    {
+        OutputFormat.Jpeg => JpegEncoder.Encode(image, options.JpegQuality),
+        OutputFormat.Bmp => BmpEncoder.Encode(image),
+        _ => PngEncoder.Encode(image)
+    };
+
+    private static RasterBuffer RenderPage(IntPtr pdf, int length, int pageNumber, RenderOptions options)
     {
         lock (RenderLock)
         {
             FpdfDocumentT? doc = null;
             FpdfPageT? fpage = null;
             FpdfBitmapT? bitmap = null;
-
-            // Pin the byte array so Pdfium can read it via IntPtr without GC relocation.
-            var gch = GCHandle.Alloc(pdfBytes, GCHandleType.Pinned);
             try
             {
-                // Load document from memory — requires pinned IntPtr
-                doc = fpdfview.FPDF_LoadMemDocument(gch.AddrOfPinnedObject(), pdfBytes.Count, null);
-                gch.Free(); // document is now loaded; we no longer need the pin
-                if (doc is null)
-                    throw new InvalidOperationException("Failed to load PDF document.");
+                doc = fpdfview.FPDF_LoadMemDocument(pdf, length, null) ?? throw new InvalidOperationException("Failed to load PDF document.");
 
                 var pageCount = fpdfview.FPDF_GetPageCount(doc);
                 if (pageNumber < 1 || pageNumber > pageCount)
@@ -104,7 +132,7 @@ internal sealed class PdfiumPdfRenderer : IPdfRenderer
                 // Compute pixel dimensions
                 var widthPt = fpdfview.FPDF_GetPageWidthF(fpage);
                 var heightPt = fpdfview.FPDF_GetPageHeightF(fpage);
-                var scale = dpi / 72.0;
+                var scale = options.Dpi / 72.0;
                 var pixW = Math.Max(1, (int)Math.Ceiling(widthPt * scale));
                 var pixH = Math.Max(1, (int)Math.Ceiling(heightPt * scale));
 
@@ -116,18 +144,13 @@ internal sealed class PdfiumPdfRenderer : IPdfRenderer
 
                 // FPDF_ANNOT = 0x01 — also render annotations (matches Chrome's default view)
                 // ReSharper disable BadListLineBreaks
-                fpdfview.FPDF_RenderPageBitmap(bitmap, fpage, 0, 0, pixW, pixH, 0, drawAnnotations ? 0x01 : 0);
+                fpdfview.FPDF_RenderPageBitmap(bitmap, fpage, 0, 0, pixW, pixH, 0, options.DrawAnnotations ? 0x01 : 0);
                 // ReSharper restore BadListLineBreaks
 
-                // Read BGRA pixel data and encode to PNG
-                var bufferPtr = fpdfview.FPDFBitmapGetBuffer(bitmap);
-                var stride = fpdfview.FPDFBitmapGetStride(bitmap);
-                return BgraToPng(bufferPtr, stride, pixW, pixH);
+                return ToRaster(fpdfview.FPDFBitmapGetBuffer(bitmap), fpdfview.FPDFBitmapGetStride(bitmap), pixW, pixH);
             }
             finally
             {
-                if (gch.IsAllocated)
-                    gch.Free(); // safety: free if exception before explicit Free
                 if (bitmap is not null)
                     fpdfview.FPDFBitmapDestroy(bitmap);
                 if (fpage is not null)
@@ -138,86 +161,15 @@ internal sealed class PdfiumPdfRenderer : IPdfRenderer
         }
     }
 
-    // ── BGRA → PNG ────────────────────────────────────────────────────────────
-    // Copies Pdfium's unmanaged BGRA buffer, converts to RGB, and writes a PNG
-    // using ZLibStream (BCL, cross-platform — same approach as PdfPngEncoder
-    // in Unchained.Pdf.Rendering).
-
-    private static byte[] BgraToPng(IntPtr scan0, int stride, int width, int height)
+    // Pdfium stores B, G, R and an unused byte.
+    private static RasterBuffer ToRaster(IntPtr scan0, int stride, int width, int height)
     {
-        var bgra = new byte[stride * height];
-        Marshal.Copy(scan0, bgra, 0, bgra.Length);
-
-        // Convert BGRA → RGB (Pdfium pixel order: B G R A; PNG wants R G B)
-        var rgb = new byte[width * height * 3];
+        var raster = new RasterBuffer(width, height);
+        var rgba = raster.ToArgbBytes();
         for (var row = 0; row < height; row++)
-        {
-            for (var col = 0; col < width; col++)
-            {
-                var src = (row * stride) + (col * 4);
-                var dst = ((row * width) + col) * 3;
-                rgb[dst] = bgra[src + 2];     // R
-                rgb[dst + 1] = bgra[src + 1]; // G
-                rgb[dst + 2] = bgra[src];     // B
-            }
-        }
-
-        return EncodeRgbPng(rgb, width, height);
-    }
-
-    private static byte[] EncodeRgbPng(byte[] rgb, int width, int height)
-    {
-        using var ms = new MemoryStream((width * height * 3) + 256);
-        ms.Write(PngConstants.Signature);
-        WriteIhdr(ms, width, height);
-        WriteIdat(ms, rgb, width, height);
-        WriteChunk(ms, "IEND"u8, []);
-        return ms.ToArray();
-    }
-
-    private static void WriteIhdr(Stream s, int w, int h)
-    {
-        Span<byte> d = stackalloc byte[13];
-        BinaryPrimitives.WriteInt32BigEndian(d, w);
-        BinaryPrimitives.WriteInt32BigEndian(d[4..], h);
-        d[8] = 8;
-        d[9] = 2; // bit depth=8, colour type=RGB
-        WriteChunk(s, "IHDR"u8, d);
-    }
-
-    private static void WriteIdat(Stream s, byte[] rgb, int w, int h)
-    {
-        var scanlineStride = w * 3;
-        var raw = new byte[h * (1 + scanlineStride)];
-        for (var y = 0; y < h; y++)
-            Buffer.BlockCopy(rgb, y * scanlineStride, raw, (y * (1 + scanlineStride)) + 1, scanlineStride);
-        // raw[y * (1+stride)] = 0 (filter=None) — already 0 from array init
-
-        using var compressed = new MemoryStream();
-        using (var zlib = new ZLibStream(compressed, CompressionLevel.Optimal, true))
-            zlib.Write(raw);
-        WriteChunk(s, "IDAT"u8, compressed.ToArray());
-    }
-
-    private static void WriteChunk(Stream s, ReadOnlySpan<byte> type, ReadOnlySpan<byte> data)
-    {
-        Span<byte> len = stackalloc byte[4];
-        BinaryPrimitives.WriteUInt32BigEndian(len, (uint)data.Length);
-        s.Write(len);
-        s.Write(type);
-        if (data.Length > 0)
-            s.Write(data);
-        var crc = UpdateCrc(0xffffffff, type);
-        crc = UpdateCrc(crc, data) ^ 0xffffffff;
-        Span<byte> crcBuf = stackalloc byte[4];
-        BinaryPrimitives.WriteUInt32BigEndian(crcBuf, crc);
-        s.Write(crcBuf);
-    }
-
-    private static uint UpdateCrc(uint crc, ReadOnlySpan<byte> data)
-    {
-        foreach (var b in data)
-            crc = PngConstants.CtcTable[(crc ^ b) & JpegConstants.MarkerPrefix] ^ (crc >> 8);
-        return crc;
+            Marshal.Copy(scan0 + (row * stride), rgba, row * width * 4, width * 4);
+        for (var i = 0; i < rgba.Length; i += 4)
+            (rgba[i], rgba[i + 2], rgba[i + 3]) = (rgba[i + 2], rgba[i], 255);
+        return raster;
     }
 }

@@ -209,4 +209,20 @@ public sealed class EmbeddedFilesTests : PdfTestBase
         remaining.ShouldHaveSingleItem();
         remaining[0].Name.ShouldBe("b");
     }
+
+    [Fact]
+    public async Task Attachment_MimeType_IsEscapedOnceAndReadFromTheStream()
+    {
+        await using var doc = await LoadAsync(PdfFixtures.SinglePage(), TestContext.Current.CancellationToken);
+        await new EmbeddedFileEditor().AddEmbeddedFileAsync(doc, new EmbeddedFile("a", "a.txt", null, "text/plain", [1]), TestContext.Current.CancellationToken);
+
+        using var output = new MemoryStream();
+        await Processor.SaveAsync(doc, output, cancellationToken: TestContext.Current.CancellationToken);
+        var text = Encoding.Latin1.GetString(output.ToArray());
+        text.ShouldContain("/text#2Fplain");
+        text.ShouldNotContain("#232F");
+
+        await using var reloaded = await LoadAsync(output.ToArray(), TestContext.Current.CancellationToken);
+        new EmbeddedFileEditor().GetEmbeddedFiles(reloaded).ShouldHaveSingleItem().MimeType.ShouldBe("text/plain");
+    }
 }

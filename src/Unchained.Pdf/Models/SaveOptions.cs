@@ -77,8 +77,9 @@ public sealed record SaveOptions(
     /// <summary>
     ///     When <see langword="true" />, changes are appended to the original file instead of rewriting it
     ///     (ISO 32000-1 §7.5.6). This keeps the bytes that existing signatures cover, while a normal save makes
-    ///     them invalid. Everything that was replaced or deleted stays in the file.
-    ///     Cannot be combined with encryption, linearization or size optimization, and fails for a redacted document.
+    ///     them invalid (<c>IPdfDocument.HasSignatures</c> tells whether there are any). Everything that was replaced or
+    ///     deleted stays in the file, and an encrypted file keeps its encryption and passwords.
+    ///     Cannot be combined with new encryption, linearization or size optimization, and fails for a redacted document.
     /// </summary>
     public bool Incremental { get; init; }
 

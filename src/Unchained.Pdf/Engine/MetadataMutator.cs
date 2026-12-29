@@ -43,6 +43,10 @@ internal static class MetadataMutator
             infoEntries["Creator"] = creator;
         if (ToStr(metadata.Producer) is { } producer)
             infoEntries["Producer"] = producer;
+        if (metadata.CreationDate is { } created)
+            infoEntries["CreationDate"] = PdfString.FromLatin1(PdfDate.Format(created));
+        if (metadata.ModificationDate is { } modified)
+            infoEntries[PdfName.ModDate.Value] = PdfString.FromLatin1(PdfDate.Format(modified));
 
         var infoDict = new PdfDictionary(infoEntries);
 

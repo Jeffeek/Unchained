@@ -60,6 +60,20 @@ public interface IPdfDocument : IDisposable, IAsyncDisposable
     bool WasRepaired => false;
 
     /// <summary>
+    ///     <see langword="true" /> when the form is an XFA form (ISO 32000-1 §12.7.8). Such a document describes its form a
+    ///     second time as XML, which this library neither reads nor changes. Viewers that support XFA show the XML, so they
+    ///     may not show values that were set here, and <see cref="GetFormFields" /> may miss fields.
+    /// </summary>
+    bool HasXfaForm => false;
+
+    /// <summary>
+    ///     <see langword="true" /> when the document is signed. An ordinary save rewrites the file and makes every
+    ///     signature invalid, so check this first and warn the user, or save with <see cref="Models.SaveOptions.Incremental" />,
+    ///     which keeps the signed bytes (ISO 32000-1 §7.5.6, §12.8.1).
+    /// </summary>
+    bool HasSignatures => false;
+
+    /// <summary>
     ///     <see langword="true" /> when the PDF was saved in linearized (web-optimized) form
     ///     (ISO 32000-1 Annex F). Detected by the presence of a <c>/Linearized</c> entry in the
     ///     first indirect object of the file.

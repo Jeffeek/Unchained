@@ -1,4 +1,5 @@
 using Unchained.Drawing.Primitives;
+using Unchained.Pdf.Content;
 
 namespace Unchained.Pdf.Rendering.Proprietary.Rendering;
 

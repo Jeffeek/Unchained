@@ -14,21 +14,26 @@ internal sealed class CMap
     private readonly List<(int Length, uint Low, uint High, int Cid)> _ranges = [];
     private readonly Dictionary<uint, string> _texts = [];
     private bool _identity;
+    private PredefinedCMaps.Table? _table;
 
     private CMap() { }
 
     internal bool Vertical { get; private set; }
 
-    /// <summary>
-    ///     Reads an <c>/Encoding</c> value. Returns null for a predefined CMap other than Identity:
-    ///     those tables are not part of the library.
-    /// </summary>
+    /// <summary>Reads an <c>/Encoding</c> value. Returns null for a name that is no predefined CMap.</summary>
     internal static CMap? Read(PdfObject? encoding, Func<PdfObject?, PdfObject?> resolve, int depth = 0)
     {
         switch (resolve(encoding))
         {
             case PdfName { Value: "Identity-H" or "Identity-V" } name:
                 return new CMap { _identity = true, _codespaces = { (2, 0, 0xFFFF) }, Vertical = name.Value == "Identity-V" };
+            case PdfName name when PredefinedCMaps.Get(name.Value) is { } table:
+            {
+                var map = new CMap { _table = table, Vertical = table.IsVertical };
+                for (var t = table; t is not null; t = t.Parent)
+                    map._codespaces.AddRange(t.Codespaces);
+                return map;
+            }
             case PdfStream stream when depth < PdfConstants.MaxFormXObjectDepth:
             {
                 var map = new CMap();
@@ -159,7 +164,7 @@ internal sealed class CMap
                 return _ranges[i].Cid + (int)(code - _ranges[i].Low);
         }
 
-        return _identity ? (int)code : 0;
+        return _identity ? (int)code : _table?.Find(code, length) ?? 0;
     }
 
     // A codespace range is a rectangle: every byte has its own limits (§9.7.6.2).

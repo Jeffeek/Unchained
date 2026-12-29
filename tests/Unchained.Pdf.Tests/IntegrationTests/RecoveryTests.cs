@@ -180,6 +180,18 @@ public sealed class RecoveryTests : PdfTestBase
     public async Task NotAPdf_IsAClearError(string file) =>
         await Should.ThrowAsync<PdfException>(() => Processor.LoadAsync(new MemoryStream(Bytes(file)), Ct));
 
+    // §7.3.10: the generation is part of the name, so object 4 1 does not exist here.
+    [Fact]
+    public async Task ReferenceWithAWrongGeneration_IsNull()
+    {
+        var pdf = Intact(page: Page.Replace("/Contents 4 0 R", "/Contents 4 1 R"));
+        (await ReadAsync(Bytes(pdf), false)).ShouldBeEmpty();
+        // The table of a damaged file proves nothing, so there the reference still counts.
+        (await ReadAsync(Bytes("JUNK\n" + pdf), true)).ShouldBe("Hello");
+        // A file that names its own root wrongly is damaged.
+        (await ReadAsync(Bytes(Intact().Replace("/Root 1 0 R", "/Root 1 1 R")), true)).ShouldBe("Hello");
+    }
+
     [Fact]
     public async Task DamagedFile_CannotBeUpdatedInPlace()
     {

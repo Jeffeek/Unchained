@@ -58,13 +58,14 @@ internal sealed record FormFieldNode(int Number, PdfDictionary Dict, string Name
         ) ?? []
     ];
 
-    /// <summary>The value as text; null if there is none.</summary>
-    internal string? GetValue(PdfDocumentCore core) => core.GetInherited(Dict, PdfName.V) switch
+    /// <summary>The value as text: none, one, or the selection of a list (§12.7.4.4, Table 231).</summary>
+    internal IReadOnlyList<string> GetValues(PdfDocumentCore core) => core.GetInherited(Dict, PdfName.V) switch
     {
-        PdfString s => s.ToText(),
-        PdfName n => n.Value,
-        PdfStream s => new PdfString(core.DecodeStream(s).ToArray()).ToText(),
-        _ => null
+        PdfString s => [s.ToText()],
+        PdfName n => [n.Value],
+        PdfStream s => [new PdfString(core.DecodeStream(s).ToArray()).ToText()],
+        PdfArray a => [.. a.Elements.Select(e => Text(core.ResolveAny(e)))],
+        _ => []
     };
 
     private static string Text(PdfObject? value) => (value as PdfString)?.ToText() ?? (value as PdfName)?.Value ?? string.Empty;
