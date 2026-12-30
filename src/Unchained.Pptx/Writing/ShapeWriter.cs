@@ -1,6 +1,7 @@
 using System.Xml.Linq;
 using Unchained.Ooxml.Drawing;
 using Unchained.Ooxml.Media;
+using Unchained.Ooxml.Text;
 using Unchained.Ooxml.Xml;
 using Unchained.Pptx.Core.Xml;
 using Unchained.Pptx.Models.Shapes;
@@ -56,8 +57,10 @@ internal static partial class ShapeWriter
         spEl.Add(WriteShapeProperties(shape, loaded?.Element(PmlNames.ShapeProperties), PmlNames.ShapeProperties, written));
         spEl.Add(LoadedFill.Detach(loaded?.Element(PmlNames.Pml + "style"), written));
 
-        // Text body
-        spEl.Add(TextWriter.WriteAsShape(shape.TextFrame, shape.IsPlaceholder, written));
+        // Text body. A loaded shape without one does not get an empty one.
+        var txBody = TextWriter.WriteAsShape(shape.TextFrame, shape.IsPlaceholder, written);
+        if (loaded == null || loaded.Element(PmlNames.TextBody) != null || !XNode.DeepEquals(txBody, TextWriter.WriteAsShape(new TextFrame(), shape.IsPlaceholder)))
+            spEl.Add(txBody);
         spEl.Add(LoadedFill.Detach(loaded?.Element(PmlNames.Pml + "extLst"), written));
 
         return spEl;
@@ -151,7 +154,8 @@ internal static partial class ShapeWriter
 
         grpEl.Add(WriteShapeProperties(shape, loaded?.Element(PmlNames.GroupShapeProperties), PmlNames.GroupShapeProperties, written));
 
-        grpEl.Add(SlideWriter.WriteChildren(loaded, shape.Children, child => Write(child, written, kept), kept));
+        // Where the loaded ids stay valid, the children that were not edited stay as they were loaded.
+        grpEl.Add(SlideWriter.WriteChildren(loaded, shape.Children, child => written == null ? Write(child, written, kept) : SlideWriter.WriteLoadedShape(child, written), kept));
         grpEl.Add(LoadedFill.Detach(loaded?.Element(PmlNames.Pml + "extLst"), written));
 
         return grpEl;
@@ -430,7 +434,7 @@ internal static partial class ShapeWriter
     {
         var preset = shape switch
         {
-            AutoShape auto => PresetGeometryToString(auto.ShapeType),
+            AutoShape auto => PresetGeometry.NameOf(auto.ShapeType),
             ConnectorShape { ConnectorType: ConnectorType.Bent } => "bentConnector3",
             ConnectorShape { ConnectorType: ConnectorType.Curved } => "curvedConnector3",
             ConnectorShape => "straightConnector1",
@@ -553,46 +557,4 @@ internal static partial class ShapeWriter
             )
         );
     }
-
-    private static string PresetGeometryToString(AutoShapeType type) => type switch
-    {
-        AutoShapeType.RoundedRectangle => "roundRect",
-        AutoShapeType.Ellipse => "ellipse",
-        AutoShapeType.IsoscelesTriangle => "triangle",
-        AutoShapeType.RightTriangle => "rtTriangle",
-        AutoShapeType.Diamond => "diamond",
-        AutoShapeType.Parallelogram => "parallelogram",
-        AutoShapeType.Trapezoid => "trapezoid",
-        AutoShapeType.Pentagon => "pentagon",
-        AutoShapeType.Hexagon => "hexagon",
-        AutoShapeType.Heptagon => "heptagon",
-        AutoShapeType.Octagon => "octagon",
-        AutoShapeType.Star4 => "star4",
-        AutoShapeType.Star5 => "star5",
-        AutoShapeType.Star6 => "star6",
-        AutoShapeType.Star8 => "star8",
-        AutoShapeType.RightArrow => "rightArrow",
-        AutoShapeType.LeftArrow => "leftArrow",
-        AutoShapeType.UpArrow => "upArrow",
-        AutoShapeType.DownArrow => "downArrow",
-        AutoShapeType.Plus => "plus",
-        AutoShapeType.Donut => "donut",
-        AutoShapeType.Heart => "heart",
-        AutoShapeType.LightningBolt => "lightningBolt",
-        AutoShapeType.Sun => "sun",
-        AutoShapeType.Moon => "moon",
-        AutoShapeType.Cloud => "cloud",
-        AutoShapeType.Arc => "arc",
-        AutoShapeType.Wave => "wave",
-        AutoShapeType.FlowChartProcess => "flowChartProcess",
-        AutoShapeType.FlowChartDecision => "flowChartDecision",
-        AutoShapeType.FlowChartTerminator => "flowChartTerminator",
-        AutoShapeType.MathPlus => "mathPlus",
-        AutoShapeType.MathMinus => "mathMinus",
-        AutoShapeType.MathMultiply => "mathMultiply",
-        AutoShapeType.MathDivide => "mathDivide",
-        AutoShapeType.MathEqual => "mathEqual",
-        AutoShapeType.MathNotEqual => "mathNotEqual",
-        _ => "rect"
-    };
 }

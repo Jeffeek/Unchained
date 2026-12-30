@@ -18,38 +18,19 @@ internal static class NotesParser
     /// </summary>
     public static void Parse(XElement notesRoot, NotesSlide notes)
     {
-        var pml = PmlNames.Pml;
-
         // Preserve the full notes XML so a save re-emits it verbatim (the notes model captures
         // only the body text, not the notes-master reference, slide-image placeholder, or
         // formatting). NotesWriter honours this when present.
         notes.RawElement = notesRoot;
 
-        // Find the body placeholder (type="body" idx="1") inside the shape tree
-        var spTree = notesRoot.Element(pml + "cSld")?.Element(pml + "spTree");
-        if (spTree == null)
-            return;
-
-        // ReSharper disable once LoopCanBePartlyConvertedToQuery
-        foreach (var sp in spTree.Elements(pml + "sp"))
-        {
-            var phEl = sp.Element(pml + "nvSpPr")
-                ?.Element(pml + "nvPr")
-                ?.Element(pml + "ph");
-            if (phEl == null)
-                continue;
-
-            var phType = phEl.GetAttr("type", string.Empty);
-            // Notes text placeholder: type="body" or (type omitted) idx="1"
-            if (phType != "body" && phEl.GetAttr(CmlNames.AttributeIndex) != "1")
-                continue;
-
-            var txBody = sp.Element(pml + "txBody");
-            if (txBody == null)
-                break;
-
-            var textFrame = TextParser.ParseTextBody(txBody);
-            notes.NotesTextFrame = textFrame;
-        }
+        if (FindBody(notesRoot)?.Element(PmlNames.TextBody) is { } txBody)
+            notes.NotesTextFrame = TextParser.ParseTextBody(txBody);
     }
+
+    /// <summary>The placeholder with the notes text: type="body", or idx="1" with the type omitted.</summary>
+    internal static XElement? FindBody(XElement notesRoot) =>
+        notesRoot.Element(PmlNames.CommonSlideData)?.Element(PmlNames.ShapeTree)?.Elements(PmlNames.Shape).LastOrDefault(static sp =>
+            sp.Element(PmlNames.NonVisualShapeProperties)?.Element(PmlNames.ApplicationNonVisualProperties)?.Element(PmlNames.Placeholder) is { } ph
+            && (ph.GetAttr(PmlNames.AttributeType) == "body" || ph.GetAttr(CmlNames.AttributeIndex) == "1")
+        );
 }

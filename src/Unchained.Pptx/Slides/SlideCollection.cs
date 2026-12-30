@@ -23,11 +23,14 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
     private readonly Dictionary<MasterSlide, MasterSlide> _importedMasters = new(ReferenceEqualityComparer.Instance);
     private uint _nextSlideId = 256; // OOXML minimum slide ID
 
+    // A removed slide can still be copied back, so its links follow their slides too.
+    private readonly List<Slide> _removed = [];
+
     /// <summary>
     ///     The part names of removed slides. A new slide does not get one of them, because loaded content that the
     ///     model does not know may still link to it by that name.
     /// </summary>
-    internal List<string> RemovedPartUris { get; } = [];
+    internal IEnumerable<string> RemovedPartUris => _removed.Select(static slide => slide.PartUri);
 
     /// <summary>
     ///     The owning document's media store, set when this collection is attached to a
@@ -76,14 +79,16 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
     /// <summary>
     ///     Appends a shallow clone of the given slide and returns the new slide.
     ///     Shape objects are deep-copied so changes to one slide do not affect the other.
+    ///     <para>
+    ///         In a copy from another presentation, links to other slides of that presentation are removed and their
+    ///         shape or text stays; a link to the slide itself leads to the copy. Use
+    ///         <see cref="Engine.PresentationDocument.MergeSlidesFrom" /> to copy all slides with the links between them.
+    ///     </para>
     /// </summary>
     public Slide AddClone(Slide source)
     {
         ArgumentNullException.ThrowIfNull(source);
-        var clone = CloneSlide(source);
-        _slides.Add(clone);
-        RenumberSlides();
-        return clone;
+        return InsertClone(_slides.Count, source);
     }
 
     /// <summary>
@@ -100,13 +105,16 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
 
     /// <summary>
     ///     Inserts a clone of the given slide at the given zero-based position and returns it.
+    ///     Links in a copy from another presentation are treated as in <see cref="AddClone" />.
     /// </summary>
     public Slide InsertClone(int index, Slide source)
     {
         ArgumentNullException.ThrowIfNull(source);
-        var clone = CloneSlide(source);
-        _slides.Insert(index, clone);
-        RenumberSlides();
+        var isForeign = !_slides.Contains(source) && !_removed.Contains(source);
+        var masterCount = OwnerMasters?.Count ?? 0;
+        var clone = CloneSlide(index, source);
+        if (isForeign)
+            UpdateSlideJumps(clone.Shapes.Concat(MasterShapes(masterCount)), number => number == source.SlideNumber ? clone.SlideNumber : null);
         return clone;
     }
 
@@ -132,7 +140,7 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
         if (!_slides.Remove(slide))
             throw new ArgumentException("The slide does not belong to this collection.", nameof(slide));
 
-        RemovedPartUris.Add(slide.PartUri);
+        _removed.Add(slide);
         RenumberSlides(slide);
     }
 
@@ -140,6 +148,19 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
     public void RemoveAt(int index) => Remove(_slides[index]);
 
     // ── Internal helpers ─────────────────────────────────────────────────────
+
+    /// <summary>Appends copies of all slides in <paramref name="source" />. Links between them lead to the copies.</summary>
+    internal List<Slide> Merge(SlideCollection source)
+    {
+        var slideCount = _slides.Count;
+        var masterCount = OwnerMasters?.Count ?? 0;
+        var clones = source.ToList().ConvertAll(slide => CloneSlide(_slides.Count, slide));
+        UpdateSlideJumps(
+            clones.SelectMany(static clone => clone.Shapes).Concat(MasterShapes(masterCount)),
+            number => number >= 1 && number <= clones.Count ? slideCount + number : null
+        );
+        return clones;
+    }
 
     /// <summary>Adds a slide that was parsed from a file (preserves its existing ID).</summary>
     internal void AddParsed(Slide slide)
@@ -160,16 +181,19 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
         return slide;
     }
 
-    private Slide CloneSlide(Slide source)
+    private Slide CloneSlide(int index, Slide source)
     {
         var clone = new Slide
         {
             SlideId = _nextSlideId++,
             Name = source.Name,
-            IsHidden = source.IsHidden,
-            Layout = ResolveLayout(source.Layout)
+            IsHidden = source.IsHidden
         };
 
+        // The slides get their numbers first, so that the copied links have the right ones.
+        _slides.Insert(index, clone);
+        RenumberSlides();
+        clone.Layout = ResolveLayout(source.Layout);
         clone.RelatedParts = ReferenceEquals(clone.Layout, source.Layout) ? source.RelatedParts : WithoutSlideJumps(source.RelatedParts);
         clone.RawTree = SlideWriter.WriteTree(source, RelationshipIds(clone.RelatedParts));
         CloneShapesInto(source.Shapes, clone.Shapes, clone.RawTree);
@@ -457,21 +481,27 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
         }
 
         if (moved.Count > 0)
-            UpdateSlideJumps(moved);
+            UpdateSlideJumps(_slides.Concat(_removed).SelectMany(static slide => slide.Shapes).Concat(MasterShapes(0)), number => moved.GetValueOrDefault(number, number));
     }
 
-    // Links hold the number of their slide, so they get its new number. A link to a removed slide is removed.
-    private void UpdateSlideJumps(Dictionary<int, int?> moved)
+    // The shapes of the masters from the given one on, and of their layouts.
+    private IEnumerable<Shape> MasterShapes(int first) =>
+        (OwnerMasters ?? []).Skip(first).SelectMany(static m => m.Shapes.Concat(m.Layouts.SelectMany(static l => l.Shapes)));
+
+    // Links hold the number of their slide, so they get its new number. A link to a slide without one is removed.
+    private static void UpdateSlideJumps(IEnumerable<Shape> source, Func<int, int?> newNumber)
     {
         // Shapes and runs can share a link, so all links are found before the first one changes.
         var updates = new List<Action>();
-        var shapes = _slides.SelectMany(static slide => slide.Shapes)
-            .Concat((OwnerMasters ?? []).SelectMany(static m => m.Shapes.Concat(m.Layouts.SelectMany(static l => l.Shapes))))
-            .ToList();
+        var shapes = source.ToList();
 
         foreach (var shape in ShapeTextWalker.EnumerateAllShapes(shapes))
         {
-            if (shape.ClickAction is not { TargetSlideNumber: { } number } link || !moved.TryGetValue(number, out var target))
+            if (shape.ClickAction is not { TargetSlideNumber: { } number } link)
+                continue;
+
+            var target = newNumber(number);
+            if (target == number)
                 continue;
 
             updates.Add(() =>
@@ -496,7 +526,11 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
 
         void Update(RunHyperlink? link, Action remove)
         {
-            if (link?.TargetSlideNumber is not { } number || !moved.TryGetValue(number, out var target))
+            if (link?.TargetSlideNumber is not { } number)
+                return;
+
+            var target = newNumber(number);
+            if (target == number)
                 return;
 
             updates.Add(() =>

@@ -438,7 +438,7 @@ public sealed class PresentationProcessor : IDisposable
                 // the custom writer. The SDK path preserves unmodelled parts (Phase 2 / M5b).
                 return options?.UseOpenXmlEngine == true && OpenXmlPresentationWriter.CanSave(document)
                     ? await Task.Run(
-                            () => OpenXmlPresentationWriter.Save(document),
+                            () => OpenXmlPresentationWriter.Save(document, options),
                             cancellationToken
                         )
                         .ConfigureAwait(false)

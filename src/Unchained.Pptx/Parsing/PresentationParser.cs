@@ -370,7 +370,7 @@ internal sealed class PresentationParser
         preserved.Parts.Add(captured);
     }
 
-    private static SlideShowSettings? ParsePresProps(OpcPart presentationPart, OpcPackage package)
+    internal static SlideShowSettings? ParsePresProps(OpcPart presentationPart, OpcPackage package)
     {
         var rel = presentationPart.Relationships.FirstOrDefault(static r =>
             r.RelationshipType.Equals(PmlNames.RelTypePresProps, StringComparison.Ordinal)
@@ -411,7 +411,8 @@ internal sealed class PresentationParser
         }
 
         var penClr = showPr.Element(pml + "penClr");
-        var srgb = penClr?.Element(DmlNames.SolidFill)?.Element(DmlNames.SrgbColor);
+        // Earlier versions of this library wrote the color in a solid fill.
+        var srgb = (penClr?.Element(DmlNames.SolidFill) ?? penClr)?.Element(DmlNames.SrgbColor);
         settings.PenColorHex = (string?)srgb?.Attribute(DmlNames.AttributeValue);
 
         return settings;
@@ -493,7 +494,7 @@ internal sealed class PresentationParser
         }
     }
 
-    private static ProtectionInfo ParseProtection(XContainer root)
+    internal static ProtectionInfo ParseProtection(XContainer root)
     {
         var protection = new ProtectionInfo();
         var pml = PmlNames.Pml;
@@ -508,7 +509,7 @@ internal sealed class PresentationParser
         return protection;
     }
 
-    private static SlideSize ParseSlideSize(XContainer root)
+    internal static SlideSize ParseSlideSize(XContainer root)
     {
         var sldSz = root.Element(PmlNames.SlideSize);
         if (sldSz == null)
@@ -519,7 +520,7 @@ internal sealed class PresentationParser
         return new SlideSize(new Emu(cx), new Emu(cy));
     }
 
-    private static DocumentProperties ParseDocumentProperties(OpcPackage package)
+    internal static DocumentProperties ParseDocumentProperties(OpcPackage package)
     {
         var props = new DocumentProperties();
 

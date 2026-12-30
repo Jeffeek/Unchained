@@ -497,7 +497,7 @@ internal sealed class ShapeParser
         var prstGeom = spPr.Element(DmlNames.PresetGeometry);
         if (prstGeom != null)
         {
-            shape.ShapeType = MapPresetGeometry(prstGeom.GetAttr(DmlNames.AttributePreset, "rect"));
+            shape.ShapeType = PresetGeometry.TypeOf(prstGeom.GetAttr(DmlNames.AttributePreset, "rect"));
             return;
         }
 
@@ -540,77 +540,4 @@ internal sealed class ShapeParser
         // The SlideParser will call PostProcessImages after initial parse.
         // For now return null; images are resolved in a second pass.
         null;
-
-    // ── Preset geometry map ───────────────────────────────────────────────────
-
-    private static AutoShapeType MapPresetGeometry(string prst) => prst switch
-    {
-        "rect" => AutoShapeType.Rectangle,
-        "roundRect" => AutoShapeType.RoundedRectangle,
-        "ellipse" => AutoShapeType.Ellipse,
-        "triangle" => AutoShapeType.IsoscelesTriangle,
-        "rtTriangle" => AutoShapeType.RightTriangle,
-        "diamond" => AutoShapeType.Diamond,
-        "parallelogram" => AutoShapeType.Parallelogram,
-        "trapezoid" => AutoShapeType.Trapezoid,
-        "pentagon" => AutoShapeType.Pentagon,
-        "hexagon" => AutoShapeType.Hexagon,
-        "heptagon" => AutoShapeType.Heptagon,
-        "octagon" => AutoShapeType.Octagon,
-        "decagon" => AutoShapeType.Decagon,
-        "dodecagon" => AutoShapeType.Dodecagon,
-        "star4" => AutoShapeType.Star4,
-        "star5" => AutoShapeType.Star5,
-        "star6" => AutoShapeType.Star6,
-        "star7" => AutoShapeType.Star7,
-        "star8" => AutoShapeType.Star8,
-        "star10" => AutoShapeType.Star10,
-        "star12" => AutoShapeType.Star12,
-        "star16" => AutoShapeType.Star16,
-        "star24" => AutoShapeType.Star24,
-        "star32" => AutoShapeType.Star32,
-        "rightArrow" => AutoShapeType.RightArrow,
-        "leftArrow" => AutoShapeType.LeftArrow,
-        "upArrow" => AutoShapeType.UpArrow,
-        "downArrow" => AutoShapeType.DownArrow,
-        "leftRightArrow" => AutoShapeType.LeftRightArrow,
-        "upDownArrow" => AutoShapeType.UpDownArrow,
-        "plus" => AutoShapeType.Plus,
-        "donut" => AutoShapeType.Donut,
-        "noSmoking" => AutoShapeType.NoSymbol,
-        "cube" => AutoShapeType.Cube,
-        "can" => AutoShapeType.Can,
-        "bevel" => AutoShapeType.Bevel,
-        "foldedCorner" => AutoShapeType.FoldedCorner,
-        "smileyFace" => AutoShapeType.SmileyFace,
-        "heart" => AutoShapeType.Heart,
-        "lightningBolt" => AutoShapeType.LightningBolt,
-        "sun" => AutoShapeType.Sun,
-        "moon" => AutoShapeType.Moon,
-        "cloud" => AutoShapeType.Cloud,
-        "arc" => AutoShapeType.Arc,
-        "wave" => AutoShapeType.Wave,
-        "doubleWave" => AutoShapeType.DoubleWave,
-        "callout1" => AutoShapeType.RectangularCallout,
-        "roundedRectCallout" => AutoShapeType.RoundedRectangularCallout,
-        "ellipseCallout" => AutoShapeType.OvalCallout,
-        "cloudCallout" => AutoShapeType.CloudCallout,
-        "flowChartProcess" => AutoShapeType.FlowChartProcess,
-        "flowChartDecision" => AutoShapeType.FlowChartDecision,
-        "flowChartInputOutput" => AutoShapeType.FlowChartInputOutput,
-        "flowChartTerminator" => AutoShapeType.FlowChartTerminator,
-        "flowChartDocument" => AutoShapeType.FlowChartDocument,
-        "flowChartConnector" => AutoShapeType.FlowChartConnector,
-        "mathPlus" => AutoShapeType.MathPlus,
-        "mathMinus" => AutoShapeType.MathMinus,
-        "mathMultiply" => AutoShapeType.MathMultiply,
-        "mathDivide" => AutoShapeType.MathDivide,
-        "mathEqual" => AutoShapeType.MathEqual,
-        "mathNotEqual" => AutoShapeType.MathNotEqual,
-        "line" => AutoShapeType.Line,
-        "straightConnector1" => AutoShapeType.StraightConnector,
-        "bentConnector2" or "bentConnector3" or "bentConnector4" => AutoShapeType.BentConnector,
-        "curvedConnector2" or "curvedConnector3" or "curvedConnector4" => AutoShapeType.CurvedConnector,
-        _ => AutoShapeType.Rectangle
-    };
 }

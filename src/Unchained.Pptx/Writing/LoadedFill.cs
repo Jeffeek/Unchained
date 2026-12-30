@@ -77,7 +77,7 @@ internal static class LoadedFill
             if (extension != null)
                 extension.Remove();
             else if (element.Name == DmlNames.Dml + "hlinkHover" || element.Name == DmlNames.Dml + "snd"
-                     || (written != null && element.Name == DmlNames.HyperlinkClick))
+                     || (written != null && element.Name.LocalName is "hlinkClick" or "hlinkMouseOver"))
                 element.Remove();
             else
                 id.Remove();

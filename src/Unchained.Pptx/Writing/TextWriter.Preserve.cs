@@ -58,7 +58,7 @@ internal static partial class TextWriter
 
     // loaded = what the writer makes of the loaded element, now = what it makes of the model. Where they agree the
     // model was not edited and the loaded XML stays as it is; where they differ the model wins.
-    private static XElement Merge(XElement? raw, XElement loaded, XElement now, string[][] slots, IReadOnlySet<string>? written)
+    internal static XElement Merge(XElement? raw, XElement loaded, XElement now, string[][] slots, IReadOnlySet<string>? written)
     {
         var result = raw is null ? new XElement(now.Name) : WithoutRelationships(raw, written);
 
@@ -84,9 +84,9 @@ internal static partial class TextWriter
     }
 
     private static XElement? InSlot(XElement parent, string[] slot) =>
-        parent.Elements().FirstOrDefault(e => e.Name.Namespace == DmlNames.Dml && slot.Contains(e.Name.LocalName));
+        parent.Elements().FirstOrDefault(e => slot.Contains(e.Name.LocalName));
 
-    private static void Insert(XElement parent, XElement child, string[][] slots)
+    internal static void Insert(XElement parent, XElement child, string[][] slots)
     {
         var index = SlotIndex(child, slots);
         if (parent.Elements().FirstOrDefault(e => SlotIndex(e, slots) > index) is { } next)
@@ -174,19 +174,19 @@ internal static partial class TextWriter
         var click = run.Format.Hyperlink;
         if (click != null && ShapeWriter.IsLostLink(click.RelationshipId, click.Url, click.TargetSlideNumber, written))
             click = null;
-        Relink(rPr, raw, DmlNames.HyperlinkClick, click);
+        Relink(rPr, raw, DmlNames.HyperlinkClick, click, written);
 
         // A hover link whose target was never resolved would be left with a stale relationship id.
         var hover = run.Format.HoverHyperlink;
         if (hover is { RelationshipId.Length: > 0, TargetSlideNumber: null } && string.IsNullOrEmpty(hover.Url) && written?.Contains(hover.RelationshipId) != true)
             hover = null;
-        Relink(rPr, raw, HyperlinkMouseOver, hover);
+        Relink(rPr, raw, HyperlinkMouseOver, hover, written);
 
         return NullIfEmpty(rPr, raw);
     }
 
     // Rebuilds a hyperlink element with the relationship id assigned for this save, keeping its other attributes.
-    private static void Relink(XElement rPr, XElement? raw, XName name, RunHyperlink? link)
+    private static void Relink(XElement rPr, XElement? raw, XName name, RunHyperlink? link, IReadOnlySet<string>? written = null)
     {
         rPr.Element(name)?.Remove();
         if (link is null)
@@ -194,7 +194,7 @@ internal static partial class TextWriter
 
         var loaded = raw?.Element(name);
         var element = loaded is null ? new XElement(name) : new XElement(loaded);
-        element.Elements(DmlNames.Dml + "snd").Remove();
+        element.Elements(DmlNames.Dml + "snd").Where(sound => HasLostRelationship(sound, written)).Remove();
         element.SetAttributeValue(PmlNames.Relationships + "id", link.RelationshipId);
         element.SetAttributeValue("tooltip", string.IsNullOrEmpty(link.Tooltip) ? null : link.Tooltip);
 

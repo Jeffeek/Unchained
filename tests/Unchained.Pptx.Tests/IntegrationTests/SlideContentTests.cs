@@ -23,7 +23,7 @@ namespace Unchained.Pptx.Tests.IntegrationTests;
 ///     Slide content that the model does not know (alternate content, OLE objects) survives a save and a clone, and
 ///     links and connectors are saved as they were loaded or edited, by the default writer and the SDK engine.
 /// </summary>
-public sealed class SlideContentTests : PptxTestBase
+public sealed partial class SlideContentTests : PptxTestBase
 {
     private static readonly XNamespace P = "http://schemas.openxmlformats.org/presentationml/2006/main";
     private static readonly XNamespace A = "http://schemas.openxmlformats.org/drawingml/2006/main";
@@ -157,8 +157,8 @@ public sealed class SlideContentTests : PptxTestBase
         new OpenXmlValidator(FileFormatVersions.Office2016).Validate(package, TestContext.Current.CancellationToken)
             .Select(static e => $"{e.Part?.Uri}{e.Path?.XPath}: {e.Description}")
             .ShouldBeEmpty();
-        foreach (var slide in package.PresentationPart!.SlideParts)
-            ShouldResolve(slide);
+        foreach (var part in package.GetAllParts().Where(static p => p.ContentType.EndsWith("+xml", StringComparison.Ordinal)))
+            ShouldResolve(part);
         return ms.ToArray();
     }
 
@@ -168,6 +168,7 @@ public sealed class SlideContentTests : PptxTestBase
         var ids = part.Parts.Select(static p => p.RelationshipId)
             .Concat(part.ExternalRelationships.Select(static r => r.Id))
             .Concat(part.HyperlinkRelationships.Select(static r => r.Id))
+            .Concat(part.DataPartReferenceRelationships.Select(static r => r.Id))
             .ToList();
         ids.ShouldBeUnique();
         using var stream = part.GetStream();

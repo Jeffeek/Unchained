@@ -237,14 +237,15 @@ public sealed class PresentationDocument : IDisposable, IAsyncDisposable
     /// <summary>
     ///     Appends deep copies of every slide from <paramref name="source" /> to this presentation,
     ///     importing each slide's referenced media and its layout/master subtree so the merged
-    ///     slides render and save correctly. <paramref name="source" /> is not modified.
+    ///     slides render and save correctly. Links between the slides lead to the copies.
+    ///     <paramref name="source" /> is not modified.
     /// </summary>
     /// <param name="source">The presentation whose slides are copied into this one.</param>
     /// <returns>The newly-added slides, in source order.</returns>
     public IReadOnlyList<Slide> MergeSlidesFrom(PresentationDocument source)
     {
         ArgumentNullException.ThrowIfNull(source);
-        return source.Slides.Select(Slides.AddClone).ToList();
+        return Slides.Merge(source.Slides);
     }
 
     // ── Find & replace ────────────────────────────────────────────────────────

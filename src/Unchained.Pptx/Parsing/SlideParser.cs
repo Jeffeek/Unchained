@@ -120,7 +120,10 @@ internal sealed class SlideParser(
             {
                 var notesDoc = OoXmlHelper.ParseDrawingXml(notesPart.Data);
                 if (notesDoc.Root != null)
+                {
                     NotesParser.Parse(notesDoc.Root, slide.Notes);
+                    slide.Notes.RelatedParts = ReadUsedParts(notesPart, notesDoc.Root.DescendantsAndSelf().Attributes());
+                }
             }
         }
 
@@ -143,6 +146,13 @@ internal sealed class SlideParser(
 
     // ── Content the model does not know ───────────────────────────────────────
 
+    // What the relationship ids in the XML of a part refer to.
+    private List<RelatedPart> ReadUsedParts(OpcPart part, IEnumerable<XAttribute> attributes)
+    {
+        var ids = attributes.Where(static a => a.Name.Namespace == PmlNames.Relationships).Select(static a => a.Value).ToHashSet(StringComparer.Ordinal);
+        return ids.Count == 0 ? [] : [.. RelatedPartReader.Read(package, part).Where(related => ids.Contains(related.RelationshipId))];
+    }
+
     private List<RelatedPart> ReadUnknownParts(OpcPart slidePart, XElement spTree)
     {
         var attributes = ShapeParser.UnknownContent(spTree).DescendantsAndSelf().Attributes().ToList();
@@ -163,7 +173,7 @@ internal sealed class SlideParser(
 
     private void ResolveCharts(OpcPart slidePart, Slide slide)
     {
-        foreach (var shape in slide.Shapes.OfType<ChartShape>().Where(static shape => !string.IsNullOrEmpty(shape.RelationshipId)))
+        foreach (var shape in ShapeTextWalker.EnumerateAllShapes(slide.Shapes).OfType<ChartShape>().Where(static shape => !string.IsNullOrEmpty(shape.RelationshipId)))
             LoadChartPart(slidePart, shape);
     }
 
@@ -197,7 +207,7 @@ internal sealed class SlideParser(
 
     private void ResolveSmartArt(OpcPart slidePart, Slide slide)
     {
-        foreach (var shape in slide.Shapes.OfType<SmartArtShape>())
+        foreach (var shape in ShapeTextWalker.EnumerateAllShapes(slide.Shapes).OfType<SmartArtShape>())
             LoadSmartArtParts(slidePart, shape);
     }
 

@@ -2,6 +2,7 @@ using System.Xml.Linq;
 using Unchained.Ooxml;
 using Unchained.Ooxml.Drawing;
 using Unchained.Ooxml.Xml;
+using Unchained.Pptx.Core.Xml;
 using Unchained.Pptx.Parsing;
 using Unchained.Pptx.Shapes;
 
@@ -9,8 +10,19 @@ namespace Unchained.Pptx.Writing;
 
 internal static partial class ShapeWriter
 {
-    private static XElement WriteTable(TableShape shape, IReadOnlySet<string>? written) =>
-        WriteGraphicFrame(shape, DmlNames.GraphicDataTableUri, WriteTableElement(shape, written), written);
+    private static XElement WriteTable(TableShape shape, IReadOnlySet<string>? written)
+    {
+        var table = WriteTableElement(shape, written);
+        if (Loaded(shape, PmlNames.GraphicFrame) is not { } raw)
+            return WriteGraphicFrame(shape, DmlNames.GraphicDataTableUri, table, written);
+
+        // The loaded frame has locks and extensions that the model does not know.
+        var frame = WriteLoadedFrame(shape, LoadedFill.Detach(raw, written), written);
+        frame.Element(PmlNames.NonVisualGraphicFrameProperties)?.Element(PmlNames.ApplicationNonVisualProperties)
+            ?.ReplaceWith(PlaceholderWriter.WriteApplicationProperties(shape, written));
+        frame.Element(DmlNames.Graphic)?.Element(DmlNames.GraphicData)?.Element(DmlNames.Table)?.ReplaceWith(table);
+        return frame;
+    }
 
     private static XElement WriteTableElement(TableShape shape, IReadOnlySet<string>? written)
     {
@@ -44,16 +56,11 @@ internal static partial class ShapeWriter
             {
                 var cell = shape.Grid[c, r];
                 loadedRow ??= cell.RawElement?.Parent;
-                var tc = new XElement(DmlNames.TableCell);
-
-                if (cell.ColumnSpan > 1)
-                    tc.Add(new XAttribute("gridSpan", cell.ColumnSpan));
-                if (cell.RowSpan > 1)
-                    tc.Add(new XAttribute("rowSpan", cell.RowSpan));
-                if (cell.IsHorizontalMergeContinuation)
-                    tc.Add(new XAttribute("hMerge", "1"));
-                if (cell.IsVerticalMergeContinuation)
-                    tc.Add(new XAttribute("vMerge", "1"));
+                var tc = new XElement(DmlNames.TableCell, cell.RawElement?.Attributes());
+                tc.SetAttributeValue("gridSpan", cell.ColumnSpan > 1 ? cell.ColumnSpan : null);
+                tc.SetAttributeValue("rowSpan", cell.RowSpan > 1 ? cell.RowSpan : null);
+                tc.SetAttributeValue("hMerge", cell.IsHorizontalMergeContinuation ? "1" : null);
+                tc.SetAttributeValue("vMerge", cell.IsVerticalMergeContinuation ? "1" : null);
 
                 tc.Add(TextWriter.WriteAsDml(cell.TextFrame, written));
                 tc.Add(WriteCellProperties(cell, shape.RawElement != null, written));

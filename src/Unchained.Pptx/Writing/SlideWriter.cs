@@ -52,10 +52,19 @@ internal static class SlideWriter
         return sld;
     }
 
-    // ── Loaded masters and layouts ────────────────────────────────────────────
+    // ── Links without a target ────────────────────────────────────────────────
+
+    /// <summary>The relationship id of a link that has no target, e.g. a jump to a slide that does not exist.</summary>
+    internal const string LostLinkId = "lost";
+
+    /// <summary>Removes the links that got <see cref="LostLinkId" />; their shape or text stays.</summary>
+    internal static void RemoveLostLinks(XElement xml) =>
+        xml.Descendants().Where(static e => (string?)e.Attribute(PmlNames.RelationshipId) == LostLinkId).ToList().Remove();
+
+    // ── Loaded slides, masters and layouts ────────────────────────────────────
 
     /// <summary>
-    ///     A copy of the loaded master or layout <paramref name="raw" /> with the edits made through the model.
+    ///     A copy of the loaded slide, master or layout <paramref name="raw" /> with the edits made through the model.
     ///     Shapes that were not edited, and everything the model does not know, stay as they were loaded.
     /// </summary>
     internal static XElement WriteLoaded(
@@ -142,7 +151,7 @@ internal static class SlideWriter
             .Concat(shapes.SelectMany((shape, i) => (sources[i] is { } source && anchors.Remove(source) ? byAnchor[source] : []).Prepend(write(shape))));
     }
 
-    private static XElement? WriteLoadedShape(Shape shape, IReadOnlySet<string> written)
+    internal static XElement? WriteLoadedShape(Shape shape, IReadOnlySet<string> written)
     {
         var now = ShapeWriter.Write(shape, written);
         if (now == null || shape.RawElement is not { } raw || new ShapeParser().ParseShape(raw) is not { } loaded)
