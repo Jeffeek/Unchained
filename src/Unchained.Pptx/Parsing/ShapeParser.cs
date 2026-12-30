@@ -49,9 +49,7 @@ internal sealed class ShapeParser
     {
         var shape = new AutoShape();
         ReadNonVisualProperties(spEl.Element(PmlNames.NonVisualShapeProperties), shape);
-        ReadTransform(spEl.Element(PmlNames.ShapeProperties), shape);
-        ReadGeometry(spEl.Element(PmlNames.ShapeProperties), shape);
-        ReadFillAndLine(spEl.Element(PmlNames.ShapeProperties), shape);
+        ReadShapeProperties(spEl.Element(PmlNames.ShapeProperties), shape);
 
         // Detect text box (cNvSpPr/@txBox="1")
         var cNvSpPr = spEl.Element(PmlNames.NonVisualShapeProperties)
@@ -78,8 +76,7 @@ internal sealed class ShapeParser
     {
         var shape = new PictureShape();
         ReadNonVisualProperties(picEl.Element(PmlNames.NonVisualPictureProperties), shape);
-        ReadTransform(picEl.Element(PmlNames.ShapeProperties), shape);
-        ReadFillAndLine(picEl.Element(PmlNames.ShapeProperties), shape);
+        ReadShapeProperties(picEl.Element(PmlNames.ShapeProperties), shape);
 
         // Resolve image via relationship
         var blipFill = picEl.Element(PmlNames.BlipFill);
@@ -170,15 +167,14 @@ internal sealed class ShapeParser
             ColumnSpan = tcEl.GetAttrInt("gridSpan", 1),
             RowSpan = tcEl.GetAttrInt("rowSpan", 1),
             IsHorizontalMergeContinuation = tcEl.GetAttrBool("hMerge") ?? false,
-            IsVerticalMergeContinuation = tcEl.GetAttrBool("vMerge") ?? false
+            IsVerticalMergeContinuation = tcEl.GetAttrBool("vMerge") ?? false,
+            RawElement = tcEl
         };
 
         var txBody = tcEl.Element(DmlNames.TextBody);
         if (txBody != null)
         {
-            var parsedCell = TextParser.ParseTextBody(txBody);
-            foreach (var para in parsedCell.Paragraphs)
-                cell.TextFrame.Paragraphs.Add(para);
+            cell.TextFrame.AbsorbFrom(TextParser.ParseTextBody(txBody));
         }
 
         var tcPr = tcEl.Element(DmlNames.TableCellProperties);
@@ -258,9 +254,7 @@ internal sealed class ShapeParser
         var shape = new GroupShape();
         ReadNonVisualProperties(grpEl.Element(PmlNames.NonVisualGroupShapeProperties), shape);
 
-        var grpSpPr = grpEl.Element(PmlNames.GroupShapeProperties);
-        if (grpSpPr != null)
-            ReadGroupTransform(grpSpPr, shape);
+        ReadShapeProperties(grpEl.Element(PmlNames.GroupShapeProperties), shape);
 
         foreach (var child2 in from child in grpEl.Elements()
                                where child.Name != PmlNames.NonVisualGroupShapeProperties
@@ -300,6 +294,26 @@ internal sealed class ShapeParser
 
     // ── Shared read helpers ───────────────────────────────────────────────────
 
+    /// <summary>
+    ///     Reads <c>p:spPr</c> / <c>p:grpSpPr</c> into <paramref name="shape" />. The writer also uses it,
+    ///     to tell which parts of a loaded element the model still agrees with.
+    /// </summary>
+    internal static void ReadShapeProperties(XElement? spPr, Shape shape)
+    {
+        if (spPr == null)
+            return;
+
+        ReadGroupTransform(spPr, shape);
+
+        // Group fill and effects are not modelled; the writer keeps them from the loaded XML.
+        if (shape is GroupShape)
+            return;
+
+        if (shape is AutoShape auto)
+            ReadGeometry(spPr, auto);
+        ReadFillAndLine(spPr, shape);
+    }
+
     private static void ReadNonVisualProperties(XContainer? nvPrContainer, Shape shape)
     {
         var cNvPr = nvPrContainer?.Element(PmlNames.CommonNonVisualProperties);
@@ -313,21 +327,12 @@ internal sealed class ShapeParser
         shape.Name = cNvPr.GetAttr(PmlNames.AttributeName, string.Empty);
         shape.AltText = cNvPr.GetAttr(DmlNames.AttributeDescription);
         shape.AltTextTitle = cNvPr.GetAttr("title");
+        shape.IsHidden = cNvPr.GetAttrBool("hidden") ?? false;
 
         // IsDecorative: Microsoft extension stored in a16:creationId ext list.
         // The standard attribute is on the cNvPr/@decor extension or extLst.
         // Check for <a:extLst><a:ext><a16:decorative val="1"/></a:ext></a:extLst>.
-        var extLst = cNvPr.Element(DmlNames.Dml + "extLst");
-        if (extLst is not null)
-        {
-            foreach (var decorative in extLst.Elements(DmlNames.Dml + "ext")
-                         .Select(static ext => ext.Elements().FirstOrDefault(static e => e.Name.LocalName == "decorative"))
-                         .OfType<XElement>())
-            {
-                shape.IsDecorative = decorative.GetAttrBool(DmlNames.AttributeValue) ?? false;
-                break;
-            }
-        }
+        shape.IsDecorative = IsDecorative(cNvPr.Element(DmlNames.Dml + "extLst"));
 
         // Click hyperlink (<a:hlinkClick>) — capture the relationship id + tooltip; the target is
         // resolved against the slide's relationships in a second pass (SlideParser).
@@ -347,8 +352,16 @@ internal sealed class ShapeParser
             shape.PlaceholderIndex = idx.Value;
     }
 
+    /// <summary>Reads the decorative flag from a <c>p:cNvPr</c> extension list.</summary>
+    internal static bool IsDecorative(XElement? extLst) =>
+        extLst?.Elements(DmlNames.Dml + "ext")
+            .Select(static ext => ext.Elements().FirstOrDefault(static e => e.Name.LocalName == "decorative"))
+            .OfType<XElement>()
+            .FirstOrDefault()
+            ?.GetAttrBool(DmlNames.AttributeValue) ?? false;
+
     /// <summary>Maps a <c>p:ph/@type</c> value to <see cref="PlaceholderType" />. Absent = Content.</summary>
-    private static PlaceholderType ParsePlaceholderType(string? type) => type switch
+    internal static PlaceholderType ParsePlaceholderType(string? type) => type switch
     {
         null or "" => PlaceholderType.Content,
         "title" => PlaceholderType.Title,

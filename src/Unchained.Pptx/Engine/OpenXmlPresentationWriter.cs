@@ -138,9 +138,18 @@ internal static class OpenXmlPresentationWriter
         if (layout is not null)
             _ = slidePart.AddPart(layout);
 
-        slidePart.Slide = new P.Slide(SlideWriter.Write(modelSlide).ToString(SaveOptions.DisableFormatting));
+        slidePart.Slide = new P.Slide(WriteWholeSlide(slidePart, modelSlide));
         slidePart.Slide.Save();
         return slidePart;
+    }
+
+    private static string WriteWholeSlide(SlidePart part, Slide modelSlide)
+    {
+        // The background's blip needs an image part in this package before its id is written.
+        if (modelSlide.Background.Fill is { Type: FillType.Picture, Picture.Image: { } image })
+            EnsureImagePart(part, image);
+
+        return SlideWriter.Write(modelSlide).ToString(SaveOptions.DisableFormatting);
     }
 
     // Patches a single slide part in place: shapes, transition, and background — preserving all other
@@ -152,7 +161,7 @@ internal static class OpenXmlPresentationWriter
 
         if (spTree is null)
         {
-            part.Slide = new P.Slide(SlideWriter.Write(modelSlide).ToString(SaveOptions.DisableFormatting));
+            part.Slide = new P.Slide(WriteWholeSlide(part, modelSlide));
             part.Slide.Save();
             return;
         }

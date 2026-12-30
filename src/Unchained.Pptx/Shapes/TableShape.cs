@@ -11,6 +11,12 @@ public sealed class TableShape : Shape
     /// </summary>
     public TableGrid Grid { get; internal set; } = new();
 
+    /// <summary>
+    ///     The <c>a:tblStyle</c> the table refers to, as loaded, so a clone into another presentation
+    ///     can bring its style along.
+    /// </summary>
+    internal System.Xml.Linq.XElement? StyleDefinition { get; set; }
+
     /// <summary><see langword="true" /> when the first row is styled as a header row.</summary>
     public bool HasHeaderRow { get; set; }
 

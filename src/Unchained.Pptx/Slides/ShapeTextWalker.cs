@@ -26,7 +26,13 @@ internal static class ShapeTextWalker
         }
     }
 
-    /// <summary>Yields the image of every picture and picture fill in <paramref name="shapes" />, recursing into groups.</summary>
+    /// <summary>Yields the images of the slide's background and shapes.</summary>
+    public static IEnumerable<EmbeddedImage> EnumerateImages(Slide slide) =>
+        slide.Background.Fill is { Type: FillType.Picture, Picture.Image: { } image }
+            ? EnumerateImages(slide.Shapes).Prepend(image)
+            : EnumerateImages(slide.Shapes);
+
+    /// <summary>Yields the image of every picture and picture fill in <paramref name="shapes" />, recursing into groups and table cells.</summary>
     public static IEnumerable<EmbeddedImage> EnumerateImages(IEnumerable<Shape> shapes)
     {
         foreach (var shape in EnumerateAllShapes(shapes))
@@ -35,16 +41,28 @@ internal static class ShapeTextWalker
                 yield return image;
             if (shape.Fill is { Type: FillType.Picture, Picture.Image: { } fillImage })
                 yield return fillImage;
+            if (shape is not TableShape table)
+                continue;
+
+            for (var r = 0; r < table.Grid.RowCount; r++)
+            {
+                for (var c = 0; c < table.Grid.ColumnCount; c++)
+                {
+                    if (table.Grid[c, r].Fill is { Type: FillType.Picture, Picture.Image: { } cellImage })
+                        yield return cellImage;
+                }
+            }
         }
     }
 
-    /// <summary>Yields every run-level hyperlink across the text frames of <paramref name="shapes" />.</summary>
+    /// <summary>Yields every run-level click and hover hyperlink across the text frames of <paramref name="shapes" />.</summary>
     public static IEnumerable<RunHyperlink> EnumerateRunHyperlinks(IEnumerable<Shape> shapes) =>
         from frame in EnumerateTextFrames(shapes)
         from paragraph in frame.Paragraphs
         from run in paragraph.Runs
-        where run.Format.Hyperlink is not null
-        select run.Format.Hyperlink!;
+        from link in new[] { run.Format.Hyperlink, run.Format.HoverHyperlink }
+        where link is not null
+        select link;
 
     /// <summary>Yields every text frame carried by the shapes in <paramref name="shapes" />.</summary>
     public static IEnumerable<TextFrame> EnumerateTextFrames(IEnumerable<Shape> shapes)

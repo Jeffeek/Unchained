@@ -141,6 +141,8 @@ internal sealed class PresentationWriter
         if (preserved is { IsEmpty: false })
             WritePreservedContent(package, preserved, contentTypes);
 
+        WriteImportedTableStyles(package, slides, preserved, contentTypes);
+
         // Package-level relationships — add presentation first so EnsurePackageRelationship
         // (called by PropertiesWriter.WriteCore) picks rId2 rather than conflicting with rId1.
         package.AddPackageRelationship(
@@ -333,7 +335,7 @@ internal sealed class PresentationWriter
             var rId = 2;
 
             // An image can be on several slides, so its ID is only valid for the slide that is written now.
-            var images = ShapeTextWalker.EnumerateImages(slide.Shapes)
+            var images = ShapeTextWalker.EnumerateImages(slide)
                 .Where(static image => image.PartUri.Length > 0)
                 .Distinct()
                 .ToList();
@@ -988,6 +990,51 @@ internal sealed class PresentationWriter
                 package.AddPackageRelationship(anchor.Id, anchor.Type, anchor.Target.TrimStart('/'));
             }
         }
+    }
+
+    // Adds the definitions of tables cloned from another presentation to the table styles part.
+    private static void WriteImportedTableStyles(
+        OpcPackage package,
+        SlideCollection slides,
+        PreservedContent? preserved,
+        ContentTypeMap contentTypes
+    )
+    {
+        var definitions = slides.SelectMany(static s => ShapeTextWalker.EnumerateAllShapes(s.Shapes))
+            .OfType<TableShape>()
+            .Select(static t => t.StyleDefinition)
+            .OfType<XElement>()
+            .ToList();
+        if (definitions.Count == 0)
+            return;
+
+        var existing = preserved?.Parts.FirstOrDefault(static p => p.ContentType == PmlNames.ContentTypeTableStyles);
+        var root = existing != null
+            ? OoXmlHelper.ParseXml(existing.Data).Root!
+            : new XElement(
+                DmlNames.Dml + "tblStyleLst",
+                new XAttribute(XNamespace.Xmlns + "a", DmlNames.Dml.NamespaceName),
+                new XAttribute("def", "{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}")
+            );
+
+        var known = root.Elements(DmlNames.Dml + "tblStyle").Select(static s => (string?)s.Attribute("styleId")).ToHashSet();
+        var missing = definitions.Where(d => known.Add((string?)d.Attribute("styleId"))).ToList();
+        if (missing.Count == 0)
+            return;
+
+        root.Add(missing);
+        var uri = existing?.Uri ?? "/ppt/tableStyles.xml";
+        _ = package.AddOrReplacePart(uri, PmlNames.ContentTypeTableStyles, root.ToPartBytes());
+        if (existing != null)
+            return;
+
+        contentTypes.Register(uri, PmlNames.ContentTypeTableStyles);
+        package.AddRelationship(
+            PresentationPartUri,
+            package.NextFreeRelId(PresentationPartUri, "rId"),
+            PmlNames.RelTypeTableStyles,
+            OpcPackage.GetRelativeUri(PresentationPartUri, uri)
+        );
     }
 
     private static void WritePresProps(

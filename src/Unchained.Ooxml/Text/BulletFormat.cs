@@ -8,7 +8,18 @@ namespace Unchained.Ooxml.Text;
 public sealed class BulletFormat
 {
     /// <summary>The bullet type. <see cref="BulletType.None" /> means no bullet is shown.</summary>
-    public BulletType Type { get; set; } = BulletType.None;
+    public BulletType Type
+    {
+        get;
+        set
+        {
+            field = value;
+            IsTypeSpecified = true;
+        }
+    } = BulletType.None;
+
+    // Tells an explicit "no bullet" from an untouched, inherited one.
+    internal bool IsTypeSpecified { get; private set; }
 
     /// <summary>
     ///     The character used as the bullet when <see cref="Type" /> is <see cref="BulletType.Character" />.

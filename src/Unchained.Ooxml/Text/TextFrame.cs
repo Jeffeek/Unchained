@@ -1,3 +1,5 @@
+using System.Xml.Linq;
+
 namespace Unchained.Ooxml.Text;
 
 /// <summary>
@@ -11,6 +13,9 @@ public sealed class TextFrame
 
     /// <summary>Text body formatting (margins, anchor, direction, autofit).</summary>
     public TextFrameFormat Format { get; } = new();
+
+    /// <summary>The text body this frame was loaded from, kept for round-trips.</summary>
+    internal XElement? Source { get; set; }
 
     /// <summary>
     ///     Gets or sets the entire text of this frame as a plain string.
@@ -48,6 +53,7 @@ public sealed class TextFrame
     /// </summary>
     internal void AbsorbFrom(TextFrame source)
     {
+        Source = source.Source;
         Format.VerticalAnchor = source.Format.VerticalAnchor;
         Format.Direction = source.Format.Direction;
         Format.Autofit = source.Format.Autofit;
@@ -59,6 +65,7 @@ public sealed class TextFrame
         Format.ColumnCount = source.Format.ColumnCount;
         Format.ColumnSpacing = source.Format.ColumnSpacing;
         Format.Warp = source.Format.Warp;
+        Format.Specified = source.Format.Specified;
 
         Paragraphs.Clear();
         foreach (var paragraph in source.Paragraphs)

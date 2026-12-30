@@ -51,14 +51,18 @@ public sealed class Slide
     public SlideBackground Background { get; } = new();
 
     // Resolves the effective background fill by walking slide → layout → master.
-    internal FillFormat? ResolveBackgroundFill() =>
-        Background.Fill.Type != FillType.None
-            ? Background.Fill
-            : Layout.Background.Fill.Type != FillType.None
-                ? Layout.Background.Fill
-                : Master.Background.Fill.Type != FillType.None
-                    ? Master.Background.Fill
-                    : null;
+    internal FillFormat? ResolveBackgroundFill()
+    {
+        foreach (var background in (ReadOnlySpan<SlideBackground>)[Background, Layout.Background, Master.Background])
+        {
+            if (background.Fill.Type != FillType.None)
+                return background.Fill;
+            if (background.IsThemeReference)
+                break;
+        }
+
+        return null;
+    }
 
     // ── Animations & Transitions ───────────────────────────────────────────────
 

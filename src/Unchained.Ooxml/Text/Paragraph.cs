@@ -1,3 +1,5 @@
+using System.Xml.Linq;
+
 namespace Unchained.Ooxml.Text;
 
 /// <summary>
@@ -8,6 +10,9 @@ public sealed class Paragraph
 {
     /// <summary>The text runs that make up this paragraph.</summary>
     public RunCollection Runs { get; } = [];
+
+    /// <summary>The element this paragraph was loaded from, kept for round-trips.</summary>
+    internal XElement? Source { get; set; }
 
     /// <summary>
     ///     Gets or sets the paragraph's text as a plain string.

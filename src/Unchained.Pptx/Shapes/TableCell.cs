@@ -1,3 +1,4 @@
+using System.Xml.Linq;
 using Unchained.Ooxml.Drawing;
 using Unchained.Ooxml.Text;
 
@@ -44,4 +45,7 @@ public sealed class TableCell
     ///     (hidden under the spanning cell above it).
     /// </summary>
     public bool IsVerticalMergeContinuation { get; set; }
+
+    /// <summary>The loaded <c>a:tc</c> element; never modified.</summary>
+    internal XElement? RawElement { get; set; }
 }

@@ -46,6 +46,7 @@ internal sealed class MasterParser(OpcPackage package)
 
         // Parse shapes
         var cSld = root.Element(PmlNames.CommonSlideData);
+        BackgroundParser.Parse(cSld?.Element(PmlNames.Background), master.Background);
         var spTree = cSld?.Element(PmlNames.ShapeTree);
         if (spTree != null)
         {

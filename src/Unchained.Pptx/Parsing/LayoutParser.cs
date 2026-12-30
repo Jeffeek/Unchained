@@ -39,6 +39,7 @@ internal sealed class LayoutParser(OpcPackage package)
         var cSld = root.Element(PmlNames.CommonSlideData);
         // Earlier versions of this library wrote the name on the root.
         layout.Name = cSld?.GetAttr(PmlNames.AttributeName) ?? root.GetAttr(PmlNames.AttributeName, string.Empty);
+        BackgroundParser.Parse(cSld?.Element(PmlNames.Background), layout.Background);
         var spTree = cSld?.Element(PmlNames.ShapeTree);
 
         if (spTree == null)

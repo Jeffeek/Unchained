@@ -195,6 +195,14 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
         for (var i = 0; i < Math.Min(writable.Count, parsed.Count); i++)
             TransferResources(writable[i].Shape, parsed[i]);
 
+        // The re-parsed links hold only a relationship id, which the save cannot resolve without the target.
+        foreach (var (from, to) in ShapeTextWalker.EnumerateRunHyperlinks(writable.Select(static x => x.Shape))
+                     .Zip(ShapeTextWalker.EnumerateRunHyperlinks(parsed)))
+        {
+            to.Url = from.Url;
+            to.TargetSlideNumber = from.TargetSlideNumber;
+        }
+
         foreach (var shape in parsed)
             target.AddParsed(shape);
     }
@@ -204,6 +212,26 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
     // object, so without this the clone's image/audio/video would be lost.
     private void TransferResources(Shape source, Shape clone)
     {
+        // An inherited position is not in the XML, so the re-parsed clone does not have it.
+        clone.InheritedGeometry = source.InheritedGeometry;
+        if (source.InheritedGeometry is not null)
+            (clone.X, clone.Y, clone.Width, clone.Height) = (source.X, source.Y, source.Width, source.Height);
+
+        if (clone.Fill.Picture is { } pictureFill)
+            pictureFill.Image = ImportImage(source.Fill.Picture?.Image);
+
+        // The link target is a relationship, not XML. A copy, because every slide assigns its own id.
+        clone.ClickAction = source.ClickAction is { } action
+            ? new HyperlinkAction
+            {
+                Url = action.Url,
+                TargetSlideNumber = action.TargetSlideNumber,
+                OpenInNewWindow = action.OpenInNewWindow,
+                Tooltip = action.Tooltip,
+                RelationshipId = action.RelationshipId
+            }
+            : null;
+
         switch (source, clone)
         {
             case (PictureShape sourcePicture, PictureShape clonePicture):
@@ -227,6 +255,18 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
                 cloneChart.RawElement = null;
                 cloneChart.RelationshipId = string.Empty;
                 cloneChart.PartUri = string.Empty;
+            break;
+            case (TableShape sourceTable, TableShape cloneTable):
+                cloneTable.StyleDefinition = sourceTable.StyleDefinition;
+                for (var r = 0; r < cloneTable.Grid.RowCount; r++)
+                {
+                    for (var c = 0; c < cloneTable.Grid.ColumnCount; c++)
+                    {
+                        if (cloneTable.Grid[c, r].Fill.Picture is { } picture)
+                            picture.Image = ImportImage(sourceTable.Grid[c, r].Fill.Picture?.Image);
+                    }
+                }
+
             break;
             case (SmartArtShape sourceArt, SmartArtShape cloneArt):
                 CopySmartArt(sourceArt, cloneArt);
@@ -280,20 +320,26 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
         }
     }
 
-    // Copies a slide/master/layout background fill. Solid/gradient/pattern settings are shared by
+    // Copies a slide/master/layout background. Solid/gradient/pattern settings are shared by
     // reference (immutable configuration); a picture fill is rebuilt with its image imported into
     // this document's media store so it resolves on save.
     private void CopyBackground(SlideBackground source, SlideBackground target)
     {
         var sourceFill = source.Fill;
         var targetFill = target.Fill;
+        target.RawElement = source.RawElement;
         targetFill.Type = sourceFill.Type;
         targetFill.Solid = sourceFill.Solid;
         targetFill.Gradient = sourceFill.Gradient;
         targetFill.Pattern = sourceFill.Pattern;
         targetFill.Picture = sourceFill.Picture is null
             ? null
-            : new PictureFill { Image = ImportImage(sourceFill.Picture.Image), StretchMode = sourceFill.Picture.StretchMode };
+            : new PictureFill
+            {
+                Image = ImportImage(sourceFill.Picture.Image),
+                StretchMode = sourceFill.Picture.StretchMode,
+                RelationshipId = sourceFill.Picture.RelationshipId
+            };
     }
 
     // Resolves the layout a cloned slide should use. A slide cloned within the same presentation

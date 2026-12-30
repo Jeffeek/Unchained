@@ -1,3 +1,5 @@
+using System.Xml.Linq;
+
 namespace Unchained.Ooxml.Text;
 
 /// <summary>
@@ -20,4 +22,7 @@ public sealed class Run
     ///     (e.g. slide number or current date) rather than static text.
     /// </summary>
     public FieldType? Field { get; set; }
+
+    /// <summary>The run, field, or line break element this run was loaded from, kept for round-trips.</summary>
+    internal XElement? Source { get; set; }
 }

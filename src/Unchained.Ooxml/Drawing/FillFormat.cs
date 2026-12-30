@@ -7,7 +7,18 @@ namespace Unchained.Ooxml.Drawing;
 public sealed class FillFormat
 {
     /// <summary>The active fill type. Change this and set the corresponding sub-object.</summary>
-    public FillType Type { get; set; } = FillType.None;
+    public FillType Type
+    {
+        get;
+        set
+        {
+            field = value;
+            IsSpecified = true;
+        }
+    } = FillType.None;
+
+    // Tells an explicit "no fill" from an untouched, inherited one.
+    internal bool IsSpecified { get; set; }
 
     /// <summary>
     ///     The solid fill settings. Only meaningful when <see cref="Type" /> is

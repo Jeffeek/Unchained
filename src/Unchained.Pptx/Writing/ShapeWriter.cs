@@ -1,7 +1,10 @@
 using System.Xml.Linq;
+using Unchained.Ooxml.Drawing;
+using Unchained.Ooxml.Media;
 using Unchained.Ooxml.Xml;
 using Unchained.Pptx.Core.Xml;
 using Unchained.Pptx.Models.Shapes;
+using Unchained.Pptx.Parsing;
 using Unchained.Pptx.Shapes;
 
 namespace Unchained.Pptx.Writing;
@@ -9,7 +12,7 @@ namespace Unchained.Pptx.Writing;
 /// <summary>
 ///     Serializes <see cref="Shape" /> objects to PresentationML XML elements.
 /// </summary>
-internal static class ShapeWriter
+internal static partial class ShapeWriter
 {
     /// <summary>
     ///     Returns the PresentationML element(s) for <paramref name="shape" />.
@@ -31,23 +34,27 @@ internal static class ShapeWriter
 
     private static XElement WriteAutoShape(AutoShape shape)
     {
-        var spEl = new XElement(PmlNames.Shape);
+        // Unknown graphic frames are loaded as AutoShape too, so the element kind is checked.
+        var loaded = Loaded(shape, PmlNames.Shape);
+        var spEl = new XElement(PmlNames.Shape, loaded?.Attributes());
 
         // Non-visual properties
         var nvSpPr = new XElement(PmlNames.NonVisualShapeProperties);
         nvSpPr.Add(WriteCommonNonVisualProperties(shape));
-        var cNvSpPr = new XElement(PmlNames.Pml + "cNvSpPr");
-        if (shape.IsTextBox)
-            cNvSpPr.Add(new XAttribute("txBox", "1"));
+        var cNvSpPr = LoadedFill.Detach(loaded?.Element(PmlNames.NonVisualShapeProperties)?.Element(PmlNames.Pml + "cNvSpPr"))
+                      ?? new XElement(PmlNames.Pml + "cNvSpPr");
+        cNvSpPr.SetAttributeValue("txBox", shape.IsTextBox ? "1" : null);
         nvSpPr.Add(cNvSpPr);
-        nvSpPr.Add(new XElement(PmlNames.ApplicationNonVisualProperties));
+        nvSpPr.Add(PlaceholderWriter.WriteApplicationProperties(shape));
         spEl.Add(nvSpPr);
 
         // Shape properties
-        spEl.Add(WriteShapeProperties(shape));
+        spEl.Add(WriteShapeProperties(shape, loaded?.Element(PmlNames.ShapeProperties), PmlNames.ShapeProperties));
+        spEl.Add(LoadedFill.Detach(loaded?.Element(PmlNames.Pml + "style")));
 
         // Text body
-        spEl.Add(TextWriter.WriteAsShape(shape.TextFrame));
+        spEl.Add(TextWriter.WriteAsShape(shape.TextFrame, shape.IsPlaceholder));
+        spEl.Add(LoadedFill.Detach(loaded?.Element(PmlNames.Pml + "extLst")));
 
         return spEl;
     }
@@ -56,12 +63,14 @@ internal static class ShapeWriter
 
     private static XElement WritePicture(PictureShape shape)
     {
-        var picEl = new XElement(PmlNames.Picture);
+        var loaded = Loaded(shape, PmlNames.Picture);
+        var picEl = new XElement(PmlNames.Picture, loaded?.Attributes());
 
         var nvPicPr = new XElement(PmlNames.NonVisualPictureProperties);
         nvPicPr.Add(WriteCommonNonVisualProperties(shape));
         nvPicPr.Add(
-            new XElement(
+            LoadedFill.Detach(loaded?.Element(PmlNames.NonVisualPictureProperties)?.Element(PmlNames.Pml + "cNvPicPr"))
+            ?? new XElement(
                 PmlNames.Pml + "cNvPicPr",
                 new XElement(
                     DmlNames.Dml + "picLocks",
@@ -69,111 +78,20 @@ internal static class ShapeWriter
                 )
             )
         );
-        nvPicPr.Add(new XElement(PmlNames.ApplicationNonVisualProperties));
+        nvPicPr.Add(PlaceholderWriter.WriteApplicationProperties(shape));
         picEl.Add(nvPicPr);
 
-        // Blip fill
-        var blipFill = new XElement(PmlNames.BlipFill);
-        if (shape.Image != null && !string.IsNullOrEmpty(shape.Image.RelationshipId))
-        {
-            var blip = new XElement(
-                DmlNames.Blip,
-                new XAttribute(PmlNames.RelationshipEmbed, shape.Image.RelationshipId)
-            );
-            blipFill.Add(blip);
-        }
-
-        blipFill.Add(
-            new XElement(
-                DmlNames.Stretch,
-                new XElement(DmlNames.FillRect)
-            )
-        );
+        // Blip fill: crop, tiling and image adjustments live only in the loaded XML.
+        var blipFill = LoadedFill.Detach(loaded?.Element(PmlNames.BlipFill))
+                       ?? new XElement(PmlNames.BlipFill, new XElement(DmlNames.Stretch, new XElement(DmlNames.FillRect)));
+        SetEmbed(blipFill, shape.Image);
         picEl.Add(blipFill);
 
-        // Shape properties (no fill/line for pictures)
-        var spPr = new XElement(PmlNames.ShapeProperties);
-        WriteTransformToElement(spPr, shape);
-        spPr.Add(
-            new XElement(
-                DmlNames.PresetGeometry,
-                new XAttribute(DmlNames.AttributePreset, "rect"),
-                new XElement(DmlNames.AdjustValueList)
-            )
-        );
-        picEl.Add(spPr);
+        picEl.Add(WriteShapeProperties(shape, loaded?.Element(PmlNames.ShapeProperties), PmlNames.ShapeProperties));
+        picEl.Add(LoadedFill.Detach(loaded?.Element(PmlNames.Pml + "style")));
+        picEl.Add(LoadedFill.Detach(loaded?.Element(PmlNames.Pml + "extLst")));
 
         return picEl;
-    }
-
-    // ── Table ─────────────────────────────────────────────────────────────────
-
-    private static XElement WriteTable(TableShape shape) =>
-        WriteGraphicFrame(shape, DmlNames.GraphicDataTableUri, WriteTableElement(shape));
-
-    private static XElement WriteTableElement(TableShape shape)
-    {
-        var tbl = new XElement(DmlNames.Table);
-        var tblPr = new XElement(
-            DmlNames.TableProperties,
-            new XAttribute("firstRow", shape.HasHeaderRow ? "1" : "0"),
-            new XAttribute("lastRow", shape.HasTotalRow ? "1" : "0"),
-            new XAttribute("bandRow", shape.HasBandedRows ? "1" : "0"),
-            new XAttribute("bandCol", shape.HasBandedColumns ? "1" : "0"),
-            new XAttribute("firstCol", shape.HasFirstColumn ? "1" : "0"),
-            new XAttribute("lastCol", shape.HasLastColumn ? "1" : "0")
-        );
-        tbl.Add(tblPr);
-
-        // Column grid
-        var tblGrid = new XElement(DmlNames.TableGrid);
-        foreach (var width in shape.Grid.ColumnWidths)
-        {
-            tblGrid.Add(
-                new XElement(
-                    DmlNames.GridColumn,
-                    new XAttribute("w", width.Value)
-                )
-            );
-        }
-
-        tbl.Add(tblGrid);
-
-        // Rows
-        for (var r = 0; r < shape.Grid.RowCount; r++)
-        {
-            var tr = new XElement(
-                DmlNames.TableRow,
-                new XAttribute(DmlNames.AttributeRowHeight, shape.Grid.RowHeights[r].Value)
-            );
-
-            for (var c = 0; c < shape.Grid.ColumnCount; c++)
-            {
-                var cell = shape.Grid[c, r];
-                var tc = new XElement(DmlNames.TableCell);
-
-                if (cell.ColumnSpan > 1)
-                    tc.Add(new XAttribute("gridSpan", cell.ColumnSpan));
-                if (cell.RowSpan > 1)
-                    tc.Add(new XAttribute("rowSpan", cell.RowSpan));
-                if (cell.IsHorizontalMergeContinuation)
-                    tc.Add(new XAttribute("hMerge", "1"));
-                if (cell.IsVerticalMergeContinuation)
-                    tc.Add(new XAttribute("vMerge", "1"));
-
-                tc.Add(TextWriter.WriteAsDml(cell.TextFrame));
-
-                var tcPr = new XElement(DmlNames.TableCellProperties);
-                FillWriter.Write(tcPr, cell.Fill);
-                tc.Add(tcPr);
-
-                tr.Add(tc);
-            }
-
-            tbl.Add(tr);
-        }
-
-        return tbl;
     }
 
     // ── Connector ─────────────────────────────────────────────────────────────
@@ -189,11 +107,11 @@ internal static class ShapeWriter
         var nvCxnSpPr = new XElement(PmlNames.NonVisualConnectorProperties);
         nvCxnSpPr.Add(WriteCommonNonVisualProperties(shape));
         nvCxnSpPr.Add(new XElement(PmlNames.Pml + "cNvCxnSpPr"));
-        nvCxnSpPr.Add(new XElement(PmlNames.ApplicationNonVisualProperties));
+        nvCxnSpPr.Add(PlaceholderWriter.WriteApplicationProperties(shape));
         cxnEl.Add(nvCxnSpPr);
 
         var spPr = new XElement(PmlNames.ShapeProperties);
-        WriteTransformToElement(spPr, shape);
+        spPr.Add(CreateTransform(shape));
 
         var prst = shape.ConnectorType switch
         {
@@ -219,20 +137,24 @@ internal static class ShapeWriter
 
     private static XElement WriteGroup(GroupShape shape)
     {
-        var grpEl = new XElement(PmlNames.GroupShape);
+        var loaded = Loaded(shape, PmlNames.GroupShape);
+        var grpEl = new XElement(PmlNames.GroupShape, loaded?.Attributes());
 
         var nvGrpSpPr = new XElement(PmlNames.NonVisualGroupShapeProperties);
         nvGrpSpPr.Add(WriteCommonNonVisualProperties(shape));
-        nvGrpSpPr.Add(new XElement(PmlNames.Pml + "cNvGrpSpPr"));
-        nvGrpSpPr.Add(new XElement(PmlNames.ApplicationNonVisualProperties));
+        nvGrpSpPr.Add(
+            LoadedFill.Detach(loaded?.Element(PmlNames.NonVisualGroupShapeProperties)?.Element(PmlNames.Pml + "cNvGrpSpPr"))
+            ?? new XElement(PmlNames.Pml + "cNvGrpSpPr")
+        );
+        nvGrpSpPr.Add(PlaceholderWriter.WriteApplicationProperties(shape));
         grpEl.Add(nvGrpSpPr);
 
-        var grpSpPr = new XElement(PmlNames.GroupShapeProperties);
-        WriteTransformToElement(grpSpPr, shape);
-        grpEl.Add(grpSpPr);
+        grpEl.Add(WriteShapeProperties(shape, loaded?.Element(PmlNames.GroupShapeProperties), PmlNames.GroupShapeProperties));
 
         foreach (var childEl in shape.Children.Select(Write).OfType<XElement>())
             grpEl.Add(childEl);
+
+        grpEl.Add(LoadedFill.Detach(loaded?.Element(PmlNames.Pml + "extLst")));
 
         return grpEl;
     }
@@ -284,7 +206,7 @@ internal static class ShapeWriter
                 )
             )
         );
-        nvGraphicFramePr.Add(new XElement(PmlNames.ApplicationNonVisualProperties));
+        nvGraphicFramePr.Add(PlaceholderWriter.WriteApplicationProperties(shape));
         frameEl.Add(nvGraphicFramePr);
 
         // Frame transform (p:xfrm, not a:xfrm)
@@ -305,45 +227,83 @@ internal static class ShapeWriter
         return frameEl;
     }
 
+    // Starts from the loaded p:cNvPr, so that hover links, extensions and unknown attributes survive.
     private static XElement WriteCommonNonVisualProperties(Shape shape)
     {
-        var cNvPr = new XElement(
-            PmlNames.CommonNonVisualProperties,
-            new XAttribute(PmlNames.AttributeId, shape.ShapeId),
-            new XAttribute(PmlNames.AttributeName, shape.Name)
+        var source = shape.RawElement?.Elements()
+            .Select(static e => e.Element(PmlNames.CommonNonVisualProperties))
+            .FirstOrDefault(static e => e != null);
+        var raw = LoadedFill.Detach(source);
+
+        var cNvPr = new XElement(PmlNames.CommonNonVisualProperties, raw?.Attributes());
+        cNvPr.SetAttributeValue(PmlNames.AttributeId, shape.ShapeId);
+        cNvPr.SetAttributeValue(PmlNames.AttributeName, shape.Name);
+        cNvPr.SetAttributeValue("title", string.IsNullOrEmpty(shape.AltTextTitle) ? null : shape.AltTextTitle);
+        cNvPr.SetAttributeValue(DmlNames.AttributeDescription, string.IsNullOrEmpty(shape.AltText) ? null : shape.AltText);
+        cNvPr.SetAttributeValue("hidden", shape.IsHidden ? "1" : null);
+
+        // Schema order: hlinkClick, hlinkHover, extLst.
+        // Click hyperlink (<a:hlinkClick>) — relationship id assigned by PresentationWriter.
+        if (shape.ClickAction is { } action)
+            cNvPr.Add(WriteClickAction(action, source?.Element(DmlNames.HyperlinkClick), raw?.Element(DmlNames.HyperlinkClick)));
+
+        cNvPr.Add(raw?.Element(DmlNames.Dml + "hlinkHover"));
+        cNvPr.Add(WriteNonVisualExtensions(shape, raw?.Element(DmlNames.Dml + "extLst")));
+
+        return cNvPr;
+    }
+
+    // IsDecorative: written as a16:decorative extension element.
+    private static XElement? WriteNonVisualExtensions(Shape shape, XElement? raw)
+    {
+        if (shape.IsDecorative == ShapeParser.IsDecorative(raw))
+            return raw;
+
+        const string uri = "{FF2B5EF4-FFF2-40B4-BE49-F238E27FC236}";
+        var extLst = new XElement(
+            DmlNames.Dml + "extLst",
+            raw?.Elements().Where(static ext =>
+                (string?)ext.Attribute("uri") != uri && ext.Elements().All(static e => e.Name.LocalName != "decorative")
+            )
         );
 
-        if (!string.IsNullOrEmpty(shape.AltTextTitle))
-            cNvPr.Add(new XAttribute("title", shape.AltTextTitle));
-
-        if (!string.IsNullOrEmpty(shape.AltText))
-            cNvPr.Add(new XAttribute(DmlNames.AttributeDescription, shape.AltText));
-
-        // IsDecorative: written as a16:decorative extension element.
         if (shape.IsDecorative)
         {
             var a16 = XNamespace.Get("http://schemas.microsoft.com/office/drawing/2014/main");
-            cNvPr.Add(
+            extLst.Add(
                 new XElement(
-                    DmlNames.Dml + "extLst",
+                    DmlNames.Dml + "ext",
+                    new XAttribute("uri", uri),
                     new XElement(
-                        DmlNames.Dml + "ext",
-                        new XAttribute("uri", "{FF2B5EF4-FFF2-40B4-BE49-F238E27FC236}"),
-                        new XElement(
-                            a16 + "decorative",
-                            new XAttribute(DmlNames.AttributeValue, "1")
-                        )
+                        a16 + "decorative",
+                        new XAttribute(DmlNames.AttributeValue, "1")
                     )
                 )
             );
         }
 
-        // Click hyperlink (<a:hlinkClick>) — relationship id assigned by PresentationWriter.
-        if (shape.ClickAction is { } action)
-            cNvPr.Add(WriteHyperlink(DmlNames.HyperlinkClick, action));
-
-        return cNvPr;
+        return extLst.HasElements ? extLst : null;
     }
+
+    private static XElement WriteClickAction(HyperlinkAction action, XElement? source, XElement? raw)
+    {
+        if (source == null || raw == null || !FitsTarget(source, action))
+            return WriteHyperlink(DmlNames.HyperlinkClick, action);
+
+        raw.SetAttributeValue(PmlNames.Relationships + "id", action.RelationshipId);
+        raw.SetAttributeValue("tooltip", string.IsNullOrEmpty(action.Tooltip) ? null : action.Tooltip);
+        return raw;
+    }
+
+    // The loaded "action" attribute (next slide, slide jump, macro...) only fits the same kind of target.
+    private static bool FitsTarget(XElement source, HyperlinkAction action) =>
+        (string?)source.Attribute("action") switch
+        {
+            null => true,
+            "ppaction://hlinksldjump" => action.TargetSlideNumber.HasValue && string.IsNullOrEmpty(action.Url),
+            _ => !action.TargetSlideNumber.HasValue
+                 && string.IsNullOrEmpty((string?)source.Attribute(PmlNames.Relationships + "id")) == string.IsNullOrEmpty(action.Url)
+        };
 
     /// <summary>
     ///     Builds an <c>&lt;a:hlinkClick&gt;</c>/<c>&lt;a:hlinkHover&gt;</c> element. External and
@@ -363,34 +323,137 @@ internal static class ShapeWriter
         return el;
     }
 
-    private static XElement WriteShapeProperties(Shape shape)
+    // p:spPr or p:grpSpPr. Each part keeps its loaded XML (or stays absent) until the model differs
+    // from what loading that XML gave.
+    private static XElement WriteShapeProperties(Shape shape, XElement? source, XName name)
     {
-        var spPr = new XElement(PmlNames.ShapeProperties);
-        WriteTransformToElement(spPr, shape);
+        // A new autoshape states its fill and outline even when they are unset.
+        var isNewAutoShape = source == null && shape is AutoShape;
+        var isGroup = shape is GroupShape;
+        var raw = LoadedFill.Detach(source) ?? new XElement(name);
 
-        if (shape is AutoShape auto)
+        Shape loaded = isGroup ? new GroupShape() : new AutoShape();
+        ShapeParser.ReadShapeProperties(raw, loaded);
+        if (shape.InheritedGeometry is { } inherited)
+            (loaded.X, loaded.Y, loaded.Width, loaded.Height) = inherited;
+
+        var transform = CreateTransform(shape);
+        if (source != null
+            && (shape.InheritedGeometry == null || shape.IsPlaceholder)
+            && XNode.DeepEquals(CreateTransform(loaded), transform))
+            transform = raw.Element(DmlNames.Transform);
+
+        XElement? geometry = null;
+        if (!isGroup)
         {
-            var prstName = PresetGeometryToString(auto.ShapeType);
-            spPr.Add(
-                new XElement(
+            var type = (shape as AutoShape)?.ShapeType;
+            geometry = source != null && (type == null || type == ((AutoShape)loaded).ShapeType)
+                ? raw.Element(DmlNames.PresetGeometry) ?? raw.Element(DmlNames.CustomGeometry)
+                : new XElement(
                     DmlNames.PresetGeometry,
-                    new XAttribute(DmlNames.AttributePreset, prstName),
+                    new XAttribute(DmlNames.AttributePreset, PresetGeometryToString(type ?? AutoShapeType.Rectangle)),
                     new XElement(DmlNames.AdjustValueList)
-                )
-            );
+                );
         }
 
-        FillWriter.Write(spPr, shape.Fill);
-        LineWriter.Write(spPr, shape.Line);
-        // Effects come after fill/line per the spPr schema order.
-        if (EffectWriter.Write(shape.Effects) is { } effectLst)
-            spPr.Add(effectLst);
-        if (Shape3DWriter.Write(shape.ThreeD) is { } sp3D)
-            spPr.Add(sp3D);
-        return spPr;
+        XElement? fill;
+        if (isNewAutoShape)
+            fill = LoadedFill.Generate(shape.Fill);
+        else if (!isGroup || shape.Fill.IsSpecified)
+            fill = LoadedFill.Write(source, shape.Fill);
+        else
+        {
+            // shortcut: a group's picture fill has no image in the model, so it is dropped; load it when needed.
+            fill = LoadedFill.Find(raw);
+            if (fill?.Name == DmlNames.BlipFill)
+                fill = null;
+        }
+
+        // CT_GroupShapeProperties has no a:ln and no a:sp3d.
+        XElement? line = null;
+        XElement? threeD = null;
+        if (!isGroup)
+        {
+            line = isNewAutoShape ? CreateLine(shape.Line) : MergeLine(shape.Line, loaded.Line, raw.Element(DmlNames.Line));
+            var written = Shape3DWriter.Write(shape.ThreeD);
+            threeD = XNode.DeepEquals(written, Shape3DWriter.Write(loaded.ThreeD)) ? raw.Element(DmlNames.Dml + "sp3d") : written;
+        }
+
+        var effects = EffectWriter.Write(shape.Effects);
+        // An empty list is written for removed effects, or the p:style ones would come back.
+        effects = XNode.DeepEquals(effects, EffectWriter.Write(loaded.Effects))
+            ? raw.Element(DmlNames.Dml + "effectLst") ?? raw.Element(DmlNames.Dml + "effectDag")
+            : effects ?? new XElement(DmlNames.Dml + "effectLst");
+
+        return new XElement(
+            name,
+            raw.Attributes(),
+            transform,
+            geometry,
+            fill,
+            line,
+            effects,
+            raw.Element(DmlNames.Dml + "scene3d"),
+            threeD,
+            raw.Element(DmlNames.Dml + "extLst")
+        );
     }
 
-    private static void WriteTransformToElement(XContainer parent, Shape shape)
+    // a:ln is merged part by part, so that an edit keeps the other parts and what the model does not know.
+    private static XElement? MergeLine(LineFormat model, LineFormat loaded, XElement? raw)
+    {
+        var before = CreateLine(loaded);
+        var after = CreateLine(model);
+        var ln = new XElement(DmlNames.Line, raw?.Attributes());
+
+        var width = (string?)after.Attribute(DmlNames.AttributeLineWidth);
+        if (width != (string?)before.Attribute(DmlNames.AttributeLineWidth))
+            ln.SetAttributeValue(DmlNames.AttributeLineWidth, width);
+
+        ln.Add(
+            LoadedFill.Write(raw, model.Fill),
+            Part(DmlNames.PresetDash, DmlNames.Dml + "custDash"),
+            raw?.Elements().Where(static e => e.Name.LocalName is "round" or "bevel" or "miter"),
+            Part(DmlNames.HeadEnd),
+            Part(DmlNames.TailEnd),
+            raw?.Element(DmlNames.Dml + "extLst")
+        );
+
+        return raw != null || ln.HasAttributes || ln.HasElements ? ln : null;
+
+        XElement? Part(XName name, XName? alternative = null) =>
+            XNode.DeepEquals(before.Element(name), after.Element(name))
+                ? raw?.Element(name) ?? (alternative == null ? null : raw?.Element(alternative))
+                : after.Element(name);
+    }
+
+    private static XElement CreateLine(LineFormat line)
+    {
+        var holder = new XElement("holder");
+        LineWriter.Write(holder, line);
+        return holder.Elements().First();
+    }
+
+    // The element the shape was loaded from, when it is of the kind written here.
+    private static XElement? Loaded(Shape shape, XName name) =>
+        shape.RawElement is { } raw && raw.Name == name ? raw : null;
+
+    private static void SetEmbed(XElement blipFill, EmbeddedImage? image)
+    {
+        if (image?.RelationshipId is not { Length: > 0 } relationshipId)
+            return;
+
+        var blip = blipFill.Element(DmlNames.Blip);
+        if (blip == null)
+        {
+            blip = new XElement(DmlNames.Blip);
+            blipFill.AddFirst(blip);
+        }
+
+        blip.SetAttributeValue(PmlNames.RelationshipEmbed, relationshipId);
+    }
+
+    private static XElement CreateTransform(Shape shape)
     {
         var xfrm = new XElement(DmlNames.Transform);
 
@@ -412,7 +475,25 @@ internal static class ShapeWriter
 
         WriteXfrmOffsetExtents(xfrm, shape);
 
-        parent.Add(xfrm);
+        // The child coordinate space, which the children's positions are expressed in.
+        if (shape is GroupShape group
+            && (group.ChildOffsetX.Value | group.ChildOffsetY.Value | group.ChildExtentWidth.Value | group.ChildExtentHeight.Value) != 0)
+        {
+            xfrm.Add(
+                new XElement(
+                    DmlNames.ChildOffset,
+                    new XAttribute(DmlNames.AttributeX, group.ChildOffsetX.Value),
+                    new XAttribute(DmlNames.AttributeY, group.ChildOffsetY.Value)
+                ),
+                new XElement(
+                    DmlNames.ChildExtent,
+                    new XAttribute(DmlNames.AttributeWidth, group.ChildExtentWidth.Value),
+                    new XAttribute(DmlNames.AttributeHeight, group.ChildExtentHeight.Value)
+                )
+            );
+        }
+
+        return xfrm;
     }
 
     private static void WriteXfrmOffsetExtents(XContainer xfrm, Shape shape)

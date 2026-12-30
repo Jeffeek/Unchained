@@ -172,7 +172,7 @@ public sealed class MediaStore
         // Collect all EmbeddedImage instances that are reachable from any shape.
         var usedImages = new HashSet<EmbeddedImage>(ReferenceEqualityComparer.Instance);
         foreach (var slide in slides)
-            CollectImages(slide.Shapes, usedImages);
+            usedImages.UnionWith(ShapeTextWalker.EnumerateImages(slide));
 
         // Remove images that are not reachable.
         var removedCount = _images.RemoveAll(img => !usedImages.Contains(img));
@@ -190,22 +190,6 @@ public sealed class MediaStore
     }
 
     // ── Internal helpers ──────────────────────────────────────────────────────
-
-    private static void CollectImages(ShapeCollection shapes, ISet<EmbeddedImage> used)
-    {
-        foreach (var shape in shapes)
-        {
-            switch (shape)
-            {
-                case PictureShape { Image: not null } pic:
-                    _ = used.Add(pic.Image);
-                break;
-                case GroupShape grp:
-                    CollectImages(grp.Children, used);
-                break;
-            }
-        }
-    }
 
     private static void CollectMedia(ShapeCollection shapes, ISet<EmbeddedAudio> usedAudio, ISet<EmbeddedVideo> usedVideo)
     {

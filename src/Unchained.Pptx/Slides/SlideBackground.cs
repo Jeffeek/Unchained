@@ -1,4 +1,6 @@
+using System.Xml.Linq;
 using Unchained.Ooxml.Drawing;
+using Unchained.Pptx.Core.Xml;
 
 namespace Unchained.Pptx.Slides;
 
@@ -14,4 +16,10 @@ public sealed class SlideBackground
     ///     is inherited from the slide master.
     /// </summary>
     public FillFormat Fill { get; } = new();
+
+    /// <summary>The loaded <c>p:bg</c> element; never modified.</summary>
+    internal XElement? RawElement { get; set; }
+
+    // A p:bgRef is not modelled, but it still overrides the backgrounds it would otherwise inherit.
+    internal bool IsThemeReference => RawElement?.Element(PmlNames.BackgroundReference) != null;
 }

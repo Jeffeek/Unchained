@@ -20,6 +20,8 @@ internal static class FillParser
         if (parent.Element(DmlNames.NoFill) != null || parent.Element(DmlNames.GroupFill) != null)
         {
             fill.SetNone();
+            // a:grpFill stays unspecified, so that a later SetNone() by the caller still counts as an edit.
+            fill.IsSpecified = parent.Element(DmlNames.NoFill) != null;
             return;
         }
 

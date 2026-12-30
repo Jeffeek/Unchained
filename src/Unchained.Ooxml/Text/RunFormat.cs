@@ -106,6 +106,9 @@ public sealed class RunFormat
     /// </summary>
     public RunHyperlink? Hyperlink { get; set; }
 
+    /// <summary>The hover hyperlink of a loaded run (<c>&lt;a:hlinkMouseOver&gt;</c>), kept for round-trips.</summary>
+    internal RunHyperlink? HoverHyperlink { get; set; }
+
     /// <summary>The embedded-font face matching the explicit bold and italic flags.</summary>
     internal EmbeddedFontStyle ResolveStyle()
     {

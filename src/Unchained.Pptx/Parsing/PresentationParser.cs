@@ -183,6 +183,7 @@ internal sealed class PresentationParser
 
         // Capture verbatim-preserved content (VBA project, digital signatures) for round-trip.
         var preserved = CapturePreservedContent(package, presentationPart);
+        AttachTableStyles(preserved, slides);
 
         return new ParsedPresentation(
             package,
@@ -245,6 +246,21 @@ internal sealed class PresentationParser
             );
         }
 
+        // Table styles — the definitions behind each table's a:tableStyleId.
+        // shortcut: a table style with picture parts of its own is dropped; rename those parts if one ever shows up.
+        foreach (var rel in presentationPart.Relationships.Where(static r => r.RelationshipType.Equals(PmlNames.RelTypeTableStyles, StringComparison.Ordinal)))
+        {
+            var uri = presentationPart.ResolveUri(rel.TargetUri);
+            var part = package.TryGetPart(uri);
+            if (part == null || part.Relationships.Count > 0)
+                continue;
+
+            preserved.Parts.Add(new PreservedPart { Uri = uri, ContentType = part.ContentType, Data = part.Data });
+            preserved.AnchorRelationships.Add(
+                new PreservedRelationship { SourceUri = null, Id = rel.Id, Type = rel.RelationshipType, Target = uri }
+            );
+        }
+
         // Digital signatures — a package-level origin relationship plus the signature parts it
         // links to. Captured verbatim; any edit to the deck invalidates them in PowerPoint, but a
         // pure round-trip keeps the bytes intact.
@@ -271,6 +287,20 @@ internal sealed class PresentationParser
         }
 
         return preserved;
+    }
+
+    private static void AttachTableStyles(PreservedContent preserved, SlideCollection slides)
+    {
+        var part = preserved.Parts.FirstOrDefault(static p => p.ContentType == PmlNames.ContentTypeTableStyles);
+        if (part == null)
+            return;
+
+        var styles = OoXmlHelper.ParseXml(part.Data).Root?.Elements(DmlNames.Dml + "tblStyle").ToList() ?? [];
+        foreach (var table in slides.SelectMany(static s => ShapeTextWalker.EnumerateAllShapes(s.Shapes)).OfType<TableShape>())
+        {
+            var styleId = table.RawElement?.Descendants(DmlNames.Dml + "tableStyleId").FirstOrDefault()?.Value;
+            table.StyleDefinition = styles.FirstOrDefault(s => (string?)s.Attribute("styleId") == styleId);
+        }
     }
 
     /// <summary>

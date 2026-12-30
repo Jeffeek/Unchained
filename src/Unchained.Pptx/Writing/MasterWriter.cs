@@ -1,4 +1,5 @@
 using System.Xml.Linq;
+using Unchained.Ooxml.Drawing;
 using Unchained.Ooxml.Xml;
 using Unchained.Pptx.Core.Xml;
 using Unchained.Pptx.Slides;
@@ -27,6 +28,10 @@ internal static class MasterWriter
         var cSld = new XElement(PmlNames.CommonSlideData);
         if (!string.IsNullOrEmpty(master.Name))
             cSld.Add(new XAttribute(PmlNames.AttributeName, master.Name));
+
+        // A picture would need a relationship from this part, which is not written.
+        if (master.Background.Fill.Type != FillType.Picture)
+            cSld.Add(BackgroundWriter.Write(master.Background));
 
         var spTree = SlideWriter.CreateShapeTree(false);
 

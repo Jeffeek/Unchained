@@ -23,6 +23,8 @@ internal static class SlideWriter
         if (!string.IsNullOrEmpty(slide.Name))
             cSld.Add(new XAttribute(PmlNames.AttributeName, slide.Name));
 
+        cSld.Add(BackgroundWriter.Write(slide.Background));
+
         // Shape tree
         var spTree = CreateShapeTree(true);
 

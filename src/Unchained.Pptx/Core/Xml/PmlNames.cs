@@ -67,6 +67,7 @@ internal static class PmlNames
 
     /// <summary>Relationship type for the presentation-properties part (<c>presProps.xml</c>).</summary>
     public const string RelTypePresProps = RelBase + "presProps";
+    public const string RelTypeTableStyles = RelBase + "tableStyles";
 
     /// <summary>Relationship type for the VBA macro project part (<c>vbaProject.bin</c>).</summary>
     public const string RelTypeVbaProject =
@@ -148,6 +149,9 @@ internal static class PmlNames
     /// <summary>Content type for the presentation-properties part (<c>presProps.xml</c>).</summary>
     public const string ContentTypePresProps =
         "application/vnd.openxmlformats-officedocument.presentationml.presProps+xml";
+
+    public const string ContentTypeTableStyles =
+        "application/vnd.openxmlformats-officedocument.presentationml.tableStyles+xml";
 
     /// <summary>Content type for a macro-enabled presentation part (<c>.pptm</c> main part).</summary>
     public const string ContentTypePresentationMacroEnabled =
@@ -342,6 +346,9 @@ internal static class PmlNames
 
     /// <summary><c>&lt;p:bgPr&gt;</c> — slide background properties.</summary>
     public static readonly XName BackgroundProperties = Pml + "bgPr";
+
+    /// <summary>A theme background reference: <c>p:bgRef</c>.</summary>
+    public static readonly XName BackgroundReference = Pml + "bgRef";
 
     /// <summary><c>&lt;p:transition&gt;</c> — slide transition.</summary>
     public static readonly XName Transition = Pml + "transition";

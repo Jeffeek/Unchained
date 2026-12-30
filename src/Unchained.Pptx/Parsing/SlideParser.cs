@@ -71,6 +71,8 @@ internal sealed class SlideParser(
         var cSld = root.Element(PmlNames.CommonSlideData);
         slide.Name = cSld?.GetAttr(PmlNames.AttributeName, string.Empty) ?? string.Empty;
 
+        BackgroundParser.Parse(cSld?.Element(PmlNames.Background), slide.Background);
+
         var spTree = cSld?.Element(PmlNames.ShapeTree);
         if (spTree != null)
         {
@@ -140,9 +142,19 @@ internal sealed class SlideParser(
 
     // ── Image resolution ──────────────────────────────────────────────────────
 
-    private void ResolveImages(OpcPart slidePart, Slide slide) =>
+    private void ResolveImages(OpcPart slidePart, Slide slide)
+    {
+        ResolveFillImage(slidePart, slide.Background.Fill);
+
         // Walk all shapes and resolve picture fills and PictureShape images.
         ResolveImagesInCollection(slidePart, slide.Shapes);
+    }
+
+    private void ResolveFillImage(OpcPart slidePart, FillFormat fill)
+    {
+        if (fill is { Type: FillType.Picture, Picture: { Image: null, RelationshipId: { } relationshipId } picture })
+            picture.Image = ResolveImageRelationship(slidePart, relationshipId);
+    }
 
     private void ResolveImagesInCollection(OpcPart slidePart, ShapeCollection shapes)
     {
@@ -164,12 +176,15 @@ internal sealed class SlideParser(
             }
 
             // Resolve spPr blipFill on any shape type (e.g. AutoShape background images)
-            if (shape.Fill.Type == FillType.Picture &&
-                shape.Fill.Picture?.Image == null &&
-                shape.Fill.Picture?.RelationshipId != null)
+            ResolveFillImage(slidePart, shape.Fill);
+
+            if (shape is TableShape table)
             {
-                shape.Fill.Picture.Image =
-                    ResolveImageRelationship(slidePart, shape.Fill.Picture.RelationshipId);
+                for (var r = 0; r < table.Grid.RowCount; r++)
+                {
+                    for (var c = 0; c < table.Grid.ColumnCount; c++)
+                        ResolveFillImage(slidePart, table.Grid[c, r].Fill);
+                }
             }
 
             // Recurse into groups
@@ -430,6 +445,7 @@ internal sealed class SlideParser(
             shape.Y = source.Y;
             shape.Width = source.Width;
             shape.Height = source.Height;
+            shape.InheritedGeometry = (source.X, source.Y, source.Width, source.Height);
         }
     }
 
