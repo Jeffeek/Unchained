@@ -1,4 +1,5 @@
 using System.Xml.Linq;
+using Unchained.Ooxml.Drawing;
 using Unchained.Pptx.Animations;
 using Unchained.Pptx.Comments;
 using Unchained.Pptx.Engine;
@@ -49,6 +50,20 @@ public sealed class Slide
     /// <summary>The slide background.</summary>
     public SlideBackground Background { get; } = new();
 
+    // Resolves the effective background fill by walking slide → layout → master.
+    internal FillFormat? ResolveBackgroundFill()
+    {
+        foreach (var background in (ReadOnlySpan<SlideBackground>)[Background, Layout.Background, Master.Background])
+        {
+            if (background.Fill.Type != FillType.None)
+                return background.Fill;
+            if (background.IsThemeReference)
+                break;
+        }
+
+        return null;
+    }
+
     // ── Animations & Transitions ───────────────────────────────────────────────
 
     /// <summary>
@@ -90,6 +105,12 @@ public sealed class Slide
 
     /// <summary>Colour map override element, preserved verbatim.</summary>
     internal XElement? ColorMapOverrideElement { get; set; }
+
+    /// <summary>The loaded shape tree, for the content that is not a shape the model knows; never modified.</summary>
+    internal XElement? RawTree { get; set; }
+
+    /// <summary>What the content that the model does not know refers to by relationship id, e.g. the data of OLE objects.</summary>
+    internal List<RelatedPart> RelatedParts { get; set; } = [];
 
     /// <summary>
     ///     OPC part URI of this slide (e.g. <c>/ppt/slides/slide1.xml</c>).
@@ -194,23 +215,7 @@ public sealed class Slide
     /// </summary>
     public IEnumerable<HyperlinkReference> GetHyperlinks()
     {
-        foreach (var shape in EnumerateShapes(Shapes).Where(static shape => shape.ClickAction is not null))
+        foreach (var shape in ShapeTextWalker.EnumerateAllShapes(Shapes).Where(static shape => shape.ClickAction is not null))
             yield return new HyperlinkReference(this, shape, shape.ClickAction!);
-
-        yield break;
-
-        static IEnumerable<Shape> EnumerateShapes(IEnumerable<Shape> shapes)
-        {
-            foreach (var shape in shapes)
-            {
-                yield return shape;
-
-                if (shape is not GroupShape group)
-                    continue;
-
-                foreach (var child in EnumerateShapes(group.Children))
-                    yield return child;
-            }
-        }
     }
 }

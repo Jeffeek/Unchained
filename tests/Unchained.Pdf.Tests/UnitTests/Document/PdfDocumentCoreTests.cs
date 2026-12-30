@@ -149,10 +149,10 @@ public sealed class PdfDocumentCoreTests
         Should.Throw<PdfException>(static () => PdfDocumentCore.Repair("not a pdf at all"u8.ToArray()));
 
     [Fact]
-    public void ResolveIndirect_FreeObject_Throws()
+    public void ResolveIndirect_FreeObject_IsNull()
     {
         using var core = PdfDocumentCore.Parse(PdfFixtures.SinglePage());
-        // Object 0 is the free-list head — resolving it must throw.
-        Should.Throw<PdfException>(() => core.ResolveIndirect(0));
+        // Object 0 is the free-list head; a reference to a free object is null (ISO 32000-1 §7.3.10).
+        core.ResolveIndirect(0).Value.ShouldBe(PdfNull.Instance);
     }
 }

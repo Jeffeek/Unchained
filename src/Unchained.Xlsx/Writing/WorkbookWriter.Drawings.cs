@@ -23,11 +23,7 @@ internal static partial class WorkbookWriter
         {
             if (string.IsNullOrEmpty(sheet.DrawingPartUri))
             {
-                string uri;
-                do
-                    uri = $"/xl/drawings/drawing{nextDrawing++}.xml";
-                while (!usedUris.Add(uri) || package.TryGetPart(uri) != null);
-                sheet.DrawingPartUri = uri;
+                sheet.DrawingPartUri = NextPartUri(package, usedUris, ref nextDrawing, "/xl/drawings/drawing", ".xml");
             }
 
             if (string.IsNullOrEmpty(sheet.DrawingRelationshipId))
@@ -47,24 +43,12 @@ internal static partial class WorkbookWriter
                 switch (drawing)
                 {
                     case PictureDrawing pic when string.IsNullOrEmpty(pic.MediaPartUri):
-                    {
                         var ext = ImageExtensions.Extension(pic.Image.ContentType);
-                        string uri;
-                        do
-                            uri = $"/xl/media/image{nextImage++}{ext}";
-                        while (!usedUris.Add(uri) || package.TryGetPart(uri) != null);
-                        pic.MediaPartUri = uri;
-                        break;
-                    }
+                        pic.MediaPartUri = NextPartUri(package, usedUris, ref nextImage, "/xl/media/image", ext);
+                    break;
                     case ChartDrawing chart when string.IsNullOrEmpty(chart.ChartPartUri):
-                    {
-                        string uri;
-                        do
-                            uri = $"/xl/charts/chart{nextChart++}.xml";
-                        while (!usedUris.Add(uri) || package.TryGetPart(uri) != null);
-                        chart.ChartPartUri = uri;
-                        break;
-                    }
+                        chart.ChartPartUri = NextPartUri(package, usedUris, ref nextChart, "/xl/charts/chart", ".xml");
+                    break;
                 }
             }
         }
@@ -124,7 +108,7 @@ internal static partial class WorkbookWriter
     private static void EnsureRelationship(OpcPackage package, string sourceUri, string relId, string relType, string target)
     {
         var part = package.GetPart(sourceUri);
-        if (part.Relationships.Any(r => r.Id == relId))
+        if (part.FindRelationshipById(relId) != null)
             return;
 
         package.AddRelationship(sourceUri, relId, relType, target);

@@ -1,3 +1,5 @@
+using System.Buffers.Binary;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using Unchained.Pdf.Models;
@@ -35,78 +37,94 @@ internal static class PdfEncryption
 
         var v = (int)(encryptDict.Get<PdfInteger>("V")?.Value ?? 0);
         var r = (int)(encryptDict.Get<PdfInteger>("R")?.Value ?? 0);
-        var keyBits = (int)(encryptDict.Get<PdfInteger>("Length")?.Value ?? (v == 1 ? 40 : 128));
+        if (v is < 1 or > 5 or 3 || r is < 2 or > 6)
+            return null; // revision not supported
 
-        var oBytes = GetStringBytes(encryptDict, "O");
-        var uBytes = GetStringBytes(encryptDict, "U");
-        var pFlags = (int)(encryptDict.Get<PdfInteger>("P")?.Value ?? -3904);
-        var permissions = DecodePermissions(pFlags);
+        var permissionFlags = (int)(encryptDict.Get<PdfInteger>("P")?.Value ?? -3904);
+        var encryptMetadata = encryptDict.Get<PdfBoolean>("EncryptMetadata")?.Value ?? true;
 
-        switch (v)
+        var found = v == 5
+            ? FindKeyV5(encryptDict, password, r)
+            : FindKeyV2V4(
+                encryptDict,
+                fileId,
+                password,
+                v,
+                r,
+                permissionFlags,
+                encryptMetadata
+            );
+        return found is not var (fileKey, isOwner)
+            ? throw new PdfEncryptedException("Incorrect password for encrypted PDF.")
+            : // The owner is not bound by the permissions (§7.6.3.1).
+            new PdfEncryptionContext(fileKey, encryptDict, isOwner ? PdfPermissions.All : DecodePermissions(permissionFlags));
+    }
+
+    private static (byte[] Key, bool IsOwner)? FindKeyV5(PdfDictionary encryptDict, string password, int revision)
+    {
+        var user = GetStringBytes(encryptDict, "U");
+        var owner = GetStringBytes(encryptDict, "O");
+        var userKey = GetStringBytes(encryptDict, "UE");
+        var ownerKey = GetStringBytes(encryptDict, "OE");
+        if (user.Length < 48 || userKey.Length < 32)
+            return null;
+
+        // Some producers do not normalise the password, so the text as typed is tried too.
+        foreach (var pw in (byte[][])[PreparePasswordV5(password), TruncateV5(password)])
         {
-            case 5 when r >= 5:
+            // Older versions of this library wrote revision 6 files with the key derivation of revision 5.
+            foreach (var hash in revision == 6 ? (HashV5[])[HashR6, HashR5] : [HashR5])
             {
-                // AES-256 (V=5, R=5/6 — PDF 2.0)
-                var ueBytes = GetStringBytes(encryptDict, "UE");
-                var oeBytes = GetStringBytes(encryptDict, "OE");
-                // ReSharper disable BadListLineBreaks
-                var fileKey = DeriveKeyV5(
-                                  password,
-                                  uBytes,
-                                  ueBytes,
-                                  oBytes,
-                                  oeBytes,
-                                  false
-                              )
-                              ?? DeriveKeyV5(
-                                  password,
-                                  uBytes,
-                                  ueBytes,
-                                  oBytes,
-                                  oeBytes,
-                                  true
-                              );
-                // ReSharper restore BadListLineBreaks
-
-                return fileKey is null
-                    ? throw new PdfEncryptedException("Incorrect password for AES-256 encrypted PDF.")
-                    : new PdfEncryptionContext(fileKey, PdfEncryptionAlgorithm.Aes256, permissions);
+                if (Find(hash, pw, user, userKey, []) is { } byUser)
+                    return (byUser, false);
+                if (owner.Length >= 48 && ownerKey.Length >= 32 && Find(hash, pw, owner, ownerKey, user[..48]) is { } byOwner)
+                    return (byOwner, true);
             }
-            case <= 4:
-            {
-                // RC4-40, RC4-128, or AES-128 (V=1..4)
-                var algo = v == 4 ? PdfEncryptionAlgorithm.Aes128 : PdfEncryptionAlgorithm.Rc4_128;
-                var keyLen = v == 1 ? 5 : Math.Clamp(keyBits / 8, 5, 16);
+        }
 
-                // ReSharper disable once BadListLineBreaks
-                var encKey = DeriveKeyV2V4(
-                    password,
-                    oBytes,
-                    pFlags,
-                    fileId,
-                    r,
-                    keyLen
-                );
-                if (ValidateUserPasswordV2V4(encKey, uBytes, fileId, r))
-                    return new PdfEncryptionContext(encKey, algo, permissions);
+        return null;
 
-                // Try with empty password before failing
-                // ReSharper disable once BadListLineBreaks
-                var emptyKey = DeriveKeyV2V4(
-                    string.Empty,
-                    oBytes,
-                    pFlags,
-                    fileId,
-                    r,
-                    keyLen
-                );
+        // Bytes 0-31 are the hash, 32-39 the validation salt and 40-47 the key salt.
+        static byte[]? Find(HashV5 hash, byte[] pw, byte[] entry, byte[] encryptedKey, byte[] userEntry) =>
+            hash(pw, entry[32..40], userEntry).AsSpan().SequenceEqual(entry.AsSpan(0, 32))
+                ? AesCbcNoPadding(hash(pw, entry[40..48], userEntry), encryptedKey[..32], false)
+                : null;
+    }
 
-                return !ValidateUserPasswordV2V4(emptyKey, uBytes, fileId, r)
-                    ? throw new PdfEncryptedException("Incorrect password for encrypted PDF.")
-                    : new PdfEncryptionContext(emptyKey, algo, permissions);
-            }
-            default:
-                return null; // revision not supported
+    private static (byte[] Key, bool IsOwner)? FindKeyV2V4(
+        PdfDictionary encryptDict,
+        byte[] fileId,
+        string password,
+        int version,
+        int revision,
+        int permissionFlags,
+        bool encryptMetadata
+    )
+    {
+        var owner = GetStringBytes(encryptDict, "O");
+        var user = GetStringBytes(encryptDict, "U");
+        if (owner.Length < 32 || user.Length < (revision == 2 ? 32 : 16))
+            return null;
+
+        var bits = version == 4 ? 128 : encryptDict.Get<PdfInteger>("Length")?.Value ?? 40;
+        var keyLength = version == 1 || revision == 2 ? 5 : (int)Math.Clamp(bits / 8, 5, 16);
+
+        // An empty user password means that the file opens without one, whatever was typed.
+        foreach (var pw in PasswordsV2V4(password).Append([]))
+        {
+            if (FromUser(pw) is { } byUser)
+                return (byUser, false);
+            if (FromUser(DecryptUserPassword(pw, owner, revision, keyLength)) is { } byOwner)
+                return (byOwner, true);
+        }
+
+        return null;
+
+        byte[]? FromUser(byte[] pw)
+        {
+            var key = DeriveKeyV2V4(pw, owner, permissionFlags, fileId, revision, keyLength, encryptMetadata);
+            var length = revision == 2 ? 32 : 16;
+            return ComputeUserEntry(key, fileId, revision).AsSpan(0, length).SequenceEqual(user.AsSpan(0, length)) ? key : null;
         }
     }
 
@@ -118,279 +136,210 @@ internal static class PdfEncryption
     /// </summary>
     internal static (PdfEncryptionContext Context, PdfDictionary EncryptDict) CreateWriteContext(EncryptionOptions opts, byte[] fileId)
     {
-        // Generate 32-byte random file encryption key.
-        var fileKey = RandomNumberGenerator.GetBytes(32);
-
-        var up = NormalizePasswordV5(opts.UserPassword);
-        var op = NormalizePasswordV5(opts.OwnerPassword.Length > 0 ? opts.OwnerPassword : opts.UserPassword);
-
-        var (uBytes, ueBytes) = ComputeUUE_V5(up, fileKey);
-        var (oBytes, oeBytes) = ComputeOOE_V5(op, uBytes, fileKey);
-        var permsBytes = ComputePerms_V5(fileKey, (int)opts.Permissions);
-
-        // All binary values in the /Encrypt dict use hex encoding for safe round-trip.
-        var encryptDict = new PdfDictionary(
-            new Dictionary<string, PdfObject>
-            {
-                [PdfName.Filter.Value] = PdfName.Standard,
-                [PdfName.V.Value] = new PdfInteger(5),
-                [PdfName.R.Value] = new PdfInteger(6),
-                [PdfName.Length.Value] = new PdfInteger(256),
-                [PdfName.P.Value] = new PdfInteger(EncodePermissions(opts.Permissions)),
-                [PdfName.O.Value] = new PdfString(oBytes, true),
-                [PdfName.U.Value] = new PdfString(uBytes, true),
-                [PdfName.OE.Value] = new PdfString(oeBytes, true),
-                [PdfName.UE.Value] = new PdfString(ueBytes, true),
-                ["Perms"] = new PdfString(permsBytes, true),
-                ["EncryptMetadata"] = PdfBoolean.True,
-                ["StmF"] = PdfName.StdCF,
-                ["StrF"] = PdfName.StdCF,
-                ["CF"] = new PdfDictionary(
-                    new Dictionary<string, PdfObject>
-                    {
-                        ["StdCF"] = new PdfDictionary(
-                            new Dictionary<string, PdfObject>
-                            {
-                                ["CFM"] = PdfName.AESV3,
-                                ["AuthEvent"] = PdfName.DocOpen,
-                                [PdfName.Length.Value] = new PdfInteger(32)
-                            }
-                        )
-                    }
-                )
-            }
-        );
-
-        var context = new PdfEncryptionContext(fileKey, PdfEncryptionAlgorithm.Aes256);
-        return (context, encryptDict);
-    }
-
-    // ── AES-256 (V=5) key derivation ─────────────────────────────────────────
-
-    private static byte[]? DeriveKeyV5(
-        string password,
-        byte[] uBytes,
-        byte[] ueBytes,
-        byte[] oBytes,
-        byte[] oeBytes,
-        bool isOwner
-    )
-    {
-        if (uBytes.Length < 48 || ueBytes.Length < 32)
-            return null;
-
-        if (isOwner && (oBytes.Length < 48 || oeBytes.Length < 32))
-            return null;
-
-        var pw = NormalizePasswordV5(password);
-
-        if (isOwner)
+        var permissionFlags = EncodePermissions(opts.Permissions);
+        var ownerPassword = opts.OwnerPassword.Length > 0 ? opts.OwnerPassword : opts.UserPassword;
+        var entries = new Dictionary<string, PdfObject>
         {
-            // Test: SHA-256(pw + O[32..39] + U)
-            using var sha = SHA256.Create();
-            var hash = sha.ComputeHash([.. pw, .. oBytes[32..40], .. uBytes]);
-            if (!hash.AsSpan().SequenceEqual(oBytes.AsSpan(0, 32)))
-                return null;
+            [PdfName.Filter.Value] = PdfName.Standard,
+            [PdfName.P.Value] = new PdfInteger(permissionFlags)
+        };
 
-            // Derive: file_key = AES-Decrypt(SHA-256(pw + O[40..47] + U), iv=0, OE)
-            var kk = sha.ComputeHash([.. pw, .. oBytes[40..48], .. uBytes]);
-            return AesDecryptBlock(kk, new byte[16], oeBytes);
+        byte[] fileKey;
+        if (opts.Algorithm == PdfEncryptionAlgorithm.Aes256)
+        {
+            fileKey = RandomNumberGenerator.GetBytes(32);
+            var (user, userKey) = CreateEntryV5(PreparePasswordV5(opts.UserPassword), fileKey, []);
+            var (owner, ownerKey) = CreateEntryV5(PreparePasswordV5(ownerPassword), fileKey, user);
+            Add(5, 6, 256, owner, user);
+            entries[PdfName.OE.Value] = new PdfString(ownerKey, true);
+            entries[PdfName.UE.Value] = new PdfString(userKey, true);
+            entries["Perms"] = new PdfString(ComputePerms(fileKey, permissionFlags), true);
+            AddCryptFilter("AESV3", 32);
         }
         else
         {
-            // Test: SHA-256(pw + U[32..39])
-            using var sha = SHA256.Create();
-            var hash = sha.ComputeHash([.. pw, .. uBytes[32..40]]);
-            if (!hash.AsSpan().SequenceEqual(uBytes.AsSpan(0, 32)))
-                return null;
+            var isAes = opts.Algorithm == PdfEncryptionAlgorithm.Aes128;
+            var (version, revision) = isAes ? (4, 4) : (2, 3);
+            var userPassword = PasswordsV2V4(opts.UserPassword).First();
+            var owner = EncryptUserPassword(PasswordsV2V4(ownerPassword).First(), userPassword);
+            fileKey = DeriveKeyV2V4(userPassword, owner, permissionFlags, fileId, revision, 16, true);
+            Add(version, revision, 128, owner, ComputeUserEntry(fileKey, fileId, revision));
+            if (isAes)
+                AddCryptFilter("AESV2", 16);
+        }
 
-            // Derive: file_key = AES-Decrypt(SHA-256(pw + U[40..47]), iv=0, UE)
-            var kk = sha.ComputeHash([.. pw, .. uBytes[40..48]]);
-            return AesDecryptBlock(kk, new byte[16], ueBytes);
+        var encryptDict = new PdfDictionary(entries);
+        return (new PdfEncryptionContext(fileKey, opts.Algorithm), encryptDict);
+
+        // Binary values are written as hex strings.
+        void Add(int version, int revision, int keyBits, byte[] owner, byte[] user)
+        {
+            entries[PdfName.V.Value] = new PdfInteger(version);
+            entries[PdfName.R.Value] = new PdfInteger(revision);
+            entries[PdfName.Length.Value] = new PdfInteger(keyBits);
+            entries[PdfName.O.Value] = new PdfString(owner, true);
+            entries[PdfName.U.Value] = new PdfString(user, true);
+        }
+
+        void AddCryptFilter(string method, int keyBytes)
+        {
+            entries["StmF"] = PdfName.StdCF;
+            entries["StrF"] = PdfName.StdCF;
+            entries["CF"] = new PdfDictionary(
+                new Dictionary<string, PdfObject>
+                {
+                    ["StdCF"] = new PdfDictionary(
+                        new Dictionary<string, PdfObject>
+                        {
+                            ["CFM"] = PdfName.Get(method),
+                            ["AuthEvent"] = PdfName.DocOpen,
+                            [PdfName.Length.Value] = new PdfInteger(keyBytes)
+                        }
+                    )
+                }
+            );
         }
     }
 
-    private static (byte[] U, byte[] UE) ComputeUUE_V5(ReadOnlySpan<byte> pw, ReadOnlySpan<byte> fileKey)
+    // ── AES-256 (V=5) ─────────────────────────────────────────────────────────
+
+    private delegate byte[] HashV5(byte[] password, byte[] salt, byte[] userEntry);
+
+    private static byte[] HashR5(byte[] password, byte[] salt, byte[] userEntry) => SHA256.HashData([.. password, .. salt, .. userEntry]);
+
+    /// <summary>
+    ///     The password hash of revision 6 (ISO 32000-2 §7.6.4.3.4, Algorithm 2.B). The standard is not free;
+    ///     public descriptions: https://github.com/foliojs/pdfkit/pull/1890 and, for the exact stop rule,
+    ///     https://github.com/veraPDF/veraPDF-library/issues/1632.
+    /// </summary>
+    private static byte[] HashR6(byte[] password, byte[] salt, byte[] userEntry)
     {
-        var vs = RandomNumberGenerator.GetBytes(8); // user validation salt
-        var ks = RandomNumberGenerator.GetBytes(8); // user key salt
+        var key = HashR5(password, salt, userEntry);
+        using var aes = Aes.Create();
+        for (var round = 1;; round++)
+        {
+            var block = (byte[])[.. password, .. key, .. userEntry];
+            var input = new byte[block.Length * 64];
+            for (var i = 0; i < 64; i++)
+                block.CopyTo(input, i * block.Length);
 
-        using var sha = SHA256.Create();
-        var uHash = sha.ComputeHash([.. pw, .. vs]); // 32 bytes
-        var uBytes = new byte[48];
-        uHash.CopyTo(uBytes, 0);
-        vs.CopyTo(uBytes, 32);
-        ks.CopyTo(uBytes, 40);
+            aes.Key = key[..16];
+            var encrypted = aes.EncryptCbc(input, key.AsSpan(16, 16), PaddingMode.None);
 
-        var ueKey = sha.ComputeHash([.. pw, .. ks]);
-        var ueBytes = AesEncryptBlock(ueKey, new byte[16], fileKey);
+            // The first 16 bytes as a number modulo 3 equal their sum modulo 3, because 256 % 3 is 1.
+            var sum = 0;
+            for (var i = 0; i < 16; i++)
+                sum += encrypted[i];
+            key = (sum % 3) switch
+            {
+                0 => SHA256.HashData(encrypted),
+                1 => SHA384.HashData(encrypted),
+                _ => SHA512.HashData(encrypted)
+            };
 
-        return (uBytes, ueBytes);
+            if (round >= 64 && encrypted[^1] <= round - 32)
+                return key[..32];
+        }
     }
 
-    private static (byte[] O, byte[] OE) ComputeOOE_V5(ReadOnlySpan<byte> ownerPw, byte[] uBytes, byte[] fileKey)
+    private static (byte[] Entry, byte[] EncryptedKey) CreateEntryV5(byte[] password, byte[] fileKey, byte[] userEntry)
     {
-        var vs = RandomNumberGenerator.GetBytes(8);
-        var ks = RandomNumberGenerator.GetBytes(8);
-
-        using var sha = SHA256.Create();
-        var oHash = sha.ComputeHash([.. ownerPw, .. vs, .. uBytes]); // 32 bytes
-        var oBytes = new byte[48];
-        oHash.CopyTo(oBytes, 0);
-        vs.CopyTo(oBytes, 32);
-        ks.CopyTo(oBytes, 40);
-
-        var oeKey = sha.ComputeHash([.. ownerPw, .. ks, .. uBytes]);
-        var oeBytes = AesEncryptBlock(oeKey, new byte[16], fileKey);
-
-        return (oBytes, oeBytes);
+        var validationSalt = RandomNumberGenerator.GetBytes(8);
+        var keySalt = RandomNumberGenerator.GetBytes(8);
+        return (
+            [.. HashR6(password, validationSalt, userEntry), .. validationSalt, .. keySalt],
+            AesCbcNoPadding(HashR6(password, keySalt, userEntry), fileKey, true)
+        );
     }
 
-    private static byte[] ComputePerms_V5(byte[] fileKey, int pFlags)
+    private static byte[] ComputePerms(byte[] fileKey, int permissionFlags)
     {
-        // 16-byte plaintext: P(4 LE) + 0xFFFFFFFF + 'T' + 'adb' + 0x00×4
-        var plain = new byte[16];
-        plain[0] = (byte)(pFlags & 0xFF);
-        plain[1] = (byte)((pFlags >> 8) & 0xFF);
-        plain[2] = (byte)((pFlags >> 16) & 0xFF);
-        plain[3] = (byte)((pFlags >> 24) & 0xFF);
-        plain[4] = 0xFF;
-        plain[5] = 0xFF;
-        plain[6] = 0xFF;
-        plain[7] = 0xFF;
-        plain[8] = (byte)'T'; // EncryptMetadata = true
-        plain[9] = (byte)'a';
-        plain[10] = (byte)'d';
-        plain[11] = (byte)'b';
-        // bytes 12..15 = zeros (already)
-
-        // AES-256-ECB encrypt (single block, no padding)
+        // P (little endian), 0xFFFFFFFF, 'T' for encrypted metadata, "adb", four free bytes.
+        byte[] plain = [0, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, .. "Tadb"u8, .. RandomNumberGenerator.GetBytes(4)];
+        BinaryPrimitives.WriteInt32LittleEndian(plain, permissionFlags);
         using var aes = Aes.Create();
         aes.Key = fileKey;
-        aes.Mode = CipherMode.ECB;
-        aes.Padding = PaddingMode.None;
-        var enc = aes.EncryptEcb(plain, PaddingMode.None);
-
-        return enc[..16];
+        return aes.EncryptEcb(plain, PaddingMode.None);
     }
 
-    // ── RC4/AES-128 (V≤4) key derivation ─────────────────────────────────────
+    // ── RC4 and AES-128 (V=1..4) ──────────────────────────────────────────────
 
-    // ReSharper disable BadListLineBreaks
+    // §7.6.3.3, Algorithm 2.
     private static byte[] DeriveKeyV2V4(
-            string password,
-            byte[] oValue,
-            int pFlags,
-            byte[] fileId,
-            int r,
-            int keyLen
-        )
-        // ReSharper restore BadListLineBreaks
-    {
-        using var md5 = MD5.Create();
-
-        // Step 1: pad/truncate password to 32 bytes
-        var pwBytes = Encoding.Latin1.GetBytes(password);
-        var padded = new byte[32];
-        var copyLen = Math.Min(pwBytes.Length, 32);
-        pwBytes.AsSpan(0, copyLen).CopyTo(padded);
-        if (copyLen < 32)
-            PasswordPadding.AsSpan(0, 32 - copyLen).CopyTo(padded.AsSpan(copyLen));
-
-        // Step 2: MD5(padded + O + P(LE 4 bytes) + ID[0])
-        var pBytes = new byte[4];
-        pBytes[0] = (byte)(pFlags & 0xFF);
-        pBytes[1] = (byte)((pFlags >> 8) & 0xFF);
-        pBytes[2] = (byte)((pFlags >> 16) & 0xFF);
-        pBytes[3] = (byte)((pFlags >> 24) & 0xFF);
-
-        var id0 = fileId.Length >= 16 ? fileId[..16] : [.. fileId, .. new byte[16 - fileId.Length]];
-
-        var hash = md5.ComputeHash([.. padded, .. oValue, .. pBytes, .. id0]);
-
-        // Step 3: for R≥3, repeat MD5 50 times
-        if (r < 3)
-            return hash[..keyLen];
-
-        for (var i = 0; i < 50; i++)
-            hash = md5.ComputeHash(hash[..keyLen]);
-
-        return hash[..keyLen];
-    }
-
-    // ReSharper disable once BadListLineBreaks
-    private static bool ValidateUserPasswordV2V4(
-        byte[] key,
-        byte[] uValue,
+        byte[] password,
+        byte[] ownerEntry,
+        int permissionFlags,
         byte[] fileId,
-        int r
+        int revision,
+        int keyLength,
+        bool encryptMetadata
     )
     {
-        if (r == 2)
-        {
-            // RC4(padding_string, key) should == U[0..31]
-            var expected = Rc4(key, PasswordPadding);
-            return expected.AsSpan().SequenceEqual(uValue.AsSpan(0, Math.Min(32, uValue.Length)));
-        }
-
-        // R=3 or R=4
-        using var md5 = MD5.Create();
-        var id0 = fileId.Length >= 16 ? fileId[..16] : [.. fileId, .. new byte[16 - fileId.Length]];
-        var hash = md5.ComputeHash([.. PasswordPadding, .. id0]);
-
-        // Apply RC4 20 times with key XOR'd by iteration number
-        var result = Rc4(key, hash);
-        for (var i = 1; i <= 19; i++)
-        {
-            var keyI = key.Select(b => (byte)(b ^ i)).ToArray();
-            result = Rc4(keyI, result);
-        }
-
-        return result.AsSpan().SequenceEqual(uValue.AsSpan(0, 16));
+        var flags = new byte[4];
+        BinaryPrimitives.WriteInt32LittleEndian(flags, permissionFlags);
+        byte[] metadata = revision >= 4 && !encryptMetadata ? [0xFF, 0xFF, 0xFF, 0xFF] : [];
+        return RepeatMd5(MD5.HashData([.. Pad(password), .. ownerEntry[..32], .. flags, .. fileId, .. metadata]), revision, keyLength);
     }
+
+    private static byte[] RepeatMd5(byte[] hash, int revision, int keyLength)
+    {
+        for (var i = 0; revision >= 3 && i < 50; i++)
+            hash = MD5.HashData(hash.AsSpan(0, keyLength));
+        return hash[..keyLength];
+    }
+
+    // §7.6.3.4, Algorithms 4 and 5. For revision 3 and later only the first 16 bytes count.
+    private static byte[] ComputeUserEntry(byte[] key, byte[] fileId, int revision) => revision == 2
+        ? Rc4(key, PasswordPadding)
+        : [.. Rc4Rounds(key, MD5.HashData([.. PasswordPadding, .. fileId]), Enumerable.Range(0, 20)), .. new byte[16]];
+
+    // §7.6.3.4, Algorithm 3, for revision 3 and later.
+    private static byte[] EncryptUserPassword(byte[] ownerPassword, byte[] userPassword) =>
+        Rc4Rounds(RepeatMd5(MD5.HashData(Pad(ownerPassword)), 3, 16), Pad(userPassword), Enumerable.Range(0, 20));
+
+    // §7.6.3.4, Algorithm 7: the owner password gives the user password back.
+    private static byte[] DecryptUserPassword(byte[] ownerPassword, byte[] ownerEntry, int revision, int keyLength) => Rc4Rounds(
+        RepeatMd5(MD5.HashData(Pad(ownerPassword)), revision, keyLength),
+        ownerEntry[..32],
+        revision == 2 ? [0] : Enumerable.Range(0, 20).Reverse()
+    );
+
+    private static byte[] Rc4Rounds(byte[] key, byte[] data, IEnumerable<int> rounds) =>
+        rounds.Aggregate(data, (current, i) => Rc4([.. key.Select(b => (byte)(b ^ i))], current));
+
+    private static byte[] Pad(byte[] password) => [.. ((byte[])[.. password, .. PasswordPadding]).AsSpan(0, 32)];
 
     // ── Per-object key (V≤4) ─────────────────────────────────────────────────
 
-    /// <summary>Derives the per-object encryption key for V≤4.</summary>
-    // ReSharper disable once BadListLineBreaks
-    internal static byte[] DeriveObjectKey(
-        byte[] fileKey,
-        int objNum,
-        int genNum,
-        bool isAes
-    )
+    // §7.6.2, Algorithm 1.
+    internal static byte[] DeriveObjectKey(byte[] fileKey, int objNum, int genNum, bool isAes)
     {
-        using var md5 = MD5.Create();
-        var salt = isAes ? "sAlT"u8.ToArray() : [];
-        var input = new byte[fileKey.Length + 3 + 2 + salt.Length];
-        fileKey.CopyTo(input, 0);
-        var off = fileKey.Length;
-        input[off++] = (byte)(objNum & 0xFF);
-        input[off++] = (byte)((objNum >> 8) & 0xFF);
-        input[off++] = (byte)((objNum >> 16) & 0xFF);
-        input[off++] = (byte)(genNum & 0xFF);
-        input[off++] = (byte)((genNum >> 8) & 0xFF);
-        salt.CopyTo(input, off);
-        var hash = md5.ComputeHash(input);
-
-        return hash[..Math.Min(16, fileKey.Length + 5)];
+        byte[] input =
+        [
+            .. fileKey, (byte)objNum, (byte)(objNum >> 8), (byte)(objNum >> 16), (byte)genNum, (byte)(genNum >> 8),
+            .. isAes ? "sAlT"u8 : []
+        ];
+        return MD5.HashData(input)[..Math.Min(16, fileKey.Length + 5)];
     }
 
     // ── AES helpers ───────────────────────────────────────────────────────────
 
     /// <summary>AES-CBC decrypt with the given key and IV. Returns plaintext with PKCS#7 removed.</summary>
-    internal static byte[] AesDecryptCbc(byte[] key, byte[] iv, byte[] ciphertext)
+    /// <summary>Decrypts data that starts with its initialisation vector (§7.6.2).</summary>
+    internal static byte[] AesDecryptCbc(byte[] key, ReadOnlySpan<byte> data)
     {
+        // Damaged data must not make the whole document unreadable, so decrypt what is there.
+        var length = (data.Length - 16) / 16 * 16;
+        if (length <= 0)
+            return [];
+
         using var aes = Aes.Create();
         aes.Key = key;
-        aes.IV = iv;
-        aes.Mode = CipherMode.CBC;
-        aes.Padding = PaddingMode.PKCS7;
-
-        return aes.DecryptCbc(ciphertext, iv);
+        var plain = aes.DecryptCbc(data.Slice(16, length), data[..16], PaddingMode.None);
+        var padding = plain[^1];
+        return padding is >= 1 and <= 16 && !plain.AsSpan(plain.Length - padding).ContainsAnyExcept(padding) ? plain[..^padding] : plain;
     }
 
-    /// <summary>AES-CBC encrypt with the given key and IV. Returns IV + ciphertext (PKCS#7 padded).</summary>
     internal static byte[] AesEncryptCbcWithIv(byte[] key, byte[] data)
     {
         var iv = RandomNumberGenerator.GetBytes(16);
@@ -404,30 +353,11 @@ internal static class PdfEncryption
         return [.. iv, .. cipher];
     }
 
-    private static byte[] AesEncryptBlock(byte[] key, byte[] iv, ReadOnlySpan<byte> data)
+    private static byte[] AesCbcNoPadding(byte[] key, byte[] data, bool encrypt)
     {
         using var aes = Aes.Create();
         aes.Key = key;
-        aes.IV = iv;
-        aes.Mode = CipherMode.CBC;
-        aes.Padding = PaddingMode.None;
-        // Pad to 16-byte block
-        var len = (data.Length + 15) / 16 * 16;
-        var padded = new byte[len];
-        data.CopyTo(padded);
-
-        return aes.EncryptCbc(padded, iv, PaddingMode.None);
-    }
-
-    private static byte[] AesDecryptBlock(byte[] key, byte[] iv, byte[] data)
-    {
-        using var aes = Aes.Create();
-        aes.Key = key;
-        aes.IV = iv;
-        aes.Mode = CipherMode.CBC;
-        aes.Padding = PaddingMode.None;
-
-        return aes.DecryptCbc(data, iv, PaddingMode.None);
+        return encrypt ? aes.EncryptCbc(data, new byte[16], PaddingMode.None) : aes.DecryptCbc(data, new byte[16], PaddingMode.None);
     }
 
     // ── RC4 ───────────────────────────────────────────────────────────────────
@@ -460,11 +390,29 @@ internal static class PdfEncryption
 
     // ── Misc helpers ──────────────────────────────────────────────────────────
 
-    private static ReadOnlySpan<byte> NormalizePasswordV5(string password)
+    // SASLprep (RFC 4013) without its checks: odd spaces become spaces, invisible characters go, then NFKC.
+    private static byte[] PreparePasswordV5(string password) => TruncateV5(
+        Nfkc.Normalize(
+            string.Concat(
+                password
+                    .Where(static c => c is not ('\u00AD' or '\u034F' or '\u1806' or >= '\u180B' and <= '\u180D' or (>= '\u200B' and <= '\u200D') or '\u2060' or >= '\uFE00' and <= '\uFE0F' or '\uFEFF'))
+                    .Select(static c => char.GetUnicodeCategory(c) == UnicodeCategory.SpaceSeparator ? ' ' : c)
+            )
+        )
+    );
+
+    private static byte[] TruncateV5(string password)
     {
         var bytes = Encoding.UTF8.GetBytes(password);
-
         return bytes.Length <= 127 ? bytes : bytes[..127];
+    }
+
+    // These revisions define bytes, not an encoding: Latin-1 is what most products use, UTF-8 the rest.
+    private static IEnumerable<byte[]> PasswordsV2V4(string password)
+    {
+        if (password.All(static c => c <= '\u00FF'))
+            yield return Encoding.Latin1.GetBytes(password);
+        yield return Encoding.UTF8.GetBytes(password);
     }
 
     private static int EncodePermissions(PdfPermissions perms)
@@ -479,46 +427,6 @@ internal static class PdfEncryption
     private static PdfPermissions DecodePermissions(int pFlags) =>
         (PdfPermissions)(pFlags & (int)PdfPermissions.All);
 
-    private static byte[] GetStringBytes(PdfDictionary dict, string key)
-    {
-        if (dict.Get<PdfString>(key) is not { } s)
-            return [];
-
-        // PdfString.IsHex has two distinct origins:
-        //   (a) Parsed from file: Bytes holds the raw hex ASCII chars → must decode.
-        //   (b) Created in memory (CreateWriteContext): Bytes holds actual binary → no decoding.
-        // Discriminate by checking whether ALL bytes are valid hex chars; binary data essentially
-        // never satisfies this constraint (probability ≈ 10^-99 for 32+ random bytes).
-        if (s is not { IsHex: true, Bytes.Length: > 0 } || !AllHexChars(s.Bytes.Span))
-            return s.Bytes.ToArray();
-
-        var hex = s.Bytes.Span;
-        var result = new byte[hex.Length / 2];
-        for (var i = 0; i < result.Length; i++)
-            result[i] = (byte)((HexNibble(hex[i * 2]) << 4) | HexNibble(hex[(i * 2) + 1]));
-
-        return result;
-    }
-
-    private static bool AllHexChars(ReadOnlySpan<byte> bytes)
-    {
-        foreach (var b in bytes)
-        {
-            if (b is not (
-                >= (byte)'0' and <= (byte)'9' or
-                >= (byte)'A' and <= (byte)'F' or
-                >= (byte)'a' and <= (byte)'f'))
-                return false;
-        }
-
-        return true;
-    }
-
-    private static int HexNibble(byte b) => b switch
-    {
-        >= (byte)'0' and <= (byte)'9' => b - '0',
-        >= (byte)'a' and <= (byte)'f' => b - 'a' + 10,
-        >= (byte)'A' and <= (byte)'F' => b - 'A' + 10,
-        _ => 0
-    };
+    private static byte[] GetStringBytes(PdfDictionary dict, string key) =>
+        dict.Get<PdfString>(key)?.Bytes.ToArray() ?? [];
 }

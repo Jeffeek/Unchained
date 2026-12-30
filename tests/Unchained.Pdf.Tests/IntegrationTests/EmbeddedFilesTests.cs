@@ -209,4 +209,44 @@ public sealed class EmbeddedFilesTests : PdfTestBase
         remaining.ShouldHaveSingleItem();
         remaining[0].Name.ShouldBe("b");
     }
+
+    [Fact]
+    public async Task Attachment_MimeType_IsEscapedOnceAndReadFromTheStream()
+    {
+        await using var doc = await LoadAsync(PdfFixtures.SinglePage(), TestContext.Current.CancellationToken);
+        await new EmbeddedFileEditor().AddEmbeddedFileAsync(doc, new EmbeddedFile("a", "a.txt", null, "text/plain", [1]), TestContext.Current.CancellationToken);
+
+        using var output = new MemoryStream();
+        await Processor.SaveAsync(doc, output, cancellationToken: TestContext.Current.CancellationToken);
+        var text = Encoding.Latin1.GetString(output.ToArray());
+        text.ShouldContain("/text#2Fplain");
+        text.ShouldNotContain("#232F");
+
+        await using var reloaded = await LoadAsync(output.ToArray(), TestContext.Current.CancellationToken);
+        new EmbeddedFileEditor().GetEmbeddedFiles(reloaded).ShouldHaveSingleItem().MimeType.ShouldBe("text/plain");
+    }
+
+    [Fact]
+    public async Task EditFiles_NameTreeWithKids_KeepsTheOtherFiles()
+    {
+        const string stream = "<< /Type /EmbeddedFile /Length 2 >>\nstream\nhi\nendstream";
+        var bodies = new[]
+        {
+            "<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Kids [4 0 R 5 0 R] >> >> >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>",
+            "<< /Limits [(a) (a)] /Names [(a) << /Type /Filespec /F (a.txt) /EF << /F 6 0 R >> >>] >>",
+            "<< /Limits [(b) (b)] /Names [(b) << /Type /Filespec /F (b.txt) /EF << /F 6 0 R >> >>] >>",
+            stream
+        };
+        var ct = TestContext.Current.CancellationToken;
+        var editor = new EmbeddedFileEditor();
+        await using var doc = await LoadAsync(RawPdfBuilder.Build(bodies), ct);
+
+        await editor.AddEmbeddedFileAsync(doc, new EmbeddedFile("c", "c.txt", null, null, [1]), ct);
+        editor.GetEmbeddedFiles(doc).Select(static f => f.Name).ShouldBe(["a", "b", "c"]);
+
+        await editor.RemoveEmbeddedFileAsync(doc, "a", ct);
+        editor.GetEmbeddedFiles(doc).Select(static f => f.Name).ShouldBe(["b", "c"]);
+    }
 }

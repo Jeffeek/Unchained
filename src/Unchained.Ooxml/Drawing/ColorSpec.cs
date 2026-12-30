@@ -64,14 +64,7 @@ public readonly struct ColorSpec : IEquatable<ColorSpec>
     /// <param name="red">Red channel (0–255).</param>
     /// <param name="green">Green channel (0–255).</param>
     /// <param name="blue">Blue channel (0–255).</param>
-    public static ColorSpec FromRgb(byte red, byte green, byte blue) =>
-        new(
-            ColorSpecType.Rgb,
-            0xFF000000 | ((uint)red << 16) | ((uint)green << 8) | blue,
-            default,
-            1.0,
-            0.0
-        );
+    public static ColorSpec FromRgb(byte red, byte green, byte blue) => FromArgb(0xFF, red, green, blue);
 
     /// <summary>Creates an ARGB colour with an explicit alpha (opacity) channel.</summary>
     /// <param name="alpha">Alpha channel (0 = fully transparent, 255 = fully opaque).</param>

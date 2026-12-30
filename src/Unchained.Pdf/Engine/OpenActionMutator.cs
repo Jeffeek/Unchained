@@ -13,32 +13,7 @@ internal static class OpenActionMutator
 {
     internal static void SetOpenAction(PdfDocumentAdapter adapter, int pageNumber)
     {
-        if (pageNumber > adapter.Core.PageCount)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(pageNumber),
-                $"Page number {pageNumber} exceeds document page count {adapter.Core.PageCount}."
-            );
-        }
-
-        var pageRef = FindPageRef(adapter.Core, pageNumber);
-        var dest = new PdfArray(
-            [
-                pageRef,
-                PdfName.XYZ,
-                PdfNull.Instance,
-                PdfNull.Instance,
-                PdfNull.Instance
-            ]
-        );
-        var action = new PdfDictionary(
-            new Dictionary<string, PdfObject>
-            {
-                [PdfName.Type.Value] = PdfName.Action,
-                [PdfName.S.Value] = PdfName.GoTo,
-                [PdfName.D.Value] = dest
-            }
-        );
+        var action = BuildGoToAction(adapter.Core, pageNumber);
 
         MutationHelper.ApplyCatalogMutation(
             adapter,
@@ -78,7 +53,7 @@ internal static class OpenActionMutator
             );
         }
 
-        var pageRef = FindPageRef(core, pageNumber);
+        var pageRef = core.GetPageReference(pageNumber);
         var dest = new PdfArray(
             [
                 pageRef,
@@ -115,14 +90,4 @@ internal static class OpenActionMutator
                 [PdfName.N.Value] = PdfName.Get(name)
             }
         );
-
-    private static PdfIndirectReference FindPageRef(PdfDocumentCore core, int pageNumber)
-    {
-        var pageDict = core.GetPage(pageNumber);
-
-        foreach (var obj in core.CollectObjects().Where(obj => ReferenceEquals(obj.Value, pageDict)))
-            return new PdfIndirectReference(obj.ObjectNumber, obj.Generation);
-
-        throw new PdfException($"Could not find indirect reference for page {pageNumber}.");
-    }
 }

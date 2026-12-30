@@ -1788,7 +1788,7 @@ internal static class PdfFixtures
         // Object 2 — Pages
         var o2 = Pos(ms);
         Line(ms, "2 0 obj");
-        Line(ms, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+        Line(ms, "<< /Type /Pages /Kids [5 0 R] /Count 1 >>");
         Line(ms, "endobj");
 
         // Object 3 — content stream (paints Im1 only)

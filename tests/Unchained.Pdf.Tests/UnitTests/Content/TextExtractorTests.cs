@@ -14,12 +14,20 @@ public sealed class TextExtractorTests
     private static readonly IReadOnlyDictionary<string, string> EmptyMap =
         new Dictionary<string, string>();
 
+    // Each name in the map is a font resource with that base font.
+    private static IReadOnlyList<TextSpan> Extract(IReadOnlyList<ContentOperator> operators, IReadOnlyDictionary<string, string> fonts)
+    {
+        var entries = fonts.ToDictionary(static f => f.Key, static PdfObject (f) => new PdfDictionary(new Dictionary<string, PdfObject> { ["BaseFont"] = PdfName.Get(f.Value) }));
+        var resources = new PdfDictionary(new Dictionary<string, PdfObject> { ["Font"] = new PdfDictionary(entries) });
+        return TextExtractor.Extract(null!, operators, resources);
+    }
+
     // ── Basic operator handling ───────────────────────────────────────────────
 
     [Fact]
     public void Extract_NoOperators_ReturnsEmpty()
     {
-        var spans = TextExtractor.Extract([], EmptyMap);
+        var spans = Extract([], EmptyMap);
         spans.ShouldBeEmpty();
     }
 
@@ -31,7 +39,7 @@ public sealed class TextExtractorTests
         {
             new ContentOperator("Tj", [PdfString.FromLatin1("hello")])
         };
-        TextExtractor.Extract(ops, EmptyMap).ShouldBeEmpty();
+        Extract(ops, EmptyMap).ShouldBeEmpty();
     }
 
     [Fact]
@@ -45,7 +53,7 @@ public sealed class TextExtractorTests
             new ContentOperator("Tj", [PdfString.FromLatin1("Hello")]),
             new ContentOperator("ET", [])
         };
-        var spans = TextExtractor.Extract(ops, HelveticaMap);
+        var spans = Extract(ops, HelveticaMap);
         spans.Count.ShouldBe(1);
         spans[0].Text.ShouldBe("Hello");
         spans[0].FontName.ShouldBe("Helvetica");
@@ -63,7 +71,7 @@ public sealed class TextExtractorTests
             new ContentOperator("Tj", [PdfString.FromLatin1("A")]),
             new ContentOperator("ET", [])
         };
-        var spans = TextExtractor.Extract(ops, HelveticaMap);
+        var spans = Extract(ops, HelveticaMap);
         spans[0].X.ShouldBe(50.0, 0.001);
         spans[0].Y.ShouldBe(800.0, 0.001);
     }
@@ -87,7 +95,7 @@ public sealed class TextExtractorTests
             new ContentOperator("Tj", [PdfString.FromLatin1("X")]),
             new ContentOperator("ET", [])
         };
-        var spans = TextExtractor.Extract(ops, HelveticaMap);
+        var spans = Extract(ops, HelveticaMap);
         spans[0].X.ShouldBe(200.0, 0.001);
         spans[0].Y.ShouldBe(500.0, 0.001);
     }
@@ -105,7 +113,7 @@ public sealed class TextExtractorTests
             new ContentOperator("Tj", [PdfString.FromLatin1("Line2")]),
             new ContentOperator("ET", [])
         };
-        var spans = TextExtractor.Extract(ops, HelveticaMap);
+        var spans = Extract(ops, HelveticaMap);
         spans.Count.ShouldBe(2);
         spans[0].Y.ShouldBeGreaterThan(spans[1].Y);
     }
@@ -124,7 +132,7 @@ public sealed class TextExtractorTests
             new ContentOperator("Tj", [PdfString.FromLatin1("B")]),
             new ContentOperator("ET", [])
         };
-        var spans = TextExtractor.Extract(ops, HelveticaMap);
+        var spans = Extract(ops, HelveticaMap);
         spans.Count.ShouldBe(2);
         (spans[0].Y - spans[1].Y).ShouldBe(14.0, 0.01);
     }
@@ -149,7 +157,7 @@ public sealed class TextExtractorTests
             new ContentOperator("TJ", [arr]),
             new ContentOperator("ET", [])
         };
-        var spans = TextExtractor.Extract(ops, HelveticaMap);
+        var spans = Extract(ops, HelveticaMap);
         spans.Count.ShouldBe(2);
         spans[0].Text.ShouldBe("Hello");
         spans[1].Text.ShouldBe(" World");
@@ -168,7 +176,7 @@ public sealed class TextExtractorTests
             new ContentOperator("Tj", [PdfString.FromLatin1("X")]),
             new ContentOperator("ET", [])
         };
-        var spans = TextExtractor.Extract(ops, EmptyMap);
+        var spans = Extract(ops, EmptyMap);
         spans[0].FontName.ShouldBe("F99");
     }
 
@@ -186,7 +194,7 @@ public sealed class TextExtractorTests
             new ContentOperator("Tj", [PdfString.FromLatin1("A")]),
             new ContentOperator("ET", [])
         };
-        var spansWithTc = TextExtractor.Extract(ops, HelveticaMap);
+        var spansWithTc = Extract(ops, HelveticaMap);
 
         var opsNoTc = new[]
         {
@@ -196,7 +204,7 @@ public sealed class TextExtractorTests
             new ContentOperator("Tj", [PdfString.FromLatin1("A")]),
             new ContentOperator("ET", [])
         };
-        var spansNoTc = TextExtractor.Extract(opsNoTc, HelveticaMap);
+        var spansNoTc = Extract(opsNoTc, HelveticaMap);
 
         spansWithTc[0].Width.ShouldBeGreaterThan(spansNoTc[0].Width);
     }
@@ -222,7 +230,7 @@ public sealed class TextExtractorTests
             new ContentOperator("Tj", [PdfString.FromLatin1("High")]),
             new ContentOperator("ET", [])
         };
-        var spans = TextExtractor.Extract(ops, HelveticaMap);
+        var spans = Extract(ops, HelveticaMap);
         spans[0].Text.ShouldBe("High");
         spans[1].Text.ShouldBe("Low");
     }
@@ -241,7 +249,7 @@ public sealed class TextExtractorTests
             new ContentOperator("'", [PdfString.FromLatin1("Next line")]),
             new ContentOperator("ET", [])
         };
-        var spans = TextExtractor.Extract(ops, HelveticaMap);
+        var spans = Extract(ops, HelveticaMap);
         spans.Count.ShouldBe(1);
         spans[0].Text.ShouldBe("Next line");
     }
@@ -343,7 +351,7 @@ public sealed class TextExtractorTests
             new ContentOperator("ET", [])
         };
 
-        var spans = TextExtractor.Extract(ops, HelveticaMap);
+        var spans = Extract(ops, HelveticaMap);
         spans.Count.ShouldBe(1);
         spans[0].Text.ShouldBe("Quoted");
     }
@@ -380,8 +388,8 @@ public sealed class TextExtractorTests
             new ContentOperator("ET", [])
         };
 
-        var withSpacing = TextExtractor.Extract(opsWithSpacing, HelveticaMap);
-        var without = TextExtractor.Extract(opsNoSpacing, HelveticaMap);
+        var withSpacing = Extract(opsWithSpacing, HelveticaMap);
+        var without = Extract(opsNoSpacing, HelveticaMap);
 
         withSpacing[0].Width.ShouldBeGreaterThan(without[0].Width);
     }
@@ -405,7 +413,7 @@ public sealed class TextExtractorTests
             new ContentOperator("ET", [])
         };
 
-        var spans = TextExtractor.Extract(ops, HelveticaMap);
+        var spans = Extract(ops, HelveticaMap);
         spans.Count.ShouldBe(3);
 
         // Y order: Line1 highest, then Line2, then Line3.
@@ -444,8 +452,8 @@ public sealed class TextExtractorTests
             new ContentOperator("ET", [])
         };
 
-        var normal = TextExtractor.Extract(ops100, HelveticaMap);
-        var compressed = TextExtractor.Extract(ops50, HelveticaMap);
+        var normal = Extract(ops100, HelveticaMap);
+        var compressed = Extract(ops50, HelveticaMap);
 
         normal[0].Width.ShouldBeGreaterThan(compressed[0].Width);
     }
@@ -474,8 +482,8 @@ public sealed class TextExtractorTests
             new ContentOperator("ET", [])
         };
 
-        var withTw = TextExtractor.Extract(opsWithTw, HelveticaMap);
-        var without = TextExtractor.Extract(opsNoTw, HelveticaMap);
+        var withTw = Extract(opsWithTw, HelveticaMap);
+        var without = Extract(opsNoTw, HelveticaMap);
 
         withTw[0].Width.ShouldBeGreaterThan(without[0].Width);
     }
@@ -495,7 +503,7 @@ public sealed class TextExtractorTests
             new ContentOperator("ET", [])
         };
 
-        TextExtractor.Extract(ops, HelveticaMap).ShouldBeEmpty();
+        Extract(ops, HelveticaMap).ShouldBeEmpty();
     }
 
     [Fact]
@@ -511,7 +519,7 @@ public sealed class TextExtractorTests
             new ContentOperator("ET", [])
         };
 
-        TextExtractor.Extract(ops, HelveticaMap).ShouldBeEmpty();
+        Extract(ops, HelveticaMap).ShouldBeEmpty();
     }
 
     // ── TJ with PdfReal kern ──────────────────────────────────────────────────
@@ -537,7 +545,7 @@ public sealed class TextExtractorTests
             new ContentOperator("ET", [])
         };
 
-        var spans = TextExtractor.Extract(ops, HelveticaMap);
+        var spans = Extract(ops, HelveticaMap);
         spans.Count.ShouldBe(2);
         spans.Select(static s => s.Text).ShouldContain("Hello");
         spans.Select(static s => s.Text).ShouldContain("World");
@@ -560,7 +568,7 @@ public sealed class TextExtractorTests
             new ContentOperator("ET", [])
         };
 
-        var spans = TextExtractor.Extract(ops, HelveticaMap);
+        var spans = Extract(ops, HelveticaMap);
         spans.Count.ShouldBe(2);
         spans.First(static s => s.Text == "Regular").FontName.ShouldBe("Helvetica");
         spans.First(static s => s.Text == "Bold").FontName.ShouldBe("Helvetica-Bold");
@@ -569,10 +577,9 @@ public sealed class TextExtractorTests
     // ── Tf outside BT ─────────────────────────────────────────────────────────
 
     [Fact]
-    public void Extract_TfOutsideBt_StateNotSet()
+    public void Extract_TfOutsideBt_StateIsKept()
     {
-        // Tf outside BT..ET still updates the font state (no inText guard on Tf).
-        // Then a Tj inside BT should use that font.
+        // Text state operators may appear outside text objects, and their values are kept (§9.3.1).
         var ops = new[]
         {
             new ContentOperator("Tf", [PdfName.Get("F2"), new PdfInteger(14)]),
@@ -582,10 +589,10 @@ public sealed class TextExtractorTests
             new ContentOperator("ET", [])
         };
 
-        // Tf sets font state even outside BT. However, "F2" is not in HelveticaMap,
-        // so the extractor cannot decode the glyph — no span is produced.
-        var spans = TextExtractor.Extract(ops, HelveticaMap);
-        spans.Count.ShouldBe(0);
+        var span = Extract(ops, HelveticaMap).ShouldHaveSingleItem();
+        span.Text.ShouldBe("X");
+        span.FontName.ShouldBe("Helvetica-Bold");
+        span.FontSize.ShouldBe(14);
     }
 
     // ── Single-quote operator with non-PdfString operand ──────────────────────
@@ -604,7 +611,7 @@ public sealed class TextExtractorTests
             new ContentOperator("ET", [])
         };
 
-        var spans = TextExtractor.Extract(ops, HelveticaMap);
+        var spans = Extract(ops, HelveticaMap);
         spans.ShouldBeEmpty();
     }
 

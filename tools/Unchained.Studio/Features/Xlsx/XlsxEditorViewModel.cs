@@ -5,6 +5,7 @@ using System.Text;
 using Unchained.Studio.Components.Xlsx;
 using Unchained.Studio.Infrastructure;
 using Unchained.Studio.Services;
+using Unchained.Studio.Studio.Xlsx;
 using Unchained.Xlsx.Abstractions;
 using Unchained.Xlsx.Cell;
 using Unchained.Xlsx.Drawings;
@@ -50,17 +51,7 @@ public sealed class XlsxEditorViewModel(SessionStateService session, IStudioDial
     internal void OnCellSelected(Cell? cell)
     {
         SelectedCell = cell;
-        FormulaText = cell switch
-        {
-            null => string.Empty,
-            { FormulaText: { } f } => f,
-            _ => cell.CellType switch
-            {
-                CellType.Number => cell.GetDouble()?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
-                CellType.Boolean => cell.GetBoolean() == true ? "TRUE" : "FALSE",
-                _ => cell.GetString() ?? cell.GetFormattedString()
-            }
-        };
+        FormulaText = CellEditText.For(cell);
         NotifyChanged();
     }
 
@@ -115,17 +106,7 @@ public sealed class XlsxEditorViewModel(SessionStateService session, IStudioDial
         _ = session1.Document.Recalculate();
         session1.MarkDirty();
         var cell = sheet.GetCell(row, col);
-        FormulaText = cell switch
-        {
-            null => string.Empty,
-            { FormulaText: { } f } => f,
-            _ => cell.CellType switch
-            {
-                CellType.Number => cell.GetDouble()?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
-                CellType.Boolean => cell.GetBoolean() == true ? "TRUE" : "FALSE",
-                _ => cell.GetString() ?? cell.GetFormattedString()
-            }
-        };
+        FormulaText = CellEditText.For(cell);
         NotifyChanged();
     }
 

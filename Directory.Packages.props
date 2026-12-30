@@ -44,12 +44,6 @@
     <!-- AspNetCore.SassCompiler (MIT): build-time SCSS → CSS. Bundles the Styles/ partials into
          a single wwwroot/css/app.css on build. No runtime dependency. -->
     <PackageVersion Include="AspNetCore.SassCompiler" Version="1.109.0" />
-    <!-- PDFiumCore: MIT wrapper for the Pdfium rendering engine (same engine as Chrome).
-         Used as the reference renderer in Studio — far more accurate than PDF.js. -->
-    <PackageVersion Include="PDFiumCore" Version="157.0.8100" />
-    <PackageVersion Include="bblanchon.PDFium.Linux" Version="161.0.8218" />
-    <PackageVersion Include="bblanchon.PDFium.macOS" Version="161.0.8218" />
-    <PackageVersion Include="bblanchon.PDFium.Win32" Version="161.0.8218" />
   </ItemGroup>
   <!-- ── Performance tests ────────────────────────────────────────────────── -->
   <ItemGroup Label="PerformanceTests">

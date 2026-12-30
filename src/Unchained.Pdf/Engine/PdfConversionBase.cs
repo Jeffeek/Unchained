@@ -12,6 +12,9 @@ namespace Unchained.Pdf.Engine;
 /// </summary>
 internal abstract class PdfConversionBase
 {
+    /// <summary>The version of the file header.</summary>
+    protected virtual string Version => "1.7";
+
     /// <summary>
     ///     Produces the XMP payload for this profile.
     /// </summary>
@@ -109,24 +112,16 @@ internal abstract class PdfConversionBase
 
         // /ID — preserve existing or generate
         var existingId = core.Trailer.Get<PdfArray>(PdfName.ID);
-        trailerEntries[PdfName.ID.Value] = existingId ?? GenerateId();
+        trailerEntries[PdfName.ID.Value] = existingId is null ? GenerateId() : IncrementalUpdate.RenewIdentifier(existingId, objects);
 
         var buf = new ArrayBufferWriter<byte>();
         using var writer = new PdfWriter(buf);
-        writer.Write(objects, new PdfDictionary(trailerEntries));
+        writer.Write(PdfReachability.Prune(objects, new PdfDictionary(trailerEntries)), new PdfDictionary(trailerEntries), Version);
         return buf.WrittenMemory.ToArray();
 
         static PdfIndirectReference CreateMetadataObject(ICollection<PdfIndirectObject> objects, int metaObjNum, ReadOnlySpan<byte> xmpBytes)
         {
-            var metaDict = new PdfDictionary(
-                new Dictionary<string, PdfObject>
-                {
-                    [PdfName.Type.Value] = PdfName.Metadata,
-                    [PdfName.Subtype.Value] = PdfName.XML,
-                    [PdfName.Length.Value] = new PdfInteger(xmpBytes.Length)
-                }
-            );
-            objects.Add(new PdfIndirectObject(metaObjNum, 0, new PdfStream(metaDict, xmpBytes.ToArray())));
+            objects.Add(new PdfIndirectObject(metaObjNum, 0, XmpMetadataEditor.MetadataStream(xmpBytes.ToArray())));
             return new PdfIndirectReference(metaObjNum, 0);
         }
 

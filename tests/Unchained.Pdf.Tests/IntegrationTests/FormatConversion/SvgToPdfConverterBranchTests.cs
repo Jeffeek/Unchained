@@ -200,4 +200,19 @@ public sealed class SvgToPdfConverterBranchTests : PdfTestBase
         await using var doc = await Processor.LoadFromSvgAsync(svg, opts, TestContext.Current.CancellationToken);
         doc.PageCount.ShouldBe(1);
     }
+
+    [Fact]
+    public async Task PathData_UnknownCharacterAndSignSeparatedNumbers_AreTokenized()
+    {
+        const string svg = """
+                           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+                             <path d="M10-20 L30-40 #"/>
+                           </svg>
+                           """;
+        var ct = TestContext.Current.CancellationToken;
+        await using var doc = await Processor.LoadFromSvgAsync(svg, cancellationToken: ct).WaitAsync(TimeSpan.FromSeconds(10), ct);
+        var ops = doc.Pages[1].GetContentOperators();
+        string.Join(" ", ops.Single(static o => o.Name == "m").Operands).ShouldBe("10 -20");
+        string.Join(" ", ops.Single(static o => o.Name == "l").Operands).ShouldBe("30 -40");
+    }
 }

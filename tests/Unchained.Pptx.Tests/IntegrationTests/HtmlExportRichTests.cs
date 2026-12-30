@@ -141,4 +141,22 @@ public sealed class HtmlExportRichTests : PptxTestBase
         var html = await WriteAndReadAsync(doc);
         html.ShouldContain("<title>Intro Slide</title>");
     }
+
+    [
+        Theory,
+        InlineData(FillType.Gradient),
+        InlineData(FillType.Pattern),
+        InlineData(FillType.Picture),
+        InlineData(FillType.Group)
+    ]
+    public async Task FillWithoutCssForm_ExportsAPlainBackground(FillType type)
+    {
+        var doc = PptxFixtures.WithSlides(1);
+        var shape = doc.Slides[0]
+            .Shapes.AddShape(AutoShapeType.Rectangle, Emu.Zero, Emu.Zero, Emu.FromInches(2), Emu.FromInches(1));
+        shape.Fill.Type = type;
+
+        var html = await WriteAndReadAsync(doc);
+        html.ShouldContain("background:#f0f0f0");
+    }
 }

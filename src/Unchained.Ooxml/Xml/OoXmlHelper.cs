@@ -20,10 +20,36 @@ internal static class OoXmlHelper
     }
 
     /// <summary>
+    ///     Serializes <paramref name="root" /> as a standalone UTF-8 XML part with a declaration.
+    /// </summary>
+    internal static byte[] ToPartBytes(this XElement root) =>
+        new XDocument(new XDeclaration("1.0", "UTF-8", "yes"), root).ToUtf8Bytes();
+
+    /// <summary>
     ///     Parses an XML byte array into an <see cref="XDocument" />.
     /// </summary>
     public static XDocument ParseXml(byte[] bytes) =>
         XDocument.Load(new MemoryStream(bytes));
+
+    /// <summary>
+    ///     Like <see cref="ParseXml" />, but keeps <c>a:t</c> elements that hold only spaces. They are text even without
+    ///     <c>xml:space</c>, unlike the <c>t</c> of a spreadsheet, which Excel then reads as empty.
+    /// </summary>
+    internal static XDocument ParseDrawingXml(byte[] bytes) =>
+        RemoveIndentation(XDocument.Load(new MemoryStream(bytes), LoadOptions.PreserveWhitespace));
+
+    /// <inheritdoc cref="ParseDrawingXml(byte[])" />
+    internal static XElement ParseDrawingXml(string xml) =>
+        RemoveIndentation(XElement.Parse(xml, LoadOptions.PreserveWhitespace));
+
+    private static T RemoveIndentation<T>(T root) where T : XContainer
+    {
+        root.DescendantNodes()
+            .OfType<XText>()
+            .Where(static text => text.Parent?.Name != DmlNames.Text && string.IsNullOrWhiteSpace(text.Value))
+            .Remove();
+        return root;
+    }
 
     // ── Rotation helpers ─────────────────────────────────────────────────────
 

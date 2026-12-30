@@ -81,17 +81,17 @@ public sealed class ContentStreamParserInlineImageTests
     [Fact]
     public void InlineImage_Gray1Bpc_BitPacked_Decodes()
     {
-        // 8×1 1-bpc: 0b10000000 → first pixel ink (black), rest paper (white).
+        // 8×1 1-bpc: 0b10000000 → first pixel white, rest black (§8.9.5.2: the default /Decode of DeviceGray is [0 1]).
         byte[] pixels = [0b1000_0000];
         var data = Build("BI /W 8 /H 1 /CS /G /BPC 1 ID ", pixels, " EI");
 
         var image = FirstInlineImage(data);
         image.ShouldNotBeNull();
         image.Width.ShouldBe(8);
-        // bit=1 → black.
-        image.RgbData[0].ShouldBe((byte)0);
-        // bit=0 → white.
-        image.RgbData[3].ShouldBe((byte)255);
+        // bit=1 → white.
+        image.RgbData[0].ShouldBe((byte)255);
+        // bit=0 → black.
+        image.RgbData[3].ShouldBe((byte)0);
     }
 
     [Fact]
@@ -215,13 +215,24 @@ public sealed class ContentStreamParserInlineImageTests
     [Fact]
     public void InlineImage_DeviceGray1Bpc_NonByteAlignedWidth_Decodes()
     {
-        // 4×1 1-bpc gray: 0b10100000 → pixels ink,paper,ink,paper.
+        // 4×1 1-bpc gray: 0b10100000 → pixels white,black,white,black (§8.9.5.2).
         byte[] pixels = [0b1010_0000];
         var data = Build("BI /W 4 /H 1 /CS /G /BPC 1 ID ", pixels, " EI");
 
         var image = FirstInlineImage(data);
         image.ShouldNotBeNull();
-        image.RgbData[0].ShouldBe((byte)0);   // bit 1 → black
-        image.RgbData[3].ShouldBe((byte)255); // bit 0 → white
+        image.RgbData[0].ShouldBe((byte)255); // bit 1 → white
+        image.RgbData[3].ShouldBe((byte)0);   // bit 0 → black
+    }
+
+    [Fact]
+    public void InlineImage_OneBitGray_ZeroIsBlack()
+    {
+        // Two rows of two pixels, each in a byte of its own.
+        var operators = ContentStreamParser.Parse(Encoding.Latin1.GetBytes("BI /W 2 /H 2 /CS /G /BPC 1 ID \u0080\u0040 EI Q"));
+        var operands = operators.Single(static o => o.Name == "BI" && o.Operands.Count > 0).Operands;
+        ((PdfInlineImage)operands[0]).RgbData.ShouldBe([255, 255, 255, 0, 0, 0, 0, 0, 0, 255, 255, 255]);
+        ((PdfStream)operands[1]).Data.ToArray()[..2].ShouldBe([0x80, 0x40]);
+        operators[^1].Name.ShouldBe("Q");
     }
 }

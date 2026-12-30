@@ -1,5 +1,3 @@
-using System.IO.Compression;
-using System.Text;
 using Unchained.Pdf.Abstractions;
 using Unchained.Pdf.Core;
 using Unchained.Pdf.Document;
@@ -94,9 +92,7 @@ public sealed class EmbeddedFileEditor : IEmbeddedFileEditor
             PdfName.Names.Value,
             (_, arr, i, _) =>
             {
-                var key = arr[i] is PdfString ks
-                    ? Encoding.Latin1.GetString(ks.Bytes.Span)
-                    : (arr[i] as PdfName)?.Value ?? string.Empty;
+                var key = arr[i].ReadText();
                 if (key.Length == 0)
                     return null;
 
@@ -112,26 +108,22 @@ public sealed class EmbeddedFileEditor : IEmbeddedFileEditor
     )
     {
         var fileName = fileSpec[PdfName.UF] is PdfString uf
-            ? Encoding.BigEndianUnicode.GetString(uf.Bytes.Span).TrimStart('﻿')
+            ? uf.ToText()
             : fileSpec[PdfName.F] is PdfString f
-                ? Encoding.Latin1.GetString(f.Bytes.Span)
+                ? f.ToText()
                 : name;
 
         var desc = fileSpec[PdfName.Desc] is PdfString ds
-            ? Encoding.Latin1.GetString(ds.Bytes.Span)
+            ? ds.ToText()
             : null;
 
         var efDict = core.ResolveDict(fileSpec[PdfName.EF]);
-        var streamObj = efDict is not null
-            ? efDict[PdfName.F] is PdfIndirectReference sr
-                ? core.ResolveIndirect(sr.ObjectNumber).Value as PdfStream
-                : efDict[PdfName.F] as PdfStream
-            : null;
+        var streamObj = core.ResolveStream(efDict?[PdfName.F]);
 
         if (streamObj is null)
             return null;
 
-        var mimeType = fileSpec[PdfName.Subtype] is PdfName mtn ? mtn.Value : null;
+        var mimeType = core.ResolveAny(streamObj.Dictionary[PdfName.Subtype]) is PdfName mtn ? mtn.Value : null;
 
         byte[] data;
         try
@@ -154,13 +146,7 @@ public sealed class EmbeddedFileEditor : IEmbeddedFileEditor
         var builder = new ObjectGraphBuilder(maxObj + 1);
 
         // Compress file data with FlateDecode.
-        byte[] compressed;
-        using (var ms = new MemoryStream())
-        {
-            using (var zlib = new ZLibStream(ms, CompressionLevel.Optimal, true))
-                zlib.Write(file.Data);
-            compressed = ms.ToArray();
-        }
+        var compressed = DocumentOptimizer.Compress(file.Data);
 
         // Build the embedded file stream.
         var efStreamEntries = new Dictionary<string, PdfObject>
@@ -176,7 +162,7 @@ public sealed class EmbeddedFileEditor : IEmbeddedFileEditor
             )
         };
         if (file.MimeType is not null)
-            efStreamEntries[PdfName.Subtype.Value] = PdfName.Get(file.MimeType.Replace("/", "#2F"));
+            efStreamEntries[PdfName.Subtype.Value] = PdfName.Get(file.MimeType);
 
         var efStreamRef = builder.Add(
                 new PdfStream(new PdfDictionary(efStreamEntries), compressed)
@@ -187,12 +173,8 @@ public sealed class EmbeddedFileEditor : IEmbeddedFileEditor
         var fileSpecEntries = new Dictionary<string, PdfObject>
         {
             [PdfName.Type.Value] = PdfName.Filespec,
-            [PdfName.F.Value] = PdfString.FromLatin1(file.FileName),
-            ["UF"] = new PdfString(
-                new[] { PdfConstants.Utf16BeBomByte0, PdfConstants.Utf16BeBomByte1 }
-                    .Concat(Encoding.BigEndianUnicode.GetBytes(file.FileName))
-                    .ToArray()
-            ),
+            [PdfName.F.Value] = PdfString.FromText(file.FileName),
+            ["UF"] = PdfString.FromText(file.FileName),
             ["EF"] = new PdfDictionary(
                 new Dictionary<string, PdfObject>
                 {
@@ -201,7 +183,7 @@ public sealed class EmbeddedFileEditor : IEmbeddedFileEditor
             )
         };
         if (file.Description is not null)
-            fileSpecEntries["Desc"] = PdfString.FromLatin1(file.Description);
+            fileSpecEntries["Desc"] = PdfString.FromText(file.Description);
 
         var fileSpecRef = builder.Add(new PdfDictionary(fileSpecEntries)).ToReference();
 
@@ -211,61 +193,17 @@ public sealed class EmbeddedFileEditor : IEmbeddedFileEditor
 
         // Get or create /Names dict.
         var namesRef = catalogEntries.GetValueOrDefault(PdfName.Names.Value);
-        var namesDict = namesRef switch
-        {
-            PdfDictionary d => new Dictionary<string, PdfObject>(d.Entries),
-            PdfIndirectReference r =>
-                adapter.Core.ResolveIndirect(r.ObjectNumber).Value is PdfDictionary nd
-                    ? new(nd.Entries)
-                    : [],
-            _ => []
-        };
+        var namesDict = adapter.Core.ResolveDict(namesRef) is { } nd ? new Dictionary<string, PdfObject>(nd.Entries) : [];
 
-        // Build a flat /EmbeddedFiles name tree leaf — collect existing + new.
+        // Build a flat /EmbeddedFiles name tree — collect existing + new.
         var efTree = namesDict.GetValueOrDefault("EmbeddedFiles");
         var efDict = adapter.Core.ResolveDict(efTree);
 
-        var existingPairs = new List<PdfObject>();
-        if (efDict?.Get<PdfArray>(PdfName.Names) is { } oldNames)
-        {
-            // Copy existing pairs, removing any entry with the same name.
-            for (var i = 0; i + 1 < oldNames.Count; i += 2)
-            {
-                var existingKey = oldNames[i] is PdfString eks
-                    ? Encoding.Latin1.GetString(eks.Bytes.Span)
-                    : (oldNames[i] as PdfName)?.Value ?? string.Empty;
-                if (existingKey == file.Name)
-                {
-                    i += 0;
-                    continue;
-                } // skip duplicate
+        // replaces any entry with the same name
+        var files = MutationHelper.NameTreeEntriesWithout(efDict, adapter.Core, file.Name);
+        files.Add((PdfString.FromText(file.Name), fileSpecRef));
 
-                existingPairs.Add(oldNames[i]);
-                existingPairs.Add(oldNames[i + 1]);
-            }
-        }
-
-        existingPairs.Add(PdfString.FromLatin1(file.Name));
-        existingPairs.Add(fileSpecRef);
-
-        var newEfTreeRef = builder.Add(
-                new PdfDictionary(
-                    new Dictionary<string, PdfObject>
-                    {
-                        [PdfName.Names.Value] = new PdfArray(existingPairs)
-                    }
-                )
-            )
-            .ToReference();
-
-        namesDict["EmbeddedFiles"] = newEfTreeRef;
-        var newNamesRef = builder.Add(new PdfDictionary(namesDict)).ToReference();
-        catalogEntries[PdfName.Names.Value] = newNamesRef;
-
-        existing[catalogIdx] = new PdfIndirectObject(existing[catalogIdx].ObjectNumber, 0, new PdfDictionary(catalogEntries));
-
-        var allObjects = existing.Concat(builder.Objects).ToList();
-        MutationHelper.SerializeAndReplace(adapter, allObjects);
+        ReplaceNameTree(adapter, existing, builder, catalogIdx, catalogEntries, namesDict, files);
     }
 
     private static void RemoveEmbeddedFile(PdfDocumentAdapter adapter, string name)
@@ -282,46 +220,42 @@ public sealed class EmbeddedFileEditor : IEmbeddedFileEditor
 
         var efObj = namesDict[PdfName.EmbeddedFiles];
         var efDict = adapter.Core.ResolveDict(efObj);
-        if (efDict?.Get<PdfArray>(PdfName.Names) is not { } oldNames)
+        if (efDict is null)
             return;
 
-        var newPairs = new List<PdfObject>();
-        for (var i = 0; i + 1 < oldNames.Count; i += 2)
-        {
-            var key = oldNames[i] is PdfString ks
-                ? Encoding.Latin1.GetString(ks.Bytes.Span)
-                : (oldNames[i] as PdfName)?.Value ?? string.Empty;
-            if (key == name)
-                continue;
-
-            newPairs.Add(oldNames[i]);
-            newPairs.Add(oldNames[i + 1]);
-        }
+        var files = MutationHelper.NameTreeEntriesWithout(efDict, adapter.Core, name);
 
         // Rebuild catalog with updated name tree.
         var maxObj = existing.Max(static o => o.ObjectNumber);
         var builder = new ObjectGraphBuilder(maxObj + 1);
 
-        var newEfRef = builder.Add(
-                new PdfDictionary(
-                    new Dictionary<string, PdfObject>
-                    {
-                        [PdfName.Names.Value] = new PdfArray(newPairs)
-                    }
-                )
-            )
-            .ToReference();
+        ReplaceNameTree(
+            adapter,
+            existing,
+            builder,
+            catalogIdx,
+            new Dictionary<string, PdfObject>(catalogDict.Entries),
+            new Dictionary<string, PdfObject>(namesDict.Entries),
+            files
+        );
+    }
 
-        var newNamesEntries = new Dictionary<string, PdfObject>(namesDict.Entries)
-        {
-            ["EmbeddedFiles"] = newEfRef
-        };
-        var newNamesRef = builder.Add(new PdfDictionary(newNamesEntries)).ToReference();
+    // Writes files as the new /EmbeddedFiles tree under a new /Names dictionary and saves the document.
+    private static void ReplaceNameTree(
+        PdfDocumentAdapter adapter,
+        List<PdfIndirectObject> existing,
+        ObjectGraphBuilder builder,
+        int catalogIdx,
+        Dictionary<string, PdfObject> catalogEntries,
+        Dictionary<string, PdfObject> namesEntries,
+        List<(PdfObject Key, PdfObject Value)> files
+    )
+    {
+        var treeRef = builder.Add(MutationHelper.BuildNameTree(files)).ToReference();
 
-        var catalogEntries = new Dictionary<string, PdfObject>(catalogDict.Entries)
-        {
-            [PdfName.Names.Value] = newNamesRef
-        };
+        namesEntries["EmbeddedFiles"] = treeRef;
+        catalogEntries[PdfName.Names.Value] = builder.Add(new PdfDictionary(namesEntries)).ToReference();
+
         existing[catalogIdx] = new PdfIndirectObject(existing[catalogIdx].ObjectNumber, 0, new PdfDictionary(catalogEntries));
 
         var allObjects = existing.Concat(builder.Objects).ToList();

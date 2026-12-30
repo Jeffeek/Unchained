@@ -16,4 +16,10 @@ public sealed class PptxSection
     ///     in their presentation order.
     /// </summary>
     public List<uint> SlideIds { get; } = [];
+
+    /// <summary>The stable identifier of the section in the file.</summary>
+    internal string Id { get; init; } = NewId();
+
+    // The schema allows only upper-case digits.
+    internal static string NewId() => Guid.NewGuid().ToString("B").ToUpperInvariant();
 }

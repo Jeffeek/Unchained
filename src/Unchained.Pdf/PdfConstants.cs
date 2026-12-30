@@ -30,6 +30,9 @@ internal static class PdfConstants
     /// <summary>Maximum depth when recursing into nested Form XObjects — prevents infinite loops on malformed documents.</summary>
     internal const int MaxFormXObjectDepth = 10;
 
+    /// <summary>Maximum nesting of outline items that is read or carried over.</summary>
+    internal const int MaxOutlineDepth = 200;
+
     // ── Device color spaces (ISO 32000-1 §8.6.2) ────────────────────────────
 
     /// <summary>Device gray color space name.</summary>

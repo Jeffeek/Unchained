@@ -76,8 +76,6 @@
     private int _height = 240;
     private string? _error;
 
-    private const long MaxBytes = 16L * 1024 * 1024;
-
     protected override void OnInitialized() => _anchorCell = InitialAnchor;
 
     private Task TriggerFilePicker() =>
@@ -88,25 +86,16 @@
         var file = e.File;
         _error = null;
 
-        if (file.Size > MaxBytes)
+        var (bytes, contentType, error) = await ImageUpload.ReadAsync(file);
+        if (error is not null)
         {
-            _error = $"Image too large ({file.Size / 1024 / 1024} MB). Max 16 MB.";
+            _error = error;
             return;
         }
 
-        try
-        {
-            using var ms = new MemoryStream();
-            await using var stream = file.OpenReadStream(MaxBytes);
-            await stream.CopyToAsync(ms);
-            _bytes = ms.ToArray();
-            _fileName = file.Name;
-            _contentType = string.IsNullOrEmpty(file.ContentType) ? GuessContentType(file.Name) : file.ContentType;
-        }
-        catch (Exception ex)
-        {
-            _error = $"Failed to read file: {ex.Message}";
-        }
+        _bytes = bytes;
+        _fileName = file.Name;
+        _contentType = contentType;
     }
 
     private async Task Insert()
@@ -123,19 +112,6 @@
         Sheet.AddImage(_bytes, _contentType, cell, _width, _height);
         await OnInserted.InvokeAsync();
         MudDialog.Close();
-    }
-
-    private static string GuessContentType(string name)
-    {
-        var ext = Path.GetExtension(name).ToLowerInvariant();
-        return ext switch
-        {
-            ".png" => "image/png",
-            ".jpg" or ".jpeg" => "image/jpeg",
-            ".gif" => "image/gif",
-            ".bmp" => "image/bmp",
-            _ => "image/png"
-        };
     }
 
     private void Cancel() => MudDialog.Cancel();

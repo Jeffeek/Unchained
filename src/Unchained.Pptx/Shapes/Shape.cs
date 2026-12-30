@@ -137,4 +137,7 @@ public abstract class Shape
     ///     Used internally to guarantee lossless round-trips.
     /// </summary>
     internal XElement? RawElement { get; set; }
+
+    // What a placeholder without its own a:xfrm took from the layout or master at load.
+    internal (Emu X, Emu Y, Emu Width, Emu Height)? InheritedGeometry { get; set; }
 }

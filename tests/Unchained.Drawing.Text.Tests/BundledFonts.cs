@@ -11,6 +11,10 @@ internal static class BundledFonts
     internal static byte[] DejaVuSansRegular() =>
         Load("Unchained.Drawing.Text.Fonts.DejaVuSans-Regular.ttf");
 
+    /// <summary>Reads the bundled DejaVuSans-Bold.ttf bytes from the Drawing.Text assembly.</summary>
+    internal static byte[] DejaVuSansBold() =>
+        Load("Unchained.Drawing.Text.Fonts.DejaVuSans-Bold.ttf");
+
     private static byte[] Load(string resourceName)
     {
         var asm = typeof(FontCache).Assembly;

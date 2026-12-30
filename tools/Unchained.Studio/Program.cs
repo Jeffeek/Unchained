@@ -7,8 +7,6 @@ using Unchained.Studio.Infrastructure;
 using Unchained.Studio.Services;
 using Unchained.Xlsx.Engine;
 
-FeatureFlags.EnablePdfiumCompare = false;
-
 var builder = WebApplication.CreateBuilder(args);
 
 // ── Classic Blazor Server (not Blazor Web App hybrid) ─────────────────────────
@@ -46,9 +44,6 @@ builder.Services.AddScoped(static sp =>
         return new XlsxEditorViewModel(session, dialogs, feedback, () => session.Xlsx?.Document.Sheets[session.Xlsx.CurrentSheet - 1]);
     }
 );
-
-// Pdfium reference renderer — created lazily by components when the feature is enabled.
-// No DI registration needed; components call `new PdfiumReferenceRenderer()` directly.
 
 var app = builder.Build();
 

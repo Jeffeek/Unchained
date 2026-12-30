@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using Unchained.Drawing.Decoders;
 using Unchained.Pdf.Core;
 
@@ -66,13 +67,16 @@ internal static class StreamFilters
     private static ReadOnlyMemory<byte> ApplyFilter(string name, ReadOnlyMemory<byte> data, PdfDictionary? parms) =>
         name switch
         {
-            "FlateDecode" or "Fl" => FlateDecoder.Decode(data),
+            "FlateDecode" or "Fl" => ReversePredictor(FlateDecoder.Decode(data), parms),
             "ASCIIHexDecode" or "AHx" => AsciiHexDecoder.Decode(data),
             "ASCII85Decode" or "A85" => Ascii85Decoder.Decode(data),
             "RunLengthDecode" or "RL" => RunLengthDecoder.Decode(data),
-            "LZWDecode" or "LZW" => LzwDecoder.Decode(
-                data,
-                (int)(parms?.Get<PdfInteger>("EarlyChange")?.Value ?? 1L)
+            "LZWDecode" or "LZW" => ReversePredictor(
+                LzwDecoder.Decode(
+                    data,
+                    (int)(parms?.Get<PdfInteger>("EarlyChange")?.Value ?? 1L)
+                ),
+                parms
             ),
             "CCITTFaxDecode" or "CCF" => CcittFaxDecoder.Decode(
                 data,
@@ -89,9 +93,63 @@ internal static class StreamFilters
                     ? Decode(gs)
                     : (ReadOnlyMemory<byte>?)null
             ),
-            "DCTDecode" or "DCT" => DctDecoder.Decode(data),
+            "DCTDecode" or "DCT" => DctDecoder.Decode(data, (int?)parms?.Get<PdfInteger>("ColorTransform")?.Value),
             "JPXDecode" => JpxDecoder.Decode(data),
             "Crypt" => data, // identity pass-through
             _ => throw new PdfException($"Unknown stream filter: /{name}.")
         };
+
+    // §7.4.4.4 — undoes the prediction applied before Flate or LZW compression.
+    private static ReadOnlyMemory<byte> ReversePredictor(ReadOnlyMemory<byte> data, PdfDictionary? parms)
+    {
+        var predictor = parms?.Get<PdfInteger>("Predictor")?.Value ?? 1;
+        if (predictor == 1 || data.IsEmpty)
+            return data;
+
+        var columns = parms!.Get<PdfInteger>("Columns")?.Value ?? 1;
+        var colors = parms.Get<PdfInteger>("Colors")?.Value ?? 1;
+        var bits = parms.Get<PdfInteger>(PdfName.BitsPerComponent)?.Value ?? 8;
+        if (predictor is not (2 or (>= 10 and <= 15)) || columns is < 1 or > int.MaxValue || colors is < 1 or > 32 || bits is not (1 or 2 or 4 or 8 or 16) ||
+            ((columns * colors * bits) + 7) / 8 is var stride && stride > Array.MaxLength - 1)
+            throw new PdfException($"Invalid predictor parameters: /Predictor {predictor} /Columns {columns} /Colors {colors} /BitsPerComponent {bits}.");
+
+        return predictor == 2
+            ? ReverseTiffPredictor(data.ToArray(), (int)columns, (int)colors, (int)bits, (int)stride)
+            : PngDecoder.Unfilter(data.Span, Math.Max(1, (int)(colors * bits / 8)), (int)stride);
+    }
+
+    private static byte[] ReverseTiffPredictor(byte[] data, int columns, int colors, int bits, int stride)
+    {
+        for (var row = 0; row < data.Length; row += stride)
+        {
+            var line = data.AsSpan(row, Math.Min(stride, data.Length - row));
+            switch (bits)
+            {
+                case 8:
+                    for (var i = colors; i < line.Length; i++)
+                        line[i] += line[i - colors];
+                break;
+                case 16:
+                    for (var i = colors * 2; i + 1 < line.Length; i += 2)
+                        BinaryPrimitives.WriteUInt16BigEndian(line[i..], (ushort)(BinaryPrimitives.ReadUInt16BigEndian(line[i..]) + BinaryPrimitives.ReadUInt16BigEndian(line[(i - (colors * 2))..])));
+                break;
+                default:
+                {
+                    var mask = (1 << bits) - 1;
+                    for (var i = colors; i < columns * colors && i * bits / 8 < line.Length; i++)
+                    {
+                        var shift = 8 - bits - (i * bits % 8);
+                        var left = (line[(i - colors) * bits / 8] >> (8 - bits - ((i - colors) * bits % 8))) & mask;
+                        ref var cell = ref line[i * bits / 8];
+                        var sum = ((cell >> shift) + left) & mask;
+                        cell = (byte)((cell & ~(mask << shift)) | (sum << shift));
+                    }
+
+                    break;
+                }
+            }
+        }
+
+        return data;
+    }
 }

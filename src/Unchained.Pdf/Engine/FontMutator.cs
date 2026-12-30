@@ -30,10 +30,7 @@ internal static class FontMutator
                 continue;
 
             // Check if already embedded.
-            var descriptor = dict.Get<PdfDictionary>("FontDescriptor") ??
-                             (dict[PdfName.FontDescriptor] is PdfIndirectReference fd
-                                 ? adapter.Core.ResolveIndirect(fd.ObjectNumber).Value as PdfDictionary
-                                 : null);
+            var descriptor = adapter.Core.ResolveDict(dict[PdfName.FontDescriptor]);
 
             if (descriptor is not null &&
                 (descriptor[PdfName.FontFile] is not null ||
@@ -86,53 +83,18 @@ internal static class FontMutator
 
     internal static void SubsetFonts(PdfDocumentAdapter adapter)
     {
-        var existing = adapter.Core.CollectObjects().ToList();
-
-        // Step 1: collect used glyph IDs per FontFile object number across all pages.
-        // Key = /FontFile2 stream object number, Value = set of used glyph IDs.
-        var usedGlyphs = new Dictionary<int, HashSet<int>>();
-        CollectUsedGlyphs(adapter, existing, usedGlyphs);
-        if (usedGlyphs.Count == 0)
-            return;
-
-        // Step 2: subset each embedded font stream.
-        var changed = false;
-        for (var i = 0; i < existing.Count; i++)
+        Dictionary<int, PdfObject> changed;
+        try
         {
-            var obj = existing[i];
-            if (!usedGlyphs.TryGetValue(obj.ObjectNumber, out var glyphs))
-                continue;
-            if (obj.Value is not PdfStream fontStream)
-                continue;
-
-            var originalBytes = fontStream.Data.ToArray();
-            if (originalBytes.Length == 0)
-                continue;
-
-            var subsetBytes = TrueTypeSubsetter.Subset(originalBytes, glyphs);
-            if (subsetBytes.Length >= originalBytes.Length)
-                continue; // no savings
-
-            // Rebuild the font stream with updated length.
-            var newDict = new PdfDictionary(
-                new Dictionary<string, PdfObject>(
-                    fontStream.Dictionary.Entries
-                )
-                {
-                    [PdfName.Length.Value] = new PdfInteger(subsetBytes.Length),
-                    [PdfName.Length1.Value] = new PdfInteger(subsetBytes.Length)
-                }
-            );
-            existing[i] = new PdfIndirectObject(
-                obj.ObjectNumber,
-                obj.Generation,
-                new PdfStream(newDict, subsetBytes)
-            );
-            changed = true;
+            changed = FontCleaner.Subset(adapter.Core);
+        }
+        catch (Exception e) when (FontCleaner.IsUnreadable(e))
+        {
+            return; // content that cannot be read does not say what the fonts show
         }
 
-        if (changed)
-            MutationHelper.SerializeAndReplace(adapter, existing);
+        if (changed.Count > 0)
+            MutationHelper.SerializeAndReplace(adapter, [.. adapter.Core.CollectObjects().Select(o => changed.TryGetValue(o.ObjectNumber, out var value) ? new PdfIndirectObject(o.ObjectNumber, o.Generation, value) : o)]);
     }
 
     // Snapshots every /Font dictionary in the object list with a non-null /BaseFont, returning its
@@ -228,154 +190,5 @@ internal static class FontMutator
         existing.Add(new PdfIndirectObject(descObjNum, 0, new PdfDictionary(descEntries)));
 
         return descObjNum;
-    }
-
-    // Walks all pages' content streams and collects glyph IDs for each embedded font.
-    // usedGlyphs: key = FontFile2 stream object number, value = set of glyph IDs used.
-    private static void CollectUsedGlyphs(
-        PdfDocumentAdapter adapter,
-        IEnumerable<PdfIndirectObject> objects,
-        IDictionary<int, HashSet<int>> usedGlyphs
-    )
-    {
-        // Build a map from FontDescriptor object number → FontFile2 object number.
-        var descToFontFile = new Dictionary<int, int>();
-        // Build a map from Font dict object number → FontFile2 object number.
-        var fontToFontFile = new Dictionary<int, int>();
-
-        foreach (var obj in objects.Where(static o => o.Value is PdfDictionary))
-        {
-            var dict = (PdfDictionary)obj.Value;
-
-            var type = dict.GetName(PdfName.Type.Value);
-            switch (type)
-            {
-                case "FontDescriptor":
-                {
-                    if (dict[PdfName.FontFile2] is PdfIndirectReference ff2)
-                        descToFontFile[obj.ObjectNumber] = ff2.ObjectNumber;
-                    break;
-                }
-                case "Font":
-                {
-                    // Link Font → FontDescriptor → FontFile2.
-                    if (dict[PdfName.FontDescriptor] is not PdfIndirectReference fdRef)
-                        continue;
-                    if (!descToFontFile.TryGetValue(fdRef.ObjectNumber, out var ffNum))
-                        continue;
-
-                    fontToFontFile[obj.ObjectNumber] = ffNum;
-                    break;
-                }
-            }
-        }
-
-        if (fontToFontFile.Count == 0)
-            return;
-
-        // Walk each page's content operators to collect glyph IDs.
-        for (var p = 1; p <= adapter.Core.PageCount; p++)
-        {
-            var pageDict = adapter.Core.GetPage(p);
-            var pageAdapter = new PdfPageAdapter(pageDict, p, adapter.Core, adapter);
-            var ops = pageAdapter.GetContentOperators();
-            var compFonts = pageAdapter.GetCompositeFonts(); // resource name → composite info
-
-            // Walk the font resources to find object numbers for the resource names.
-            var resources = pageDict[PdfName.Resources];
-            var resDict = adapter.Core.ResolveDict(resources);
-            var fontResDict = resDict?[PdfName.Font] as PdfDictionary
-                              ?? (resDict?[PdfName.Font] is PdfIndirectReference fr
-                                  ? adapter.Core.ResolveIndirect(fr.ObjectNumber).Value as PdfDictionary
-                                  : null);
-            if (fontResDict is null)
-                continue;
-
-            // Map resource name → FontFile2 object number.
-            var resNameToFontFile = new Dictionary<string, int>();
-            foreach (var (resName, fontObj) in fontResDict.Entries)
-            {
-                var fontObjNum = fontObj is PdfIndirectReference fontRef
-                    ? fontRef.ObjectNumber
-                    : -1;
-                if (fontObjNum > 0 && fontToFontFile.TryGetValue(fontObjNum, out var ffNum))
-                    resNameToFontFile[resName] = ffNum;
-            }
-
-            if (resNameToFontFile.Count == 0)
-                continue;
-
-            // ReSharper disable once GrammarMistakeInComment
-            // Walk operators: Tf sets current font, Tj/TJ/'/" show strings.
-            var currentFontRes = string.Empty;
-            foreach (var op in ops)
-            {
-                switch (op.Name)
-                {
-                    case "Tf" when op.Operands.Count >= 1:
-                        currentFontRes = (op.Operands[0] as PdfName)?.Value ?? string.Empty;
-                    break;
-                    case "Tj" when op.Operands.Count >= 1:
-                    {
-                        if (!resNameToFontFile.TryGetValue(currentFontRes, out var ff))
-                            break;
-
-                        if (!usedGlyphs.TryGetValue(ff, out var gs))
-                            usedGlyphs[ff] = gs = [];
-
-                        CollectGlyphsFromString(op.Operands[0], currentFontRes, compFonts, gs);
-                        break;
-                    }
-                    case "TJ" when op.Operands is [PdfArray arr, ..]:
-                    {
-                        if (!resNameToFontFile.TryGetValue(currentFontRes, out var ff))
-                            break;
-
-                        if (!usedGlyphs.TryGetValue(ff, out var gs))
-                            usedGlyphs[ff] = gs = [];
-
-                        foreach (var elem in arr.Elements)
-                            CollectGlyphsFromString(elem, currentFontRes, compFonts, gs);
-                        break;
-                    }
-                }
-            }
-        }
-    }
-
-    // Extracts glyph IDs from a PdfString operand (simple or composite font).
-    private static void CollectGlyphsFromString(
-        PdfObject obj,
-        string fontResName,
-        IReadOnlyDictionary<string, CompositeFontInfo> compFonts,
-        ISet<int> result
-    )
-    {
-        if (obj is not PdfString ps)
-            return;
-
-        var bytes = ps.GetBinaryBytes();
-
-        if (compFonts.TryGetValue(fontResName, out var cfi) && cfi.IdentityEncoding)
-        {
-            // Type0/CID: 2-byte CID pairs → glyph IDs via CIDToGIDMap.
-            var span = bytes.Span;
-            for (var i = 0; i + 1 < span.Length; i += 2)
-            {
-                var cid = (span[i] << 8) | span[i + 1];
-                var gid = cfi.IdentityCidToGid
-                    ? cid
-                    : cfi.CidToGid is not null && cid < cfi.CidToGid.Count
-                        ? cfi.CidToGid[cid]
-                        : cid;
-                _ = result.Add(gid);
-            }
-        }
-        else
-        {
-            // Simple font: each byte is a character code = approximate glyph ID.
-            foreach (var b in bytes.Span)
-                _ = result.Add(b);
-        }
     }
 }

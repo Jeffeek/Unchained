@@ -20,19 +20,15 @@ internal static class PageContentReader
 
     internal static IReadOnlyList<ContentOperator> GetContentOperators(PdfDictionary page, PdfDocumentCore core)
     {
-        var contents = page[PdfName.Contents];
-        if (contents is null)
-            return [];
-
-        var decoded = DecodeContents(core, contents);
-        if (decoded.Length == 0)
-            return [];
-
-        var operators = ContentStreamParser.Parse(decoded);
+        var operators = GetPageOperators(page, core);
         var resources = core.ResolveDict(page[PdfName.Resources]);
         var budget = MaxExpandedOperatorsPerPage;
         return ExpandFormXObjects(core, operators, resources, 0, ref budget);
     }
+
+    /// <summary>Returns the operators of the page itself, with form XObjects left as <c>Do</c>.</summary>
+    internal static IReadOnlyList<ContentOperator> GetPageOperators(PdfDictionary page, PdfDocumentCore core) =>
+        page[PdfName.Contents] is { } contents && DecodeContents(core, contents) is { Length: > 0 } decoded ? ContentStreamParser.Parse(decoded) : [];
 
     // Recursively expands Do operators that reference /Subtype /Form XObjects.
     // Each form XObject is inlined as q [cm] <form content> Q.
@@ -119,43 +115,30 @@ internal static class PageContentReader
 
     // /Contents can be a single indirect reference to a stream, or an array of them.
     // Multiple streams are treated as one continuous stream (§7.8.1).
-    private static ReadOnlyMemory<byte> DecodeContents(PdfDocumentCore core, PdfObject contents)
+    internal static ReadOnlyMemory<byte> DecodeContents(PdfDocumentCore core, PdfObject contents)
     {
         var streams = CollectStreams(core, contents);
 
         return streams switch
         {
             { Count: 0 } => ReadOnlyMemory<byte>.Empty,
-            { Count: 1 } => StreamFilters.Decode(streams[0]),
-            _ => ConcatenateStreams(streams)
+            { Count: 1 } => core.DecodeStream(streams[0]),
+            _ => ConcatenateStreams(core, streams)
         };
     }
 
+    // A reference may lead to the array as well as to a stream.
     private static List<PdfStream> CollectStreams(PdfDocumentCore core, PdfObject contents) =>
-        contents switch
-        {
-            PdfIndirectReference r => TryResolveStream(core, r),
-            PdfArray array =>
-            [
-                .. array.Elements
-                    .OfType<PdfIndirectReference>()
-                    .SelectMany(r => TryResolveStream(core, r))
-            ],
-            PdfStream s => [s],
-            _ => []
-        };
-
-    private static List<PdfStream> TryResolveStream(PdfDocumentCore core, PdfIndirectReference r) =>
-        core.ResolveIndirect(r.ObjectNumber).Value is PdfStream s ? [s] : [];
+        [.. (core.ResolveAny(contents) is PdfArray array ? array.Elements.Where(static e => e is PdfIndirectReference) : [contents]).Select(core.ResolveStream).OfType<PdfStream>()];
 
     // Decodes and concatenates multiple content streams with a newline separator
     // so that operator sequences spanning stream boundaries parse correctly (§7.8.1).
-    private static ReadOnlyMemory<byte> ConcatenateStreams(IEnumerable<PdfStream> streams)
+    private static ReadOnlyMemory<byte> ConcatenateStreams(PdfDocumentCore core, IEnumerable<PdfStream> streams)
     {
         using var ms = new MemoryStream();
         foreach (var stream in streams)
         {
-            ms.Write(StreamFilters.Decode(stream).Span);
+            ms.Write(core.DecodeStream(stream).Span);
             ms.WriteByte((byte)'\n');
         }
 

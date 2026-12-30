@@ -5,6 +5,29 @@ namespace Unchained.Ooxml.Opc;
 /// </summary>
 internal static class OpcPackageExtensions
 {
+    extension(OpcPart source)
+    {
+        /// <summary>
+        ///     Follows relationship <paramref name="relId" /> of this part to its target part. Returns
+        ///     <see langword="null" /> when the relationship or the target part is missing.
+        /// </summary>
+        /// <param name="package">The package holding the target part; <see langword="null" /> yields no part.</param>
+        /// <param name="relId">The relationship id to follow.</param>
+        /// <param name="uri">The resolved target URI, or an empty string when the relationship is missing.</param>
+        public OpcPart? TryGetRelatedPart(OpcPackage? package, string relId, out string uri)
+        {
+            var rel = source.FindRelationshipById(relId);
+            if (rel == null)
+            {
+                uri = string.Empty;
+                return null;
+            }
+
+            uri = source.ResolveUri(rel.TargetUri);
+            return package?.TryGetPart(uri);
+        }
+    }
+
     extension(OpcPackage package)
     {
         /// <summary>
@@ -18,14 +41,7 @@ internal static class OpcPackageExtensions
             if (exists)
                 return;
 
-            var used = new HashSet<string>(package.PackageRelationships.Select(static r => r.Id), StringComparer.Ordinal);
-            var n = 1;
-            string relId;
-            do
-                relId = $"rId{n++}";
-            while (!used.Add(relId));
-
-            package.AddPackageRelationship(relId, relType, target);
+            package.AddPackageRelationship(FirstFreeId(package.PackageRelationships, "rId"), relType, target);
         }
 
         /// <summary>
@@ -52,16 +68,18 @@ internal static class OpcPackageExtensions
         ///     Finds the next free relationship identifier in <paramref name="partUri" /> using the
         ///     given <paramref name="prefix" />, starting from <c>prefix1</c>.
         /// </summary>
-        public string NextFreeRelId(string partUri, string prefix)
-        {
-            var part = package.TryGetPart(partUri);
-            var used = new HashSet<string>(part?.Relationships.Select(static r => r.Id) ?? [], StringComparer.Ordinal);
-            var n = 1;
-            string id;
-            do
-                id = $"{prefix}{n++}";
-            while (!used.Add(id));
-            return id;
-        }
+        public string NextFreeRelId(string partUri, string prefix) =>
+            FirstFreeId(package.TryGetPart(partUri)?.Relationships ?? [], prefix);
+    }
+
+    private static string FirstFreeId(IEnumerable<OpcRelationship> relationships, string prefix)
+    {
+        var used = new HashSet<string>(relationships.Select(static r => r.Id), StringComparer.Ordinal);
+        var n = 1;
+        string id;
+        do
+            id = $"{prefix}{n++}";
+        while (!used.Add(id));
+        return id;
     }
 }

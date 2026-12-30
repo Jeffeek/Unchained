@@ -47,15 +47,7 @@ public sealed class ColumnCollection : IReadOnlyList<Column>
             return existing;
 
         // Split the wider definition into up to three parts so the requested column is isolated.
-        var isolated = new Column(columnNumber, columnNumber)
-        {
-            Width = existing.Width,
-            IsCustomWidth = existing.IsCustomWidth,
-            IsHidden = existing.IsHidden,
-            IsCollapsed = existing.IsCollapsed,
-            OutlineLevel = existing.OutlineLevel,
-            StyleIndex = existing.StyleIndex
-        };
+        var isolated = Clone(existing, columnNumber, columnNumber);
 
         if (existing.Min < columnNumber)
         {

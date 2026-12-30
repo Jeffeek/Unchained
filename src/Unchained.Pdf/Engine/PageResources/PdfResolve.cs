@@ -1,5 +1,6 @@
 using Unchained.Pdf.Core;
 using Unchained.Pdf.Document;
+using Unchained.Pdf.Parsing.Filters;
 
 namespace Unchained.Pdf.Engine.PageResources;
 
@@ -15,22 +16,56 @@ internal static class PdfResolve
 {
     extension(PdfDocumentCore core)
     {
-        internal PdfDictionary? ResolveDict(PdfObject? obj) => obj switch
-        {
-            PdfDictionary d => d,
-            PdfIndirectReference r => core.ResolveIndirect(r.ObjectNumber).Value as PdfDictionary,
-            _ => null
-        };
+        internal PdfDictionary? ResolveDict(PdfObject? obj) => ResolveAs<PdfDictionary>(core, obj);
 
-        internal PdfStream? ResolveStream(PdfObject? obj) => obj switch
-        {
-            PdfStream s => s,
-            PdfIndirectReference r => core.ResolveIndirect(r.ObjectNumber).Value as PdfStream,
-            _ => null
-        };
+        internal PdfStream? ResolveStream(PdfObject? obj) => ResolveAs<PdfStream>(core, obj);
 
         internal PdfObject? ResolveAny(PdfObject? obj) =>
             obj is PdfIndirectReference r ? core.ResolveIndirect(r.ObjectNumber).Value : obj;
+
+        /// <summary>The object itself or the referenced one when it is a <typeparamref name="T" />, otherwise null.</summary>
+        internal T? ResolveAs<T>(PdfObject? obj)
+            where T : PdfObject => obj switch
+        {
+            T direct => direct,
+            PdfIndirectReference r => core.ResolveIndirect(r.ObjectNumber).Value as T,
+            _ => null
+        };
+
+        /// <summary>Decodes a stream whose filter entries may be indirect references (§7.3.8.2).</summary>
+        internal ReadOnlyMemory<byte> DecodeStream(PdfStream stream)
+        {
+            var entries = new Dictionary<string, PdfObject>(stream.Dictionary.Entries);
+            foreach (var key in (ReadOnlySpan<string>)[PdfName.Filter.Value, PdfName.DecodeParms.Value])
+            {
+                if (entries.TryGetValue(key, out var value))
+                    entries[key] = ResolveFilterEntry(core, value);
+            }
+
+            return StreamFilters.Decode(new PdfStream(new PdfDictionary(entries), stream.Data));
+        }
+
+        private PdfObject ResolveFilterEntry(PdfObject value) => ResolveAny(core, value) switch
+        {
+            PdfArray a => new PdfArray([.. a.Elements.Select(e => ResolveFilterEntry(core, e))]),
+            PdfDictionary d => new PdfDictionary(d.Entries.ToDictionary(static e => e.Key, e => ResolveAny(core, e.Value)!)),
+            var other => other!
+        };
+
+        /// <summary>Reads a page attribute, from an ancestor when the page does not have it (§7.7.3.4).</summary>
+        internal PdfObject? GetInherited(PdfDictionary page, PdfName key)
+        {
+            var node = page;
+            for (var depth = 0; node is not null && depth < 64; depth++)
+            {
+                if (ResolveAny(core, node[key]) is { } value and not PdfNull)
+                    return value;
+
+                node = ResolveDict(core, node[PdfName.Parent]);
+            }
+
+            return null;
+        }
 
         internal PdfDictionary? ResolveDictOrStreamDict(PdfObject? obj) =>
             ResolveAny(core, obj) switch
@@ -41,16 +76,7 @@ internal static class PdfResolve
             };
 
         /// <summary>Resolves the /Annots entry to a <see cref="PdfArray" /> (direct or via indirect ref).</summary>
-        internal PdfArray? ResolveAnnots(PdfDictionary pageDict)
-        {
-            var annotsObj = pageDict[PdfName.Annots];
-            return annotsObj switch
-            {
-                PdfArray a => a,
-                PdfIndirectReference r => core.ResolveIndirect(r.ObjectNumber).Value as PdfArray,
-                _ => null
-            };
-        }
+        internal PdfArray? ResolveAnnots(PdfDictionary pageDict) => ResolveAs<PdfArray>(core, pageDict[PdfName.Annots]);
 
         /// <summary>
         ///     Enumerates Form XObject resource dictionaries from a <c>/Resources</c> dict's <c>/XObject</c>.
@@ -82,6 +108,14 @@ internal static class PdfResolve
 
     extension(PdfObject? obj)
     {
+        /// <summary>The text of a string, the value of a name, otherwise empty.</summary>
+        internal string ReadText() => obj switch
+        {
+            PdfString s => s.ToText(),
+            PdfName n => n.Value,
+            _ => string.Empty
+        };
+
         internal double ReadIntOrReal(double fallback = 0) =>
             (double)obj.ReadIntOrRealNullable(fallback)!;
 
@@ -160,9 +194,7 @@ internal static class PdfResolve
                 case PdfConstants.IccBased when arr.Count >= 2:
                 {
                     // The ICC stream's /N entry gives the number of color channels.
-                    var iccStream = arr[1] is PdfIndirectReference iccRef
-                        ? core.ResolveIndirect(iccRef.ObjectNumber).Value as PdfStream
-                        : arr[1] as PdfStream;
+                    var iccStream = core.ResolveStream(arr[1]);
                     var n = (int)(iccStream?.Dictionary.Get<PdfInteger>(PdfName.N)?.Value ?? 0);
                     return n switch { 1 => PdfConstants.DeviceGray, 3 => PdfConstants.DeviceRgb, 4 => PdfConstants.DeviceCmyk, _ => null };
                 }
@@ -175,10 +207,7 @@ internal static class PdfResolve
 
         internal string? ResolveBaseSpaceName(PdfObject? obj)
         {
-            if (obj is PdfIndirectReference r)
-                obj = core.ResolveIndirect(r.ObjectNumber).Value;
-
-            switch (obj)
+            switch (core.ResolveAny(obj))
             {
                 case PdfName n:
                     return n.Value;
@@ -189,9 +218,7 @@ internal static class PdfResolve
                     {
                         case PdfConstants.IccBased when arr.Count >= 2:
                         {
-                            var iccStream = arr[1] is PdfIndirectReference iccRef
-                                ? core.ResolveIndirect(iccRef.ObjectNumber).Value as PdfStream
-                                : arr[1] as PdfStream;
+                            var iccStream = core.ResolveStream(arr[1]);
                             var nn = (int)(iccStream?.Dictionary.Get<PdfInteger>(PdfName.N)?.Value ?? 0);
                             return nn switch { 1 => PdfConstants.DeviceGray, 3 => PdfConstants.DeviceRgb, 4 => PdfConstants.DeviceCmyk, _ => null };
                         }

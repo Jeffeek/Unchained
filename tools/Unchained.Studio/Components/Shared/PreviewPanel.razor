@@ -1,9 +1,7 @@
 @using System.Globalization
 @using Unchained.Pdf.Abstractions
 @using Unchained.Pdf.Models
-@using Unchained.Studio.Infrastructure
 @inject RenderingService Renderer
-@inject IDialogService Dialogs
 
 <div class="preview-panel">
     <div class="preview-toolbar">
@@ -61,36 +59,10 @@
                              ToggledColor="Color.Primary"
                              Size="Size.Small"
                              title="Toggle text span overlay"/>
-
-        <!-- Compare toggle: use ToggledChanged, not OnClick.
-             OnClick fires before Toggled is updated; ToggledChanged carries the new value. -->
-        @if (FeatureFlags.EnablePdfiumCompare)
-        {
-            <MudToggleIconButton Toggled="_compareMode"
-                                 ToggledChanged="OnCompareToggled"
-                                 Icon="@Icons.Material.Outlined.Compare"
-                                 ToggledIcon="@Icons.Material.Filled.Compare"
-                                 ToggledColor="Color.Secondary"
-                                 Size="Size.Small"
-                                 title="Compare with Pdfium (Chrome's engine), rendered server-side"/>
-
-            <!-- Export comparison images -->
-            <MudIconButton Icon="@Icons.Material.Outlined.FileDownload"
-                           Size="Size.Small"
-                           Disabled="@(Document is null || DocumentBytes is null)"
-                           OnClick="OpenExportDialog"
-                           title="Export comparison images (Unchained vs Pdfium)"/>
-        }
     </div>
 
-    <div class="preview-content @(_compareMode ? "preview-content--compare" : string.Empty)">
-        <!-- ── Pane A: Unchained renderer ─────────────────────────── -->
+    <div class="preview-content">
         <div class="preview-pane">
-            @if (_compareMode)
-            {
-                <div class="pane-label pane-label--left">Unchained (FreeType2 + HarfBuzz)</div>
-            }
-
             @if (_loading)
             {
                 <div class="preview-center">
@@ -132,41 +104,6 @@
                 </div>
             }
         </div>
-
-        <!-- ── Pane B: Pdfium reference renderer (compare mode only) ── -->
-        @if (FeatureFlags.EnablePdfiumCompare && _compareMode)
-        {
-            <div class="preview-pane preview-pane--native">
-                <div class="pane-label pane-label--right">Pdfium (Chrome engine reference)</div>
-                @if (_referenceLoading)
-                {
-                    <div class="preview-center">
-                        <MudProgressCircular Indeterminate="true" Size="Size.Medium"/>
-                        <MudText Typo="Typo.caption" Class="mt-2" Style="opacity:.6">Rendering page @CurrentPage with Pdfium…</MudText>
-                    </div>
-                }
-                else if (_referenceBytes is null)
-                {
-                    <div class="preview-center">
-                        <MudIcon Icon="@Icons.Material.Outlined.ImageNotSupported" Style="font-size:3rem;opacity:.3;"/>
-                        <MudText Typo="Typo.body2" Style="opacity:.5;text-align:center;max-width:240px;margin-top:8px;">
-                            Pdfium reference unavailable — ensure the PDFiumCore native library loaded.
-                        </MudText>
-                    </div>
-                }
-                else
-                {
-                    <div class="preview-scroll">
-                        <div class="preview-image-wrap"
-                             style="transform-origin:top center;transform:scale(@((_zoom / 100.0).ToString("F2", CultureInfo.InvariantCulture)))">
-                            <img src="data:image/png;base64,@Convert.ToBase64String(_referenceBytes)"
-                                 class="preview-page-img"
-                                 alt="Pdfium page @CurrentPage"/>
-                        </div>
-                    </div>
-                }
-            </div>
-        }
     </div>
 </div>
 
@@ -174,12 +111,6 @@
 
     [Parameter]
     public IPdfDocument? Document { get; set; }
-
-    [Parameter]
-    public byte[]? DocumentBytes { get; set; }
-
-    [Parameter]
-    public string FileName { get; set; } = "document";
 
     [Parameter]
     public int CurrentPage { get; set; } = 1;
@@ -194,12 +125,7 @@
     private bool _loading;
     private int _zoom = 100;
     private bool _showText;
-    private bool _compareMode;
     private int _dpi = 96;
-
-    // Pdfium reference render (compare mode), kept in sync with the same page + DPI.
-    private byte[]? _referenceBytes;
-    private bool _referenceLoading;
 
     private IReadOnlyList<TextSpan>? _textSpans;
     private double _pageWidthPt = 595;
@@ -214,29 +140,6 @@
     // so the browser receives the "spinner visible" state BEFORE rendering starts.
     private bool _pendingPageRender;
 
-    // Lazily-create Pdfium renderer (null when feature is disabled or creation fails).
-    private PdfiumReferenceRenderer? _pdfiumRenderer;
-
-    private PdfiumReferenceRenderer? EnsurePdfium()
-    {
-        if (_pdfiumRenderer is not null)
-            return _pdfiumRenderer;
-
-        if (!FeatureFlags.EnablePdfiumCompare)
-            return null;
-
-        try
-        {
-            _pdfiumRenderer = new PdfiumReferenceRenderer();
-        }
-        catch
-        {
-            _pdfiumRenderer = null;
-        }
-
-        return _pdfiumRenderer;
-    }
-
     protected override Task OnParametersSetAsync()
     {
         var needsRender = Document != _lastDocument || CurrentPage != _lastPage || _dpi != _lastDpi;
@@ -247,7 +150,6 @@
         // Set loading=true now so the render cycle sends the spinner to the browser
         // immediately, before OnAfterRenderAsync kicks off the actual render work.
         _loading = true;
-        if (_compareMode) _referenceLoading = true;
 
         // Return synchronously — do NOT await anything here.
         // Blazor flushes this render (showing the spinner), then calls
@@ -261,8 +163,6 @@
 
         _pendingPageRender = false;
         await RenderCurrentPageAsync();
-        if (_compareMode)
-            await RenderReferencePageAsync();
     }
 
     private async Task RenderCurrentPageAsync()
@@ -303,47 +203,6 @@
         }
     }
 
-    private Task OnCompareToggled(bool toggled)
-    {
-        _compareMode = toggled;
-        if (!_compareMode)
-        {
-            _referenceBytes = null;
-            return Task.CompletedTask;
-        }
-
-        _referenceLoading = true;
-        return RenderReferencePageAsync();
-    }
-
-    // Renders the current page with Pdfium (the same engine Chrome uses), server-side,
-    // at the same DPI as the Unchained pane. Kept in sync with page navigation + DPI.
-    private async Task RenderReferencePageAsync()
-    {
-        var pdfium = EnsurePdfium();
-        if (pdfium is null || DocumentBytes is null)
-        {
-            _referenceBytes = null;
-            _referenceLoading = false;
-            StateHasChanged();
-            return;
-        }
-
-        try
-        {
-            _referenceBytes = await pdfium.RenderPageAsync(DocumentBytes, CurrentPage, _dpi);
-        }
-        catch
-        {
-            _referenceBytes = null;
-        }
-        finally
-        {
-            _referenceLoading = false;
-            StateHasChanged();
-        }
-    }
-
     private void OnTextToggled(bool toggled)
     {
         _showText = toggled;
@@ -361,7 +220,7 @@
     private Task OnDpiChanged(int dpi)
     {
         _dpi = dpi;
-        return RenderBothAsync();
+        return ShowSpinnerAndRenderAsync();
     }
 
     private async Task PreviousPage()
@@ -370,7 +229,7 @@
 
         CurrentPage--;
         await CurrentPageChanged.InvokeAsync(CurrentPage);
-        await RenderBothAsync();
+        await ShowSpinnerAndRenderAsync();
     }
 
     private async Task NextPage()
@@ -379,7 +238,7 @@
 
         CurrentPage++;
         await CurrentPageChanged.InvokeAsync(CurrentPage);
-        await RenderBothAsync();
+        await ShowSpinnerAndRenderAsync();
     }
 
     private async Task OnPageInputChanged(ChangeEventArgs e)
@@ -388,19 +247,14 @@
         {
             CurrentPage = p;
             await CurrentPageChanged.InvokeAsync(CurrentPage);
-            await RenderBothAsync();
+            await ShowSpinnerAndRenderAsync();
         }
     }
 
-    // Renders the Unchained pane and, when compare mode is on, the Pdfium reference pane
-    // for the same page + DPI — keeping the two views in sync on every navigation/DPI change.
-    private async Task RenderBothAsync()
+    private Task ShowSpinnerAndRenderAsync()
     {
         _loading = true;
-        if (_compareMode) _referenceLoading = true;
-        await RenderCurrentPageAsync();
-        if (_compareMode)
-            await RenderReferencePageAsync();
+        return RenderCurrentPageAsync();
     }
 
     private Task OnPageInputKeyDown(KeyboardEventArgs e) =>
@@ -417,29 +271,5 @@
 
     private static string Pct(double value, double total) =>
         total > 0 ? (value / total * 100).ToString("F2", CultureInfo.InvariantCulture) : "0";
-
-    private async Task OpenExportDialog()
-    {
-        if (Document is null || DocumentBytes is null) return;
-
-        var parameters = new DialogParameters
-        {
-            [nameof(ExportComparisonDialog.Document)] = Document,
-            [nameof(ExportComparisonDialog.DocumentBytes)] = DocumentBytes,
-            [nameof(ExportComparisonDialog.FileName)] = FileName,
-            [nameof(ExportComparisonDialog.CurrentPage)] = CurrentPage,
-            [nameof(ExportComparisonDialog.PageCount)] = PageCount
-        };
-
-        var options = new DialogOptions
-        {
-            CloseOnEscapeKey = false,
-            CloseButton = false,
-            MaxWidth = MaxWidth.Small,
-            FullWidth = false
-        };
-
-        await Dialogs.ShowAsync<ExportComparisonDialog>("Export Comparison", parameters, options);
-    }
 
 }

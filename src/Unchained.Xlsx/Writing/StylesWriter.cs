@@ -18,14 +18,14 @@ internal static class StylesWriter
         );
 
         WriteNumberFormats(root, book);
-        root.Add(WriteFonts(book));
-        root.Add(WriteFills(book));
-        root.Add(WriteBorders(book));
-        root.Add(WriteXfTable(SmlNames.CellStyleXfs, book.CellStyleXfs));
-        root.Add(WriteXfTable(SmlNames.CellXfs, book.CellXfs));
+        root.Add(WriteTable(SmlNames.Fonts, book.Fonts.Count, book.Fonts.Select(WriteFont)));
+        root.Add(WriteTable(SmlNames.Fills, book.Fills.Count, book.Fills.Select(WriteFill)));
+        root.Add(WriteTable(SmlNames.Borders, book.Borders.Count, book.Borders.Select(WriteBorder)));
+        root.Add(WriteTable(SmlNames.CellStyleXfs, book.CellStyleXfs.Count, book.CellStyleXfs.Select(WriteXf)));
+        root.Add(WriteTable(SmlNames.CellXfs, book.CellXfs.Count, book.CellXfs.Select(WriteXf)));
         WriteNamedStyles(root, book);
 
-        return new XDocument(new XDeclaration("1.0", "UTF-8", "yes"), root).ToUtf8Bytes();
+        return root.ToPartBytes();
     }
 
     private static void WriteNumberFormats(XContainer root, StyleBook book)
@@ -49,13 +49,8 @@ internal static class StylesWriter
         root.Add(numFmts);
     }
 
-    private static XElement WriteFonts(StyleBook book)
-    {
-        var fonts = new XElement(SmlNames.Fonts, new XAttribute("count", book.Fonts.Count));
-        foreach (var font in book.Fonts)
-            fonts.Add(WriteFont(font));
-        return fonts;
-    }
+    private static XElement WriteTable(XName name, int count, IEnumerable<XElement> items) =>
+        new(name, new XAttribute("count", count), items);
 
     private static XElement WriteFont(CellFont font)
     {
@@ -112,14 +107,6 @@ internal static class StylesWriter
         return element;
     }
 
-    private static XElement WriteFills(StyleBook book)
-    {
-        var fills = new XElement(SmlNames.Fills, new XAttribute("count", book.Fills.Count));
-        foreach (var fill in book.Fills)
-            fills.Add(WriteFill(fill));
-        return fills;
-    }
-
     private static XElement WriteFill(CellFill fill)
     {
         var patternFill = new XElement(
@@ -133,14 +120,6 @@ internal static class StylesWriter
             patternFill.Add(new XElement(SmlNames.BgColor, new XAttribute(SmlNames.AttrRgb, SmlColor.ToHexArgb(bg))));
 
         return new XElement(SmlNames.Fill, patternFill);
-    }
-
-    private static XElement WriteBorders(StyleBook book)
-    {
-        var borders = new XElement(SmlNames.Borders, new XAttribute("count", book.Borders.Count));
-        foreach (var border in book.Borders)
-            borders.Add(WriteBorder(border));
-        return borders;
     }
 
     private static XElement WriteBorder(CellBorder border)
@@ -170,14 +149,6 @@ internal static class StylesWriter
         if (line.Color is { } color)
             element.Add(new XElement(SmlNames.Color, new XAttribute(SmlNames.AttrRgb, SmlColor.ToHexArgb(color))));
         return element;
-    }
-
-    private static XElement WriteXfTable(XName tableName, IReadOnlyCollection<CellXf> xfs)
-    {
-        var table = new XElement(tableName, new XAttribute("count", xfs.Count));
-        foreach (var xf in xfs)
-            table.Add(WriteXf(xf));
-        return table;
     }
 
     private static XElement WriteXf(CellXf xf)

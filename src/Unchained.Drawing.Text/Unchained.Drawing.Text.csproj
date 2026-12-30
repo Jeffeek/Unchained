@@ -44,7 +44,7 @@
     <PackageReference Include="JpegLibrary" />
   </ItemGroup>
 
-  <!-- Bundled fonts: DejaVu (Bitstream Vera / SIL OFL) + NotoSans (SIL OFL). -->
+  <!-- Bundled fonts: DejaVu (Bitstream Vera / SIL OFL) + NotoSans, Liberation 2.1.5 and Noto Sans CJK 2.004 (SIL OFL). -->
   <ItemGroup Label="Fonts">
     <EmbeddedResource Include="Fonts\NotoSans-Regular.ttf" />
     <EmbeddedResource Include="Fonts\DejaVuSans-Regular.ttf" />
@@ -55,6 +55,8 @@
     <EmbeddedResource Include="Fonts\DejaVuSerif-Bold.ttf" />
     <EmbeddedResource Include="Fonts\DejaVuSansMono-Regular.ttf" />
     <EmbeddedResource Include="Fonts\DejaVuSansMono-Bold.ttf" />
+    <EmbeddedResource Include="Fonts\Liberation*.ttf" />
+    <EmbeddedResource Include="Fonts\NotoSansCJK-Regular.ttc" />
   </ItemGroup>
 
 </Project>

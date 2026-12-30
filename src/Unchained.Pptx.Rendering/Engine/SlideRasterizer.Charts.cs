@@ -83,33 +83,9 @@ internal sealed partial class SlideRasterizer
                 plotH
             );
         }
-        else if (type.StartsWith("Line", StringComparison.Ordinal) || type.StartsWith("Scatter", StringComparison.Ordinal))
-        {
-            var maxVal = series.SelectMany(static s => s.Values).DefaultIfEmpty(1).Max();
-            var minVal = Math.Min(0.0, series.SelectMany(static s => s.Values).DefaultIfEmpty(0).Min());
-            RenderChartAxes(
-                buffer,
-                plotX,
-                plotY,
-                plotW,
-                plotH,
-                minVal,
-                maxVal,
-                dpi,
-                model.Data.Categories,
-                false
-            );
-            RenderLineChart(
-                buffer,
-                series,
-                plotX,
-                plotY,
-                plotW,
-                plotH
-            );
-        }
         else
         {
+            var isLine = type.StartsWith("Line", StringComparison.Ordinal) || type.StartsWith("Scatter", StringComparison.Ordinal);
             var isHorizontal = type.StartsWith("Bar", StringComparison.Ordinal);
             var maxVal = series.SelectMany(static s => s.Values).DefaultIfEmpty(1).Max();
             var minVal = Math.Min(0.0, series.SelectMany(static s => s.Values).DefaultIfEmpty(0).Min());
@@ -125,15 +101,30 @@ internal sealed partial class SlideRasterizer
                 model.Data.Categories,
                 isHorizontal
             );
-            RenderBarChart(
-                buffer,
-                series,
-                plotX,
-                plotY,
-                plotW,
-                plotH,
-                isHorizontal
-            );
+
+            if (isLine)
+            {
+                RenderLineChart(
+                    buffer,
+                    series,
+                    plotX,
+                    plotY,
+                    plotW,
+                    plotH
+                );
+            }
+            else
+            {
+                RenderBarChart(
+                    buffer,
+                    series,
+                    plotX,
+                    plotY,
+                    plotW,
+                    plotH,
+                    isHorizontal
+                );
+            }
         }
 
         // Legend

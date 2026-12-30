@@ -4,7 +4,7 @@ namespace Unchained.Studio.Studio;
 
 /// <summary>
 ///     Builds an in-memory ZIP archive from a set of named byte payloads. Shared by the
-///     PDF split download, the export-comparison dialog, and the batch-export dialog.
+///     PDF split download and the PPTX export dialogs.
 /// </summary>
 public static class ZipBuilder
 {

@@ -12,7 +12,7 @@ internal static partial class WorkbookWriter
 {
     // Pivot tables span three parts each (table definition, cache definition, cache records) plus a
     // workbook-level <pivotCaches> registration. Identities are assigned, then parts + relationships
-    // are written; the workbook part registration is handled in WriteWorkbookPart via PivotCaches().
+    // are written; the workbook part registration is handled in WriteWorkbookPart via UpdatePivotCaches().
 
     private static void WritePivotParts(OpcPackage package, ISpreadsheetDocument document)
     {
@@ -20,18 +20,19 @@ internal static partial class WorkbookWriter
         if (pivots.Count == 0)
             return;
 
+        var usedUris = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var nextTable = 1;
         var nextCache = 1;
+        var nextRecords = 1;
 
         foreach (var (sheet, pivot) in pivots)
         {
             if (string.IsNullOrEmpty(pivot.TablePartUri))
-                pivot.TablePartUri = $"/xl/pivotTables/pivotTable{nextTable++}.xml";
+                pivot.TablePartUri = NextPartUri(package, usedUris, ref nextTable, "/xl/pivotTables/pivotTable", ".xml");
             if (string.IsNullOrEmpty(pivot.CacheDefinitionUri))
-                pivot.CacheDefinitionUri = $"/xl/pivotCache/pivotCacheDefinition{nextCache}.xml";
+                pivot.CacheDefinitionUri = NextPartUri(package, usedUris, ref nextCache, "/xl/pivotCache/pivotCacheDefinition", ".xml");
             if (string.IsNullOrEmpty(pivot.CacheRecordsUri))
-                pivot.CacheRecordsUri = $"/xl/pivotCache/pivotCacheRecords{nextCache}.xml";
-            nextCache++;
+                pivot.CacheRecordsUri = NextPartUri(package, usedUris, ref nextRecords, "/xl/pivotCache/pivotCacheRecords", ".xml");
 
             // 1. Cache records part.
             _ = package.AddOrReplacePart(pivot.CacheRecordsUri, SmlNames.ContentTypePivotCacheRecords, PivotWriter.WriteCacheRecords(pivot));
@@ -75,17 +76,26 @@ internal static partial class WorkbookWriter
         }
     }
 
-    /// <summary>Builds the workbook-level <c>&lt;pivotCaches&gt;</c> element + the workbook → cacheDefinition relationships.</summary>
-    private static XElement? PivotCaches(OpcPackage package, ISpreadsheetDocument document)
+    /// <summary>
+    ///     Registers the pivot caches of the pivot tables that were read or added. The entries of the other
+    ///     ones stay as loaded; an entry without a cache definition is dropped.
+    /// </summary>
+    private static void UpdatePivotCaches(XElement caches, OpcPackage package, ISpreadsheetDocument document)
     {
-        var pivots = CollectPivots(document);
-        if (pivots.Count == 0)
-            return null;
-
-        var caches = new XElement(SmlNames.X + "pivotCaches");
-        foreach (var (_, pivot) in pivots)
+        var workbookPart = package.GetPart(WorkbookUri);
+        foreach (var cache in caches.Elements().ToList())
         {
-            var relId = NextFreeRelId(package.GetPart(WorkbookUri));
+            if (package.TryGetPart(CacheUri((string?)cache.Attribute(SmlNames.R + "id"))) == null)
+                cache.Remove();
+        }
+
+        foreach (var (_, pivot) in CollectPivots(document))
+        {
+            // Several pivot tables can share one cache.
+            if (caches.Elements().Any(c => CacheUri((string?)c.Attribute(SmlNames.R + "id")).Equals(pivot.CacheDefinitionUri, StringComparison.OrdinalIgnoreCase)))
+                continue;
+
+            var relId = package.NextFreeRelId(WorkbookUri, "rId");
             package.AddRelationship(
                 WorkbookUri,
                 relId,
@@ -101,7 +111,10 @@ internal static partial class WorkbookWriter
             );
         }
 
-        return caches;
+        return;
+
+        string CacheUri(string? relId) =>
+            relId != null && workbookPart.FindRelationshipById(relId) is { } rel ? workbookPart.ResolveUri(rel.TargetUri) : string.Empty;
     }
 
     private static List<(Worksheet Sheet, PivotTable Pivot)> CollectPivots(ISpreadsheetDocument document)

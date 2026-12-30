@@ -22,6 +22,7 @@ MIT-licensed text rendering layer for the Unchained document-processing suite. W
 
 - FreeType2-backed glyph outline rasterization (TrueType, OpenType, Type 1, CFF)
 - HarfBuzz text shaping for complex scripts (ligatures, kerning, bidi-aware runs)
+- `HarfBuzzTextShaper`, the `ITextShaper` that `FormFiller` of `Unchained.Pdf` needs to fill fields with Arabic, Hebrew or Indic text
 - Shared `TrueTypeMetrics` font-metric reader (OS/2 table, Helvetica fallback)
 - The native FreeType2 binaries are supplied by [FreeTypeSharp](https://www.nuget.org/packages/FreeTypeSharp) plus `Unchained.Drawing.Runtimes` (linux-arm64); HarfBuzz binaries come from the [HarfBuzzSharp](https://www.nuget.org/packages/HarfBuzzSharp) native-asset packages.
 

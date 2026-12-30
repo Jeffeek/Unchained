@@ -123,33 +123,13 @@ public sealed class PageRendererDispatchTests : RendererTestBase
         n.ShouldBeGreaterThan(40);
     }
 
-    [Fact]
-    public async Task ScnPatternWithComponents_GrayHeuristic_Paints()
+    [Theory, InlineData("0.3"), InlineData("1 0 0"), InlineData("0 1 1 0")]
+    public async Task ScnWithComponents_AndAnUnknownPattern_PaintsNothing(string components)
     {
-        // /Pattern cs then scn with ONE numeric operand + a pattern name → nums.Count==1
-        // heuristic (SetFillGray) for an unknown pattern (name not declared in resources).
-        const string content = "/Pattern cs 0.3 /P1 scn 0 0 100 100 re f";
-        var n = await NonWhiteAsync(Page100(content));
-        // Unknown pattern → grey approximation; should still paint a large area (not pure white).
-        n.ShouldBeGreaterThan(1000);
-    }
-
-    [Fact]
-    public async Task ScnWithThreeComponents_RgbHeuristic_Paints()
-    {
-        // scn with 3 numeric operands + pattern name → nums.Count==3 RGB heuristic.
-        const string content = "/Pattern cs 1 0 0 /P1 scn 0 0 100 100 re f";
-        var n = await NonWhiteAsync(Page100(content));
-        n.ShouldBeGreaterThan(1000);
-    }
-
-    [Fact]
-    public async Task ScnWithFourComponents_CmykHeuristic_Paints()
-    {
-        // scn with 4 numeric operands + pattern name → nums.Count==4 CMYK heuristic.
-        const string content = "/Pattern cs 0 1 1 0 /P1 scn 0 0 100 100 re f";
-        var n = await NonWhiteAsync(Page100(content));
-        n.ShouldBeGreaterThan(1000);
+        // The components are the colour of an uncoloured pattern (§8.7.3.3). Without the pattern, the initial colour of the
+        // Pattern space stays, which causes nothing to be painted (§8.6.8).
+        var n = await NonWhiteAsync(Page100($"/Pattern cs {components} /P1 scn 0 0 100 100 re f"));
+        n.ShouldBe(0);
     }
 
     [Fact]

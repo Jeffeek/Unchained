@@ -79,45 +79,21 @@ public sealed class StyleBook
     public int GetOrAddFont(CellFont font)
     {
         ArgumentNullException.ThrowIfNull(font);
-        if (_fontLookup.TryGetValue(font, out var index))
-            return index;
-
-        index = _fonts.Count;
-        var stored = font.Clone();
-        _fonts.Add(stored);
-        _fontLookup[stored] = index;
-        IsDirty = true;
-        return index;
+        return _fontLookup.TryGetValue(font, out var index) ? index : Append(_fonts, _fontLookup, font.Clone());
     }
 
     /// <summary>Returns the index of an equal fill, or appends <paramref name="fill" /> and returns the new index.</summary>
     public int GetOrAddFill(CellFill fill)
     {
         ArgumentNullException.ThrowIfNull(fill);
-        if (_fillLookup.TryGetValue(fill, out var index))
-            return index;
-
-        index = _fills.Count;
-        var stored = fill.Clone();
-        _fills.Add(stored);
-        _fillLookup[stored] = index;
-        IsDirty = true;
-        return index;
+        return _fillLookup.TryGetValue(fill, out var index) ? index : Append(_fills, _fillLookup, fill.Clone());
     }
 
     /// <summary>Returns the index of an equal border, or appends <paramref name="border" /> and returns the new index.</summary>
     public int GetOrAddBorder(CellBorder border)
     {
         ArgumentNullException.ThrowIfNull(border);
-        if (_borderLookup.TryGetValue(border, out var index))
-            return index;
-
-        index = _borders.Count;
-        var stored = border.Clone();
-        _borders.Add(stored);
-        _borderLookup[stored] = index;
-        IsDirty = true;
-        return index;
+        return _borderLookup.TryGetValue(border, out var index) ? index : Append(_borders, _borderLookup, border.Clone());
     }
 
     /// <summary>
@@ -149,13 +125,14 @@ public sealed class StyleBook
     public int GetOrAddCellXf(CellXf xf)
     {
         ArgumentNullException.ThrowIfNull(xf);
-        if (_cellXfLookup.TryGetValue(xf, out var index))
-            return index;
+        return _cellXfLookup.TryGetValue(xf, out var index) ? index : Append(_cellXfs, _cellXfLookup, xf.Clone());
+    }
 
-        index = _cellXfs.Count;
-        var stored = xf.Clone();
-        _cellXfs.Add(stored);
-        _cellXfLookup[stored] = index;
+    private int Append<T>(List<T> table, Dictionary<T, int> lookup, T stored) where T : notnull
+    {
+        var index = table.Count;
+        table.Add(stored);
+        lookup[stored] = index;
         IsDirty = true;
         return index;
     }
@@ -163,29 +140,16 @@ public sealed class StyleBook
     // ── Resolution ──────────────────────────────────────────────────────────────
 
     /// <summary>Returns the cell format at <paramref name="styleIndex" />, or the default format when out of range.</summary>
-    public CellXf GetCellXf(int styleIndex) =>
-        styleIndex >= 0 && styleIndex < _cellXfs.Count ? _cellXfs[styleIndex] : new CellXf();
+    public CellXf GetCellXf(int styleIndex) => ItemOrNew(_cellXfs, styleIndex);
 
     /// <summary>Returns the font referenced by the format at <paramref name="styleIndex" />.</summary>
-    public CellFont GetFont(int styleIndex)
-    {
-        var xf = GetCellXf(styleIndex);
-        return xf.FontId >= 0 && xf.FontId < _fonts.Count ? _fonts[xf.FontId] : new CellFont();
-    }
+    public CellFont GetFont(int styleIndex) => ItemOrNew(_fonts, GetCellXf(styleIndex).FontId);
 
     /// <summary>Returns the fill referenced by the format at <paramref name="styleIndex" />.</summary>
-    public CellFill GetFill(int styleIndex)
-    {
-        var xf = GetCellXf(styleIndex);
-        return xf.FillId >= 0 && xf.FillId < _fills.Count ? _fills[xf.FillId] : new CellFill();
-    }
+    public CellFill GetFill(int styleIndex) => ItemOrNew(_fills, GetCellXf(styleIndex).FillId);
 
     /// <summary>Returns the border referenced by the format at <paramref name="styleIndex" />.</summary>
-    public CellBorder GetBorder(int styleIndex)
-    {
-        var xf = GetCellXf(styleIndex);
-        return xf.BorderId >= 0 && xf.BorderId < _borders.Count ? _borders[xf.BorderId] : new CellBorder();
-    }
+    public CellBorder GetBorder(int styleIndex) => ItemOrNew(_borders, GetCellXf(styleIndex).BorderId);
 
     /// <summary>Returns the effective format code for the format at <paramref name="styleIndex" />.</summary>
     public string GetNumberFormatCode(int styleIndex)
@@ -199,6 +163,9 @@ public sealed class StyleBook
     public NamedCellStyle? FindNamedStyle(string name) =>
         _namedStyles.FirstOrDefault(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
 
+    private static T ItemOrNew<T>(List<T> table, int index) where T : new() =>
+        index >= 0 && index < table.Count ? table[index] : new T();
+
     // ── Internal loader access ───────────────────────────────────────────────
 
     internal void AddFontRaw(CellFont font) => _fonts.Add(font);
@@ -211,20 +178,11 @@ public sealed class StyleBook
 
     internal void RebuildLookups()
     {
-        _fontLookup.Clear();
-        _fillLookup.Clear();
-        _borderLookup.Clear();
+        Reindex(_fonts, _fontLookup);
+        Reindex(_fills, _fillLookup);
+        Reindex(_borders, _borderLookup);
+        Reindex(_cellXfs, _cellXfLookup);
         _numberFormatLookup.Clear();
-        _cellXfLookup.Clear();
-
-        for (var i = 0; i < _fonts.Count; i++)
-            _ = _fontLookup.TryAdd(_fonts[i], i);
-        for (var i = 0; i < _fills.Count; i++)
-            _ = _fillLookup.TryAdd(_fills[i], i);
-        for (var i = 0; i < _borders.Count; i++)
-            _ = _borderLookup.TryAdd(_borders[i], i);
-        for (var i = 0; i < _cellXfs.Count; i++)
-            _ = _cellXfLookup.TryAdd(_cellXfs[i], i);
 
         foreach (var format in _numberFormats)
         {
@@ -249,5 +207,13 @@ public sealed class StyleBook
             _ = GetOrAddBorder(new CellBorder());
         if (_cellXfs.Count == 0)
             _cellXfs.Add(new CellXf());
+    }
+
+    // The first of equal entries wins.
+    private static void Reindex<T>(List<T> table, Dictionary<T, int> lookup) where T : notnull
+    {
+        lookup.Clear();
+        for (var i = 0; i < table.Count; i++)
+            _ = lookup.TryAdd(table[i], i);
     }
 }

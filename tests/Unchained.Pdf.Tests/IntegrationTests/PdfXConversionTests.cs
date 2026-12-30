@@ -1,5 +1,8 @@
 using Shouldly;
 using System.Text;
+using Unchained.Pdf.Core;
+using Unchained.Pdf.Engine;
+using Unchained.Pdf.Engine.PageResources;
 using Unchained.Pdf.Models;
 using Unchained.Pdf.Tests.Shared;
 using Xunit;
@@ -24,6 +27,46 @@ public sealed class PdfXConversionTests : PdfTestBase
         var text = Encoding.Latin1.GetString(converted);
         text.ShouldContain("/OutputIntents");
         text.ShouldContain("GTS_PDFX");
+    }
+
+    // The catalog is object 1 of 3, so no number next to it is the one of the new intent (§14.11.5).
+    [
+        Theory,
+        InlineData("", "GTS_PDFX"),
+        InlineData("/OutputIntents [<< /Type /OutputIntent /S /GTS_PDFA1 >> << /Type /OutputIntent /S /GTS_PDFX >>]", "GTS_PDFA1,GTS_PDFX")
+    ]
+    public async Task ConvertToPdfX_OutputIntentsRefersToTheAddedIntent(string catalogEntry, string expected)
+    {
+        var source = RawPdfBuilder.Build([$"<< /Type /Catalog /Pages 2 0 R {catalogEntry} >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>"]);
+
+        await using var reloaded = await LoadAsync(await ConvertAsync(source, PdfXProfile.PdfX4), TestContext.Current.CancellationToken);
+
+        var core = ((PdfDocumentAdapter)reloaded).Core;
+        var intents = core.ResolveAny(core.Catalog["OutputIntents"]).ShouldBeOfType<PdfArray>();
+        string.Join(',', intents.Elements.Select(e => core.ResolveDict(e).ShouldNotBeNull().GetName("S"))).ShouldBe(expected);
+        core.ResolveDict(intents.Elements[^1])!["OutputConditionIdentifier"].ShouldNotBeNull();
+        // The source has no /Info; PDF/X needs one with both entries.
+        var info = core.Info.ShouldNotBeNull();
+        info.Get<PdfString>("GTS_PDFXVersion").ShouldNotBeNull().ToText().ShouldBe("PDF/X-4");
+        info.Get<PdfString>("Title").ShouldNotBeNull();
+    }
+
+    // §14.11.5, Table 365: an intent for the requested condition may bring the profile of that condition.
+    [Fact]
+    public async Task ConvertToPdfX_IntentForTheSameCondition_KeepsItsProfile()
+    {
+        var source = RawPdfBuilder.Build(
+            [
+                "<< /Type /Catalog /Pages 2 0 R /OutputIntents [<< /Type /OutputIntent /S /GTS_PDFX /OutputConditionIdentifier (CGATS TR 001) /DestOutputProfile 4 0 R >>] >>",
+                "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>", "<< /N 4 /Length 3 >>\nstream\nicc\nendstream"
+            ]
+        );
+
+        await using var reloaded = await LoadAsync(await ConvertAsync(source, PdfXProfile.PdfX4), TestContext.Current.CancellationToken);
+
+        var core = ((PdfDocumentAdapter)reloaded).Core;
+        var intent = core.ResolveDict(core.ResolveAny(core.Catalog["OutputIntents"]).ShouldBeOfType<PdfArray>().Elements.ShouldHaveSingleItem()).ShouldNotBeNull();
+        core.ResolveStream(intent["DestOutputProfile"]).ShouldNotBeNull();
     }
 
     [Fact]

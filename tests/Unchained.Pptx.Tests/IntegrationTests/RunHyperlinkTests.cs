@@ -1,3 +1,7 @@
+using Unchained.Pptx.Models;
+using Unchained.Ooxml.Opc;
+using Unchained.Drawing.Encoders;
+using Unchained.Drawing;
 using Shouldly;
 using Unchained.Ooxml;
 using Unchained.Ooxml.Text;
@@ -108,5 +112,57 @@ public sealed class RunHyperlinkTests : PptxTestBase
             .Runs[0];
 
         reRun.Format.Hyperlink.ShouldBeNull();
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public async Task ReloadedDeck_WithLinksPicturesAndNotes_SavesUniqueRelationshipIds(bool useOpenXmlEngine)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var png = PngEncoder.Encode(new RasterBuffer(2, 2));
+        var doc = PptxFixtures.WithSlides(2);
+        for (var i = 0; i < 2; i++)
+        {
+            var slide = doc.Slides[i];
+            if (i == 1) // the shared image gets its id on slide 1, where that id is still free
+                AddLinkedRun(doc, i, "run before").Format.Hyperlink = RunHyperlink.ToUrl("https://example.com/before");
+            slide.Shapes.AddPicture(doc.Media.AddImage(png, "image/png"), Emu.Zero, Emu.Zero, Emu.FromInches(1), Emu.FromInches(1));
+            slide.Shapes[^1].ClickAction = HyperlinkAction.ToUrl($"https://example.com/shape{i}");
+            AddLinkedRun(doc, i, "run").Format.Hyperlink = RunHyperlink.ToUrl($"https://example.com/run{i}");
+            slide.Notes.NotesText = "note";
+        }
+
+        using var first = new MemoryStream();
+        await Processor.SaveAsync(doc, first, cancellationToken: ct);
+        await using var reopened = await Processor.LoadAsync(first.ToArray(), new OpenOptions { UseOpenXmlEngine = useOpenXmlEngine }, ct);
+        AddLinkedRun(reopened, 0, "added").Format.Hyperlink = RunHyperlink.ToUrl("https://example.com/added");
+        reopened.Slides[0].Shapes.AddPicture(reopened.Media.AddImage((byte[])[.. png, 0], "image/png"), Emu.Zero, Emu.Zero, Emu.FromInches(1), Emu.FromInches(1));
+
+        using var second = new MemoryStream();
+        await Processor.SaveAsync(reopened, second, cancellationToken: ct);
+
+        var package = OpcPackage.Open(second.ToArray());
+        foreach (var part in package.Parts)
+            part.Relationships.Select(static r => r.Id).ShouldBeUnique(part.Uri);
+
+        await using var last = await Processor.LoadAsync(second.ToArray(), new OpenOptions { UseOpenXmlEngine = useOpenXmlEngine }, ct);
+        for (var i = 0; i < 2; i++)
+        {
+            var pictures = last.Slides[i].Shapes.OfType<PictureShape>().ToList();
+            pictures[0].ClickAction!.Url.ShouldBe($"https://example.com/shape{i}");
+            pictures.ShouldAllBe(static p => p.Image != null);
+        }
+
+        if (useOpenXmlEngine)
+            return; // that reader does not resolve run links
+
+        Links(last, 0).ShouldBe(["https://example.com/run0", "https://example.com/added"]);
+        Links(last, 1).ShouldBe(["https://example.com/before", "https://example.com/run1"]);
+
+        static IEnumerable<string?> Links(PresentationDocument deck, int slide) =>
+            deck.Slides[slide].Shapes.OfType<AutoShape>()
+                .SelectMany(static s => s.TextFrame.Paragraphs)
+                .SelectMany(static p => p.Runs)
+                .Select(static r => r.Format.Hyperlink?.Url)
+                .Where(static u => u is not null);
     }
 }

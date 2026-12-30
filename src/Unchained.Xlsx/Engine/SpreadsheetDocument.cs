@@ -158,7 +158,7 @@ public sealed class SpreadsheetDocument : ISpreadsheetDocument
         ArgumentNullException.ThrowIfNull(contextSheet);
         ArgumentNullException.ThrowIfNull(formula);
         var evaluator = new FormulaEvaluator(contextSheet);
-        var result = evaluator.Evaluate(formula.StartsWith('=') ? formula[1..] : formula);
+        var result = evaluator.Evaluate(FormulaEvaluator.StripLeadingEquals(formula));
         return result.Kind switch
         {
             FormulaValueKind.Number => result.Number,

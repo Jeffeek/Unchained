@@ -14,20 +14,30 @@ internal static class MutationHelper
 {
     internal static void SerializeAndReplace(
         PdfDocumentAdapter adapter,
-        List<PdfIndirectObject> objects
-    )
+        IReadOnlyList<PdfIndirectObject> objects
+    ) => adapter.ReplaceCore(Serialize(adapter, objects).Core);
+
+    /// <summary>Writes the objects and reads them back, without changing <paramref name="adapter" />.</summary>
+    internal static PdfDocumentAdapter Serialize(PdfDocumentAdapter adapter, IReadOnlyList<PdfIndirectObject> objects, PdfIndirectReference? info = null)
     {
         var totalMax = objects.Max(static o => o.ObjectNumber);
         var rootRef = GetCatalogRef(adapter);
-        var trailer = new PdfDictionary(
-            new Dictionary<string, PdfObject>
-            {
-                [PdfName.Size.Value] = new PdfInteger(totalMax + 1),
-                [PdfName.Root.Value] = rootRef
-            }
-        );
-        var newDoc = (PdfDocumentAdapter)ObjectGraphBuilder.SerializeToDocument(objects, trailer);
-        adapter.ReplaceCore(newDoc.Core);
+        var entries = new Dictionary<string, PdfObject>
+        {
+            [PdfName.Size.Value] = new PdfInteger(totalMax + 1),
+            [PdfName.Root.Value] = rootRef
+        };
+        foreach (var key in (ReadOnlySpan<string>)[PdfName.Info.Value, PdfName.ID.Value])
+        {
+            if (adapter.Core.Trailer[key] is { } value)
+                entries[key] = value;
+        }
+
+        if (info is not null)
+            entries[PdfName.Info.Value] = info;
+
+        var trailer = new PdfDictionary(entries);
+        return (PdfDocumentAdapter)ObjectGraphBuilder.SerializeToDocument(objects, trailer);
     }
 
     internal static (int Index, PdfDictionary Dict) GetCatalogDict(
@@ -156,10 +166,15 @@ internal static class MutationHelper
         PdfDocumentCore core,
         ICollection<TResult> result,
         string leafKey,
-        Func<PdfDictionary, PdfArray, int, bool, TResult?> extract
+        Func<PdfDictionary, PdfArray, int, bool, TResult?> extract,
+        HashSet<PdfDictionary>? seen = null
     )
     {
-        if (node.Get<PdfArray>(leafKey) is { } leafArray)
+        // A damaged tree can lead back to a node; visit each one once.
+        if (!(seen ??= new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance)).Add(node))
+            return;
+
+        if (core.ResolveAny(node[leafKey]) is PdfArray leafArray)
         {
             for (var i = 0; i + 1 < leafArray.Count; i += 2)
             {
@@ -170,10 +185,32 @@ internal static class MutationHelper
             }
         }
 
-        if (node.Get<PdfArray>(PdfName.Kids) is not { } kids)
+        if (core.ResolveAny(node[PdfName.Kids]) is not PdfArray kids)
             return;
 
         foreach (var childDict in kids.Elements.Select(core.ResolveDict).Where(static x => x != null))
-            CollectTree(childDict!, core, result, leafKey, extract);
+            CollectTree(childDict!, core, result, leafKey, extract, seen);
     }
+
+    /// <summary>The entries of a whole name tree, without those called <paramref name="name" />.</summary>
+    internal static List<(PdfObject Key, PdfObject Value)> NameTreeEntriesWithout(PdfDictionary? tree, PdfDocumentCore core, string name)
+    {
+        var entries = new List<(PdfObject Key, PdfObject Value)>();
+        if (tree is not null)
+            CollectTree(tree, core, entries, PdfName.Names.Value, static (_, leaf, i, _) => (leaf[i], leaf[i + 1]));
+
+        _ = entries.RemoveAll(e => e.Key.ReadText() == name);
+        return entries;
+    }
+
+    /// <summary>A name tree of one node; its names must be sorted (ISO 32000-1 §7.9.6).</summary>
+    internal static PdfDictionary BuildNameTree(IEnumerable<(PdfObject Key, PdfObject Value)> entries) =>
+        new(
+            new Dictionary<string, PdfObject>
+            {
+                [PdfName.Names.Value] = new PdfArray(
+                    [.. entries.OrderBy(static e => e.Key.ReadText(), StringComparer.Ordinal).SelectMany(static e => new[] { e.Key, e.Value })]
+                )
+            }
+        );
 }

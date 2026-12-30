@@ -18,6 +18,11 @@ internal static class ColorMath
         double k
     ) => ((1 - c) * (1 - k), (1 - m) * (1 - k), (1 - y) * (1 - k));
 
+    /// <summary>Encodes a linear-light component with the sRGB transfer function (IEC 61966-2-1).</summary>
+    internal static double LinearToSrgb(double v) => v <= ColorConversionConstants.SRgbGammaThreshold
+        ? ColorConversionConstants.SRgbGammaLinearSlope * Math.Max(0, v)
+        : (ColorConversionConstants.SRgbGammaScale * Math.Pow(v, 1.0 / ColorConversionConstants.SRgbGammaExponent)) - ColorConversionConstants.SRgbGammaOffset;
+
     /// <summary>
     ///     Maps a colour component in [0,1] to an 8-bit channel value, rounding to nearest.
     ///     Note: this is the rounding variant; renderer fill colours use a separate truncating

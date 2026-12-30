@@ -27,7 +27,7 @@ internal static class TextParser
     /// <summary>Parses a text body element directly.</summary>
     public static TextFrame ParseTextBody(XElement txBody)
     {
-        var frame = new TextFrame();
+        var frame = new TextFrame { Source = txBody };
         ParseBodyProperties(txBody.Element(DmlNames.BodyProperties), frame.Format);
 
         foreach (var para in txBody.Elements(DmlNames.Paragraph).Select(ParseParagraph))
@@ -38,7 +38,7 @@ internal static class TextParser
 
     // ── Sub-parsers ───────────────────────────────────────────────────────────
 
-    private static void ParseBodyProperties(XElement? bodyPr, TextFrameFormat format)
+    internal static void ParseBodyProperties(XElement? bodyPr, TextFrameFormat format)
     {
         if (bodyPr == null)
             return;
@@ -51,19 +51,20 @@ internal static class TextParser
         if (wrap != null)
             format.WrapText = wrap != "none";
 
-        var marL = bodyPr.GetAttrLong("marL");
+        // The marL.. fallbacks read files saved by earlier versions of this library.
+        var marL = bodyPr.GetAttrLong("lIns") ?? bodyPr.GetAttrLong("marL");
         if (marL.HasValue)
             format.MarginLeft = new Emu(marL.Value);
 
-        var marR = bodyPr.GetAttrLong("marR");
+        var marR = bodyPr.GetAttrLong("rIns") ?? bodyPr.GetAttrLong("marR");
         if (marR.HasValue)
             format.MarginRight = new Emu(marR.Value);
 
-        var marT = bodyPr.GetAttrLong("marT");
+        var marT = bodyPr.GetAttrLong("tIns") ?? bodyPr.GetAttrLong("marT");
         if (marT.HasValue)
             format.MarginTop = new Emu(marT.Value);
 
-        var marB = bodyPr.GetAttrLong("marB");
+        var marB = bodyPr.GetAttrLong("bIns") ?? bodyPr.GetAttrLong("marB");
         if (marB.HasValue)
             format.MarginBottom = new Emu(marB.Value);
 
@@ -80,11 +81,12 @@ internal static class TextParser
             format.Direction = ParseTextDirection(vert);
 
         // Autofit
-        format.Autofit = bodyPr.Element(DmlNames.Dml + "normAutofit") != null
-            ? TextAutofit.ShrinkText
-            : bodyPr.Element(DmlNames.Dml + "spAutoFit") != null
-                ? TextAutofit.ResizeShape
-                : TextAutofit.None;
+        if (bodyPr.Element(DmlNames.Dml + "normAutofit") != null)
+            format.Autofit = TextAutofit.ShrinkText;
+        else if (bodyPr.Element(DmlNames.Dml + "spAutoFit") != null)
+            format.Autofit = TextAutofit.ResizeShape;
+        else if (bodyPr.Element(DmlNames.Dml + "noAutofit") != null)
+            format.Autofit = TextAutofit.None;
 
         // WordArt text warp (<a:prstTxWarp prst="...">).
         var warp = bodyPr.Element(DmlNames.Dml + "prstTxWarp");
@@ -95,7 +97,7 @@ internal static class TextParser
 
     private static Paragraph ParseParagraph(XElement pEl)
     {
-        var para = new Paragraph();
+        var para = new Paragraph { Source = pEl };
 
         var pPr = pEl.Element(DmlNames.ParagraphProperties);
         if (pPr != null)
@@ -108,13 +110,13 @@ internal static class TextParser
             else if (child.Name == DmlNames.Field)
                 para.Runs.Add(ParseField(child));
             else if (child.Name == DmlNames.LineBreak)
-                para.Runs.Add(new Run { Text = "\n" });
+                para.Runs.Add(new Run { Text = "\n", Source = child });
         }
 
         return para;
     }
 
-    private static void ParseParagraphProperties(XElement pPr, Paragraph para)
+    internal static void ParseParagraphProperties(XElement pPr, Paragraph para)
     {
         var algn = pPr.GetAttr(DmlNames.AttributeAlignment);
         if (algn != null)
@@ -158,10 +160,11 @@ internal static class TextParser
         ParseBullet(pPr, para.Bullet);
     }
 
-    private static Run ParseRun(XContainer rEl)
+    private static Run ParseRun(XElement rEl)
     {
         var run = new Run
         {
+            Source = rEl,
             Text = rEl.Element(DmlNames.Text)?.Value ?? string.Empty
         };
         var rPr = rEl.Element(DmlNames.RunProperties);
@@ -172,18 +175,12 @@ internal static class TextParser
 
     private static Run ParseField(XElement fEl)
     {
-        var run = new Run
-        {
-            Text = fEl.Element(DmlNames.Text)?.Value ?? string.Empty,
-            Field = ParseFieldType(fEl.GetAttr("type"))
-        };
-        var rPr = fEl.Element(DmlNames.RunProperties);
-        if (rPr != null)
-            ParseRunProperties(rPr, run.Format);
+        var run = ParseRun(fEl);
+        run.Field = ParseFieldType(fEl.GetAttr("type"));
         return run;
     }
 
-    private static void ParseRunProperties(XElement rPr, RunFormat format)
+    internal static void ParseRunProperties(XElement rPr, RunFormat format)
     {
         var lang = rPr.GetAttr(DmlNames.AttributeLanguage);
         if (lang != null)
@@ -249,18 +246,20 @@ internal static class TextParser
 
         EffectParser.Parse(rPr, format.Effects);
 
-        // Click hyperlink (<a:hlinkClick>) — capture relationship id + tooltip; the URL/slide
+        // Click and hover hyperlinks — capture relationship id + tooltip; the URL/slide
         // target is resolved against the slide's relationships in a second pass (SlideParser).
-        var hlink = rPr.Element(DmlNames.HyperlinkClick);
-        if (hlink != null)
-        {
-            format.Hyperlink = new RunHyperlink
+        format.Hyperlink = ParseHyperlink(rPr.Element(DmlNames.HyperlinkClick));
+        format.HoverHyperlink = ParseHyperlink(rPr.Element(DmlNames.Dml + "hlinkMouseOver"));
+    }
+
+    private static RunHyperlink? ParseHyperlink(XElement? hlink) =>
+        hlink is null
+            ? null
+            : new RunHyperlink
             {
                 RelationshipId = (string?)hlink.Attribute(PmlNames.Relationships + "id") ?? string.Empty,
                 Tooltip = (string?)hlink.Attribute("tooltip")
             };
-        }
-    }
 
     private static void ParseBullet(XContainer pPr, BulletFormat bullet)
     {
@@ -421,7 +420,7 @@ internal static class TextParser
         _ => NumberedBulletStyle.Arabic
     };
 
-    private static FieldType? ParseFieldType(string? value) => value switch
+    internal static FieldType? ParseFieldType(string? value) => value switch
     {
         "slidenum" => FieldType.SlideNumber,
         "datetime" or "datetime1" or "datetime2" or "datetime3" => FieldType.Date,

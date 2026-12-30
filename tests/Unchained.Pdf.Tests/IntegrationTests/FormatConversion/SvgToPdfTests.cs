@@ -1,6 +1,9 @@
 using Shouldly;
 using Unchained.Pdf.Models;
 using Unchained.Pdf.Tests.Shared;
+using Unchained.Drawing.Primitives;
+using Unchained.Pdf.Core;
+using Unchained.Pdf.Engine.PageResources;
 using Xunit;
 
 namespace Unchained.Pdf.Tests.IntegrationTests.FormatConversion;
@@ -91,5 +94,41 @@ public sealed class SvgToPdfTests : PdfTestBase
                            """;
         await using var doc = await Processor.LoadFromSvgAsync(svg, cancellationToken: TestContext.Current.CancellationToken);
         doc.PageCount.ShouldBe(1);
+    }
+
+    [
+        Theory,
+        InlineData("scale(2)", 20, 40),
+        InlineData("scale(2 3)", 20, 60),
+        InlineData("scale(2,3)", 20, 60),
+        InlineData("rotate(90)", -20, 10),
+        InlineData("rotate(90 10 10)", 0, 10),
+        InlineData("skewX(45)", 30, 20),
+        InlineData("skewY(45)", 10, 30),
+        InlineData("translate(5) scale(2)", 25, 40),
+        InlineData("scale(2), translate(5,1)", 30, 42),
+        InlineData("translate( -1.5e1 , 2 )", -5, 22),
+        InlineData("matrix(1 0 0 1 3 4)", 13, 24),
+        InlineData("nonsense(3)", 10, 20)
+    ]
+    public async Task Svg_TransformsApplyToGroupsAndShapes(string transform, double x, double y)
+    {
+        foreach (var svg in (string[])[$"<g transform='{transform}'><line x1='10' y1='20' x2='0' y2='0' stroke='red'/></g>", $"<line transform='{transform}' x1='10' y1='20' x2='0' y2='0' stroke='red'/>"])
+        {
+            await using var doc = await Processor.LoadFromSvgAsync($"<svg xmlns='http://www.w3.org/2000/svg' width='200' height='100'>{svg}</svg>", cancellationToken: TestContext.Current.CancellationToken);
+            double[] matrix = [1, 0, 0, 1, 0, 0];
+            var operators = doc.Pages[1].GetContentOperators().SkipWhile(static o => o.Name != "cm").Skip(1); // the page's own transform
+            foreach (var op in operators.TakeWhile(static o => o.Name != "l"))
+            {
+                var n = op.Operands.Select(static o => o.ReadIntOrReal()).ToArray();
+                if (op.Name == "cm")
+                    matrix = Matrix2D.Multiply(n, matrix);
+                if (op.Name != "m")
+                    continue;
+                var (px, py) = Matrix2D.Transform(matrix, n[0], n[1]);
+                px.ShouldBe(x, 0.01);
+                py.ShouldBe(y, 0.01);
+            }
+        }
     }
 }

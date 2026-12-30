@@ -56,7 +56,7 @@ internal static class TableWriter
             )
         );
 
-        return new XDocument(new XDeclaration("1.0", "UTF-8", "yes"), root).ToUtf8Bytes();
+        return root.ToPartBytes();
     }
 
     private static XElement WriteColumn(ListColumn column)

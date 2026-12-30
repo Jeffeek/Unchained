@@ -26,7 +26,7 @@ public sealed class ChartShape : Shape
     ///     Parts referenced by the chart part's own relationships — the embedded spreadsheet and any
     ///     chart style/colour parts — captured at load so they survive load/save and cross-deck clone.
     /// </summary>
-    internal List<ChartRelatedPart> RelatedParts { get; } = [];
+    internal List<RelatedPart> RelatedParts { get; set; } = [];
 
     /// <summary>
     ///     The OPC relationship ID that references this chart part from the slide.

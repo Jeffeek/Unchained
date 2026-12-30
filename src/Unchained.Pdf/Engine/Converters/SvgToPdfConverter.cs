@@ -1,6 +1,9 @@
 using System.Buffers;
 using System.Globalization;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
+using Unchained.Drawing.Decoders;
+using Unchained.Drawing.Primitives;
 using Unchained.Pdf.Abstractions;
 using Unchained.Pdf.Core;
 using Unchained.Pdf.Models;
@@ -21,7 +24,7 @@ namespace Unchained.Pdf.Engine.Converters;
 ///         entry taken from <see cref="SvgLoadOptions.AltText" />.
 ///     </para>
 /// </summary>
-internal static class SvgToPdfConverter
+internal static partial class SvgToPdfConverter
 {
     internal static IPdfDocument Convert(string svgXml, SvgLoadOptions options)
     {
@@ -110,8 +113,14 @@ internal static class SvgToPdfConverter
     {
         foreach (var child in el.Elements())
         {
-            var local = child.Name.LocalName;
-            switch (local)
+            var transform = child.Attribute("transform")?.Value;
+            if (transform is not null)
+            {
+                w.Op("q"u8);
+                EmitTransform(transform, w);
+            }
+
+            switch (child.Name.LocalName)
             {
                 case "g":
                     EmitGroup(child, w, ns);
@@ -141,15 +150,15 @@ internal static class SvgToPdfConverter
                     EmitText(child, w);
                 break;
             }
+
+            if (transform is not null)
+                w.Op("Q"u8);
         }
     }
 
     private static void EmitGroup(XElement el, ContentStreamWriter w, XNamespace ns)
     {
         w.Op("q"u8);
-        var transform = el.Attribute("transform")?.Value;
-        if (transform is not null)
-            EmitTransform(transform, w);
         ApplyStyle(el, w);
         WalkElement(el, w, ns);
         w.Op("Q"u8);
@@ -320,9 +329,10 @@ internal static class SvgToPdfConverter
         w.Name("F1");
         w.Float(fontSize);
         w.Op("Tf"u8);
-        w.Float(x);
-        w.Float(y);
-        w.Op("Td"u8);
+        // The page is flipped for SVG coordinates, so the text is flipped back.
+        foreach (var number in (ReadOnlySpan<float>)[1, 0, 0, -1, x, y])
+            w.Float(number);
+        w.Op("Tm"u8);
         w.LiteralString(text);
         w.Op("Tj"u8);
         w.Op("ET"u8);
@@ -387,46 +397,52 @@ internal static class SvgToPdfConverter
 
     // ── Transform ─────────────────────────────────────────────────────────────
 
+    // A list of functions, of which the first is the outermost (SVG 1.1 §7.6). Unknown ones are left out.
     private static void EmitTransform(string transform, ContentStreamWriter w)
     {
-        transform = transform.Trim();
-        if (transform.StartsWith("translate(", StringComparison.Ordinal))
+        foreach (Match function in TransformFunction().Matches(transform))
         {
-            var inner = transform[10..^1];
-            var parts = inner.Split([',', ' '], StringSplitOptions.RemoveEmptyEntries);
-            var tx = parts.Length > 0 && float.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var v0) ? v0 : 0f;
-            var ty = parts.Length > 1 && float.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var v1) ? v1 : 0f;
-            w.Float(1f);
-            w.Float(0f);
-            w.Float(0f);
-            w.Float(1f);
-            w.Float(tx);
-            w.Float(ty);
+            var n = function.Groups[2].Value
+                .Split([',', ' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
+                .Select(static p => double.TryParse(p, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : double.NaN)
+                .ToArray();
+            double[]? matrix = (function.Groups[1].Value, n) switch
+            {
+                _ when n.Any(double.IsNaN) => null,
+                ("translate", [var x]) => Matrix2D.Translate(x, 0),
+                ("translate", [var x, var y]) => Matrix2D.Translate(x, y),
+                ("scale", [var s]) => [s, 0, 0, s, 0, 0],
+                ("scale", [var x, var y]) => [x, 0, 0, y, 0, 0],
+                ("rotate", [var a]) => Rotate(a),
+                ("rotate", [var a, var x, var y]) => Matrix2D.Multiply(Matrix2D.Multiply(Matrix2D.Translate(-x, -y), Rotate(a)), Matrix2D.Translate(x, y)),
+                ("skewX", [var a]) => [1, 0, Math.Tan(double.DegreesToRadians(a)), 1, 0, 0],
+                ("skewY", [var a]) => [1, Math.Tan(double.DegreesToRadians(a)), 0, 1, 0, 0],
+                ("matrix", { Length: 6 }) => n,
+                _ => null
+            };
+            if (matrix is null)
+                continue;
+
+            foreach (var v in matrix)
+                w.Float((float)v);
             w.Op("cm"u8);
         }
-        else if (transform.StartsWith("matrix(", StringComparison.Ordinal))
+
+        static double[] Rotate(double degrees)
         {
-            var parts = transform[7..^1].Split([',', ' '], StringSplitOptions.RemoveEmptyEntries);
-            if (parts.Length != 6)
-                return;
-
-            var values = parts
-                .Select(static p => (ok: float.TryParse(p, NumberStyles.Float, CultureInfo.InvariantCulture, out var v), v))
-                .Where(static t => t.ok)
-                .Select(static t => t.v);
-            foreach (var v in values)
-                w.Float(v);
-
-            w.Op("cm"u8);
+            var (sin, cos) = Math.SinCos(double.DegreesToRadians(degrees));
+            return [cos, sin, -sin, cos, 0, 0];
         }
-        // scale, rotate: not yet implemented — skipped gracefully.
     }
+
+    [GeneratedRegex(@"(\w+)\s*\(([^)]*)\)")]
+    private static partial Regex TransformFunction();
 
     // ── SVG path data parser ──────────────────────────────────────────────────
 
     private static void ParseAndEmitPathData(string d, ContentStreamWriter w)
     {
-        var tokens = TokenizePath(d);
+        var tokens = SvgDecoder.TokenizePath(d);
         var i = 0;
         var cx = 0f;
         var cy = 0f;
@@ -521,40 +537,6 @@ internal static class SvgToPdfConverter
                 }
             }
         }
-    }
-
-    private static List<string> TokenizePath(string d)
-    {
-        var result = new List<string>();
-        var i = 0;
-        while (i < d.Length)
-        {
-            if (char.IsWhiteSpace(d[i]) || d[i] == ',')
-            {
-                i++;
-                continue;
-            }
-
-            if (char.IsLetter(d[i]))
-            {
-                result.Add(d[i].ToString());
-                i++;
-                continue;
-            }
-
-            var j = i;
-            if (d[j] is '-' or '+')
-                j++;
-
-            while (j < d.Length && IsNumberChar(d[j], j > i))
-                j++;
-            result.Add(d[i..j]);
-            i = j;
-        }
-
-        return result;
-
-        static bool IsNumberChar(char ch, bool afterStart) => char.IsDigit(ch) || ch == '.' || ch == 'e' || ch == 'E' || (afterStart && ch is '-' or '+');
     }
 
     // ── Utility ───────────────────────────────────────────────────────────────

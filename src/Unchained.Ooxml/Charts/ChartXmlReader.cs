@@ -284,22 +284,10 @@ public static class ChartXmlReader
         if (direct != null)
             return direct.Value;
 
-        var strLit = txEl.Element(CmlNames.StringLiteral);
-        if (strLit != null)
-        {
-            var pt = strLit.Elements(CmlNames.Point).FirstOrDefault(static p => p.GetAttrInt(CmlNames.AttributeIndex) == 0);
-            return pt?.Element(CmlNames.PointValue)?.Value ?? string.Empty;
-        }
-
-        var strCache = txEl.Element(CmlNames.StringReference)?.Element(CmlNames.StringCache);
-        // ReSharper disable once InvertIf
-        if (strCache != null)
-        {
-            var pt = strCache.Elements(CmlNames.Point).FirstOrDefault(static p => p.GetAttrInt(CmlNames.AttributeIndex) == 0);
-            return pt?.Element(CmlNames.PointValue)?.Value ?? string.Empty;
-        }
-
-        return string.Empty;
+        var points = txEl.Element(CmlNames.StringLiteral)
+                     ?? txEl.Element(CmlNames.StringReference)?.Element(CmlNames.StringCache);
+        var pt = points?.Elements(CmlNames.Point).FirstOrDefault(static p => p.GetAttrInt(CmlNames.AttributeIndex) == 0);
+        return pt?.Element(CmlNames.PointValue)?.Value ?? string.Empty;
     }
 
     private static void ParseCategories(XContainer serEl, ChartData data)
@@ -356,57 +344,24 @@ public static class ChartXmlReader
 
     private static IEnumerable<string> ReadStringPoints(XContainer containerEl)
     {
-        var results = new List<string>();
+        var points = containerEl.Element(CmlNames.StringLiteral)
+                     ?? containerEl.Element(CmlNames.NumberLiteral)
+                     ?? containerEl.Element(CmlNames.StringReference)?.Element(CmlNames.StringCache)
+                     ?? containerEl.Element(CmlNames.NumberReference)?.Element(CmlNames.NumberCache);
 
-        var strLit = containerEl.Element(CmlNames.StringLiteral);
-        if (strLit != null)
-        {
-            results.AddRange(strLit.Elements(CmlNames.Point).Select(static pt => pt.Element(CmlNames.PointValue)?.Value ?? string.Empty));
-            return results;
-        }
-
-        var numLit = containerEl.Element(CmlNames.NumberLiteral);
-        if (numLit != null)
-        {
-            results.AddRange(numLit.Elements(CmlNames.Point).Select(static pt => pt.Element(CmlNames.PointValue)?.Value ?? string.Empty));
-            return results;
-        }
-
-        var strCache = containerEl.Element(CmlNames.StringReference)?.Element(CmlNames.StringCache);
-        if (strCache != null)
-        {
-            results.AddRange(strCache.Elements(CmlNames.Point).Select(static pt => pt.Element(CmlNames.PointValue)?.Value ?? string.Empty));
-            return results;
-        }
-
-        var numCache = containerEl.Element(CmlNames.NumberReference)?.Element(CmlNames.NumberCache);
-        if (numCache != null)
-            results.AddRange(numCache.Elements(CmlNames.Point).Select(static pt => pt.Element(CmlNames.PointValue)?.Value ?? string.Empty));
-
-        return results;
+        return points?.Elements(CmlNames.Point).Select(static pt => pt.Element(CmlNames.PointValue)?.Value ?? string.Empty) ?? [];
     }
 
     private static IEnumerable<double> ReadNumericPoints(XContainer containerEl)
     {
         var results = new List<double>();
 
-        var numLit = containerEl.Element(CmlNames.NumberLiteral);
-        if (numLit != null)
-        {
-            foreach (var pt in numLit.Elements(CmlNames.Point))
-            {
-                if (double.TryParse(pt.Element(CmlNames.PointValue)?.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var v))
-                    results.Add(v);
-            }
-
-            return results;
-        }
-
-        var numCache = containerEl.Element(CmlNames.NumberReference)?.Element(CmlNames.NumberCache);
-        if (numCache == null)
+        var points = containerEl.Element(CmlNames.NumberLiteral)
+                     ?? containerEl.Element(CmlNames.NumberReference)?.Element(CmlNames.NumberCache);
+        if (points == null)
             return results;
 
-        foreach (var pt in numCache.Elements(CmlNames.Point))
+        foreach (var pt in points.Elements(CmlNames.Point))
         {
             if (double.TryParse(pt.Element(CmlNames.PointValue)?.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var v))
                 results.Add(v);

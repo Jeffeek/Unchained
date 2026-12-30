@@ -22,34 +22,28 @@ public sealed class SessionStateService(
 
     public async ValueTask DisposeAsync()
     {
-        await CloseSessionAsync(ref _pdf).ConfigureAwait(false);
-        await CloseSessionAsync(ref _pptx).ConfigureAwait(false);
-        await CloseSessionAsync(ref _xlsx).ConfigureAwait(false);
+        await ReplaceSessionAsync(ref _pdf).ConfigureAwait(false);
+        await ReplaceSessionAsync(ref _pptx).ConfigureAwait(false);
+        await ReplaceSessionAsync(ref _xlsx).ConfigureAwait(false);
     }
 
-    private static Task CloseSessionAsync<T>(ref T? state)
+    /// <summary>Swaps in <paramref name="newState" /> (none when closing) and disposes the previous session.</summary>
+    private static Task ReplaceSessionAsync<T>(ref T? state, T? newState = default)
         where T : IAsyncDisposable
     {
-        var old = Interlocked.Exchange(ref state, default!);
+        var old = Interlocked.Exchange(ref state, newState!);
         return old is not null ? old.DisposeAsync().AsTask() : Task.CompletedTask;
     }
 
-    internal async Task LoadPdfAsync(
-        byte[] bytes,
-        string fileName,
-        CancellationToken ct = default
-    )
+    /// <summary>Runs <paramref name="load" />, rejecting it while another load is in progress.</summary>
+    private async Task RunExclusiveLoadAsync(Func<Task> load)
     {
         if (Interlocked.Exchange(ref _loading, 1) == 1)
             throw new InvalidOperationException("A document load is already in progress.");
 
         try
         {
-            var newState = await PdfSessionState.CreateAsync(pdfProcessor, bytes, fileName, ct).ConfigureAwait(false);
-            newState.RenderCache = renderingService;
-            var old = Interlocked.Exchange(ref _pdf, newState);
-            if (old is not null)
-                await old.DisposeAsync().ConfigureAwait(false);
+            await load().ConfigureAwait(false);
         }
         finally
         {
@@ -57,88 +51,63 @@ public sealed class SessionStateService(
         }
     }
 
-    public async Task LoadPdfAsync(
+    internal Task LoadPdfAsync(
+        byte[] bytes,
+        string fileName,
+        CancellationToken ct = default
+    ) =>
+        RunExclusiveLoadAsync(async () =>
+        {
+            var newState = await PdfSessionState.CreateAsync(pdfProcessor, bytes, fileName, ct).ConfigureAwait(false);
+            newState.RenderCache = renderingService;
+            await ReplaceSessionAsync(ref _pdf, newState).ConfigureAwait(false);
+        });
+
+    public Task LoadPdfAsync(
         byte[] bytes,
         string fileName,
         string password,
         CancellationToken ct = default
-    )
-    {
-        if (Interlocked.Exchange(ref _loading, 1) == 1)
-            throw new InvalidOperationException("A document load is already in progress.");
-
-        try
+    ) =>
+        RunExclusiveLoadAsync(async () =>
         {
             var newState = await PdfSessionState.CreateEncryptedAsync(pdfProcessor, bytes, password, fileName, ct).ConfigureAwait(false);
             newState.RenderCache = renderingService;
-            var old = Interlocked.Exchange(ref _pdf, newState);
-            if (old is not null)
-                await old.DisposeAsync().ConfigureAwait(false);
-        }
-        finally
-        {
-            _ = Interlocked.Exchange(ref _loading, 0);
-        }
-    }
+            await ReplaceSessionAsync(ref _pdf, newState).ConfigureAwait(false);
+        });
 
-    public Task ClosePdfAsync() => CloseSessionAsync(ref _pdf);
+    public Task ClosePdfAsync() => ReplaceSessionAsync(ref _pdf);
 
-    public async Task LoadPptxAsync(
+    public Task LoadPptxAsync(
         byte[] bytes,
         string fileName,
         CancellationToken ct = default
-    )
-    {
-        if (Interlocked.Exchange(ref _loading, 1) == 1)
-            throw new InvalidOperationException("A document load is already in progress.");
-
-        try
+    ) =>
+        RunExclusiveLoadAsync(async () =>
         {
             var newState = await PptxSessionState.CreateAsync(pptxProcessor, bytes, fileName, ct).ConfigureAwait(false);
-            var old = Interlocked.Exchange(ref _pptx, newState);
-            if (old is not null)
-                await old.DisposeAsync().ConfigureAwait(false);
-        }
-        finally
-        {
-            _ = Interlocked.Exchange(ref _loading, 0);
-        }
-    }
+            await ReplaceSessionAsync(ref _pptx, newState).ConfigureAwait(false);
+        });
 
-    public Task ClosePptxAsync() => CloseSessionAsync(ref _pptx);
+    public Task ClosePptxAsync() => ReplaceSessionAsync(ref _pptx);
 
-    public async Task LoadXlsxAsync(
+    public Task LoadXlsxAsync(
         byte[] bytes,
         string fileName,
         CancellationToken ct = default
-    )
-    {
-        if (Interlocked.Exchange(ref _loading, 1) == 1)
-            throw new InvalidOperationException("A document load is already in progress.");
-
-        try
+    ) =>
+        RunExclusiveLoadAsync(async () =>
         {
             var newState = await XlsxSessionState.CreateAsync(xlsxProcessor, bytes, fileName, ct).ConfigureAwait(false);
-            var old = Interlocked.Exchange(ref _xlsx, newState);
-            if (old is not null)
-                await old.DisposeAsync().ConfigureAwait(false);
-        }
-        finally
-        {
-            _ = Interlocked.Exchange(ref _loading, 0);
-        }
-    }
+            await ReplaceSessionAsync(ref _xlsx, newState).ConfigureAwait(false);
+        });
 
-    public async Task LoadCsvAsync(
+    public Task LoadCsvAsync(
         byte[] bytes,
         string fileName,
         CancellationToken ct = default
-    )
-    {
-        if (Interlocked.Exchange(ref _loading, 1) == 1)
-            throw new InvalidOperationException("A document load is already in progress.");
-
-        try
+    ) =>
+        RunExclusiveLoadAsync(async () =>
         {
             using var inStream = new MemoryStream(bytes);
             using var imported = await xlsxProcessor.LoadFromCsvAsync(inStream, cancellationToken: ct).ConfigureAwait(false);
@@ -147,15 +116,8 @@ public sealed class SessionStateService(
 
             var name = Path.ChangeExtension(fileName, ".xlsx");
             var newState = await XlsxSessionState.CreateAsync(xlsxProcessor, outStream.ToArray(), name, ct).ConfigureAwait(false);
-            var old = Interlocked.Exchange(ref _xlsx, newState);
-            if (old is not null)
-                await old.DisposeAsync().ConfigureAwait(false);
-        }
-        finally
-        {
-            _ = Interlocked.Exchange(ref _loading, 0);
-        }
-    }
+            await ReplaceSessionAsync(ref _xlsx, newState).ConfigureAwait(false);
+        });
 
     public async Task CreateBlankXlsxAsync(string fileName = "workbook.xlsx")
     {
@@ -165,5 +127,5 @@ public sealed class SessionStateService(
             await old.DisposeAsync().ConfigureAwait(false);
     }
 
-    public Task CloseXlsxAsync() => CloseSessionAsync(ref _xlsx);
+    public Task CloseXlsxAsync() => ReplaceSessionAsync(ref _xlsx);
 }

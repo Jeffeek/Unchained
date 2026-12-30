@@ -1,6 +1,7 @@
 using Shouldly;
 using System.Buffers;
 using System.Text;
+using Unchained.Pdf.Core;
 using Unchained.Pdf.Engine;
 using Xunit;
 
@@ -130,11 +131,11 @@ public sealed class ContentStreamWriterTests
     }
 
     [Fact]
-    public void LiteralString_NonLatin1Char_ReplacedWithQuestionMark()
+    public void LiteralString_CharacterTheFontLacks_Throws()
     {
-        var (w, buf) = CreateWriter();
-        w.LiteralString("Ā"); // code point 256, above Latin-1 range
-        Written(buf).ShouldBe("(?) ");
+        // The code is looked up in the encoding of the font (ISO 32000-1 §9.6.6), and "Ā" is not in WinAnsiEncoding.
+        var (w, _) = CreateWriter();
+        Should.Throw<PdfException>(() => w.LiteralString("Ā"));
     }
 
     [Fact]

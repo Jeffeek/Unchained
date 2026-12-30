@@ -1,5 +1,7 @@
 using Shouldly;
+using System.IO.Compression;
 using System.Text;
+using System.Text.RegularExpressions;
 using Unchained.Pdf.Models;
 using Unchained.Pdf.Tests.Shared;
 using Xunit;
@@ -288,5 +290,191 @@ public sealed class LinearizationTests : PdfTestBase
         }
 
         return count;
+    }
+
+    // ── Structure of Annex F ──────────────────────────────────────────────────
+
+    // Three pages that inherit size and font; the last two share a form; one bookmark.
+    private static byte[] Sample(string catalog = "", string pages = "[3 0 R 4 0 R 5 0 R]")
+    {
+        static string Text(string text) => $"<< /Length {text.Length} >>\nstream\n{text}\nendstream";
+        return RawPdfBuilder.Build(
+            [
+                $"<< /Type /Catalog /Pages 2 0 R /Outlines 11 0 R {catalog} >>",
+                $"<< /Type /Pages /Kids {pages} /Count 3 /MediaBox [0 0 300 300] /Resources << /Font << /F 9 0 R >> /XObject << /X 10 0 R >> >> >>",
+                "<< /Type /Page /Parent 2 0 R /Contents 6 0 R /Resources << /Font << /F 9 0 R >> >> >>", "<< /Type /Page /Parent 2 0 R /Contents 7 0 R >>", "<< /Type /Page /Parent 2 0 R /Contents 8 0 R >>",
+                Text("BT /F 12 Tf 20 200 Td (First page) Tj ET"), Text("BT /F 12 Tf 20 200 Td (Second page) Tj ET /X Do"), Text("BT /F 12 Tf 20 200 Td (Third page) Tj ET /X Do"),
+                "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>", "<< /Type /XObject /Subtype /Form /BBox [0 0 9 9] /Length 0 >>\nstream\n\nendstream",
+                "<< /Type /Outlines /First 12 0 R /Last 12 0 R /Count 1 >>", "<< /Title (Mark) /Parent 11 0 R /Dest [4 0 R /Fit] >>"
+            ]
+        );
+    }
+
+    private static int[] ReadEntry(string text, string key) => [.. Regex.Match(text, $@"/{key} \[?([\d ]+)").Groups[1].Value.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse)];
+
+    [Fact]
+    public async Task Parameters_LeadToThePartsOfTheFile()
+    {
+        var bytes = await LinearizeAsync(Sample(), TestContext.Current.CancellationToken);
+        var text = Encoding.Latin1.GetString(bytes);
+
+        ReadEntry(text, "L").ShouldBe([bytes.Length]);
+        ReadEntry(text, "N").ShouldBe([3]);
+        var hint = ReadEntry(text, "H");
+        text[hint[0]..(hint[0] + hint[1])].ShouldMatch(@"\A\d+ 0 obj\n(.|\n)*endstream\nendobj\n\z");
+        // Table F.1: the first page starts after the hint stream here, and the second one after its end.
+        text[(hint[0] + hint[1])..].ShouldStartWith($"{ReadEntry(text, "O")[0]} 0 obj");
+        text[ReadEntry(text, "E")[0]..].ShouldStartWith("1 0 obj");
+        text[ReadEntry(text, "T")[0]..].ShouldStartWith("\n0000000000 65535 f");
+        // §F.3.11: the end of the file leads to the first table.
+        var firstTable = int.Parse(Regex.Match(text, @"startxref\n(\d+)\n%%EOF\n\z").Groups[1].Value);
+        text[firstTable..].ShouldStartWith("xref\n");
+        text[ReadEntry(text, "Prev")[0]..].ShouldStartWith("xref\n0 ");
+    }
+
+    [Theory,
+     InlineData("/OpenAction [5 0 R /Fit]"),
+     InlineData("/OpenAction << /S /GoTo /D [5 0 R /Fit] >>"),
+     InlineData("/OpenAction << /S /GoTo /D (end) >> /Names << /Dests << /Names [(end) << /D [5 0 R /Fit] >>] >> >>"),
+     InlineData("/OpenAction << /S /GoTo /D /end >> /Dests << /end [5 0 R /Fit] >>")]
+    public async Task OpenAction_DecidesWhichPageComesFirst(string catalog)
+    {
+        var bytes = await LinearizeAsync(Sample(catalog), TestContext.Current.CancellationToken);
+        var text = Encoding.Latin1.GetString(bytes);
+
+        // §F.3.7 and §F.3.8: the third page is in the first-page section, then come the first and the second one.
+        ReadEntry(text, "P").ShouldBe([2]);
+        var hint = ReadEntry(text, "H");
+        text[(hint[0] + hint[1])..].ShouldStartWith($"{ReadEntry(text, "O")[0]} 0 obj");
+        var order = new[] { "Third page", "First page", "Second page" }.Select(t => text.IndexOf(t, StringComparison.Ordinal)).ToArray();
+        order.ShouldBeInOrder();
+        order[0].ShouldBeLessThan(ReadEntry(text, "E")[0]);
+        order[1].ShouldBeGreaterThan(ReadEntry(text, "E")[0]);
+
+        await using var again = await LoadAsync(bytes, TestContext.Current.CancellationToken);
+        again.Pages[1].ExtractText().ShouldContain("First page");
+        again.Pages[3].ExtractText().ShouldContain("Third page");
+    }
+
+    [Fact]
+    public async Task BothTables_ListEveryObject_AtItsPlace()
+    {
+        var text = Encoding.Latin1.GetString(await LinearizeAsync(Sample(), TestContext.Current.CancellationToken));
+
+        var sections = Regex.Matches(text, @"(?<!start)xref\n(\d+) (\d+)\n((?:\d{10} \d{5} [nf]\r\n)+)");
+        sections.Count.ShouldBe(2);
+        var (first, main) = (int.Parse(sections[0].Groups[1].Value), int.Parse(sections[1].Groups[2].Value));
+        // §F.3.1: the numbers of the first page follow those of the rest.
+        first.ShouldBe(main);
+        foreach (Match section in sections)
+        {
+            var entries = section.Groups[3].Value.Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+            entries.Length.ShouldBe(int.Parse(section.Groups[2].Value));
+            for (var i = 0; i < entries.Length; i++)
+            {
+                if (entries[i].EndsWith('n'))
+                    text[int.Parse(entries[i][..10])..].ShouldStartWith($"{int.Parse(section.Groups[1].Value) + i} 0 obj");
+            }
+        }
+    }
+
+    [Fact]
+    public async Task HintTables_LeadToEveryPage()
+    {
+        var bytes = await LinearizeAsync(Sample(), TestContext.Current.CancellationToken);
+        var text = Encoding.Latin1.GetString(bytes);
+        var hint = ReadEntry(text, "H");
+        var data = hint[0] + text[hint[0]..].IndexOf("stream\n", StringComparison.Ordinal) + "stream\n".Length;
+        using var zlib = new ZLibStream(new MemoryStream(bytes[data..]), CompressionMode.Decompress);
+        using var table = new MemoryStream();
+        zlib.CopyTo(table);
+        var bits = new BitReader(table.ToArray());
+
+        // Table F.3.
+        var (leastCount, firstPage, countBits, leastLength, lengthBits) = (bits.Read(32), bits.Read(32), bits.Read(16), bits.Read(32), bits.Read(16));
+        bits.Position = 36 * 8;
+        var counts = bits.ReadRow(3, countBits);
+        var lengths = bits.ReadRow(3, lengthBits);
+
+        // Positions leave out the hint stream (§F.4).
+        firstPage.ShouldBe(hint[0]);
+        var (number, start) = (1, firstPage + hint[1] + leastLength + lengths[0]);
+        for (var page = 1; page < 3; page++)
+        {
+            text[start..].ShouldStartWith($"{number} 0 obj");
+            var part = text[start..(start + leastLength + lengths[page])];
+            part.ShouldEndWith("endobj\n");
+            part.ShouldContain(page == 1 ? "Second page" : "Third page");
+            part.ShouldContain("/MediaBox");
+            (number, start) = (number + leastCount + counts[page], start + leastLength + lengths[page]);
+        }
+
+        // Table F.5: the shared form is the first object after the pages.
+        bits.Position = ReadEntry(text[hint[0]..], "S")[0] * 8;
+        bits.Read(32).ShouldBe(number);
+        (bits.Read(32) + hint[1]).ShouldBe(start);
+        text[start..].ShouldMatch(@"\A\d+ 0 obj\n<<[^>]*/Subtype /Form");
+
+        // Table F.9: the bookmarks.
+        bits.Position = ReadEntry(text[hint[0]..], "O")[0] * 8;
+        var outline = bits.Read(32);
+        text[(bits.Read(32) + hint[1])..].ShouldStartWith($"{outline} 0 obj");
+        bits.Read(32).ShouldBe(2);
+    }
+
+    [Theory, InlineData("", false), InlineData("/PageMode /UseOutlines", true)]
+    public async Task Bookmarks_BelongToTheFirstPage_WhenTheyShowAtOnce(string catalog, bool isFirst)
+    {
+        var text = Encoding.Latin1.GetString(await LinearizeAsync(Sample(catalog), TestContext.Current.CancellationToken));
+
+        (text.IndexOf("(Mark)", StringComparison.Ordinal) < ReadEntry(text, "E")[0]).ShouldBe(isFirst);
+    }
+
+    [Theory, InlineData(PdfEncryptionAlgorithm.Rc4_128), InlineData(PdfEncryptionAlgorithm.Aes128), InlineData(PdfEncryptionAlgorithm.Aes256)]
+    public async Task EncryptedFile_CanBeLinearized(PdfEncryptionAlgorithm algorithm)
+    {
+        await using var doc = await LoadAsync(Sample(), TestContext.Current.CancellationToken);
+        using var output = new MemoryStream();
+        await Processor.SaveAsync(doc, output, new SaveOptions(Linearize: true, Encryption: new EncryptionOptions("user", "owner", algorithm)), TestContext.Current.CancellationToken);
+
+        output.Position = 0;
+        await using var reloaded = await Processor.LoadAsync(output, "user", TestContext.Current.CancellationToken);
+        reloaded.IsLinearized.ShouldBeTrue();
+        reloaded.WasRepaired.ShouldBeFalse();
+        reloaded.Pages.Count.ShouldBe(3);
+        reloaded.Pages[3].ExtractText().ShouldContain("Third page");
+        var text = Encoding.Latin1.GetString(output.ToArray());
+        text.ShouldNotContain("(Mark)");
+        text[ReadEntry(text, "E")[0]..].ShouldStartWith("1 0 obj");
+    }
+
+    [Fact]
+    public async Task PageListedTwice_IsSavedInTheOrdinaryWay()
+    {
+        var bytes = await LinearizeAsync(Sample(pages: "[3 0 R 4 0 R 4 0 R]"), TestContext.Current.CancellationToken);
+
+        await using var doc = await LoadAsync(bytes, TestContext.Current.CancellationToken);
+        doc.IsLinearized.ShouldBeFalse();
+        doc.Pages[3].ExtractText().ShouldContain("Second page");
+    }
+
+    private sealed class BitReader(byte[] data)
+    {
+        internal int Position { get; set; }
+
+        internal int Read(int width)
+        {
+            var value = 0;
+            for (var i = 0; i < width; i++, Position++)
+                value = (value << 1) | ((data[Position / 8] >> (7 - (Position % 8))) & 1);
+            return value;
+        }
+
+        internal int[] ReadRow(int count, int width)
+        {
+            var row = Enumerable.Range(0, count).Select(_ => Read(width)).ToArray();
+            Position = (Position + 7) / 8 * 8;
+            return row;
+        }
     }
 }

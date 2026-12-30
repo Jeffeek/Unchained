@@ -1,5 +1,6 @@
 using System.Buffers;
 using Unchained.Pdf.Abstractions;
+using Unchained.Pdf.Content;
 using Unchained.Pdf.Core;
 using Unchained.Pdf.Document;
 using Unchained.Pdf.Engine.PageResources;
@@ -36,7 +37,7 @@ public sealed class StampApplier : IStampApplier
         var (existing, builder) = MutationHelper.CollectWithBuilder(adapter);
 
         // Build one shared font object for all pages.
-        var fontObj = builder.Add(MakeFontDict(stamp.FontName));
+        var fontObj = builder.Add(StandardFont.Create(stamp.FontName));
         var contentBytes = BuildStampBytes(stamp);
 
         // Find pages (by reference equality with GetPage results when pageFilter set,
@@ -53,23 +54,13 @@ public sealed class StampApplier : IStampApplier
             if (targetPageDict is not null && !ReferenceEquals(pd, targetPageDict))
                 continue;
 
-            var streamObj = builder.Add(
-                new PdfStream(
-                    new PdfDictionary(
-                        new Dictionary<string, PdfObject>
-                        {
-                            [PdfName.Length.Value] = new PdfInteger(contentBytes.Length)
-                        }
-                    ),
-                    contentBytes
-                )
-            );
+            var streamObj = builder.Add(PdfStream.WithLength(contentBytes));
 
-            var rebuilt = RebuildPage(
+            var rebuilt = PageContentComposer.RebuildPage(
                 pd,
                 streamObj.ToReference(),
-                fontObj.ToReference(),
-                stamp.IsBackground,
+                prepend: stamp.IsBackground,
+                [(PdfName.Font.Value, StampFontKey, fontObj.ToReference())],
                 adapter.Core
             );
             swaps[obj.ObjectNumber] = new PdfIndirectObject(obj.ObjectNumber, obj.Generation, rebuilt);
@@ -110,37 +101,11 @@ public sealed class StampApplier : IStampApplier
         csw.Float(stamp.X);
         csw.Float(stamp.Y);
         csw.Op("Tm"u8);
-        csw.LiteralString(stamp.Text);
+        csw.LiteralString(stamp.Text, stamp.FontName);
         csw.Op("Tj"u8);
         csw.Op("ET"u8);
         csw.Op("Q"u8);
 
         return buf.WrittenMemory.ToArray();
     }
-
-    // ── Page dict rebuilding ──────────────────────────────────────────────────
-
-    private static PdfDictionary RebuildPage(
-        PdfDictionary page,
-        PdfIndirectReference stampRef,
-        PdfObject fontRef,
-        bool isBackground,
-        PdfDocumentCore core
-    ) => PageContentComposer.RebuildPage(
-        page,
-        stampRef,
-        prepend: isBackground,
-        [(PdfName.Font.Value, StampFontKey, fontRef)],
-        core
-    );
-
-    private static PdfDictionary MakeFontDict(string baseFontName) =>
-        new(
-            new Dictionary<string, PdfObject>
-            {
-                [PdfName.Type.Value] = PdfName.Font,
-                [PdfName.Subtype.Value] = PdfName.Type1,
-                [PdfName.BaseFont.Value] = PdfName.Get(baseFontName)
-            }
-        );
 }

@@ -99,13 +99,7 @@ internal sealed class PdfPageAccumulator
         string? language
     )
     {
-        var contentDict = new PdfDictionary(
-            new Dictionary<string, PdfObject>
-            {
-                [PdfName.Length.Value] = new PdfInteger(contentBytes.Length)
-            }
-        );
-        var contentRef = _builder.Add(new PdfStream(contentDict, contentBytes.ToArray())).ToReference();
+        var contentRef = _builder.Add(PdfStream.WithLength(contentBytes.ToArray())).ToReference();
 
         var fontEntries = fontMap.ToDictionary(
             static kv => kv.Key,
@@ -164,33 +158,8 @@ internal sealed class PdfPageAccumulator
             [PdfName.Pages.Value] = _pagesRef
         };
 
-        // ── Tagged PDF catalog entries ─────────────────────────────────────────
         if (_isTagged)
-        {
-            // /MarkInfo — signals this is a tagged PDF.
-            catalogEntries[PdfName.MarkInfo.Value] = new PdfDictionary(
-                new Dictionary<string, PdfObject>
-                {
-                    [PdfName.Marked.Value] = PdfBoolean.True
-                }
-            );
-
-            // /Lang — required by PDF/UA.
-            if (_language is not null)
-                catalogEntries[PdfName.Lang.Value] = PdfString.FromLatin1(_language);
-
-            // /ViewerPreferences /DisplayDocTitle true — required by PDF/UA.
-            catalogEntries[PdfName.ViewerPreferences.Value] = new PdfDictionary(
-                new Dictionary<string, PdfObject>
-                {
-                    [PdfName.DisplayDocTitle.Value] = PdfBoolean.True
-                }
-            );
-
-            // /StructTreeRoot — build the full structure tree.
-            var structTreeRef = StructureTreeBuilder.Build(_taggedItems, _pageRefs, _builder);
-            catalogEntries[PdfName.StructTreeRoot.Value] = structTreeRef;
-        }
+            StructureTreeBuilder.AddCatalogEntries(catalogEntries, _taggedItems, _pageRefs, _builder, _language);
 
         var catalogRef = _builder.Add(new PdfDictionary(catalogEntries)).ToReference();
         return ObjectGraphBuilder.Finalize(_builder, catalogRef);

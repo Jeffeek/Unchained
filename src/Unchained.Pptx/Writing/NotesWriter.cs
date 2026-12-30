@@ -1,7 +1,9 @@
 using System.Xml.Linq;
 using Unchained.Ooxml.Charts;
+using Unchained.Ooxml.Text;
 using Unchained.Ooxml.Xml;
 using Unchained.Pptx.Core.Xml;
+using Unchained.Pptx.Parsing;
 using Unchained.Pptx.Slides;
 
 namespace Unchained.Pptx.Writing;
@@ -14,13 +16,12 @@ internal static class NotesWriter
     /// <summary>
     ///     Generates the full <c>&lt;p:notes&gt;</c> XML for the given notes slide.
     ///     Returns <see langword="null" /> when there is no text to write.
+    ///     Loaded notes keep their XML, in which the relationship ids in <paramref name="written" /> still resolve.
     /// </summary>
-    public static XDocument? Write(NotesSlide notes)
+    public static XDocument? Write(NotesSlide notes, IReadOnlySet<string>? written = null)
     {
-        // Prefer the preserved original XML for lossless round-trip (keeps the notes-master
-        // reference, slide-image placeholder, and run formatting the minimal rebuild would drop).
-        if (notes.RawElement != null)
-            return new XDocument(notes.RawElement);
+        if (notes.RawElement is { } raw)
+            return new XDocument(WriteLoaded(raw, notes.NotesTextFrame ?? new TextFrame(), written ?? new HashSet<string>()));
 
         var text = notes.NotesText;
         if (string.IsNullOrEmpty(text))
@@ -28,43 +29,11 @@ internal static class NotesWriter
 
         var pml = PmlNames.Pml;
         var dml = DmlNames.Dml;
-        var r = XNamespace.Get(OoxmlNamespaces.OfficeDocument);
 
-        var notesEl = new XElement(
-            PmlNames.Notes,
-            new XAttribute(XNamespace.Xmlns + "p", pml.NamespaceName),
-            new XAttribute(XNamespace.Xmlns + "a", dml.NamespaceName),
-            new XAttribute(XNamespace.Xmlns + "r", r.NamespaceName)
-        );
+        var notesEl = new XElement(PmlNames.Notes, SlideWriter.NamespaceDeclarations());
 
         var cSld = new XElement(pml + "cSld");
-        var spTree = new XElement(pml + "spTree");
-
-        // Required group shape non-visual properties
-        spTree.Add(
-            new XElement(
-                pml + "nvGrpSpPr",
-                new XElement(
-                    pml + PmlNames.CommonNonVisualProperties.LocalName,
-                    new XAttribute("id", "1"),
-                    new XAttribute("name", string.Empty)
-                ),
-                new XElement(pml + "cNvGrpSpPr"),
-                new XElement(pml + "nvPr")
-            )
-        );
-        spTree.Add(
-            new XElement(
-                pml + "grpSpPr",
-                new XElement(
-                    dml + "xfrm",
-                    new XElement(dml + "off", new XAttribute("x", 0), new XAttribute("y", 0)),
-                    new XElement(dml + "ext", new XAttribute("cx", 0), new XAttribute("cy", 0)),
-                    new XElement(dml + "chOff", new XAttribute("x", 0), new XAttribute("y", 0)),
-                    new XElement(dml + "chExt", new XAttribute("cx", 0), new XAttribute("cy", 0))
-                )
-            )
-        );
+        var spTree = SlideWriter.CreateShapeTree(true);
 
         // Slide image placeholder (required by the spec)
         spTree.Add(
@@ -95,46 +64,65 @@ internal static class NotesWriter
             )
         );
 
-        // Notes text placeholder. WriteNotesTextBody requires NotesTextFrame to be non-null;
-        // the early-out above guarantees it (NotesText is empty exactly when the frame is null).
-        var txBody = TextWriter.WriteAsShape(notes.NotesTextFrame!);
-        spTree.Add(
-            new XElement(
-                pml + "sp",
-                new XElement(
-                    pml + "nvSpPr",
-                    new XElement(
-                        pml + PmlNames.CommonNonVisualProperties.LocalName,
-                        new XAttribute("id", "3"),
-                        new XAttribute("name", "Notes Placeholder 2")
-                    ),
-                    new XElement(
-                        pml + "cNvSpPr",
-                        new XElement(dml + "spLocks", new XAttribute("noGrp", "1"))
-                    ),
-                    new XElement(
-                        pml + "nvPr",
-                        new XElement(
-                            pml + "ph",
-                            new XAttribute("type", "body"),
-                            new XAttribute(CmlNames.AttributeIndex, "1")
-                        )
-                    )
-                ),
-                new XElement(pml + "spPr"),
-                txBody
-            )
-        );
+        spTree.Add(WriteBody(TextWriter.WriteAsShape(notes.NotesTextFrame!)));
 
         cSld.Add(spTree);
         notesEl.Add(cSld);
-        notesEl.Add(
-            new XElement(
-                pml + "clrMapOvr",
-                new XElement(dml + "masterClrMapping")
-            )
-        );
+        notesEl.Add(SlideWriter.MasterColorMapping());
 
         return new XDocument(new XDeclaration("1.0", "UTF-8", "yes"), notesEl);
+    }
+
+    // Only the text is in the model, so the rest of the page stays as it was loaded.
+    private static XElement WriteLoaded(XElement raw, TextFrame frame, IReadOnlySet<string> written)
+    {
+        var copy = LoadedFill.Detach(raw, written);
+        var body = NotesParser.FindBody(copy);
+        var source = body?.Element(PmlNames.TextBody);
+        var now = TextWriter.WriteAsShape(frame, true, written);
+        var loaded = source == null ? new TextFrame() : TextParser.ParseTextBody(source);
+        if (XNode.DeepEquals(TextWriter.WriteAsShape(loaded, true, written), now))
+            return copy;
+
+        if (source != null)
+            source.ReplaceWith(now);
+        else if (body != null)
+            (body.Element(PmlNames.Pml + "style") ?? body.Element(PmlNames.ShapeProperties))!.AddAfterSelf(now);
+        else
+            copy.Element(PmlNames.CommonSlideData)?.Element(PmlNames.ShapeTree)?.Add(WriteBody(now));
+
+        SlideWriter.RemoveLostLinks(copy);
+        return copy;
+    }
+
+    // The notes text placeholder.
+    private static XElement WriteBody(XElement txBody)
+    {
+        var (pml, dml) = (PmlNames.Pml, DmlNames.Dml);
+        return new XElement(
+            pml + "sp",
+            new XElement(
+                pml + "nvSpPr",
+                new XElement(
+                    pml + PmlNames.CommonNonVisualProperties.LocalName,
+                    new XAttribute("id", "3"),
+                    new XAttribute("name", "Notes Placeholder 2")
+                ),
+                new XElement(
+                    pml + "cNvSpPr",
+                    new XElement(dml + "spLocks", new XAttribute("noGrp", "1"))
+                ),
+                new XElement(
+                    pml + "nvPr",
+                    new XElement(
+                        pml + "ph",
+                        new XAttribute("type", "body"),
+                        new XAttribute(CmlNames.AttributeIndex, "1")
+                    )
+                )
+            ),
+            new XElement(pml + "spPr"),
+            txBody
+        );
     }
 }

@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text;
 using Unchained.Ooxml;
 using Unchained.Ooxml.Charts;
@@ -9,6 +8,7 @@ using Unchained.Pptx.Shapes;
 using Unchained.Pptx.Slides;
 using Unchained.Pptx.Themes;
 using Unchained.Studio.Models;
+using static Unchained.Studio.Models.PropertyEntry;
 
 namespace Unchained.Studio.Studio.Pptx;
 
@@ -36,28 +36,15 @@ public static class PptxPropertyAdapter
         Title = "Document Properties",
         Groups =
         [
-            new PropertyGroup
-            {
-                Header = "Core",
-                Entries =
-                [
-                    Entry("Title", props.Title ?? "(absent)"),
-                    Entry("Author", props.Author ?? "(absent)"),
-                    Entry("Subject", props.Subject ?? "(absent)"),
-                    Entry("Keywords", props.Keywords ?? "(absent)"),
-                    Entry("Description", props.Description ?? "(absent)"),
-                    Entry("Category", props.Category ?? "(absent)"),
-                    Entry("Last modified by", props.LastModifiedBy ?? "(absent)")
-                ]
-            },
+            CorePropertyRows.Core(props),
             new PropertyGroup
             {
                 Header = "Dates",
                 Entries =
                 [
-                    Entry("Created", props.Created?.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture) ?? "(absent)", PropertyValueKind.Date),
-                    Entry("Modified", props.Modified?.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture) ?? "(absent)", PropertyValueKind.Date),
-                    Entry("Last printed", props.LastPrinted?.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture) ?? "(absent)", PropertyValueKind.Date)
+                    CorePropertyRows.Date("Created", props.Created),
+                    CorePropertyRows.Date("Modified", props.Modified),
+                    CorePropertyRows.Date("Last printed", props.LastPrinted)
                 ]
             },
             new PropertyGroup
@@ -65,9 +52,9 @@ public static class PptxPropertyAdapter
                 Header = "Application",
                 Entries =
                 [
-                    Entry("Application", props.ApplicationName ?? "(absent)"),
-                    Entry("Company", props.Company ?? "(absent)"),
-                    Entry("Manager", props.Manager ?? "(absent)"),
+                    CorePropertyRows.Text("Application", props.ApplicationName),
+                    CorePropertyRows.Text("Company", props.Company),
+                    CorePropertyRows.Text("Manager", props.Manager),
                     Entry("Revision", props.RevisionNumber?.ToString() ?? "(absent)", PropertyValueKind.Number)
                 ]
             },
@@ -359,18 +346,4 @@ public static class PptxPropertyAdapter
         var argb = color.Resolve(null);
         return $"#{argb & 0x00FFFFFF:X6}";
     }
-
-    private static PropertyEntry Entry(
-        string key,
-        string value,
-        PropertyValueKind kind = PropertyValueKind.Text,
-        string? copyValue = null
-    ) =>
-        new()
-        {
-            Key = key,
-            DisplayValue = value,
-            Kind = kind,
-            CopyValue = copyValue ?? value
-        };
 }

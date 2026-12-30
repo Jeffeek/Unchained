@@ -13,10 +13,14 @@ namespace Unchained.Pdf.Models;
 /// </param>
 /// <param name="Value">
 ///     Current field value decoded to a string, or <see langword="null" /> when the
-///     <c>/V</c> entry is absent.
+///     <c>/V</c> entry is absent or holds several values.
 /// </param>
 public sealed record FormField(
     string Name,
     string FieldType,
     string? Value
-);
+)
+{
+    /// <summary>The selected values of a list with more than one of them; otherwise <see langword="null" />.</summary>
+    public IReadOnlyList<string>? Values { get; init; }
+}

@@ -42,6 +42,8 @@ internal static class WorkbookParser
         ReadSheets(document, root, workbookPart);
         ReadDefinedNames(document, root);
         ReadWorkbookProtection(document, root);
+        foreach (var cache in root.Descendants(SmlNames.X + "pivotCache"))
+            document.ObservePivotCacheId(cache.GetAttrInt("cacheId", 0));
         ReadProperties(document, package);
 
         return document;
@@ -129,7 +131,7 @@ internal static class WorkbookParser
         if (string.IsNullOrEmpty(relId))
             return string.Empty;
 
-        var rel = workbookPart.Relationships.FirstOrDefault(r => r.Id == relId);
+        var rel = workbookPart.FindRelationshipById(relId);
         return rel == null ? string.Empty : workbookPart.ResolveUri(rel.TargetUri);
     }
 

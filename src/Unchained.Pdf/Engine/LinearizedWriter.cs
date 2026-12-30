@@ -1,6 +1,5 @@
 using System.Buffers;
-using System.IO.Compression;
-using System.Runtime.InteropServices;
+using System.Numerics;
 using System.Text;
 using Unchained.Pdf.Core;
 using Unchained.Pdf.Document;
@@ -9,729 +8,362 @@ using Unchained.Pdf.Writing;
 namespace Unchained.Pdf.Engine;
 
 /// <summary>
-///     Produces a linearized (web-optimized) PDF byte stream conforming to ISO 32000-1 Annex F.
-///     <para>
-///         A linearized PDF is structured so that a PDF reader can render the first page as soon as
-///         the first part of the file arrives over a network, without waiting for the full download.
-///         The file layout is:
-///         <list type="number">
-///             <item>Header</item>
-///             <item>Linearization parameter dictionary (object 1, fixed 256-byte reserved block)</item>
-///             <item>First-page objects: catalog, page-1 dict, page-1 content streams, page-1 resources</item>
-///             <item>Hint stream (page offset table + shared object table, FlateDecode compressed)</item>
-///             <item>First-page xref section</item>
-///             <item>First-page trailer</item>
-///             <item>Remaining-pages objects</item>
-///             <item>Main (overflow) xref section</item>
-///             <item>Main trailer</item>
-///         </list>
-///     </para>
-///     <para>
-///         Because byte offsets in the linearization dict and hint stream must be exact,
-///         a two-pass approach is used: the first pass serializes everything and records all offsets;
-///         the second pass patches the linearization-dict placeholder and hint stream with correct values.
-///     </para>
+///     Writes a file that shows its first page before the rest has arrived (ISO 32000-1 Annex F).
+///     The parts of §F.3.1, in this order: header (1), linearization dictionary (2), first cross-reference table (3),
+///     catalogue (4), hint stream (5), first page (6), other pages (7), what these share (8), the rest (9),
+///     main cross-reference table (11).
 /// </summary>
 internal static class LinearizedWriter
 {
-    // Fixed byte budget reserved for the linearization parameter dictionary.
-    // PDF readers scan the first 1024 bytes for this dict (Annex F §F.3.1).
-    // 256 bytes is ample for the seven required entries even with large integer values.
-    private const int LinearizationDictReservedBytes = 256;
+    // No offset has more digits; the head of the file is measured with it and padded.
+    private const long WidestOffset = 9_999_999_999;
 
-    /// <summary>
-    ///     Serializes <paramref name="objects" /> as a linearized PDF and returns the resulting bytes.
-    /// </summary>
-    /// <param name="objects">All indirect objects of the document, sorted by object number.</param>
-    /// <param name="trailer">The document trailer dictionary (must contain /Root and /Size).</param>
-    /// <param name="core">The source document core, used to walk the page tree.</param>
-    internal static byte[] Write(
-        IReadOnlyList<PdfIndirectObject> objects,
-        PdfDictionary trailer,
-        PdfDocumentCore core
-    )
+    private static readonly string[] DocumentLevelKeys = [PdfName.ViewerPreferences.Value, PdfName.PageMode.Value, "Threads", PdfName.OpenAction.Value, PdfName.AcroForm.Value];
+
+    /// <summary>The bytes of the file, or null when its page tree cannot be put into the order that Annex F asks for.</summary>
+    /// <param name="objects">All objects of the document.</param>
+    /// <param name="trailer">Trailer entries; <c>/Encrypt</c> must be a reference.</param>
+    /// <param name="core">The document that the objects come from.</param>
+    /// <param name="version">Version digits for the header.</param>
+    /// <param name="firstPage">The index of the page that shows when the file is opened (§F.3.7).</param>
+    /// <param name="encryption">Encrypts every object but the encryption dictionary.</param>
+    internal static byte[]? Write(IReadOnlyList<PdfIndirectObject> objects, PdfDictionary trailer, PdfDocumentCore core, string version, int firstPage, PdfEncryptionContext? encryption = null)
     {
-        // ── 1. Partition objects ───────────────────────────────────────────────
-        var partition = PartitionObjects(objects, trailer, core);
-        var firstPageObjects = partition.FirstPage;
-        var remainingObjects = partition.Remaining;
-        var firstPageRef = partition.FirstPageRef;
+        var values = objects.ToDictionary(static o => o.ObjectNumber, static o => o.Value);
+        var (leaves, nodes) = core.PageTree;
+        // A page listed twice would need two numbers.
+        if (trailer[PdfName.Root] is not PdfIndirectReference root || values.GetValueOrDefault(root.ObjectNumber) is not PdfDictionary catalog || leaves.Count == 0 ||
+            leaves.Any(l => values.GetValueOrDefault(l.ObjNum) is not PdfDictionary) || leaves.DistinctBy(static l => l.ObjNum).Count() != leaves.Count)
+            return null;
 
-        // ── 2. First pass — measure everything ────────────────────────────────
-        var layout = MeasureLayout(firstPageObjects, remainingObjects, trailer);
+        // §F.3.8: the other pages follow in their order.
+        leaves = [leaves[firstPage], .. leaves.Where((_, i) => i != firstPage)];
+        PushDownInherited(values, leaves, nodes);
+        var plan = Plan.Create(values, trailer, root.ObjectNumber, catalog, leaves, nodes);
 
-        // ── 3. Build hint stream ───────────────────────────────────────────────
-        var hintStream = BuildHintStream(layout);
+        // ── Numbers: the second group from 1, then the first one (§F.3.1) ──────────────────────
+        var secondGroup = plan.Pages.Skip(1).SelectMany(static p => p.Objects).Concat(plan.Shared).Concat(plan.Rest).ToList();
+        var parameterNumber = secondGroup.Count + 1;
+        var firstGroup = plan.DocumentLevel.Concat(plan.Pages[0].Objects).ToList();
+        var hintNumber = parameterNumber + firstGroup.Count + 1;
+        var numbers = new Dictionary<int, int>();
+        foreach (var old in secondGroup)
+            numbers[old] = numbers.Count + 1;
+        foreach (var old in firstGroup)
+            numbers[old] = numbers.Count + 2;
+        // Beyond the end, a reference that leads nowhere stays null (§7.3.10).
+        foreach (var missing in values.Values.SelectMany(static v => Plan.Walk([v], [], static _ => PdfNull.Instance)).Where(n => !numbers.ContainsKey(n)).ToList())
+            numbers[missing] = hintNumber + 1;
 
-        // ── 4. Second pass — write final output ───────────────────────────────
-        // ReSharper disable once BadListLineBreaks
-        return WriteFinal(
-            firstPageObjects,
-            remainingObjects,
-            trailer,
-            firstPageRef,
-            layout,
-            hintStream
-        );
-    }
-
-    /// <summary>
-    ///     Splits the object list into the first-page cluster and everything else.
-    ///     The first-page cluster contains: the catalog, the first page dict, all objects
-    ///     transitively reachable from the first page (content streams, fonts, resources).
-    /// </summary>
-    private static Partition PartitionObjects(
-        IReadOnlyList<PdfIndirectObject> objects,
-        PdfDictionary trailer,
-        PdfDocumentCore core
-    )
-    {
-        // Build a fast lookup by object number.
-        var byNumber = objects.ToDictionary(static o => o.ObjectNumber);
-
-        // Collect all object numbers reachable from the first page via BFS.
-        var firstPageSet = new HashSet<int>();
-
-        // Always include catalog.
-        if (trailer[PdfName.Root] is PdfIndirectReference catalogRef)
-            _ = firstPageSet.Add(catalogRef.ObjectNumber);
-
-        // Find the first page dict object number.
-        PdfIndirectReference? firstPageRef;
-        try
+        // ── Body without the hint stream ───────────────────────────────────────────────────────
+        var body = new ArrayBufferWriter<byte>();
+        using var bodyWriter = new PdfWriter(body);
+        var spans = new Dictionary<int, (long Start, long Length)>();
+        var encryptNumber = (trailer[PdfName.Encrypt] as PdfIndirectReference)?.ObjectNumber;
+        foreach (var old in firstGroup.Concat(secondGroup))
         {
-            var firstPageDict = core.GetPage(1);
-            firstPageRef = FindObjectRef(firstPageDict, objects);
-        }
-        catch
-        {
-            // Fallback: use the first Page object found.
-            firstPageRef = objects
-                .Where(static o => o.Value is PdfDictionary d && d.IsPage())
-                .Select(static o => new PdfIndirectReference(o.ObjectNumber, o.Generation))
-                .FirstOrDefault();
+            var start = body.WrittenCount;
+            var obj = new PdfIndirectObject(numbers[old], 0, PdfObjectRemapper.RemapSelective(values[old], numbers));
+            bodyWriter.WriteIndirectObject(encryption is null || old == encryptNumber ? obj : encryption.EncryptObject(obj));
+            spans[old] = (start, body.WrittenCount - start);
         }
 
-        if (firstPageRef is not null)
-        {
-            // BFS from the first page dict.
-            var queue = new Queue<int>();
-            queue.Enqueue(firstPageRef.ObjectNumber);
-            while (queue.Count > 0)
-            {
-                var num = queue.Dequeue();
-                if (!firstPageSet.Add(num))
-                    continue;
-                if (!byNumber.TryGetValue(num, out var obj))
-                    continue;
+        // ── Head: its length must be known before the offsets are ──────────────────────────────
+        var trailerEntries = new Dictionary<string, PdfObject>(((PdfDictionary)PdfObjectRemapper.RemapSelective(trailer, numbers)).Entries) { [PdfName.Size.Value] = new PdfInteger(hintNumber + 1) };
+        var (measured, headTable) = WriteHead(new long[firstGroup.Count + 1], WidestOffset, WidestOffset, WidestOffset, WidestOffset, WidestOffset, WidestOffset);
+        var headLength = measured.Length;
+        var hint = WriteHintStream(plan, spans, numbers, headLength, hintNumber, encryption);
+        var hintStart = headLength + plan.DocumentLevel.Sum(o => spans[o].Length);
+        var mainTable = headLength + body.WrittenCount + hint.Length;
+        var mainHeader = $"xref\n0 {secondGroup.Count + 1}";
+        var mainTrailer = $"trailer\n<<\n/Size {secondGroup.Count + 1}\n>>\nstartxref\n{headTable}\n%%EOF\n";
+        var fileLength = mainTable + mainHeader.Length + 1 + ((secondGroup.Count + 1) * 20) + mainTrailer.Length;
+        var firstPageEnd = headLength + plan.DocumentLevel.Concat(plan.Pages[0].Objects).Sum(o => spans[o].Length) + hint.Length;
+        var (head, _) = WriteHead([.. firstGroup.Select(Locate), hintStart], fileLength, hintStart, hint.Length, firstPageEnd, mainTable + mainHeader.Length, mainTable);
 
-                foreach (var refNum in CollectRefs(obj.Value).Where(refNum => !firstPageSet.Contains(refNum)))
-                    queue.Enqueue(refNum);
+        var output = new ArrayBufferWriter<byte>(checked((int)fileLength));
+        output.Write(head);
+        output.Write(body.WrittenSpan[..(int)(hintStart - headLength)]);
+        output.Write(hint);
+        output.Write(body.WrittenSpan[(int)(hintStart - headLength)..]);
+        Append(output, $"{mainHeader}\n0000000000 65535 f\r\n");
+        foreach (var old in secondGroup)
+            Append(output, $"{Locate(old):D10} 00000 n\r\n");
+        Append(output, mainTrailer);
+        return output.WrittenSpan.ToArray();
+
+        // Where an object lies in the finished file.
+        long Locate(int old) => headLength + spans[old].Start + (headLength + spans[old].Start >= hintStart ? hint.Length : 0);
+
+        // Parts 1 to 3. The numbers are padded, so the first call can measure without knowing them.
+        (byte[] Bytes, int Table) WriteHead(long[] entries, long length, long hintOffset, long hintLength, long pageEnd, long mainEntry, long previous)
+        {
+            var buffer = new ArrayBufferWriter<byte>();
+            Append(buffer, $"%PDF-{version}\n%");
+            buffer.Write((ReadOnlySpan<byte>)[0xE2, 0xE3, 0xCF, 0xD3, (byte)'\n']);
+            var parameters = buffer.WrittenCount;
+            Append(buffer, $"{parameterNumber} 0 obj\n<<\n/Linearized 1\n/L {length,-10}\n/H [{hintOffset,-10} {hintLength,-10}]\n/O {numbers[plan.Pages[0].Objects[0]]}\n/E {pageEnd,-10}\n/N {leaves.Count}\n{(firstPage > 0 ? $"/P {firstPage}\n" : string.Empty)}/T {mainEntry,-10}\n>>\nendobj\n");
+            var table = buffer.WrittenCount;
+            Append(buffer, $"xref\n{parameterNumber} {firstGroup.Count + 2}\n{parameters:D10} 00000 n\r\n");
+            foreach (var entry in entries)
+                Append(buffer, $"{entry:D10} 00000 n\r\n");
+            Append(buffer, "trailer\n");
+            trailerEntries[PdfName.Prev.Value] = new PdfInteger(previous);
+            using var writer = new PdfWriter(buffer);
+            writer.WriteValue(new PdfDictionary(trailerEntries));
+            Append(buffer, $"{new string(' ', 10 - previous.ToString().Length)}\nstartxref\n0\n%%EOF\n");
+            return (buffer.WrittenSpan.ToArray(), table);
+        }
+    }
+
+    private static void Append(ArrayBufferWriter<byte> buffer, string text) => Encoding.ASCII.GetBytes(text, buffer);
+
+    // Every page must bring its own attributes, since the page tree comes last (§F.3.7, §F.3.10).
+    private static void PushDownInherited(Dictionary<int, PdfObject> values, List<(int ObjNum, PdfDictionary Dict)> leaves, HashSet<int> nodes)
+    {
+        foreach (var (number, merged) in leaves)
+        {
+            var entries = new Dictionary<string, PdfObject>(((PdfDictionary)values[number]).Entries);
+            foreach (var key in PdfDocumentCore.InheritableKeys)
+            {
+                if (merged[key] is { } value)
+                    _ = entries.TryAdd(key, value);
             }
+
+            values[number] = new PdfDictionary(entries);
         }
 
-        // Always include the /Pages root (needed for the catalog → pages reference).
-        var pagesRef = (core.Catalog[PdfName.Pages] as PdfIndirectReference)?.ObjectNumber;
-        if (pagesRef.HasValue)
-            _ = firstPageSet.Add(pagesRef.Value);
-
-        var firstPage = objects
-            .Where(o => firstPageSet.Contains(o.ObjectNumber))
-            .OrderBy(static o => o.ObjectNumber)
-            .ToList();
-
-        var remaining = objects
-            .Where(o => !firstPageSet.Contains(o.ObjectNumber))
-            .OrderBy(static o => o.ObjectNumber)
-            .ToList();
-
-        return new Partition(
-            firstPage,
-            remaining,
-            firstPageRef ?? new PdfIndirectReference(firstPage.FirstOrDefault()?.ObjectNumber ?? 1, 0)
-        );
-    }
-
-    /// <summary>Finds the indirect reference for the object whose value is reference-equal to <paramref name="dict" />.</summary>
-    private static PdfIndirectReference? FindObjectRef(
-        PdfDictionary dict,
-        IReadOnlyList<PdfIndirectObject> objects
-    )
-    {
-        foreach (var obj in objects.Where(o => o.Value is PdfDictionary d && ReferenceEquals(d, dict)))
-            return new PdfIndirectReference(obj.ObjectNumber, obj.Generation);
-
-        // Try resolving all Page-type objects.
-        return objects
-            .Where(static o => o.Value is PdfDictionary d && d.IsPage())
-            .Select(static obj => new PdfIndirectReference(obj.ObjectNumber, obj.Generation))
-            .FirstOrDefault();
-    }
-
-    /// <summary>Recursively collects all indirect reference object numbers from a PdfObject graph.</summary>
-    private static IEnumerable<int> CollectRefs(PdfObject obj)
-    {
-        switch (obj)
+        foreach (var number in nodes)
         {
-            case PdfIndirectReference r:
-            {
-                yield return r.ObjectNumber;
+            if (values.GetValueOrDefault(number) is PdfDictionary node)
+                values[number] = new PdfDictionary(node.Entries.Where(static e => !PdfDocumentCore.InheritableKeys.Contains(e.Key)).ToDictionary());
+        }
+    }
 
-                break;
-            }
-            case PdfArray arr:
-            {
-                foreach (var n in arr.Elements.SelectMany(static elem => CollectRefs(elem)))
-                    yield return n;
+    // ── Hint tables (§F.4) ────────────────────────────────────────────────────────────────────
 
-                break;
-            }
-            case PdfDictionary dict:
+    // Offsets in these tables count as if the hint stream itself were not there.
+    private static byte[] WriteHintStream(Plan plan, Dictionary<int, (long Start, long Length)> spans, Dictionary<int, int> numbers, long headLength, int number, PdfEncryptionContext? encryption)
+    {
+        var bits = new BitWriter();
+        var identifiers = plan.Pages[0].Objects.Concat(plan.Shared).Select(static (o, i) => (o, i)).ToDictionary(static x => x.o, static x => x.i);
+        // Of the first page nothing is listed here (Table F.4, item 3).
+        var references = plan.Pages.Select((p, i) => i == 0 ? [] : p.Reachable.Where(identifiers.ContainsKey).Select(o => identifiers[o]).Order().ToList()).ToList();
+
+        // Tables F.3 and F.4.
+        var counts = plan.Pages.Select(static p => (long)p.Objects.Count).ToList();
+        var lengths = plan.Pages.Select(p => p.Objects.Sum(o => spans[o].Length)).ToList();
+        var contentStarts = plan.Pages.Select(p => p.Contents.Count == 0 ? 0 : spans[p.Contents[0]].Start - spans[p.Objects[0]].Start).ToList();
+        var contentLengths = plan.Pages.Select(p => p.Contents.Sum(o => spans[o].Length)).ToList();
+        var referenceBits = Width(references.Max(static r => r.Count));
+        var identifierBits = Width(references.SelectMany(static r => r).DefaultIfEmpty().Max());
+        bits.Write(counts.Min(), 32);
+        bits.Write(headLength + spans[plan.Pages[0].Objects[0]].Start, 32);
+        bits.Write(Spread(counts), 16);
+        foreach (var column in (List<long>[])[lengths, contentStarts, contentLengths])
+        {
+            bits.Write(column.Min(), 32);
+            bits.Write(Spread(column), 16);
+        }
+
+        bits.Write(referenceBits, 16);
+        bits.Write(identifierBits, 16);
+        // Without the numerators, a reader takes every shared object to be needed from the start.
+        bits.Write(0, 16);
+        bits.Write(1, 16);
+
+        WriteColumn(bits, counts);
+        WriteColumn(bits, lengths);
+        bits.WriteAll(references.Select(static r => (long)r.Count), referenceBits);
+        bits.WriteAll(references.SelectMany(static r => r).Select(static i => (long)i), identifierBits);
+        WriteColumn(bits, contentStarts);
+        WriteColumn(bits, contentLengths);
+
+        // Tables F.5 and F.6; every object is a group of its own.
+        var sharedTable = bits.Length;
+        var groupLengths = identifiers.Keys.Select(o => spans[o].Length).ToList();
+        bits.Write(plan.Shared.Count == 0 ? 0 : numbers[plan.Shared[0]], 32);
+        bits.Write(plan.Shared.Count == 0 ? 0 : headLength + spans[plan.Shared[0]].Start, 32);
+        bits.Write(plan.Pages[0].Objects.Count, 32);
+        bits.Write(identifiers.Count, 32);
+        bits.Write(0, 16);
+        bits.Write(groupLengths.Min(), 32);
+        bits.Write(Spread(groupLengths), 16);
+        WriteColumn(bits, groupLengths);
+        bits.WriteAll(groupLengths.Select(static _ => 0L), 1);
+
+        var entries = new Dictionary<string, PdfObject> { [PdfName.Filter.Value] = PdfName.FlateDecode, ["S"] = new PdfInteger(sharedTable) };
+        // Table F.9 for the bookmarks, which lie together.
+        if (plan.Outlines is [var firstOutline, ..])
+        {
+            entries["O"] = new PdfInteger(bits.Length);
+            bits.Write(numbers[firstOutline], 32);
+            bits.Write(headLength + spans[firstOutline].Start, 32);
+            bits.Write(plan.Outlines.Count, 32);
+            bits.Write(plan.Outlines.Sum(o => spans[o].Length), 32);
+        }
+
+        var stream = new PdfIndirectObject(number, 0, new PdfStream(new PdfDictionary(entries), DocumentOptimizer.Compress(bits.ToArray())));
+        var output = new ArrayBufferWriter<byte>();
+        using var writer = new PdfWriter(output);
+        writer.WriteIndirectObject(encryption is null ? stream : encryption.EncryptObject(stream));
+        return output.WrittenSpan.ToArray();
+    }
+
+    private static void WriteColumn(BitWriter bits, List<long> values)
+    {
+        var least = values.Min();
+        bits.WriteAll(values.Select(v => v - least), Spread(values));
+    }
+
+    private static int Spread(List<long> values) => Width(values.Max() - values.Min());
+
+    private static int Width(long value) => 64 - BitOperations.LeadingZeroCount((ulong)value);
+
+    private sealed class BitWriter
+    {
+        private readonly List<byte> _bytes = [];
+        private int _free;
+
+        internal int Length => _bytes.Count;
+
+        internal void Write(long value, int width)
+        {
+            for (var i = width - 1; i >= 0; i--)
             {
-                foreach (var (_, value) in dict.Entries)
+                if (_free == 0)
                 {
-                    foreach (var n in CollectRefs(value))
-                        yield return n;
+                    _bytes.Add(0);
+                    _free = 8;
                 }
 
-                break;
+                _bytes[^1] |= (byte)(((value >> i) & 1) << --_free);
             }
-            case PdfStream stream:
+        }
+
+        // Readers expect each item, with its values for all pages, to start at a new byte.
+        internal void WriteAll(IEnumerable<long> values, int width)
+        {
+            foreach (var value in values)
+                Write(value, width);
+            _free = 0;
+        }
+
+        internal byte[] ToArray() => [.. _bytes];
+    }
+
+    // ── Order of the objects (§F.3) ───────────────────────────────────────────────────────────
+
+    /// <summary>A page: all it needs, what lies in its own part of the file, and which of that are contents.</summary>
+    private sealed record PagePlan(List<int> Reachable, List<int> Objects, List<int> Contents);
+
+    /// <summary>Which old object numbers go where, in file order.</summary>
+    private sealed record Plan(List<int> DocumentLevel, List<PagePlan> Pages, List<int> Shared, List<int> Rest, List<int> Outlines)
+    {
+        internal static Plan Create(Dictionary<int, PdfObject> values, PdfDictionary trailer, int root, PdfDictionary catalog, List<(int ObjNum, PdfDictionary Dict)> leaves, HashSet<int> nodes)
+        {
+            var documentLevel = new List<int> { root };
+            Add(trailer[PdfName.Encrypt]);
+            foreach (var key in DocumentLevelKeys)
+                Add(catalog[key]);
+            if (Resolve(catalog["Threads"]) is PdfArray threads)
             {
-                foreach (var (_, value) in stream.Dictionary.Entries)
+                foreach (var thread in threads.Elements)
+                    Add(thread);
+            }
+
+            // The way from a page never leads to another page or up the page tree.
+            HashSet<int> borders = [.. leaves.Select(static l => l.ObjNum), .. nodes, .. documentLevel];
+            var reachable = leaves.Select(l => (List<int>)
+                [
+                    l.ObjNum,
+                    .. Walk(((PdfDictionary)values[l.ObjNum]).Entries.Where(static e => e.Key is not ("Parent" or "Thumb")).Select(static e => e.Value), [], ResolveInPage)
+                ]
+            ).ToList();
+            var placed = new HashSet<int>([.. documentLevel, .. reachable.SelectMany(static r => r)]);
+            var outlines = catalog[PdfName.Outlines] is { } outlineRoot ? Walk([outlineRoot], placed, ResolveInPage) : [];
+            var outlineSet = outlines.ToHashSet();
+            var isFirst = Resolve(catalog[PdfName.PageMode]) is PdfName { Value: "UseOutlines" };
+            if (isFirst)
+                reachable[0] = [reachable[0][0], .. outlines, .. reachable[0].Skip(1)];
+
+            placed = [.. documentLevel, .. reachable[0]];
+            var uses = reachable.Skip(1).SelectMany(static r => r).CountBy(static o => o).ToDictionary();
+            var pages = reachable.Select((r, i) => Arrange(r, i == 0 ? r : [.. r.Where(o => uses[o] == 1 && placed.Add(o))])).ToList();
+            var shared = reachable.Skip(1).SelectMany(static r => r).Where(placed.Add).ToList();
+            List<int> rest = isFirst ? [] : outlines;
+            placed.UnionWith(rest);
+            rest = [.. rest, .. Walk([.. documentLevel.Select(o => values[o]), trailer], placed, values.GetValueOrDefault)];
+            rest.AddRange(values.Keys.Where(placed.Add).Order());
+            return new Plan(documentLevel, pages, shared, rest, outlines);
+
+            PdfObject? ResolveInPage(int number) => borders.Contains(number) ? null : values.GetValueOrDefault(number);
+
+            PdfObject? Resolve(PdfObject? value) => value is PdfIndirectReference r ? values.GetValueOrDefault(r.ObjectNumber) : value;
+
+            void Add(PdfObject? value)
+            {
+                if (value is PdfIndirectReference r && values.ContainsKey(r.ObjectNumber) && !documentLevel.Contains(r.ObjectNumber))
+                    documentLevel.Add(r.ObjectNumber);
+            }
+
+            // The page object, the bookmarks if they show at once, the contents, and what is large last (§F.3.7).
+            PagePlan Arrange(List<int> all, List<int> own)
+            {
+                var contents = ((PdfDictionary)values[all[0]])[PdfName.Contents];
+                var streams = (Resolve(contents) is PdfArray parts ? parts.Elements : contents is null ? [] : [contents]).OfType<PdfIndirectReference>().Select(static r => r.ObjectNumber).ToHashSet();
+                List<int> ordered = [.. own.OrderBy(o => o == all[0] ? 0 : all == reachable[0] && outlineSet.Contains(o) ? 1 : streams.Contains(o) ? 2 : (values[o] as PdfStream)?.Dictionary switch
+                    {
+                        null => 3,
+                        var d when d[PdfName.Subtype] is PdfName { Value: "Image" } => 4,
+                        var d when d["Length1"] is not null || d[PdfName.Subtype] is PdfName { Value: "Type1C" or "CIDFontType0C" or "OpenType" } => 5,
+                        _ => 3
+                    })
+                ];
+                return new PagePlan(all, ordered, [.. ordered.Where(streams.Contains)]);
+            }
+        }
+
+        /// <summary>The objects that <paramref name="roots" /> lead to and that are not in <paramref name="seen" />, in the order of a reader who opens each at once.</summary>
+        internal static List<int> Walk(IEnumerable<PdfObject> roots, HashSet<int> seen, Func<int, PdfObject?> resolve)
+        {
+            var found = new List<int>();
+            var pending = new Stack<PdfObject>();
+            Push(roots);
+            while (pending.TryPop(out var next))
+            {
+                switch (next)
                 {
-                    foreach (var n in CollectRefs(value))
-                        yield return n;
+                    case PdfIndirectReference r when resolve(r.ObjectNumber) is { } target:
+                        if (!seen.Add(r.ObjectNumber))
+                            break;
+                        found.Add(r.ObjectNumber);
+                        pending.Push(target);
+                    break;
+                    case PdfArray array:
+                        Push(array.Elements);
+                    break;
+                    case PdfDictionary dictionary:
+                        PushEntries(dictionary);
+                    break;
+                    case PdfStream stream:
+                        // The writer puts /Length into the stream itself.
+                        PushEntries(stream.Dictionary, "Length");
+                    break;
                 }
-
-                break;
             }
-        }
-    }
 
-    private static LinearizedLayout MeasureLayout(
-        List<PdfIndirectObject> firstPageObjects,
-        List<PdfIndirectObject> remainingObjects,
-        PdfDictionary trailer
-    )
-    {
-        var buf = new ArrayBufferWriter<byte>();
+            return found;
 
-        // Header.
-        var pos = WriteLinearizationHeader(buf);
-
-        // Linearization dict placeholder (fixed block).
-        var linearizationDictOffset = pos;
-        var placeholder = BuildLinearizationDictPlaceholder();
-        buf.Write(placeholder);
-        pos += placeholder.Length;
-
-        // Record where first-page objects start.
-        var firstPageObjectsStart = pos;
-
-        // First-page objects.
-        var firstPageOffsets = new Dictionary<int, long>();
-        foreach (var obj in firstPageObjects)
-        {
-            firstPageOffsets[obj.ObjectNumber] = pos;
-            var objBuf = new ArrayBufferWriter<byte>();
-            using var objWriter = new PdfWriter(objBuf);
-            objWriter.WriteIndirectObject(obj);
-            var objBytes = objBuf.WrittenMemory.ToArray();
-            buf.Write(objBytes);
-            pos += objBytes.Length;
-        }
-
-        // Hint stream placeholder object number = maxObjNum + 1.
-        var maxObjNum = firstPageObjects.Count > 0
-            ? Math.Max(
-                firstPageObjects.Max(static o => o.ObjectNumber),
-                remainingObjects.Count > 0 ? remainingObjects.Max(static o => o.ObjectNumber) : 0
-            )
-            : 0;
-        var hintObjNum = maxObjNum + 1;
-        var hintStreamOffset = pos;
-
-        // Hint stream placeholder — minimal, just to measure the size.
-        var hintPlaceholder = BuildHintStreamPlaceholder(hintObjNum);
-        buf.Write(hintPlaceholder);
-        pos += hintPlaceholder.Length;
-
-        var endOfFirstPage = pos;
-
-        // First-page xref section.
-        var firstXrefOffset = pos;
-        var firstXrefBytes = BuildXrefSection(firstPageObjects, firstPageOffsets, hintObjNum, hintStreamOffset);
-        buf.Write(firstXrefBytes);
-        pos += firstXrefBytes.Length;
-
-        // First-page trailer.
-        // ReSharper disable once BadListLineBreaks
-        var firstTrailerBytes = BuildFirstTrailer(
-            trailer,
-            firstPageObjects,
-            remainingObjects,
-            hintObjNum,
-            firstXrefOffset,
-            0 /*mainXref unknown yet*/
-        );
-        buf.Write(firstTrailerBytes);
-        pos += firstTrailerBytes.Length;
-
-        // Remaining objects.
-        foreach (var obj in remainingObjects)
-        {
-            var objBuf = new ArrayBufferWriter<byte>();
-            using var objWriter = new PdfWriter(objBuf);
-            objWriter.WriteIndirectObject(obj);
-            var objBytes = objBuf.WrittenMemory.ToArray();
-            buf.Write(objBytes);
-            pos += objBytes.Length;
-        }
-
-        // Main xref.
-        var mainXrefOffset = pos;
-
-        // Page offsets — page 1 starts at firstPageObjectsStart.
-        var pageOffsets = new[] { firstPageObjectsStart };
-
-        return new LinearizedLayout
-        {
-            LinearizationDictOffset = linearizationDictOffset,
-            FirstXrefOffset = firstXrefOffset,
-            HintStreamOffset = hintStreamOffset,
-            HintStreamObjectNumber = hintObjNum,
-            EndOfFirstPageOffset = endOfFirstPage,
-            MainXrefOffset = mainXrefOffset,
-            FileLength = pos,
-            PageOffsets = pageOffsets,
-            FirstPageObjectNumbers = [.. firstPageObjects.Select(static o => o.ObjectNumber)],
-            RemainingObjectNumbers = [.. remainingObjects.Select(static o => o.ObjectNumber)]
-        };
-    }
-
-    // ── Hint stream ───────────────────────────────────────────────────────────
-
-    /// <summary>
-    ///     Builds the hint stream per ISO 32000-1 Annex F §F.4.
-    ///     Contains a page offset hint table and a shared object hint table,
-    ///     concatenated and FlateDecode-compressed.
-    /// </summary>
-    private static byte[] BuildHintStream(LinearizedLayout layout)
-    {
-        using var raw = new MemoryStream();
-        using var bw = new BinaryWriter(raw, Encoding.ASCII, true);
-
-        // ── Page offset hint table (§F.4.5) ───────────────────────────────────
-        bw.Write((uint)layout.PageOffsets.Length);
-        foreach (var offset in layout.PageOffsets)
-            bw.Write((uint)offset);
-
-        // ── Shared object hint table (§F.4.7) ─────────────────────────────────
-        bw.Write((uint)layout.FirstPageObjectNumbers.Length);
-        foreach (var num in layout.FirstPageObjectNumbers)
-            bw.Write((uint)num);
-
-        bw.Flush();
-        raw.Position = 0;
-
-        using var compressed = new MemoryStream();
-        using (var deflate = new ZLibStream(compressed, CompressionLevel.Optimal, true))
-            raw.CopyTo(deflate);
-
-        return compressed.ToArray();
-    }
-
-    // ── Final write ───────────────────────────────────────────────────────────
-
-    private static byte[] WriteFinal(
-        List<PdfIndirectObject> firstPageObjects,
-        List<PdfIndirectObject> remainingObjects,
-        PdfDictionary trailer,
-        PdfIndirectReference firstPageRef,
-        LinearizedLayout layout,
-        byte[] hintStreamBytes
-    )
-    {
-        var buf = new ArrayBufferWriter<byte>(64 * 1024);
-        long pos = 0;
-
-        // ── Header ─────────────────────────────────────────────────────────────
-        pos += WriteLinearizationHeader(buf);
-
-        // ── Linearization dict placeholder — patch at end ──────────────────────
-        var linearizationDictStart = pos;
-        var linDictPlaceholder = BuildLinearizationDictPlaceholder();
-        buf.Write(linDictPlaceholder);
-        pos += linDictPlaceholder.Length;
-
-        // ── First-page objects ─────────────────────────────────────────────────
-        var objectOffsets = new Dictionary<int, long>();
-        foreach (var obj in firstPageObjects)
-        {
-            objectOffsets[obj.ObjectNumber] = pos;
-            pos += WriteObject(buf, obj);
-        }
-
-        // ── Hint stream object ─────────────────────────────────────────────────
-        var hintObjNum = layout.HintStreamObjectNumber;
-        var hintStreamStart = pos;
-        objectOffsets[hintObjNum] = pos;
-
-        var hintDict = new PdfDictionary(
-            new Dictionary<string, PdfObject>
+            void Push(IEnumerable<PdfObject> values)
             {
-                [PdfName.Length.Value] = new PdfInteger(hintStreamBytes.Length),
-                [PdfName.Filter.Value] = PdfName.FlateDecode,
-                ["S"] = new PdfInteger(0)
+                foreach (var value in values.Reverse())
+                    pending.Push(value);
             }
-        );
-        var hintObj = new PdfIndirectObject(hintObjNum, 0, new PdfStream(hintDict, hintStreamBytes));
-        pos += WriteObject(buf, hintObj);
 
-        var endOfFirstPage = pos;
-
-        // ── First-page xref section ────────────────────────────────────────────
-        var firstXrefOffset = pos;
-        var allFirstNumbers = firstPageObjects
-            .Select(static o => o.ObjectNumber)
-            .Append(hintObjNum)
-            .ToList();
-
-        pos += WriteXrefAndFirstTrailer(
-            buf,
-            allFirstNumbers,
-            objectOffsets,
-            trailer,
-            hintObjNum,
-            firstXrefOffset,
-            layout.MainXrefOffset
-        );
-
-        // ── Remaining objects ──────────────────────────────────────────────────
-        foreach (var obj in remainingObjects)
-        {
-            objectOffsets[obj.ObjectNumber] = pos;
-            pos += WriteObject(buf, obj);
+            // Outline items come before their next neighbour.
+            void PushEntries(PdfDictionary dictionary, string? unused = null) =>
+                Push(dictionary.Entries.Where(e => e.Key != unused).OrderBy(static e => e.Key == "Next").Select(static e => e.Value));
         }
-
-        // ── Main xref + trailer ────────────────────────────────────────────────
-        var mainXrefOffset = pos;
-        pos += WriteMainXrefAndTrailer(
-            buf,
-            firstPageObjects,
-            remainingObjects,
-            objectOffsets,
-            trailer,
-            hintObjNum,
-            mainXrefOffset
-        );
-
-        // ── Patch linearization dict ───────────────────────────────────────────
-        var fileLength = pos;
-        var linDict = BuildLinearizationDict(
-            fileLength,
-            hintStreamStart,
-            hintStreamBytes.Length + EstimateHintObjectOverhead(hintObjNum, hintStreamBytes.Length),
-            firstPageRef.ObjectNumber,
-            endOfFirstPage,
-            firstPageObjects.Count > 0
-                ? 1 + remainingObjects.Count(static o =>
-                    o.Value is PdfDictionary d && d.IsPage()
-                )
-                : 1,
-            mainXrefOffset
-        );
-
-        PatchBytes(buf, linearizationDictStart, linDict, LinearizationDictReservedBytes);
-
-        return buf.WrittenMemory.ToArray();
-    }
-
-    // ── Serialization helpers ─────────────────────────────────────────────────
-
-    private static long WriteLinearizationHeader(IBufferWriter<byte> buf)
-    {
-        var header = "%PDF-1.7\n%âãÏÓ\n"u8;
-        buf.Write(header);
-        return header.Length;
-    }
-
-    private static long WriteObject(IBufferWriter<byte> buf, PdfIndirectObject obj)
-    {
-        var objBuf = new ArrayBufferWriter<byte>();
-        using var w = new PdfWriter(objBuf);
-        w.WriteIndirectObject(obj);
-        var bytes = objBuf.WrittenMemory;
-        buf.Write(bytes.Span);
-        return bytes.Length;
-    }
-
-    private static long WriteXrefAndFirstTrailer(
-        IBufferWriter<byte> buf,
-        IReadOnlyList<int> firstObjNumbers,
-        IReadOnlyDictionary<int, long> offsets,
-        PdfDictionary trailer,
-        int hintObjNum,
-        long firstXrefOffset,
-        long mainXrefOffset
-    )
-    {
-        long written = 0;
-
-        var xrefBytes = "xref\n"u8.ToArray();
-        buf.Write(xrefBytes);
-        written += xrefBytes.Length;
-
-        // Free object 0.
-        var free0 = "0 1\n0000000000 65535 f \r\n"u8.ToArray();
-        buf.Write(free0);
-        written += free0.Length;
-
-        // Write each object as its own subsection (they may not be contiguous).
-        foreach (var num in firstObjNumbers.OrderBy(static n => n))
-        {
-            if (!offsets.TryGetValue(num, out var offset))
-                continue;
-
-            var sub = Encoding.ASCII.GetBytes($"{num} 1\n{offset:D10} 00000 n \r\n");
-            buf.Write(sub);
-            written += sub.Length;
-        }
-
-        // First-page trailer.
-        var rootRef = MutationHelper.GetRootRef(trailer);
-        var maxObj = firstObjNumbers.Append(hintObjNum).Max() + 1;
-
-        var trailerDict = BuildAscii(
-            $"trailer\n<<\n/Size {maxObj}\n/Root {rootRef}\n/Prev {mainXrefOffset}\n>>\nstartxref\n{firstXrefOffset}\n%%EOF\n"
-        );
-        buf.Write(trailerDict);
-        written += trailerDict.Length;
-
-        return written;
-    }
-
-    private static long WriteMainXrefAndTrailer(
-        IBufferWriter<byte> buf,
-        IEnumerable<PdfIndirectObject> firstPageObjects,
-        IEnumerable<PdfIndirectObject> remainingObjects,
-        IReadOnlyDictionary<int, long> offsets,
-        PdfDictionary trailer,
-        int hintObjNum,
-        long mainXrefOffset
-    )
-    {
-        long written = 0;
-        var all = firstPageObjects.Concat(remainingObjects).OrderBy(static o => o.ObjectNumber).ToList();
-        var maxNum = all.Count > 0 ? all.Max(static o => o.ObjectNumber) : 0;
-        maxNum = Math.Max(maxNum, hintObjNum);
-
-        var xrefHeader = Encoding.ASCII.GetBytes($"xref\n0 {maxNum + 1}\n");
-        buf.Write(xrefHeader);
-        written += xrefHeader.Length;
-
-        var free0 = "0000000000 65535 f \r\n"u8.ToArray();
-        buf.Write(free0);
-        written += free0.Length;
-
-        for (var i = 1; i <= maxNum; i++)
-        {
-            var entry = offsets.TryGetValue(i, out var off)
-                ? Encoding.ASCII.GetBytes($"{off:D10} 00000 n \r\n")
-                : [.. "0000000000 00000 f \r\n"u8];
-            buf.Write(entry);
-            written += entry.Length;
-        }
-
-        var rootRef = MutationHelper.GetRootRef(trailer);
-        var infoEntry = trailer[PdfName.Info] is { } info ? $"\n/Info {info}" : string.Empty;
-
-        var trailerBytes = Encoding.ASCII.GetBytes(
-            $"trailer\n<<\n/Size {maxNum + 1}\n/Root {rootRef}{infoEntry}\n>>\nstartxref\n{mainXrefOffset}\n%%EOF\n"
-        );
-        buf.Write(trailerBytes);
-        written += trailerBytes.Length;
-
-        return written;
-    }
-
-    // ── Linearization dict ────────────────────────────────────────────────────
-
-    private static byte[] BuildLinearizationDictPlaceholder()
-    {
-        var header = "1 0 obj\n"u8.ToArray();
-        var padding = new byte[LinearizationDictReservedBytes - header.Length - "\nendobj\n".Length];
-        Array.Fill(padding, (byte)' ');
-        var footer = "\nendobj\n"u8.ToArray();
-        return [.. header, .. padding, .. footer];
-    }
-
-    private static byte[] BuildLinearizationDict(
-        long fileLength,
-        long hintOffset,
-        long hintLength,
-        int firstPageObjNum,
-        long endOfFirstPage,
-        int pageCount,
-        long mainXrefOffset
-    ) =>
-        // /H is an array: [hintOffset hintLength] (Annex F §F.3.3 Table F.1).
-        Encoding.ASCII.GetBytes(
-            $"1 0 obj\n<<\n/Linearized 1\n/L {fileLength}\n/H [{hintOffset} {hintLength}]\n" +
-            $"/O {firstPageObjNum}\n/E {endOfFirstPage}\n/N {pageCount}\n/T {mainXrefOffset}\n>>\nendobj\n"
-        );
-
-    private static byte[] BuildHintStreamPlaceholder(int objNum)
-    {
-        var raw = new byte[64];
-        using var ms = new MemoryStream();
-        using (var zlib = new ZLibStream(ms, CompressionLevel.Optimal, true))
-            zlib.Write(raw, 0, raw.Length);
-
-        var compressed = ms.ToArray();
-        var header = Encoding.ASCII.GetBytes(
-            $"{objNum} 0 obj\n<<\n/Length {compressed.Length}\n/Filter /FlateDecode\n/S 0\n>>\nstream\n"
-        );
-        var footer = "\nendstream\nendobj\n"u8.ToArray();
-        return [.. header, .. compressed, .. footer];
-    }
-
-    private static byte[] BuildXrefSection(
-        IEnumerable<PdfIndirectObject> objects,
-        IReadOnlyDictionary<int, long> offsets,
-        int hintObjNum,
-        long hintOffset
-    )
-    {
-        var sb = new StringBuilder();
-        _ = sb.Append("xref\n0 1\n0000000000 65535 f \r\n");
-        foreach (var obj in objects.OrderBy(static o => o.ObjectNumber))
-        {
-            if (!offsets.TryGetValue(obj.ObjectNumber, out var off))
-                continue;
-
-            _ = sb.Append($"{obj.ObjectNumber} 1\n{off:D10} 00000 n \r\n");
-        }
-
-        _ = sb.Append($"{hintObjNum} 1\n{hintOffset:D10} 00000 n \r\n");
-        return Encoding.ASCII.GetBytes(sb.ToString());
-    }
-
-    private static byte[] BuildFirstTrailer(
-        PdfDictionary trailer,
-        IEnumerable<PdfIndirectObject> firstPageObjects,
-        IEnumerable<PdfIndirectObject> remainingObjects,
-        int hintObjNum,
-        long firstXrefOffset,
-        long mainXrefOffset
-    )
-    {
-        var rootRef = MutationHelper.GetRootRef(trailer);
-        var maxObj = firstPageObjects
-            .Concat(remainingObjects)
-            .Select(static o => o.ObjectNumber)
-            .Append(hintObjNum)
-            .Max() + 1;
-
-        return Encoding.ASCII.GetBytes(
-            $"trailer\n<<\n/Size {maxObj}\n/Root {rootRef}\n/Prev {mainXrefOffset}\n>>\n" +
-            $"startxref\n{firstXrefOffset}\n%%EOF\n"
-        );
-    }
-
-    // ── Buffer patching ───────────────────────────────────────────────────────
-
-    /// <summary>
-    ///     Patches <paramref name="data" /> into <paramref name="buf" /> at <paramref name="offset" />,
-    ///     padding with spaces up to <paramref name="reservedLength" /> bytes.
-    /// </summary>
-    private static void PatchBytes(
-        ArrayBufferWriter<byte> buf,
-        long offset,
-        byte[] data,
-        int reservedLength
-    )
-    {
-        // ArrayBufferWriter does not expose a writable span; use MemoryMarshal to get one.
-        var span = MemoryMarshal.AsMemory(buf.WrittenMemory).Span;
-        var start = (int)offset;
-
-        // Fill the reserved area with spaces first (safe default).
-        span.Slice(start, reservedLength).Fill((byte)' ');
-
-        // Copy as much of data as fits into the reserved area.
-        var copyLen = Math.Min(data.Length, reservedLength);
-        data.AsSpan(0, copyLen).CopyTo(span.Slice(start, copyLen));
-    }
-
-    // ── Utilities ─────────────────────────────────────────────────────────────
-
-    private static byte[] BuildAscii(string s) => Encoding.ASCII.GetBytes(s);
-
-    /// <summary>
-    ///     Estimates the byte overhead of the hint stream indirect object header/footer
-    ///     so the /H length value in the linearization dict is accurate.
-    /// </summary>
-    private static long EstimateHintObjectOverhead(int objNum, int dataLen)
-    {
-        var headerLen =
-            $"{objNum} 0 obj\n<<\n/Length {dataLen}\n/Filter /FlateDecode\n/S 0\n>>\nstream\n".Length;
-        var footerLen = "\nendstream\nendobj\n".Length;
-        return headerLen + footerLen;
-    }
-
-    // ── Object partitioning ───────────────────────────────────────────────────
-
-    private sealed class Partition(
-        List<PdfIndirectObject> firstPage,
-        List<PdfIndirectObject> remaining,
-        PdfIndirectReference firstPageRef
-    )
-    {
-        internal List<PdfIndirectObject> FirstPage { get; } = firstPage;
-        internal List<PdfIndirectObject> Remaining { get; } = remaining;
-        internal PdfIndirectReference FirstPageRef { get; } = firstPageRef;
-    }
-
-    // ── Layout measurement ────────────────────────────────────────────────────
-
-    private sealed class LinearizedLayout
-    {
-        // Byte offset where the linearization dict placeholder starts.
-        // ReSharper disable once UnusedAutoPropertyAccessor.Local
-        internal long LinearizationDictOffset { get; init; }
-
-        // Byte offset of the first-page xref section.
-        // ReSharper disable once UnusedAutoPropertyAccessor.Local
-        internal long FirstXrefOffset { get; init; }
-
-        // Byte offset where the hint stream indirect object starts.
-        // ReSharper disable once UnusedAutoPropertyAccessor.Local
-        internal long HintStreamOffset { get; init; }
-
-        // Object number assigned to the hint stream.
-        internal int HintStreamObjectNumber { get; init; }
-
-        // Byte offset immediately after the last byte of the first-page section.
-        // ReSharper disable once UnusedAutoPropertyAccessor.Local
-        internal long EndOfFirstPageOffset { get; init; }
-
-        // Byte offset of the main (overflow) xref section.
-        internal long MainXrefOffset { get; init; }
-
-        // Total file length (set after second pass).
-        // ReSharper disable once UnusedAutoPropertyAccessor.Local
-        internal long FileLength { get; set; }
-
-        // Per-page starting byte offsets (index 0 = page 1).
-        internal long[] PageOffsets { get; init; } = [];
-
-        // Object numbers for all first-page objects (for hint table).
-        internal int[] FirstPageObjectNumbers { get; init; } = [];
-
-        // Object numbers for remaining objects (reserved for future hint table extension).
-        // ReSharper disable once UnusedAutoPropertyAccessor.Local
-        internal int[] RemainingObjectNumbers { get; init; } = [];
     }
 }

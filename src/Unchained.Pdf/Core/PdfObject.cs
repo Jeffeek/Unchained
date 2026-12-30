@@ -75,13 +75,14 @@ public sealed class PdfReal(double value) : PdfObject
 /// <summary>
 ///     Represents a PDF string object (ISO 32000-1 §7.3.4) in either literal <c>(...)</c>
 ///     or hexadecimal <c>&lt;...&gt;</c> encoding.
-///     Raw bytes are stored without decoding to preserve round-trip fidelity.
+///     The bytes are the string's value: escapes and hex digits are decoded once by the parser
+///     and encoded once by the writer.
 ///     Use <see cref="FromLatin1" /> or <see cref="FromUtf16" /> to create strings from .NET strings.
 /// </summary>
 public sealed class PdfString(ReadOnlyMemory<byte> bytes, bool isHex = false) : PdfObject
 {
     /// <summary>
-    ///     Raw bytes of the string as they appear in the source PDF, without decoding.
+    ///     The decoded bytes of the string (§7.3.4), never escape sequences or hex digits.
     ///     For PDF text strings, the encoding is either PDFDocEncoding (Latin-1 subset)
     ///     or UTF-16 big-endian (indicated by a 0xFE 0xFF BOM prefix).
     /// </summary>
@@ -95,6 +96,9 @@ public sealed class PdfString(ReadOnlyMemory<byte> bytes, bool isHex = false) : 
     /// </summary>
     // ReSharper disable once MemberCanBeInternal
     public bool IsHex { get; } = isHex;
+
+    /// <summary>A hexadecimal string that was read with an odd number of digits, or with other characters.</summary>
+    internal bool IsDamagedHex { get; init; }
 
     /// <summary>
     ///     Creates a PDF literal string from a .NET string using Latin-1 (ISO 8859-1) encoding.
@@ -112,48 +116,40 @@ public sealed class PdfString(ReadOnlyMemory<byte> bytes, bool isHex = false) : 
         new(Encoding.BigEndianUnicode.GetBytes(value));
 
     /// <summary>
-    ///     When <see cref="IsHex" /> is <see langword="true" />, decodes the raw hex-digit
-    ///     bytes (e.g. <c>{'3','0','3','1'}</c> for <c>&lt;3031&gt;</c>) into the actual
-    ///     binary bytes (<c>{0x30, 0x31}</c>). Returns <see cref="Bytes" /> unchanged when
-    ///     <see cref="IsHex" /> is <see langword="false" /> (literal string already binary).
+    ///     Creates a text string (§7.9.2.2): PDFDocEncoding when it can hold every character
+    ///     unchanged, otherwise UTF-16BE with a byte order mark.
     /// </summary>
-    internal ReadOnlyMemory<byte> GetBinaryBytes()
+    internal static PdfString FromText(string value) =>
+        value.All(static c => c is '\t' or '\n' or '\r' or (>= ' ' and <= '~') or (>= '\u00A1' and <= '\u00FF' and not '\u00AD'))
+            ? FromLatin1(value)
+            : new PdfString((byte[])[PdfConstants.Utf16BeBomByte0, PdfConstants.Utf16BeBomByte1, .. Encoding.BigEndianUnicode.GetBytes(value)]);
+
+    /// <summary>Decodes a text string (§7.9.2.2): UTF-16BE or UTF-8 when marked, otherwise PDFDocEncoding.</summary>
+    internal string ToText()
     {
-        if (!IsHex)
-            return Bytes;
-
         var span = Bytes.Span;
-        var result = new byte[(span.Length + 1) / 2];
-        var j = 0;
-        var hi = -1;
-        foreach (var c in span)
+        return span switch
         {
-            if (c is (byte)' ' or (byte)'\t' or (byte)'\n' or (byte)'\r')
-                continue;
-
-            var n = c switch
+            [PdfConstants.Utf16BeBomByte0, PdfConstants.Utf16BeBomByte1, ..] => Encoding.BigEndianUnicode.GetString(span[2..]),
+            [0xFF, 0xFE, ..] => Encoding.Unicode.GetString(span[2..]), // not in the standard, but written by some producers
+            [0xEF, 0xBB, 0xBF, ..] => Encoding.UTF8.GetString(span[3..]),
+            _ => string.Create(span.Length, Bytes, static (chars, bytes) =>
             {
-                >= (byte)'0' and <= (byte)'9' => c - '0',
-                >= (byte)'a' and <= (byte)'f' => c - 'a' + 10,
-                >= (byte)'A' and <= (byte)'F' => c - 'A' + 10,
-                _ => -1
-            };
-            if (n < 0)
-                continue;
-
-            if (hi < 0)
-                hi = n;
-            else
-            {
-                result[j++] = (byte)((hi << 4) | n);
-                hi = -1;
-            }
-        }
-
-        if (hi >= 0)
-            result[j++] = (byte)(hi << 4);
-        return result.AsMemory(0, j);
+                for (var i = 0; i < chars.Length; i++)
+                    chars[i] = PdfDocChar(bytes.Span[i]);
+            })
+        };
     }
+
+    // PDFDocEncoding equals Latin-1 except for these ranges (Annex D.2).
+    private static char PdfDocChar(byte b) => b switch
+    {
+        >= 0x18 and <= 0x1F => "\u02D8\u02C7\u02C6\u02D9\u02DD\u02DB\u02DA\u02DC"[b - 0x18],
+        >= 0x80 and <= 0x9E =>
+            "\u2022\u2020\u2021\u2026\u2014\u2013\u0192\u2044\u2039\u203A\u2212\u2030\u201E\u201C\u201D\u2018\u2019\u201A\u2122\uFB01\uFB02\u0141\u0152\u0160\u0178\u017D\u0131\u0142\u0153\u0161\u017E"[b - 0x80],
+        0xA0 => '\u20AC',
+        _ => (char)b
+    };
 }
 
 /// <summary>
@@ -838,6 +834,10 @@ public sealed class PdfStream(PdfDictionary dictionary, ReadOnlyMemory<byte> dat
     /// </summary>
     // ReSharper disable once MemberCanBeInternal
     public ReadOnlyMemory<byte> Data { get; } = data;
+
+    /// <summary>A stream over <paramref name="data" /> whose dictionary holds only <c>/Length</c>.</summary>
+    internal static PdfStream WithLength(byte[] data) =>
+        new(new PdfDictionary(new Dictionary<string, PdfObject> { [PdfName.Length.Value] = new PdfInteger(data.Length) }), data);
 
     /// <summary>
     ///     The declared byte length from the <c>/Length</c> entry in <see cref="Dictionary" />.

@@ -23,6 +23,9 @@ internal sealed class Lexer(ReadOnlyMemory<byte> source, int startPosition = 0)
     /// <summary>The current byte offset within the source buffer.</summary>
     public int Position { get; private set; } = startPosition;
 
+    /// <summary>How many arrays and dictionaries are open; maintained by the parser.</summary>
+    internal int Nesting { get; set; }
+
     /// <summary>
     ///     <see langword="true" /> when <see cref="Position" /> has reached or passed
     ///     the end of the source buffer.
@@ -183,7 +186,8 @@ internal sealed class Lexer(ReadOnlyMemory<byte> source, int startPosition = 0)
     private PdfToken ReadKeyword()
     {
         var start = Position;
-        while (!AtEnd && !Current().IsWhitespace() && !IsDelimiter(Current()))
+        Advance(); // a stray delimiter is a token of its own; an empty token would never move on
+        while (!AtEnd && !IsDelimiter(source.Span[start]) && !Current().IsWhitespace() && !IsDelimiter(Current()))
             Advance();
 
         var raw = Slice(start, Position);

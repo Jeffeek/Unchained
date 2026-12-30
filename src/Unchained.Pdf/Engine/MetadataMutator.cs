@@ -43,60 +43,24 @@ internal static class MetadataMutator
             infoEntries["Creator"] = creator;
         if (ToStr(metadata.Producer) is { } producer)
             infoEntries["Producer"] = producer;
+        if (metadata.CreationDate is { } created)
+            infoEntries["CreationDate"] = PdfString.FromLatin1(PdfDate.Format(created));
+        if (metadata.ModificationDate is { } modified)
+            infoEntries[PdfName.ModDate.Value] = PdfString.FromLatin1(PdfDate.Format(modified));
 
         var infoDict = new PdfDictionary(infoEntries);
 
-        // Check if an /Info object already exists in the trailer.
-        if (adapter.Core.Trailer[PdfName.Info] is PdfIndirectReference existingRef)
-        {
-            // Replace the existing /Info object in-place.
-            var objects = existing
-                .Select(o => o.ObjectNumber == existingRef.ObjectNumber
-                    ? new PdfIndirectObject(o.ObjectNumber, o.Generation, infoDict)
-                    : o
-                )
-                .ToList();
-
-            var rootRef = MutationHelper.GetCatalogRef(adapter);
-            var trailer = new PdfDictionary(
-                new Dictionary<string, PdfObject>
-                {
-                    [PdfName.Size.Value] = new PdfInteger(maxObj + 1),
-                    [PdfName.Root.Value] = rootRef,
-                    [PdfName.Info.Value] = existingRef
-                }
-            );
-
-            var newDoc = (PdfDocumentAdapter)ObjectGraphBuilder.SerializeToDocument(objects, trailer);
-            adapter.ReplaceCore(newDoc.Core);
-        }
-        else
-        {
-            // Add a new /Info object.
-            var infoObjNum = maxObj + 1;
-            var infoRef = new PdfIndirectReference(infoObjNum, 0);
-            var objects = existing
-                .Append(new PdfIndirectObject(infoObjNum, 0, infoDict))
-                .ToList();
-
-            var rootRef = MutationHelper.GetCatalogRef(adapter);
-            var trailer = new PdfDictionary(
-                new Dictionary<string, PdfObject>
-                {
-                    [PdfName.Size.Value] = new PdfInteger(infoObjNum + 1),
-                    [PdfName.Root.Value] = rootRef,
-                    [PdfName.Info.Value] = infoRef
-                }
-            );
-
-            var newDoc = (PdfDocumentAdapter)ObjectGraphBuilder.SerializeToDocument(objects, trailer);
-            adapter.ReplaceCore(newDoc.Core);
-        }
-
+        // Replace the existing /Info object, or add one.
+        var infoRef = adapter.Core.Trailer[PdfName.Info] as PdfIndirectReference ?? new PdfIndirectReference(maxObj + 1, 0);
+        var objects = existing
+            .Where(o => o.ObjectNumber != infoRef.ObjectNumber)
+            .Append(new PdfIndirectObject(infoRef.ObjectNumber, 0, infoDict))
+            .ToList();
+        adapter.ReplaceCore(MutationHelper.Serialize(adapter, objects, infoRef).Core);
         return;
 
         // Write only the non-null fields from the supplied metadata.
-        static PdfString? ToStr(string? value) => value is null ? null : PdfString.FromLatin1(value);
+        static PdfString? ToStr(string? value) => value is null ? null : PdfString.FromText(value);
     }
 
     internal static void RemovePdfaCompliance(PdfDocumentAdapter adapter) =>

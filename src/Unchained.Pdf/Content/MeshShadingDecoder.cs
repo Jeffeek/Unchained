@@ -1,418 +1,311 @@
-using Unchained.Drawing.Primitives;
 using Unchained.Drawing.Primitives.Extensions;
 using Unchained.Pdf.Core;
 using Unchained.Pdf.Document;
 using Unchained.Pdf.Engine.PageResources;
 using Unchained.Pdf.Models;
-using Unchained.Pdf.Parsing.Filters;
 
 namespace Unchained.Pdf.Content;
 
 /// <summary>
-///     Decodes mesh shadings (ISO 32000-1 §8.7.4.5.5–.8) into a flat list of Gouraud-shaded
-///     triangles. Supports type 4 (free-form Gouraud triangles), type 5 (lattice-form),
-///     and types 6/7 (Coons / tensor-product patch meshes) — the latter approximated by two
-///     triangles per patch from the four corner points and colours, which captures the
-///     dominant colour blend without evaluating the cubic patch surface.
+///     Decodes mesh shadings (ISO 32000-1 §8.7.4.5.5–.8) into a flat list of Gouraud-shaded triangles:
+///     type 4 (free-form triangles), type 5 (lattice) and types 6 and 7 (Coons and tensor-product patches).
 /// </summary>
 internal static class MeshShadingDecoder
 {
-    internal static List<ShadingTriangle> Decode(PdfStream stream, PdfDocumentCore core, int shadingType)
+    // The boundary of a tensor-product patch in stream order, as (row, column) of the control point grid (§8.7.4.5.8).
+    private static readonly (int I, int J)[] PatchOrder =
+        [(0, 0), (0, 1), (0, 2), (0, 3), (1, 3), (2, 3), (3, 3), (3, 2), (3, 1), (3, 0), (2, 0), (1, 0), (1, 1), (1, 2), (2, 2), (2, 1)];
+
+    /// <param name="stream">The shading.</param>
+    /// <param name="core">Resolves references.</param>
+    /// <param name="shadingType">4 to 7.</param>
+    /// <param name="space">The colour space; null when it follows from the number of components.</param>
+    /// <param name="cmyk">Replaces the plain DeviceCMYK conversion.</param>
+    /// <param name="divisions">How finely patches, and triangles coloured by a function, are divided in both directions.</param>
+    internal static List<ShadingTriangle> Decode(
+        PdfStream stream,
+        PdfDocumentCore core,
+        int shadingType,
+        ColorSpaceInfo? space = null,
+        Func<double, double, double, double, (double R, double G, double B)>? cmyk = null,
+        int divisions = 1
+    )
     {
-        var triangles = new List<ShadingTriangle>();
+        var dict = stream.Dictionary;
+        var bitsPerCoordinate = core.ResolveAny(dict[PdfName.BitsPerCoordinate]).ReadInt();
+        var bitsPerComponent = core.ResolveAny(dict[PdfName.BitsPerComponent]).ReadInt();
+        var decode = core.ResolveAny(dict[PdfName.Decode]).ReadDoubleArray();
+        if (bitsPerCoordinate is < 1 or > 32 || bitsPerComponent is < 1 or > 16 || decode is null || decode.Length < 6)
+            return [];
+
+        var function = PdfFunction.Build(dict["Function"], core);
+        // With a function there is one parameter, otherwise as many components as /Decode describes.
+        var components = function is not null ? 1 : (decode.Length - 4) / 2;
+        space ??= components switch { 1 => ColorSpaceInfo.Device(PdfConstants.DeviceGray), >= 4 => ColorSpaceInfo.Device(PdfConstants.DeviceCmyk), _ => ColorSpaceInfo.Device(PdfConstants.DeviceRgb) };
+        ReadOnlyMemory<byte> data;
         try
         {
-            var dict = stream.Dictionary;
-            var bpc = (int)(dict.Get<PdfInteger>(PdfName.BitsPerCoordinate)?.Value ?? 0);
-            var bpComp = (int)(dict.Get<PdfInteger>(PdfName.BitsPerComponent)?.Value ?? 0);
-            var bpf = (int)(dict.Get<PdfInteger>(PdfName.BitsPerFlag)?.Value ?? 0);
-            var decode = ReadDoubles(dict[PdfName.Decode.Value]);
-            if (bpc == 0 || bpComp == 0 || decode is null || decode.Length < 6)
-                return triangles;
-
-            var vpr = (int)(dict.Get<PdfInteger>(PdfName.VerticesPerRow)?.Value ?? 0);
-            var fn = PdfFunction.Build(dict["Function"], core);
-            // Colour component count: 1 when a /Function is present (single parametric input),
-            // else the colour-space channel count inferred from the Decode array length.
-            var nComp = fn is not null ? 1 : Math.Max(1, (decode.Length - 4) / 2);
-
-            var data = StreamFilters.Decode(stream).Span;
-            var reader = new BitCursor(data);
-
-            switch (shadingType)
-            {
-                case 4:
-                    DecodeType4(
-                        reader,
-                        bpf,
-                        bpc,
-                        bpComp,
-                        decode,
-                        nComp,
-                        fn,
-                        triangles
-                    );
-                break;
-                case 5:
-                    DecodeType5(
-                        reader,
-                        bpc,
-                        bpComp,
-                        decode,
-                        nComp,
-                        fn,
-                        vpr,
-                        triangles
-                    );
-                break;
-                case 6:
-                    DecodePatches(
-                        reader,
-                        bpf,
-                        bpc,
-                        bpComp,
-                        decode,
-                        nComp,
-                        fn,
-                        12,
-                        triangles
-                    );
-                break;
-                case 7:
-                    DecodePatches(
-                        reader,
-                        bpf,
-                        bpc,
-                        bpComp,
-                        decode,
-                        nComp,
-                        fn,
-                        16,
-                        triangles
-                    );
-                break;
-            }
+            data = core.DecodeStream(stream);
         }
-        catch
+        catch (Exception e) when (e is PdfException or NotSupportedException or InvalidOperationException)
         {
-            // Malformed mesh data — return whatever decoded successfully (possibly empty).
+            return [];
         }
 
-        return triangles;
+        var mesh = new Mesh(
+            new BitCursor(data),
+            bitsPerCoordinate,
+            bitsPerComponent,
+            shadingType == 5 ? 0 : core.ResolveAny(dict[PdfName.BitsPerFlag]).ReadInt(),
+            decode,
+            components,
+            values => space.ToRgb(function is null ? values : function.Eval(values), null, cmyk),
+            shadingType >= 6 || function is not null ? divisions : 1
+        );
+        switch (shadingType)
+        {
+            case 4:
+                mesh.ReadTriangles();
+            break;
+            case 5:
+                mesh.ReadLattice(core.ResolveAny(dict[PdfName.VerticesPerRow]).ReadInt());
+            break;
+            case 6 or 7:
+                mesh.ReadPatches(shadingType == 6 ? 12 : 16);
+            break;
+        }
+
+        return mesh.Triangles;
     }
 
-    // ── Type 4: free-form Gouraud triangles ─────────────────────────────────────
-    private static void DecodeType4(
-        BitCursor r,
-        int bpf,
-        int bpc,
-        int bpComp,
+    private sealed record Vertex(double X, double Y, double[] Color);
+
+    private sealed class Mesh(
+        BitCursor cursor,
+        int bitsPerCoordinate,
+        int bitsPerComponent,
+        int bitsPerFlag,
         IReadOnlyList<double> decode,
-        int nComp,
-        PdfFunction? fn,
-        List<ShadingTriangle> tris
+        int components,
+        Func<double[], (byte R, byte G, byte B)> toRgb,
+        int divisions
     )
     {
-        Vertex? va = null, vb = null;
-        while (r.HasBits(bpf + (2 * bpc) + (nComp * bpComp)))
+        internal List<ShadingTriangle> Triangles { get; } = [];
+
+        // A flag above 0 continues at side bc (1) or ac (2) of the last triangle (§8.7.4.5.5, Table 84).
+        internal void ReadTriangles()
         {
-            var flag = (int)r.Read(bpf);
-            var v = ReadVertex(
-                r,
-                bpc,
-                bpComp,
-                decode,
-                nComp,
-                fn
-            );
-            switch (flag)
+            Vertex? a = null, b = null, c = null;
+            while (ReadVertex(out var flag) is { } vertex)
             {
-                case 0:
-                    // Start of a new triangle: read two more vertices.
-                    if (!r.HasBits(2 * (bpf + (2 * bpc) + (nComp * bpComp))))
-                        return;
-
-                    _ = r.Read(bpf);
-                    var v1 = ReadVertex(
-                        r,
-                        bpc,
-                        bpComp,
-                        decode,
-                        nComp,
-                        fn
-                    );
-                    _ = r.Read(bpf);
-                    var v2 = ReadVertex(
-                        r,
-                        bpc,
-                        bpComp,
-                        decode,
-                        nComp,
-                        fn
-                    );
-                    tris.Add(Tri(v, v1, v2));
-                    va = v1;
-                    vb = v2;
-                break;
-                case 1: // share vertices vb, v(prev c) — use (vb, prev, v)
-                    if (va is { } a1 && vb is { } b1)
-                    {
-                        tris.Add(Tri(b1, GetPrev(tris), v));
-                        va = b1;
-                        vb = v;
-                        _ = a1;
-                    }
-
-                break;
-                case 2:
-                    if (va is { } a2 && vb is { } b2)
-                    {
-                        tris.Add(Tri(a2, b2, v));
-                        vb = v;
-                    }
-
-                break;
-            }
-
-            r.AlignToByte(); // each vertex record is byte-aligned in type 4
-        }
-    }
-
-    private static Vertex GetPrev(List<ShadingTriangle> tris)
-    {
-        var t = tris[^1];
-        return new Vertex(t.X2, t.Y2, t.R2, t.G2, t.B2);
-    }
-
-    // ── Type 5: lattice-form Gouraud ────────────────────────────────────────────
-    private static void DecodeType5(
-        BitCursor r,
-        int bpc,
-        int bpComp,
-        IReadOnlyList<double> decode,
-        int nComp,
-        PdfFunction? fn,
-        int vpr,
-        ICollection<ShadingTriangle> tris
-    )
-    {
-        if (vpr < 2)
-            return;
-
-        var rows = new List<Vertex[]>();
-        while (true)
-        {
-            var row = new Vertex[vpr];
-            var ok = true;
-            for (var i = 0; i < vpr; i++)
-            {
-                if (!r.HasBits((2 * bpc) + (nComp * bpComp)))
+                switch (flag)
                 {
-                    ok = false;
+                    case 1 or 2 when c is not null:
+                        (a, b, c) = (flag == 1 ? b : a, c, vertex);
                     break;
+                    case 0:
+                        (a, b, c) = (vertex, ReadVertex(out _), ReadVertex(out _));
+                    break;
+                    default:
+                        continue;
                 }
 
-                row[i] = ReadVertex(
-                    r,
-                    bpc,
-                    bpComp,
-                    decode,
-                    nComp,
-                    fn
-                );
-            }
-
-            if (!ok)
-                break;
-
-            rows.Add(row);
-        }
-
-        for (var rr = 0; rr + 1 < rows.Count; rr++)
-        {
-            for (var cc = 0; cc + 1 < vpr; cc++)
-            {
-                var a = rows[rr][cc];
-                var b = rows[rr][cc + 1];
-                var c = rows[rr + 1][cc];
-                var d = rows[rr + 1][cc + 1];
-                tris.Add(Tri(a, b, c));
-                tris.Add(Tri(b, d, c));
-            }
-        }
-    }
-
-    // ── Types 6/7: Coons / tensor patches → 2 triangles per patch from corners ──
-    private static void DecodePatches(
-        BitCursor r,
-        int bpf,
-        int bpc,
-        int bpComp,
-        IReadOnlyList<double> decode,
-        int nComp,
-        PdfFunction? fn,
-        int controlPoints,
-        ICollection<ShadingTriangle> tris
-    )
-    {
-        // Track the previous patch's corners/colours for flag-based edge sharing (we read
-        // them but, for the triangle approximation, always use the 4 corners of each patch).
-        while (r.HasBits(bpf))
-        {
-            var flag = (int)r.Read(bpf);
-            var newPoints = flag == 0 ? controlPoints : controlPoints - 4;
-            var newColors = flag == 0 ? 4 : 2;
-
-            var pts = new (double X, double Y)[newPoints];
-            for (var i = 0; i < newPoints; i++)
-            {
-                if (!r.HasBits(2 * bpc))
+                // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
+                if (a is null || b is null || c is null)
                     return;
 
-                pts[i] = ReadPoint(r, bpc, decode);
+                AddTriangle(a, b, c);
             }
+        }
 
-            var cols = new (byte R, byte G, byte B)[newColors];
-            for (var i = 0; i < newColors; i++)
+        internal void ReadLattice(int columns)
+        {
+            if (columns < 2)
+                return;
+
+            Vertex[]? last = null;
+            while (true)
             {
-                if (!r.HasBits(nComp * bpComp))
+                var row = new Vertex[columns];
+                for (var i = 0; i < columns; i++)
+                {
+                    if (ReadVertex(out _) is not { } vertex)
+                        return;
+
+                    row[i] = vertex;
+                }
+
+                for (var i = 0; last is not null && i + 1 < columns; i++)
+                {
+                    AddTriangle(last[i], last[i + 1], row[i]);
+                    AddTriangle(last[i + 1], row[i + 1], row[i]);
+                }
+
+                last = row;
+            }
+        }
+
+        // A flag above 0 takes one side of the last patch with its two colours (§8.7.4.5.7, Table 85).
+        internal void ReadPatches(int pointCount)
+        {
+            var points = new (double X, double Y)[16];
+            var colors = new double[4][];
+            var hasLast = false;
+            while (cursor.HasBits(bitsPerFlag))
+            {
+                var flag = (int)cursor.Read(bitsPerFlag) & 3;
+                if (flag > 0)
+                {
+                    if (!hasLast)
+                        return;
+
+                    var side = 3 * flag;
+                    (points[0], points[1], points[2], points[3]) = (points[side], points[side + 1], points[side + 2], points[(side + 3) % 12]);
+                    (colors[0], colors[1]) = (colors[flag], colors[(flag + 1) % 4]);
+                }
+
+                var firstPoint = flag > 0 ? 4 : 0;
+                var firstColor = flag > 0 ? 2 : 0;
+                if (!cursor.HasBits(((pointCount - firstPoint) * 2 * bitsPerCoordinate) + ((4 - firstColor) * components * bitsPerComponent)))
                     return;
 
-                cols[i] = ReadColor(r, bpComp, decode, nComp, fn);
+                for (var i = firstPoint; i < pointCount; i++)
+                    points[i] = ReadPoint();
+                for (var i = firstColor; i < 4; i++)
+                    colors[i] = ReadColor();
+                cursor.AlignToByte();
+                hasLast = true;
+                AddPatch(points, colors, pointCount == 16);
             }
+        }
 
-            // For a fresh patch (flag 0) the first 4 control points are the corner curve
-            // starts at indices 0, 3, 6, 9 (Coons/tensor share this corner ordering).
-            if (flag == 0 && newPoints >= 10)
+        private void AddPatch(IReadOnlyList<(double X, double Y)> points, IReadOnlyList<double[]> colors, bool isTensor)
+        {
+            var x = new double[4, 4];
+            var y = new double[4, 4];
+            for (var i = 0; i < (isTensor ? 16 : 12); i++)
+                (x[PatchOrder[i].I, PatchOrder[i].J], y[PatchOrder[i].I, PatchOrder[i].J]) = points[i];
+            if (!isTensor)
             {
-                var (x, y) = pts[0];
-                var c1 = pts[3];
-                var c2 = pts[6];
-                var c3 = pts[9];
-                var a = new Vertex(x, y, cols[0].R, cols[0].G, cols[0].B);
-                var b = new Vertex(c1.X, c1.Y, cols[1].R, cols[1].G, cols[1].B);
-                var c = new Vertex(c2.X, c2.Y, cols[2].R, cols[2].G, cols[2].B);
-                var d = new Vertex(c3.X, c3.Y, cols[3].R, cols[3].G, cols[3].B);
-                tris.Add(Tri(a, b, c));
-                tris.Add(Tri(a, c, d));
+                AddInnerPoints(x);
+                AddInnerPoints(y);
             }
 
-            r.AlignToByte();
-        }
-    }
+            var grid = new Vertex[divisions + 1, divisions + 1];
+            for (var i = 0; i <= divisions; i++)
+            {
+                for (var j = 0; j <= divisions; j++)
+                {
+                    var (u, v) = ((double)i / divisions, (double)j / divisions);
+                    var color = new double[components];
+                    for (var k = 0; k < components; k++)
+                        color[k] = ((1 - u) * (((1 - v) * colors[0][k]) + (v * colors[1][k]))) + (u * (((1 - v) * colors[3][k]) + (v * colors[2][k])));
+                    grid[i, j] = new Vertex(Evaluate(x, u, v), Evaluate(y, u, v), color);
+                }
+            }
 
-    private static Vertex ReadVertex(
-        BitCursor r,
-        int bpc,
-        int bpComp,
-        IReadOnlyList<double> decode,
-        int nComp,
-        PdfFunction? fn
-    )
-    {
-        var (x, y) = ReadPoint(r, bpc, decode);
-        var (cr, cg, cb) = ReadColor(r, bpComp, decode, nComp, fn);
-        return new Vertex(x, y, cr, cg, cb);
-    }
-
-    private static (double X, double Y) ReadPoint(BitCursor r, int bpc, IReadOnlyList<double> decode)
-    {
-        var max = (1UL << bpc) - 1;
-        var xr = r.Read(bpc) / (double)max;
-        var yr = r.Read(bpc) / (double)max;
-        var x = decode[0] + (xr * (decode[1] - decode[0]));
-        var y = decode[2] + (yr * (decode[3] - decode[2]));
-
-        return (x, y);
-    }
-
-    private static (byte R, byte G, byte B) ReadColor(
-        BitCursor r,
-        int bpComp,
-        IReadOnlyList<double> decode,
-        int nComp,
-        PdfFunction? fn
-    )
-    {
-        var max = (1UL << bpComp) - 1;
-        var comps = new double[nComp];
-        for (var i = 0; i < nComp; i++)
-        {
-            var raw = r.Read(bpComp) / (double)max;
-            var lo = decode[4 + (2 * i)];
-            var hi = decode[5 + (2 * i)];
-            comps[i] = lo + (raw * (hi - lo));
+            for (var i = 0; i < divisions; i++)
+            {
+                for (var j = 0; j < divisions; j++)
+                {
+                    AddFlat(grid[i, j], grid[i, j + 1], grid[i + 1, j + 1]);
+                    AddFlat(grid[i, j], grid[i + 1, j + 1], grid[i + 1, j]);
+                }
+            }
         }
 
-        if (fn is not null)
-            comps = fn.Eval(comps[0]);
-        return ComponentsToRgb(comps);
-    }
-
-    private static (byte R, byte G, byte B) ComponentsToRgb(IReadOnlyList<double> c)
-    {
-        return c.Count switch
+        // The inner points that make a tensor-product patch equal to the Coons patch (§8.7.4.5.8).
+        private static void AddInnerPoints(double[,] p)
         {
-            >= 4 => CmykToBytes(c[0], c[1], c[2], c[3]),
-            3 => (B255(c[0]), B255(c[1]), B255(c[2])),
-            1 => (B255(c[0]), B255(c[0]), B255(c[0])),
-            _ => (128, 128, 128)
-        };
-
-        static byte B255(double v) => ColorMath.ToByteRounded(v);
-
-        // ReSharper disable once BadListLineBreaks
-        static (byte R, byte G, byte B) CmykToBytes(
-            double c,
-            double m,
-            double y,
-            double k
-        )
-        {
-            var (r, g, b) = ColorMath.CmykToRgb(c, m, y, k);
-            return (B255(r), B255(g), B255(b));
+            p[1, 1] = ((-4 * p[0, 0]) + (6 * (p[0, 1] + p[1, 0])) - (2 * (p[0, 3] + p[3, 0])) + (3 * (p[3, 1] + p[1, 3])) - p[3, 3]) / 9;
+            p[1, 2] = ((-4 * p[0, 3]) + (6 * (p[0, 2] + p[1, 3])) - (2 * (p[0, 0] + p[3, 3])) + (3 * (p[3, 2] + p[1, 0])) - p[3, 0]) / 9;
+            p[2, 1] = ((-4 * p[3, 0]) + (6 * (p[3, 1] + p[2, 0])) - (2 * (p[3, 3] + p[0, 0])) + (3 * (p[0, 1] + p[2, 3])) - p[0, 3]) / 9;
+            p[2, 2] = ((-4 * p[3, 3]) + (6 * (p[3, 2] + p[2, 3])) - (2 * (p[3, 0] + p[0, 3])) + (3 * (p[0, 2] + p[2, 0])) - p[0, 0]) / 9;
         }
+
+        private static double Evaluate(double[,] p, double u, double v)
+        {
+            Span<double> bu = [(1 - u) * (1 - u) * (1 - u), 3 * u * (1 - u) * (1 - u), 3 * u * u * (1 - u), u * u * u];
+            Span<double> bv = [(1 - v) * (1 - v) * (1 - v), 3 * v * (1 - v) * (1 - v), 3 * v * v * (1 - v), v * v * v];
+            var sum = 0.0;
+            for (var i = 0; i < 4; i++)
+            {
+                for (var j = 0; j < 4; j++)
+                    sum += p[i, j] * bu[i] * bv[j];
+            }
+
+            return sum;
+        }
+
+        // The parameter of a function varies evenly over the triangle, but the colours need not.
+        private void AddTriangle(Vertex a, Vertex b, Vertex c)
+        {
+            for (var i = 0; i < divisions; i++)
+            {
+                for (var j = 0; i + j < divisions; j++)
+                {
+                    AddFlat(At(i, j), At(i + 1, j), At(i, j + 1));
+                    if (i + j + 1 < divisions)
+                        AddFlat(At(i + 1, j), At(i + 1, j + 1), At(i, j + 1));
+                }
+            }
+
+            return;
+
+            Vertex At(int i, int j)
+            {
+                var (u, v) = ((double)i / divisions, (double)j / divisions);
+                return new Vertex(Mix(a.X, b.X, c.X), Mix(a.Y, b.Y, c.Y), [.. a.Color.Select((_, k) => Mix(a.Color[k], b.Color[k], c.Color[k]))]);
+
+                double Mix(double first, double second, double third) => ((1 - u - v) * first) + (u * second) + (v * third);
+            }
+        }
+
+        private void AddFlat(Vertex a, Vertex b, Vertex c)
+        {
+            var (ra, ga, ba) = toRgb(a.Color);
+            var (rb, gb, bb) = toRgb(b.Color);
+            var (rc, gc, bc) = toRgb(c.Color);
+            // ReSharper disable BadListLineBreaks
+            Triangles.Add(new ShadingTriangle(a.X, a.Y, ra, ga, ba, b.X, b.Y, rb, gb, bb, c.X, c.Y, rc, gc, bc));
+            // ReSharper restore BadListLineBreaks
+        }
+
+        // Every vertex takes a whole number of bytes. Null at the end of the data.
+        private Vertex? ReadVertex(out int flag)
+        {
+            flag = 0;
+            if (!cursor.HasBits(bitsPerFlag + (2 * bitsPerCoordinate) + (components * bitsPerComponent)))
+                return null;
+
+            flag = (int)cursor.Read(bitsPerFlag) & 3;
+            var (x, y) = ReadPoint();
+            var color = ReadColor();
+            cursor.AlignToByte();
+            return new Vertex(x, y, color);
+        }
+
+        private (double X, double Y) ReadPoint() => (ReadValue(bitsPerCoordinate, 0), ReadValue(bitsPerCoordinate, 1));
+
+        private double[] ReadColor()
+        {
+            var color = new double[components];
+            for (var i = 0; i < components; i++)
+                color[i] = ReadValue(bitsPerComponent, i + 2);
+            return color;
+        }
+
+        private double ReadValue(int bits, int index) =>
+            decode[2 * index] + (cursor.Read(bits) / (double)((1UL << bits) - 1) * (decode[(2 * index) + 1] - decode[2 * index]));
     }
-
-    private static ShadingTriangle Tri(Vertex a, Vertex b, Vertex c) =>
-        new(
-            a.X,
-            a.Y,
-            a.R,
-            a.G,
-            a.B,
-            b.X,
-            b.Y,
-            b.R,
-            b.G,
-            b.B,
-            c.X,
-            c.Y,
-            c.R,
-            c.G,
-            c.B
-        );
-
-    private static double[]? ReadDoubles(PdfObject? obj) => obj is PdfArray a
-        ? [.. a.Elements.Select(static e => e.ReadIntOrReal())]
-        : null;
-
-    // ── Vertex / point / colour readers ─────────────────────────────────────────
-    private readonly record struct Vertex(
-        double X,
-        double Y,
-        byte R,
-        byte G,
-        byte B
-    );
 
     // MSB-first bit cursor over a byte span.
-    private sealed class BitCursor(ReadOnlySpan<byte> data)
+    internal sealed class BitCursor(ReadOnlyMemory<byte> data)
     {
-        private readonly byte[] _data = [.. data];
         private int _bit;
 
-        public bool HasBits(int n) => _bit + n <= _data.Length * 8;
+        public bool HasBits(int n) => _bit + n <= data.Length * 8;
 
         public ulong Read(int count)
         {
@@ -420,7 +313,7 @@ internal static class MeshShadingDecoder
             for (var i = 0; i < count; i++)
             {
                 var byteIdx = _bit >> 3;
-                var bit = byteIdx < _data.Length ? _data[byteIdx].BitMsbFirst(_bit) : 0;
+                var bit = byteIdx < data.Length ? data.Span[byteIdx].BitMsbFirst(_bit) : 0;
                 v = (v << 1) | (uint)bit;
                 _bit++;
             }

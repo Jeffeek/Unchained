@@ -1,7 +1,7 @@
-using System.Globalization;
 using Unchained.Pdf.Abstractions;
 using Unchained.Pdf.Models;
 using Unchained.Studio.Models;
+using static Unchained.Studio.Models.PropertyEntry;
 
 namespace Unchained.Studio.Studio.Pdf;
 
@@ -80,8 +80,8 @@ public static class PdfPropertyAdapter
                         Entry("Keywords", m.Keywords ?? "(absent)", PropertyValueKind.Text, m.Keywords),
                         Entry("Creator", m.Creator ?? "(absent)", PropertyValueKind.Text),
                         Entry("Producer", m.Producer ?? "(absent)", PropertyValueKind.Text),
-                        Entry("Created", m.CreationDate?.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture) ?? "(absent)", PropertyValueKind.Date),
-                        Entry("Modified", m.ModificationDate?.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture) ?? "(absent)", PropertyValueKind.Date)
+                        CorePropertyRows.Date("Created", m.CreationDate),
+                        CorePropertyRows.Date("Modified", m.ModificationDate)
                     ]
                 }
             ]
@@ -284,20 +284,6 @@ public static class PdfPropertyAdapter
             }
         ]
     };
-
-    private static PropertyEntry Entry(
-        string key,
-        string value,
-        PropertyValueKind kind,
-        string? copyValue = null
-    ) =>
-        new()
-        {
-            Key = key,
-            DisplayValue = value,
-            Kind = kind,
-            CopyValue = copyValue ?? value
-        };
 
     private static string DescribeOperator(string op) => op switch
     {

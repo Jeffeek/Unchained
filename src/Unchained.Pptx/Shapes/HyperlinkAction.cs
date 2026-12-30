@@ -12,6 +12,7 @@ public sealed class HyperlinkAction
 
     /// <summary>
     ///     The one-based slide number to navigate to when <see cref="Url" /> is <see langword="null" />.
+    ///     It follows the slide when slides are added, moved or removed; a link to a removed slide is removed.
     /// </summary>
     public int? TargetSlideNumber { get; set; }
 

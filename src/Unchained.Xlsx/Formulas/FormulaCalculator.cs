@@ -25,7 +25,7 @@ internal static class FormulaCalculator
                         continue;
 
                     var evaluator = new FormulaEvaluator(sheet);
-                    var result = evaluator.Evaluate(StripEquals(cell.FormulaText));
+                    var result = evaluator.Evaluate(FormulaEvaluator.StripLeadingEquals(cell.FormulaText));
                     Store(cell, result);
                     evaluated++;
                 }
@@ -66,6 +66,4 @@ internal static class FormulaCalculator
             break;
         }
     }
-
-    private static string StripEquals(string formula) => formula.StartsWith('=') ? formula[1..] : formula;
 }

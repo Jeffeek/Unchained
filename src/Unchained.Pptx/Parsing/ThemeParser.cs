@@ -39,12 +39,14 @@ internal static class ThemeParser
         if (fontScheme != null)
             theme.Fonts = ParseFontScheme(fontScheme);
 
+        theme.RawElement = root;
+
         return theme;
     }
 
     // ── Colour scheme ─────────────────────────────────────────────────────────
 
-    private static ColorScheme ParseColorScheme(XContainer clrScheme)
+    internal static ColorScheme ParseColorScheme(XContainer clrScheme)
     {
         var scheme = new ColorScheme
         {
@@ -73,7 +75,7 @@ internal static class ThemeParser
 
     // ── Font scheme ───────────────────────────────────────────────────────────
 
-    private static FontScheme ParseFontScheme(XElement fontScheme)
+    internal static FontScheme ParseFontScheme(XElement fontScheme)
     {
         var scheme = new FontScheme
         {

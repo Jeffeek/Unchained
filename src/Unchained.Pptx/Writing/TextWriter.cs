@@ -10,30 +10,35 @@ namespace Unchained.Pptx.Writing;
 ///     Serializes <see cref="TextFrame" /> objects to DrawingML <c>&lt;p:txBody&gt;</c> /
 ///     <c>&lt;a:txBody&gt;</c> XML elements.
 /// </summary>
-internal static class TextWriter
+internal static partial class TextWriter
 {
     /// <summary>
     ///     Returns a complete <c>&lt;p:txBody&gt;</c> element for the given <paramref name="frame" />,
     ///     using the PresentationML namespace for the root element name.
+    ///     <paramref name="inPlaceholder" /> leaves what new content does not set to the layout.
     /// </summary>
-    public static XElement WriteAsShape(TextFrame frame) =>
-        Write(frame, PmlNames.TextBody);
+    public static XElement WriteAsShape(TextFrame frame, bool inPlaceholder = false, IReadOnlySet<string>? written = null) =>
+        Write(frame, PmlNames.TextBody, inPlaceholder, written);
 
     /// <summary>
     ///     Returns a complete <c>&lt;a:txBody&gt;</c> element for the given <paramref name="frame" />,
     ///     using the DrawingML namespace (used inside table cells).
     /// </summary>
-    public static XElement WriteAsDml(TextFrame frame) =>
-        Write(frame, DmlNames.TextBody);
+    public static XElement WriteAsDml(TextFrame frame, IReadOnlySet<string>? written = null) =>
+        Write(frame, DmlNames.TextBody, false, written);
 
-    private static XElement Write(TextFrame frame, XName rootName)
+    private static XElement Write(TextFrame frame, XName rootName, bool inPlaceholder, IReadOnlySet<string>? written)
     {
         var txBody = new XElement(rootName);
-        txBody.Add(WriteBodyProperties(frame.Format));
-        txBody.Add(new XElement(DmlNames.ListStyle));
+        txBody.Add(BodyProperties(frame, inPlaceholder, written));
+
+        if (frame.Source is not { } source)
+            txBody.Add(new XElement(DmlNames.ListStyle));
+        else if (source.Element(DmlNames.ListStyle) is { } listStyle)
+            txBody.Add(WithoutRelationships(listStyle, written));
 
         foreach (var para in frame.Paragraphs)
-            txBody.Add(WriteParagraph(para));
+            txBody.Add(WriteParagraph(para, inPlaceholder, written));
 
         // Ensure at least one paragraph exists (required by OOXML spec)
         if (frame.Paragraphs.Count == 0)
@@ -51,23 +56,27 @@ internal static class TextWriter
 
     // ── Body properties ───────────────────────────────────────────────────────
 
-    private static XElement WriteBodyProperties(TextFrameFormat format)
+    // withDefaults also states the anchor and autofit that were never set, which would otherwise be inherited.
+    private static XElement WriteBodyProperties(TextFrameFormat format, bool withDefaults)
     {
         var bodyPr = new XElement(DmlNames.BodyProperties);
 
         if (!format.WrapText)
             bodyPr.Add(new XAttribute("wrap", "none"));
+        else if (format.Specified.HasFlag(TextFrameParts.Wrap))
+            bodyPr.Add(new XAttribute("wrap", "square"));
 
-        bodyPr.Add(new XAttribute("anchor", AnchorToString(format.VerticalAnchor)));
+        if (withDefaults || format.Specified.HasFlag(TextFrameParts.Anchor))
+            bodyPr.Add(new XAttribute("anchor", AnchorToString(format.VerticalAnchor)));
 
-        if (format.MarginLeft != Emu.FromPoints(TextConstants.DefaultMarginHorizontalPt))
-            bodyPr.Add(new XAttribute("marL", format.MarginLeft.Value));
-        if (format.MarginRight != Emu.FromPoints(TextConstants.DefaultMarginHorizontalPt))
-            bodyPr.Add(new XAttribute("marR", format.MarginRight.Value));
-        if (format.MarginTop != Emu.FromPoints(TextConstants.DefaultMarginVerticalPt))
-            bodyPr.Add(new XAttribute("marT", format.MarginTop.Value));
-        if (format.MarginBottom != Emu.FromPoints(TextConstants.DefaultMarginVerticalPt))
-            bodyPr.Add(new XAttribute("marB", format.MarginBottom.Value));
+        if (format.Specified.HasFlag(TextFrameParts.MarginLeft))
+            bodyPr.Add(new XAttribute("lIns", format.MarginLeft.Value));
+        if (format.Specified.HasFlag(TextFrameParts.MarginRight))
+            bodyPr.Add(new XAttribute("rIns", format.MarginRight.Value));
+        if (format.Specified.HasFlag(TextFrameParts.MarginTop))
+            bodyPr.Add(new XAttribute("tIns", format.MarginTop.Value));
+        if (format.Specified.HasFlag(TextFrameParts.MarginBottom))
+            bodyPr.Add(new XAttribute("bIns", format.MarginBottom.Value));
 
         if (format.ColumnCount > 1)
         {
@@ -75,7 +84,7 @@ internal static class TextWriter
             bodyPr.Add(new XAttribute("spcCol", format.ColumnSpacing.Value));
         }
 
-        if (format.Direction != TextDirection.Horizontal)
+        if (format.Specified.HasFlag(TextFrameParts.Direction))
             bodyPr.Add(new XAttribute("vert", DirectionToString(format.Direction)));
 
         // WordArt warp (<a:prstTxWarp>) precedes the autofit elements per the bodyPr schema.
@@ -101,7 +110,8 @@ internal static class TextWriter
             break;
             case TextAutofit.None:
             default:
-                bodyPr.Add(new XElement(DmlNames.Dml + "noAutofit"));
+                if (withDefaults || format.Specified.HasFlag(TextFrameParts.Autofit))
+                    bodyPr.Add(new XElement(DmlNames.Dml + "noAutofit"));
             break;
         }
 
@@ -110,36 +120,15 @@ internal static class TextWriter
 
     // ── Paragraph ─────────────────────────────────────────────────────────────
 
-    private static XElement WriteParagraph(Paragraph para)
-    {
-        var pEl = new XElement(DmlNames.Paragraph);
-
-        var pPr = WriteParagraphProperties(para);
-        if (pPr.HasElements || pPr.HasAttributes)
-            pEl.Add(pPr);
-
-        foreach (var run in para.Runs)
-        {
-            if (run.Field.HasValue)
-                pEl.Add(WriteField(run));
-            else if (run.Text == "\n")
-                pEl.Add(new XElement(DmlNames.LineBreak));
-            else
-                pEl.Add(WriteRun(run));
-        }
-
-        pEl.Add(
-            new XElement(
-                DmlNames.EndParagraphRunProperties,
-                new XAttribute(DmlNames.AttributeLanguage, "en-US"),
-                new XAttribute(DmlNames.AttributeDirty, "0")
-            )
+    private static XElement WriteParagraph(Paragraph para, bool inPlaceholder, IReadOnlySet<string>? written) =>
+        new(
+            DmlNames.Paragraph,
+            ParagraphProperties(para, inPlaceholder, written),
+            para.Runs.Select(run => WriteRunElement(run, written)),
+            EndParagraphProperties(para, written)
         );
 
-        return pEl;
-    }
-
-    private static XElement WriteParagraphProperties(Paragraph para)
+    private static XElement WriteParagraphProperties(Paragraph para, bool withDefaults)
     {
         var pPr = new XElement(DmlNames.ParagraphProperties);
 
@@ -161,45 +150,48 @@ internal static class TextWriter
         if (para.RightToLeft)
             pPr.Add(new XAttribute("rtl", "1"));
 
-        if (para.SpaceBeforePoints.HasValue)
-        {
-            var spcBef = new XElement(DmlNames.SpaceBefore);
-            spcBef.Add(
-                new XElement(
-                    DmlNames.SpacingPoints,
-                    new XAttribute(DmlNames.AttributeValue, (int)(para.SpaceBeforePoints.Value * 100))
-                )
-            );
-            pPr.Add(spcBef);
-        }
-
-        if (para.SpaceAfterPoints.HasValue)
-        {
-            var spcAft = new XElement(DmlNames.SpaceAfter);
-            spcAft.Add(
-                new XElement(
-                    DmlNames.SpacingPoints,
-                    new XAttribute(DmlNames.AttributeValue, (int)(para.SpaceAfterPoints.Value * 100))
-                )
-            );
-            pPr.Add(spcAft);
-        }
-
         if (para.Spacing.HasValue)
             pPr.Add(WriteLineSpacing(para.Spacing.Value));
 
-        WriteBullet(pPr, para.Bullet);
+        if (para.SpaceBeforePoints.HasValue)
+            pPr.Add(WriteSpacing(DmlNames.SpaceBefore, DmlNames.SpacingPoints, (int)(para.SpaceBeforePoints.Value * 100)));
+
+        if (para.SpaceAfterPoints.HasValue)
+            pPr.Add(WriteSpacing(DmlNames.SpaceAfter, DmlNames.SpacingPoints, (int)(para.SpaceAfterPoints.Value * 100)));
+
+        WriteBullet(pPr, para.Bullet, withDefaults);
 
         return pPr;
     }
 
-    private static void WriteBullet(XContainer pPr, BulletFormat bullet)
+    private static void WriteBullet(XContainer pPr, BulletFormat bullet, bool withDefaults)
     {
+        if (bullet.Type == BulletType.None)
+        {
+            if (withDefaults || bullet.IsTypeSpecified)
+                pPr.Add(new XElement(DmlNames.BulletNone));
+            return;
+        }
+
+        // Colour, size, and font precede the bullet itself per the pPr schema.
+        if (bullet.Color.HasValue)
+            pPr.Add(new XElement(DmlNames.BulletColor, ColorWriter.Write(bullet.Color.Value)));
+
+        if (bullet.SizePercent.HasValue)
+        {
+            pPr.Add(
+                new XElement(
+                    DmlNames.BulletSizePercent,
+                    new XAttribute(DmlNames.AttributeValue, (int)(bullet.SizePercent.Value * 1_000))
+                )
+            );
+        }
+
+        if (bullet.Font != null)
+            pPr.Add(WriteTypeface(DmlNames.BulletFont, bullet.Font));
+
         switch (bullet.Type)
         {
-            case BulletType.None:
-                pPr.Add(new XElement(DmlNames.BulletNone));
-            break;
             case BulletType.Character:
                 if (bullet.Character != null)
                 {
@@ -207,33 +199,6 @@ internal static class TextWriter
                         new XElement(
                             DmlNames.BulletChar,
                             new XAttribute("char", bullet.Character)
-                        )
-                    );
-                }
-
-                if (bullet.Font != null)
-                {
-                    pPr.Add(
-                        new XElement(
-                            DmlNames.BulletFont,
-                            new XAttribute(DmlNames.AttributeTypeface, bullet.Font)
-                        )
-                    );
-                }
-
-                if (bullet.Color.HasValue)
-                {
-                    var clr = new XElement(DmlNames.BulletColor);
-                    clr.Add(ColorWriter.Write(bullet.Color.Value));
-                    pPr.Add(clr);
-                }
-
-                if (bullet.SizePercent.HasValue)
-                {
-                    pPr.Add(
-                        new XElement(
-                            DmlNames.BulletSizePercent,
-                            new XAttribute(DmlNames.AttributeValue, (int)(bullet.SizePercent.Value * 1_000))
                         )
                     );
                 }
@@ -255,49 +220,28 @@ internal static class TextWriter
         }
     }
 
-    private static XElement WriteLineSpacing(LineSpacing spacing)
-    {
-        var lnSpc = new XElement(DmlNames.LineSpacing);
-        if (spacing.Mode == LineSpacingMode.Points)
-        {
-            lnSpc.Add(
-                new XElement(
-                    DmlNames.SpacingPoints,
-                    new XAttribute(DmlNames.AttributeValue, (int)(spacing.Value * 100))
-                )
-            );
-        }
-        else
-        {
-            lnSpc.Add(
-                new XElement(
-                    DmlNames.SpacingPercent,
-                    new XAttribute(DmlNames.AttributeValue, (int)(spacing.Value * 1_000))
-                )
-            );
-        }
+    private static XElement WriteLineSpacing(LineSpacing spacing) =>
+        spacing.Mode == LineSpacingMode.Points
+            ? WriteSpacing(DmlNames.LineSpacing, DmlNames.SpacingPoints, (int)(spacing.Value * 100))
+            : WriteSpacing(DmlNames.LineSpacing, DmlNames.SpacingPercent, (int)(spacing.Value * 1_000));
 
-        return lnSpc;
-    }
+    private static XElement WriteSpacing(XName name, XName unit, int value) =>
+        new(name, new XElement(unit, new XAttribute(DmlNames.AttributeValue, value)));
+
+    /// <summary>A font element that carries only a <c>typeface</c> attribute.</summary>
+    internal static XElement WriteTypeface(XName name, string typeface) =>
+        new(name, new XAttribute(DmlNames.AttributeTypeface, typeface));
 
     // ── Run ───────────────────────────────────────────────────────────────────
 
-    private static XElement WriteRun(Run run)
-    {
-        var rEl = new XElement(DmlNames.Run);
-        rEl.Add(WriteRunProperties(run.Format));
-        rEl.Add(new XElement(DmlNames.Text, run.Text));
-        return rEl;
-    }
-
-    private static XElement WriteField(Run run)
+    private static XElement WriteField(Run run, IReadOnlySet<string>? written)
     {
         var fEl = new XElement(
             DmlNames.Field,
             new XAttribute("id", Guid.NewGuid().ToString("B").ToUpperInvariant()),
             new XAttribute("type", FieldTypeToString(run.Field!.Value))
         );
-        fEl.Add(WriteRunProperties(run.Format));
+        fEl.Add(RunProperties(run, written));
         fEl.Add(new XElement(DmlNames.Text, run.Text));
         return fEl;
     }
@@ -347,48 +291,17 @@ internal static class TextWriter
             rPr.Add(runEffects);
 
         if (format.LatinFont != null)
-        {
-            rPr.Add(
-                new XElement(
-                    DmlNames.LatinFont,
-                    new XAttribute(DmlNames.AttributeTypeface, format.LatinFont)
-                )
-            );
-        }
+            rPr.Add(WriteTypeface(DmlNames.LatinFont, format.LatinFont));
 
         if (format.EastAsianFont != null)
-        {
-            rPr.Add(
-                new XElement(
-                    DmlNames.EastAsianFont,
-                    new XAttribute(DmlNames.AttributeTypeface, format.EastAsianFont)
-                )
-            );
-        }
+            rPr.Add(WriteTypeface(DmlNames.EastAsianFont, format.EastAsianFont));
 
         if (format.ComplexScriptFont != null)
-        {
-            rPr.Add(
-                new XElement(
-                    DmlNames.ComplexScriptFont,
-                    new XAttribute(DmlNames.AttributeTypeface, format.ComplexScriptFont)
-                )
-            );
-        }
+            rPr.Add(WriteTypeface(DmlNames.ComplexScriptFont, format.ComplexScriptFont));
 
         // Click hyperlink (<a:hlinkClick>) follows the font elements per the rPr schema order.
         // The relationship id is assigned by PresentationWriter before this runs.
-        // ReSharper disable once InvertIf
-        if (format.Hyperlink is { } link)
-        {
-            var hlink = new XElement(
-                DmlNames.HyperlinkClick,
-                new XAttribute(PmlNames.Relationships + "id", link.RelationshipId)
-            );
-            if (!string.IsNullOrEmpty(link.Tooltip))
-                hlink.Add(new XAttribute("tooltip", link.Tooltip));
-            rPr.Add(hlink);
-        }
+        Relink(rPr, null, DmlNames.HyperlinkClick, format.Hyperlink);
 
         return rPr;
     }

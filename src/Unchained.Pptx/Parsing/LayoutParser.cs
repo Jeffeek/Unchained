@@ -1,6 +1,7 @@
 using Unchained.Ooxml.Opc;
 using Unchained.Ooxml.Xml;
 using Unchained.Pptx.Core.Xml;
+using Unchained.Pptx.Media;
 using Unchained.Pptx.Models.Themes;
 using Unchained.Pptx.Slides;
 
@@ -9,7 +10,7 @@ namespace Unchained.Pptx.Parsing;
 /// <summary>
 ///     Parses a slide layout OPC part into a <see cref="SlideLayout" />.
 /// </summary>
-internal sealed class LayoutParser(OpcPackage package)
+internal sealed class LayoutParser(OpcPackage package, MediaStore? mediaStore = null)
 {
     /// <summary>
     ///     Parses the layout at <paramref name="partUri" /> and returns a <see cref="SlideLayout" />.
@@ -20,7 +21,7 @@ internal sealed class LayoutParser(OpcPackage package)
         if (part == null)
             return new SlideLayout { PartUri = partUri, RelationshipId = relationshipId };
 
-        var doc = OoXmlHelper.ParseXml(part.Data);
+        var doc = OoXmlHelper.ParseDrawingXml(part.Data);
         var root = doc.Root;
 
         var layout = new SlideLayout
@@ -32,24 +33,23 @@ internal sealed class LayoutParser(OpcPackage package)
         if (root == null)
             return layout;
 
-        layout.Name = root.GetAttr(PmlNames.AttributeName, string.Empty);
         layout.LayoutType = ParseLayoutType(root.GetAttr("type", string.Empty));
         layout.RawElement = root;
+        layout.RelatedParts = RelatedPartReader.Read(package, part);
 
         // Parse shapes from the common slide data
         var cSld = root.Element(PmlNames.CommonSlideData);
-        var spTree = cSld?.Element(PmlNames.ShapeTree);
+        // Earlier versions of this library wrote the name on the root.
+        layout.Name = cSld?.GetAttr(PmlNames.AttributeName) ?? root.GetAttr(PmlNames.AttributeName, string.Empty);
+        BackgroundParser.Parse(cSld?.Element(PmlNames.Background), layout.Background);
+        if (cSld?.Element(PmlNames.ShapeTree) is { } spTree)
+            new ShapeParser().ParseTree(spTree, layout.Shapes);
 
-        if (spTree == null)
-            return layout;
-
-        var shapeParser = new ShapeParser();
-        shapeParser.ParseTree(spTree, layout.Shapes);
-
+        new ImageResolver(package, mediaStore ?? new MediaStore()).Resolve(part, layout.Background, layout.Shapes);
         return layout;
     }
 
-    private static LayoutType ParseLayoutType(string value) => value switch
+    internal static LayoutType ParseLayoutType(string? value) => value switch
     {
         "blank" => LayoutType.Blank,
         "title" => LayoutType.Title,

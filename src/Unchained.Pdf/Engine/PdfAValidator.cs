@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Xml.Linq;
+using Unchained.Pdf.Content;
 using Unchained.Pdf.Core;
 using Unchained.Pdf.Document;
 using Unchained.Pdf.Engine.PageResources;
@@ -13,24 +14,8 @@ namespace Unchained.Pdf.Engine;
 ///     Validates a PDF document against ISO 19005 PDF/A conformance profiles.
 ///     Rule IDs correspond to ISO 19005-1 (PDF/A-1) clause numbers.
 /// </summary>
-internal static class PdfAValidator
+internal static partial class PdfAValidator
 {
-    // ── §6.5 Annotations ─────────────────────────────────────────────────────
-
-    private static readonly HashSet<string> ProhibitedAnnotationTypes =
-    [
-        with(StringComparer.Ordinal),
-        "Sound", "Movie", "Screen", "FileAttachment", "3D"
-    ];
-
-    // ── §6.6 Actions ──────────────────────────────────────────────────────────
-
-    private static readonly HashSet<string> ProhibitedActionTypes =
-    [
-        with(StringComparer.Ordinal),
-        "Launch", "Sound", "Movie", "ResetForm", "ImportData",
-        "JavaScript", "SetOCGState", "Trans", "GoTo3DView"
-    ];
     // ── Entry point ───────────────────────────────────────────────────────────
 
     internal static PdfAValidationResult Validate(byte[] pdfBytes, PdfAProfile profile)
@@ -62,29 +47,45 @@ internal static class PdfAValidator
         var v = new List<PdfAViolation>();
 
         // ── §6.1 File structure ───────────────────────────────────────────────
+        var isPart1 = profile is PdfAProfile.PdfA1A or PdfAProfile.PdfA1B;
         CheckPdfVersion(pdfBytes, profile, v);
         CheckEncryption(core, v);
         CheckFileId(core, v);
-        CheckLzwFilters(core, v);
+        CheckFileLayout(core, pdfBytes, isPart1, v);
+        var objects = core.CollectObjects();
+        CheckObjectSyntax(core, pdfBytes, objects, v);
+        CheckValues(core, objects, isPart1, v);
 
         // ── §6.2 Graphics ─────────────────────────────────────────────────────
-        CheckOutputIntent(core, v);
-        CheckTransparency(core, v);
+        var content = new ContentRules(core, isPart1, v);
+        var usage = FontUsage.Collect(core, content.Check);
+        CheckOutputIntent(core, objects, usage, isPart1, v);
+        CheckDrawnXObjects(core, usage, isPart1, v);
+        if (isPart1)
+            CheckTransparency(core, v);
 
         // ── §6.3 Fonts ────────────────────────────────────────────────────────
-        CheckFontsEmbedded(core, v);
+        CheckFontsEmbedded(core, usage, v);
+        if (isPart1)
+            CheckSubsetLists(core, v);
+        CheckUsedFonts(core, usage, isPart1, v);
 
         // ── §6.5 Annotations ─────────────────────────────────────────────────
-        CheckAnnotations(core, v);
+        CheckAnnotations(core, isPart1, v);
+        CheckOptionalContent(core, isPart1, v);
 
         // ── §6.6 Actions ──────────────────────────────────────────────────────
-        CheckActions(core, v);
+        CheckActions(core, isPart1, v);
+        CheckInteractiveEntries(core, isPart1, v);
 
         // ── §6.7 Metadata ─────────────────────────────────────────────────────
         CheckXmpMetadata(core, profile, v);
+        if (core.ResolveAny(core.ResolveDict(core.Catalog[PdfName.AcroForm])?["NeedAppearances"]) is PdfBoolean { Value: true })
+            v.Add(E("6.9", "The form tells the viewer to draw the fields itself (/NeedAppearances true)."));
 
         // ── §6.8 Optional / embedded content ─────────────────────────────────
-        CheckEmbeddedFiles(core, v);
+        if (profile != PdfAProfile.PdfA3B)
+            CheckEmbeddedFiles(core, v);
         CheckCollection(core, v);
 
         return new PdfAValidationResult
@@ -145,51 +146,62 @@ internal static class PdfAValidator
             v.Add(E("6.1.3", "Trailer is missing required /ID array."));
     }
 
-    // ── §6.1.10 LZWDecode not permitted ──────────────────────────────────────
+    // ── §6.2.2 Output intent, §6.2.3.3 Device colours ─────────────────────────
 
-    private static void CheckLzwFilters(PdfDocumentCore core, ICollection<PdfAViolation> v)
+    private static void CheckOutputIntent(PdfDocumentCore core, IReadOnlyList<PdfIndirectObject> objects, FontUsage usage, bool isPart1, ICollection<PdfAViolation> v)
     {
-        foreach (var obj in core.CollectObjects())
+        foreach (var obj in objects)
+            AddResourceColors(obj.Value);
+
+        var profile = (core.ResolveAny(core.Catalog["OutputIntents"]) as PdfArray)?.Elements.Select(core.ResolveDict)
+            .Where(static i => i?.GetName("S") == "GTS_PDFA1").Select(i => core.ResolveStream(i!["DestOutputProfile"])).FirstOrDefault(static p => p is not null);
+        if (profile is null)
         {
-            var dict = obj.Value switch
-            {
-                PdfStream s => s.Dictionary,
-                PdfDictionary d => d,
-                _ => null
-            };
-
-            var filter = dict?[PdfName.Filter];
-            if (filter is null)
-                continue;
-
-            var names = filter switch
-            {
-                PdfName n => [n.Value],
-                PdfArray a => a.Elements.OfType<PdfName>().Select(static n => n.Value).ToArray(),
-                _ => []
-            };
-
-            if (names.Any(static n => n is "LZWDecode" or "LZW"))
-                v.Add(E("6.1.10", "LZWDecode filter is not permitted in PDF/A.", obj.ObjectNumber));
+            const string text = "The document has no PDF/A output intent with an ICC profile";
+            v.Add(usage.DeviceColors.Count > 0 ? E("6.2.2", $"{text}, which its device colors ({string.Join(", ", usage.DeviceColors.Order(StringComparer.Ordinal))}) need.") : W("6.2.2", $"{text}."));
+            return;
         }
-    }
 
-    // ── §6.2.2 Output intent ──────────────────────────────────────────────────
-
-    private static void CheckOutputIntent(PdfDocumentCore core, ICollection<PdfAViolation> v)
-    {
-        // /OutputIntents is required when device-dependent colour spaces are used.
-        // Heuristic: check if catalog has /OutputIntents; flag absence as a warning.
-        var hasOutputIntent = core.Catalog["OutputIntents"] is not null;
-        if (!hasOutputIntent)
+        if (IccProfile.TryRead(profile, () => core.DecodeStream(profile)) is not { } icc)
         {
-            v.Add(
-                W(
-                    "6.2.2",
-                    "Catalog does not have /OutputIntents. Device-independent colour spaces or an " +
-                    "ICC-based output intent are required for PDF/A compliance."
-                )
-            );
+            v.Add(E("6.2.2", "The ICC profile of the output intent cannot be read."));
+            return;
+        }
+
+        foreach (var (space, components) in (ReadOnlySpan<(string, int)>)[(PdfConstants.DeviceRgb, 3), (PdfConstants.DeviceCmyk, 4)])
+        {
+            if (usage.DeviceColors.Contains(space) && icc.Components != components)
+                v.Add(E("6.2.3.3", $"The document uses /{space}, but the profile of its output intent has {icc.Components} components."));
+        }
+
+        return;
+
+        // Shadings name their colour space, and resources list them. Images count where they are drawn, with the default
+        // colour spaces of that place. Metadata of a profile (/Alternate) does not count.
+        void AddResourceColors(PdfObject value)
+        {
+            switch (value)
+            {
+                case PdfStream s:
+                    AddResourceColors(s.Dictionary);
+                break;
+                case PdfArray a:
+                    foreach (var element in a.Elements)
+                        AddResourceColors(element);
+                break;
+                case PdfDictionary d when !d.IsSubtype("Image"):
+                    foreach (var (key, entry) in d.Entries)
+                    {
+                        if (key != PdfName.ColorSpace.Value)
+                            AddResourceColors(entry);
+                        else if (core.ResolveAny(entry) is PdfDictionary named)
+                            named.Entries.Where(static n => !n.Key.StartsWith("Default", StringComparison.Ordinal)).ToList().ForEach(n => usage.AddColors(n.Value));
+                        else
+                            usage.AddColors(entry);
+                    }
+
+                break;
+            }
         }
     }
 
@@ -199,224 +211,34 @@ internal static class PdfAValidator
     {
         foreach (var obj in core.CollectObjects())
         {
-            var dict = obj.Value switch
-            {
-                PdfDictionary d => d,
-                PdfStream s => s.Dictionary,
-                _ => null
-            };
-            if (dict is null)
-                continue;
-
-            // Look for ExtGState dicts that have transparency settings
-            var type = dict.GetName(PdfName.Type.Value);
-            if (type is not "ExtGState" and not null)
-                continue; // skip non-ExtGState (unless no type)
-
-            if (dict[PdfName.SMask] is not null and not PdfName { Value: "None" })
-                v.Add(E("6.4", "Transparency /SMask is not permitted in PDF/A-1.", obj.ObjectNumber));
-
-            var bm = dict.Get<PdfName>("BM");
-            if (bm is not null && bm.Value is not ("Normal" or "Compatible"))
-                v.Add(E("6.4", $"Blend mode /{bm.Value} is not permitted in PDF/A-1 (only /Normal or /Compatible).", obj.ObjectNumber));
-
-            if (dict.Get<PdfReal>("CA") is { Value: < 1.0 } caStroke)
-                v.Add(E("6.4", $"Stroke opacity (/CA = {caStroke.Value:F2}) must be 1.0 in PDF/A-1.", obj.ObjectNumber));
-
-            if (dict.Get<PdfReal>("ca") is { Value: < 1.0 } caFill)
-                v.Add(E("6.4", $"Fill opacity (/ca = {caFill.Value:F2}) must be 1.0 in PDF/A-1.", obj.ObjectNumber));
+            if (PdfAConverter.FindTransparency(obj.Value, core) is { } entry)
+                v.Add(E("6.4", $"Transparency ({entry}) is not permitted in PDF/A-1. PDF/A-2 allows it.", obj.ObjectNumber));
+            if ((obj.Value as PdfDictionary ?? (obj.Value as PdfStream)?.Dictionary) is { } dict && PdfAConverter.IsTransparencyGroup(dict, core))
+                v.Add(E("6.4", "A transparency group is not permitted in PDF/A-1.", obj.ObjectNumber));
         }
     }
 
-    // ── §6.3 Fonts embedded ───────────────────────────────────────────────────
-
-    private static void CheckFontsEmbedded(PdfDocumentCore core, ICollection<PdfAViolation> v)
+    // PDF/A-1 §6.1.13 forbids optional content; PDF/A-2 §6.9 wants named configurations that do not switch by themselves.
+    private static void CheckOptionalContent(PdfDocumentCore core, bool isPart1, ICollection<PdfAViolation> v)
     {
-        var seen = new HashSet<int>();
-        foreach (var obj in core.CollectObjects())
-        {
-            var dict = obj.Value as PdfDictionary ?? (obj.Value as PdfStream)?.Dictionary;
-            if (dict is null)
-                continue;
-            if (dict.GetName(PdfName.Type.Value) != PdfName.Font.Value)
-                continue;
-            if (!seen.Add(obj.ObjectNumber))
-                continue;
-
-            var subtype = dict.GetName(PdfName.Subtype.Value);
-            if (subtype is "Type0")
-                continue; // Composite font — check descendant fonts below
-
-            // Standard 14 fonts MUST be embedded in PDF/A-1
-            var baseName = dict.GetName(PdfName.BaseFont.Value);
-
-            var descriptor = Resolve<PdfDictionary>(dict[PdfName.FontDescriptor], core);
-            if (descriptor is null)
-            {
-                if (subtype is not ("Type3" or "Type0"))
-                    v.Add(E("6.3.3", $"Font '{baseName ?? "(unnamed)"}' (obj {obj.ObjectNumber}) is missing /FontDescriptor.", obj.ObjectNumber));
-
-                continue;
-            }
-
-            var hasFile = descriptor[PdfName.FontFile] is not null ||
-                          descriptor[PdfName.FontFile2] is not null ||
-                          descriptor[PdfName.FontFile3] is not null;
-
-            if (!hasFile)
-            {
-                v.Add(
-                    E(
-                        "6.3.3",
-                        $"Font '{baseName ?? "(unnamed)"}' (obj {obj.ObjectNumber}) is not embedded. " +
-                        "All fonts — including Standard 14 — must be embedded in PDF/A-1.",
-                        obj.ObjectNumber
-                    )
-                );
-            }
-        }
-    }
-
-    private static void CheckAnnotations(PdfDocumentCore core, ICollection<PdfAViolation> v)
-    {
-        for (var page = 1; page <= core.PageCount; page++)
-        {
-            var pageDict = core.GetPage(page);
-            var annots = core.ResolveAnnots(pageDict);
-
-            if (annots is null)
-                continue;
-
-            foreach (var dict in annots.Elements.Select(core.ResolveDict))
-            {
-                if (dict is null)
-                    continue;
-
-                var subtype = dict.GetName(PdfName.Subtype.Value) ?? string.Empty;
-
-                // Prohibited annotation types
-                if (ProhibitedAnnotationTypes.Contains(subtype))
-                    v.Add(E("6.5.3", $"Annotation type /{subtype} is not permitted in PDF/A-1.", pageNumber: page));
-
-                // Print flag (bit 2 = 0x4) must be set
-                var flags = (int)(dict.Get<PdfInteger>("F")?.Value ?? 0);
-                if ((flags & 4) == 0 && subtype != PdfName.Widget.Value)
-                    v.Add(E("6.5.3", $"/{subtype} annotation on page {page} does not have the Print flag (bit 3) set.", pageNumber: page));
-
-                // Widget annotations must have an appearance stream
-                if (subtype == PdfName.Widget.Value && dict[PdfName.AP] is null)
-                    v.Add(E("6.5.4", $"Widget annotation on page {page} is missing an appearance stream (/AP).", pageNumber: page));
-            }
-        }
-    }
-
-    private static void CheckActions(PdfDocumentCore core, ICollection<PdfAViolation> v)
-    {
-        // Catalog must not have /AA (additional actions)
-        if (core.Catalog[PdfName.AA.Value] is not null)
-            v.Add(E("6.6.1", "Catalog contains /AA (additional actions), which is not permitted in PDF/A-1."));
-
-        // Catalog /OpenAction must not be a prohibited action
-        CheckActionDict(core.Catalog[PdfName.OpenAction], core, "catalog /OpenAction", v);
-
-        // Scan all objects for prohibited action dicts
-        foreach (var obj in core.CollectObjects().Where(static o => o.Value is PdfDictionary))
-        {
-            var dict = (PdfDictionary)obj.Value;
-
-            // Check /A entry (action on annotations, links, etc.)
-            CheckActionDict(dict[PdfName.A], core, $"object {obj.ObjectNumber}", v, obj.ObjectNumber);
-
-            // Check /AA entry (additional actions on fields/pages)
-            if (dict[PdfName.AA] is not PdfDictionary aaDict)
-                continue;
-
-            foreach (var (_, aAction) in aaDict.Entries)
-                CheckActionDict(aAction, core, $"object {obj.ObjectNumber} /AA", v, obj.ObjectNumber);
-        }
-    }
-
-    private static void CheckActionDict(
-        PdfObject? actionObj,
-        PdfDocumentCore core,
-        string location,
-        ICollection<PdfAViolation> v,
-        int? objNum = null
-    )
-    {
-        if (actionObj is null)
+        if (core.ResolveDict(core.Catalog["OCProperties"]) is not { } properties)
             return;
 
-        var dict = core.ResolveDict(actionObj);
-
-        if (dict is null)
-            return;
-
-        var actionType = dict.GetName("S") ?? string.Empty;
-
-        if (ProhibitedActionTypes.Contains(actionType))
-            v.Add(E("6.6.2", $"Action type /{actionType} in {location} is not permitted in PDF/A-1.", objNum));
-    }
-
-    // ── §6.7 Metadata ─────────────────────────────────────────────────────────
-
-    private static void CheckXmpMetadata(PdfDocumentCore core, PdfAProfile profile, ICollection<PdfAViolation> v)
-    {
-        var metaObj = core.Catalog[PdfName.Metadata];
-        var metaStream = core.ResolveStream(metaObj);
-
-        if (metaStream is null)
+        if (isPart1)
         {
-            v.Add(E("6.7.2", "Catalog is missing required /Metadata XMP stream."));
+            v.Add(E("6.1.13", "Optional content (/OCProperties) is not permitted in PDF/A-1."));
             return;
         }
 
-        string xmp;
-        try
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var config in ((core.ResolveAny(properties["Configs"]) as PdfArray)?.Elements ?? []).Append(properties["D"] ?? PdfNull.Instance).Select(core.ResolveDict))
         {
-            xmp = Encoding.UTF8.GetString(StreamFilters.Decode(metaStream).Span);
-        }
-        catch
-        {
-            v.Add(E("6.7.2", "Could not decode /Metadata stream."));
-            return;
-        }
-
-        // Check pdfaid namespace properties
-        try
-        {
-            var doc = XDocument.Parse(xmp);
-            XNamespace pdfaidNs = "http://www.aiim.org/pdfa/ns/id/";
-
-            var part = doc.Descendants(pdfaidNs + "part").FirstOrDefault()?.Value.Trim();
-            var conf = doc.Descendants(pdfaidNs + "conformance").FirstOrDefault()?.Value.Trim();
-
-            var expectedPart = profile switch
-            {
-                PdfAProfile.PdfA1B or PdfAProfile.PdfA1A => "1",
-                PdfAProfile.PdfA2B or PdfAProfile.PdfA2U => "2",
-                PdfAProfile.PdfA3B => "3",
-                _ => "1"
-            };
-            var expectedConf = profile switch
-            {
-                PdfAProfile.PdfA1A or PdfAProfile.PdfA2U => "A",
-                _ => "B"
-            };
-
-            if (part is null)
-                v.Add(E("6.7.2", "XMP metadata is missing required pdfaid:part property."));
-            else if (part != expectedPart)
-                v.Add(E("6.7.2", $"pdfaid:part is '{part}' but expected '{expectedPart}' for {profile}."));
-
-            if (conf is null)
-                v.Add(E("6.7.2", "XMP metadata is missing required pdfaid:conformance property."));
-            else if (!string.Equals(conf, expectedConf, StringComparison.OrdinalIgnoreCase))
-                v.Add(E("6.7.2", $"pdfaid:conformance is '{conf}' but expected '{expectedConf}' for {profile}."));
-        }
-        catch (Exception ex)
-        {
-            v.Add(E("6.7.2", $"XMP metadata is not well-formed XML: {ex.Message}"));
+            if (config is null)
+                continue;
+            if (config["Name"] is null || config["AS"] is not null)
+                v.Add(E("6.9", "A configuration of the optional content has no /Name, or has /AS."));
+            if (core.ResolveAny(config["Name"]) is PdfString name && !names.Add(name.ToText()))
+                v.Add(E("6.9", "Two configurations of the optional content have the same /Name."));
         }
     }
 
@@ -425,7 +247,7 @@ internal static class PdfAValidator
     private static void CheckEmbeddedFiles(PdfDocumentCore core, ICollection<PdfAViolation> v)
     {
         // /Names /EmbeddedFiles must not be present (for PDF/A-1 and PDF/A-2)
-        var names = Resolve<PdfDictionary>(core.Catalog[PdfName.Names], core);
+        var names = core.ResolveAs<PdfDictionary>(core.Catalog[PdfName.Names]);
         if (names?[PdfName.EmbeddedFiles] is not null)
             v.Add(E("6.8", "Embedded file attachments (/Names /EmbeddedFiles) are not permitted in PDF/A-1/2."));
     }
@@ -437,15 +259,6 @@ internal static class PdfAValidator
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
-
-    private static T? Resolve<T>(PdfObject? obj, PdfDocumentCore core)
-        where T : PdfObject =>
-        obj switch
-        {
-            T direct => direct,
-            PdfIndirectReference r => core.ResolveIndirect(r.ObjectNumber).Value as T,
-            _ => null
-        };
 
     // ReSharper disable once BadListLineBreaks
     private static PdfAViolation E(

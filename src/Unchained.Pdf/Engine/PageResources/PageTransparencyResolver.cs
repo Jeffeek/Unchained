@@ -70,10 +70,7 @@ internal static class PageTransparencyResolver
                 continue;
 
             var maskType = (smaskDict[PdfName.S] as PdfName)?.Value ?? "Alpha";
-            var formRef = smaskDict[PdfName.G];
-            var formStream = formRef is PdfIndirectReference fRef
-                ? core.ResolveIndirect(fRef.ObjectNumber).Value as PdfStream
-                : formRef as PdfStream;
+            var formStream = core.ResolveStream(smaskDict[PdfName.G]);
             if (formStream?.Dictionary.GetName(PdfName.Subtype.Value) != PdfConstants.XObjectForm)
                 continue;
 

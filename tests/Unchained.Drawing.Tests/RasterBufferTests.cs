@@ -803,4 +803,21 @@ public sealed class RasterBufferTests
     [Fact]
     public void SaveClipMask_NoClip_ReturnsNull() =>
         new RasterBuffer(4, 4).SaveClipMask().ShouldBeNull();
+
+    // Worked out by hand from Lum, SetLum and ClipColor in ISO 32000-1 §11.3.5.3.
+    [
+        Theory,
+        InlineData("Luminosity", 200, 0, 0, 100, 100, 100, 240, 40, 40),
+        InlineData("Color", 100, 100, 100, 0, 0, 200, 81, 81, 255),
+        InlineData("Saturation", 200, 100, 50, 90, 90, 90, 125, 125, 125),
+        InlineData("Hue", 100, 100, 100, 200, 0, 0, 100, 100, 100)
+    ]
+    public void Blend_NonSeparableModes_FollowTheStandard(string mode, byte backR, byte backG, byte backB, byte r, byte g, byte b, int expectedR, int expectedG, int expectedB)
+    {
+        RasterBuffer.Blend(mode, backR, backG, backB, r, g, b, 255, out var red, out var green, out var blue);
+
+        Math.Abs(red - expectedR).ShouldBeLessThanOrEqualTo(1);
+        Math.Abs(green - expectedG).ShouldBeLessThanOrEqualTo(1);
+        Math.Abs(blue - expectedB).ShouldBeLessThanOrEqualTo(1);
+    }
 }

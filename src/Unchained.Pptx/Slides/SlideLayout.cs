@@ -39,4 +39,7 @@ public sealed class SlideLayout
 
     /// <summary>Raw XML preserved for elements not yet modelled (round-trip safety).</summary>
     internal XElement? RawElement { get; set; }
+
+    /// <summary>What <see cref="RawElement" /> refers to by relationship id, e.g. pictures.</summary>
+    internal List<RelatedPart> RelatedParts { get; set; } = [];
 }

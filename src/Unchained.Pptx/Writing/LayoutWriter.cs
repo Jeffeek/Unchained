@@ -2,6 +2,7 @@ using System.Xml.Linq;
 using Unchained.Ooxml.Xml;
 using Unchained.Pptx.Core.Xml;
 using Unchained.Pptx.Models.Themes;
+using Unchained.Pptx.Parsing;
 using Unchained.Pptx.Slides;
 
 namespace Unchained.Pptx.Writing;
@@ -12,25 +13,18 @@ namespace Unchained.Pptx.Writing;
 internal static class LayoutWriter
 {
     /// <summary>Returns a <c>&lt;p:sldLayout&gt;</c> root element for the given layout.</summary>
-    public static XElement Write(SlideLayout layout)
+    public static XElement Write(SlideLayout layout, IReadOnlySet<string> relationshipIds)
     {
         // Prefer round-trip fidelity if we have the original element
         if (layout.RawElement != null)
-            return layout.RawElement;
+        {
+            var loaded = SlideWriter.WriteLoaded(layout.RawElement, layout.Name, layout.Background, layout.Shapes, relationshipIds);
+            if (layout.LayoutType != LayoutParser.ParseLayoutType((string?)loaded.Attribute("type")))
+                loaded.SetAttributeValue("type", LayoutTypeToString(layout.LayoutType) is { Length: > 0 } type ? type : null);
+            return loaded;
+        }
 
-        var pml = PmlNames.Pml;
-        var r = PmlNames.Relationships;
-        var dml = DmlNames.Dml;
-
-        var sldLayout = new XElement(
-            PmlNames.SlideLayout,
-            new XAttribute(XNamespace.Xmlns + "p", pml.NamespaceName),
-            new XAttribute(XNamespace.Xmlns + "a", dml.NamespaceName),
-            new XAttribute(XNamespace.Xmlns + "r", r.NamespaceName)
-        );
-
-        if (!string.IsNullOrEmpty(layout.Name))
-            sldLayout.Add(new XAttribute(PmlNames.AttributeName, layout.Name));
+        var sldLayout = new XElement(PmlNames.SlideLayout, SlideWriter.NamespaceDeclarations());
 
         var typeString = LayoutTypeToString(layout.LayoutType);
         if (!string.IsNullOrEmpty(typeString))
@@ -41,37 +35,9 @@ internal static class LayoutWriter
         if (!string.IsNullOrEmpty(layout.Name))
             cSld.Add(new XAttribute(PmlNames.AttributeName, layout.Name));
 
-        var spTree = new XElement(PmlNames.ShapeTree);
-        spTree.Add(
-            new XElement(
-                PmlNames.NonVisualGroupShapeProperties,
-                new XElement(
-                    PmlNames.CommonNonVisualProperties,
-                    new XAttribute(PmlNames.AttributeId, 1),
-                    new XAttribute(PmlNames.AttributeName, string.Empty)
-                ),
-                new XElement(pml + "cNvGrpSpPr"),
-                new XElement(PmlNames.ApplicationNonVisualProperties)
-            )
-        );
-        spTree.Add(
-            new XElement(
-                PmlNames.GroupShapeProperties,
-                new XElement(
-                    DmlNames.Transform,
-                    new XElement(
-                        DmlNames.Offset,
-                        new XAttribute(DmlNames.AttributeX, 0),
-                        new XAttribute(DmlNames.AttributeY, 0)
-                    ),
-                    new XElement(
-                        DmlNames.Extents,
-                        new XAttribute(DmlNames.AttributeWidth, 0),
-                        new XAttribute(DmlNames.AttributeHeight, 0)
-                    )
-                )
-            )
-        );
+        cSld.Add(BackgroundWriter.Write(layout.Background));
+
+        var spTree = SlideWriter.CreateShapeTree(false);
 
         foreach (var el in layout.Shapes.Select(static shape => ShapeWriter.Write(shape)).OfType<XElement>())
             spTree.Add(el);
@@ -79,12 +45,7 @@ internal static class LayoutWriter
         cSld.Add(spTree);
         sldLayout.Add(cSld);
 
-        sldLayout.Add(
-            new XElement(
-                PmlNames.ColorMapOverride,
-                new XElement(dml + "masterClrMapping")
-            )
-        );
+        sldLayout.Add(SlideWriter.MasterColorMapping());
 
         return sldLayout;
     }

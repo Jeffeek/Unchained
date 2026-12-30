@@ -13,6 +13,7 @@ using Unchained.Pptx.Core.Xml;
 using Unchained.Pptx.Engine;
 using Unchained.Pptx.Media;
 using Unchained.Pptx.Models;
+using Unchained.Pptx.Models.Themes;
 using Unchained.Pptx.Security;
 using Unchained.Pptx.Shapes;
 using Unchained.Pptx.Slides;
@@ -73,9 +74,9 @@ internal sealed class PresentationParser
 
     /// <summary>
     ///     Parses an already-opened <see cref="OpcPackage" /> into the presentation model.
-    ///     Takes ownership of <paramref name="package" />.
+    ///     Takes ownership of <paramref name="package" />, and of the <paramref name="engine" /> that opened it, if any.
     /// </summary>
-    public static ParsedPresentation ParsePackage(OpcPackage package)
+    public static ParsedPresentation ParsePackage(OpcPackage package, OoxmlEngine? engine = null)
     {
         // Locate the presentation part via package-level relationships
         var presentationRel = package.PackageRelationships
@@ -107,7 +108,7 @@ internal sealed class PresentationParser
         var protection = ParseProtection(root);
 
         // Parse masters (and their themes + layouts)
-        var masterParser = new MasterParser(package);
+        var masterParser = new MasterParser(package, mediaStore);
         // ReSharper disable once LoopCanBePartlyConvertedToQuery
         foreach (var masterIdEl in root.Elements(PmlNames.SlideMasterIdList)
                      .SelectMany(static l => l.Elements(PmlNames.SlideMasterId)))
@@ -116,10 +117,7 @@ internal sealed class PresentationParser
             if (rId == null)
                 continue;
 
-            var masterRel = presentationPart.Relationships
-                .FirstOrDefault(r =>
-                    r.Id.Equals(rId, StringComparison.Ordinal)
-                );
+            var masterRel = presentationPart.FindRelationshipById(rId);
 
             if (masterRel == null)
                 continue;
@@ -128,6 +126,10 @@ internal sealed class PresentationParser
             var master = masterParser.Parse(masterUri, rId);
             masters.Add(master);
         }
+
+        // The SDK engine also accepts a presentation without any layout.
+        if (engine != null && masters.All(static m => m.Layouts.Count == 0))
+            AddBlankLayout(masters);
 
         // Parse comment authors (M7)
         var commentAuthorsRel = presentationPart.Relationships
@@ -167,10 +169,7 @@ internal sealed class PresentationParser
             if (rId == null)
                 continue;
 
-            var slideRel = presentationPart.Relationships
-                .FirstOrDefault(r =>
-                    r.Id.Equals(rId, StringComparison.Ordinal)
-                );
+            var slideRel = presentationPart.FindRelationshipById(rId);
 
             if (slideRel == null)
                 continue;
@@ -178,6 +177,14 @@ internal sealed class PresentationParser
             var slideUri = presentationPart.ResolveUri(slideRel.TargetUri);
             var slide = slideParser.Parse(slideUri, rId, id);
             slides.AddParsed(slide);
+        }
+
+        // The SDK engine also finds slides that the presentation does not list.
+        if (engine != null && root.Element(PmlNames.SlideIdList) == null)
+        {
+            var id = 256u;
+            foreach (var slideRel in presentationPart.FindRelationships(PmlNames.RelTypeSlide))
+                slides.AddParsed(slideParser.Parse(presentationPart.ResolveUri(slideRel.TargetUri), slideRel.Id, id++));
         }
 
         // Update statistics
@@ -189,6 +196,7 @@ internal sealed class PresentationParser
 
         // Capture verbatim-preserved content (VBA project, digital signatures) for round-trip.
         var preserved = CapturePreservedContent(package, presentationPart);
+        AttachTableStyles(preserved, slides);
 
         return new ParsedPresentation(
             package,
@@ -203,11 +211,19 @@ internal sealed class PresentationParser
         )
         {
             SlideShow = slideShow,
-            Preserved = preserved
+            Preserved = preserved,
+            Engine = engine
         };
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
+
+    private static void AddBlankLayout(MasterSlideCollection masters)
+    {
+        var master = new MasterSlide { Name = MasterSlide.DefaultName };
+        master.Layouts.Add(new SlideLayout { Name = "Blank", LayoutType = LayoutType.Blank, Master = master });
+        masters.Add(master);
+    }
 
     /// <summary>
     ///     Captures parts that Unchained does not model but must round-trip verbatim: the VBA macro
@@ -251,6 +267,21 @@ internal sealed class PresentationParser
             );
         }
 
+        // Table styles — the definitions behind each table's a:tableStyleId.
+        // shortcut: a table style with picture parts of its own is dropped; rename those parts if one ever shows up.
+        foreach (var rel in presentationPart.Relationships.Where(static r => r.RelationshipType.Equals(PmlNames.RelTypeTableStyles, StringComparison.Ordinal)))
+        {
+            var uri = presentationPart.ResolveUri(rel.TargetUri);
+            var part = package.TryGetPart(uri);
+            if (part == null || part.Relationships.Count > 0)
+                continue;
+
+            preserved.Parts.Add(new PreservedPart { Uri = uri, ContentType = part.ContentType, Data = part.Data });
+            preserved.AnchorRelationships.Add(
+                new PreservedRelationship { SourceUri = null, Id = rel.Id, Type = rel.RelationshipType, Target = uri }
+            );
+        }
+
         // Digital signatures — a package-level origin relationship plus the signature parts it
         // links to. Captured verbatim; any edit to the deck invalidates them in PowerPoint, but a
         // pure round-trip keeps the bytes intact.
@@ -277,6 +308,20 @@ internal sealed class PresentationParser
         }
 
         return preserved;
+    }
+
+    private static void AttachTableStyles(PreservedContent preserved, SlideCollection slides)
+    {
+        var part = preserved.Parts.FirstOrDefault(static p => p.ContentType == PmlNames.ContentTypeTableStyles);
+        if (part == null)
+            return;
+
+        var styles = OoXmlHelper.ParseXml(part.Data).Root?.Elements(DmlNames.Dml + "tblStyle").ToList() ?? [];
+        foreach (var table in slides.SelectMany(static s => ShapeTextWalker.EnumerateAllShapes(s.Shapes)).OfType<TableShape>())
+        {
+            var styleId = table.RawElement?.Descendants(DmlNames.Dml + "tableStyleId").FirstOrDefault()?.Value;
+            table.StyleDefinition = styles.FirstOrDefault(s => (string?)s.Attribute("styleId") == styleId);
+        }
     }
 
     /// <summary>
@@ -325,7 +370,7 @@ internal sealed class PresentationParser
         preserved.Parts.Add(captured);
     }
 
-    private static SlideShowSettings? ParsePresProps(OpcPart presentationPart, OpcPackage package)
+    internal static SlideShowSettings? ParsePresProps(OpcPart presentationPart, OpcPackage package)
     {
         var rel = presentationPart.Relationships.FirstOrDefault(static r =>
             r.RelationshipType.Equals(PmlNames.RelTypePresProps, StringComparison.Ordinal)
@@ -366,7 +411,8 @@ internal sealed class PresentationParser
         }
 
         var penClr = showPr.Element(pml + "penClr");
-        var srgb = penClr?.Element(DmlNames.SolidFill)?.Element(DmlNames.SrgbColor);
+        // Earlier versions of this library wrote the color in a solid fill.
+        var srgb = (penClr?.Element(DmlNames.SolidFill) ?? penClr)?.Element(DmlNames.SrgbColor);
         settings.PenColorHex = (string?)srgb?.Attribute(DmlNames.AttributeValue);
 
         return settings;
@@ -382,37 +428,17 @@ internal sealed class PresentationParser
                 numberByUri[slides[i].PartUri] = i + 1;
         }
 
-        foreach (var action in from slide in slides from shape in EnumerateAllShapes(slide.Shapes) select shape.ClickAction)
+        foreach (var action in from slide in slides from shape in ShapeTextWalker.EnumerateAllShapes(slide.Shapes) select shape.ClickAction)
         {
             if (action?.TargetSlidePartUri is { } uri && numberByUri.TryGetValue(uri, out var number))
                 action.TargetSlideNumber = number;
         }
 
         // Run-level slide-jump links.
-        foreach (var link in slides.SelectMany(static slide => ShapeTextWalker.EnumerateTextFrames(slide.Shapes)
-                     .SelectMany(static frame => frame.Paragraphs
-                         .SelectMany(static paragraph => paragraph.Runs
-                             .Select(static run => run.Format.Hyperlink)
-                         )
-                     )
-                 ))
+        foreach (var link in slides.SelectMany(static slide => ShapeTextWalker.EnumerateRunHyperlinks(slide.Shapes)))
         {
-            if (link?.TargetPartUri is { } uri && numberByUri.TryGetValue(uri, out var number))
+            if (link.TargetPartUri is { } uri && numberByUri.TryGetValue(uri, out var number))
                 link.TargetSlideNumber = number;
-        }
-    }
-
-    private static IEnumerable<Shape> EnumerateAllShapes(IEnumerable<Shape> shapes)
-    {
-        foreach (var shape in shapes)
-        {
-            yield return shape;
-
-            if (shape is not GroupShape group)
-                continue;
-
-            foreach (var child in EnumerateAllShapes(group.Children))
-                yield return child;
         }
     }
 
@@ -447,8 +473,7 @@ internal sealed class PresentationParser
                 if (string.IsNullOrEmpty(rId))
                     return;
 
-                var rel = presentationPart.Relationships
-                    .FirstOrDefault(r => r.Id.Equals(rId, StringComparison.Ordinal));
+                var rel = presentationPart.FindRelationshipById(rId);
                 if (rel == null)
                     return;
 
@@ -469,7 +494,7 @@ internal sealed class PresentationParser
         }
     }
 
-    private static ProtectionInfo ParseProtection(XContainer root)
+    internal static ProtectionInfo ParseProtection(XContainer root)
     {
         var protection = new ProtectionInfo();
         var pml = PmlNames.Pml;
@@ -484,7 +509,7 @@ internal sealed class PresentationParser
         return protection;
     }
 
-    private static SlideSize ParseSlideSize(XContainer root)
+    internal static SlideSize ParseSlideSize(XContainer root)
     {
         var sldSz = root.Element(PmlNames.SlideSize);
         if (sldSz == null)
@@ -495,7 +520,7 @@ internal sealed class PresentationParser
         return new SlideSize(new Emu(cx), new Emu(cy));
     }
 
-    private static DocumentProperties ParseDocumentProperties(OpcPackage package)
+    internal static DocumentProperties ParseDocumentProperties(OpcPackage package)
     {
         var props = new DocumentProperties();
 

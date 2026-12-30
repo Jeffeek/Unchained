@@ -1,6 +1,10 @@
 using Shouldly;
 using Unchained.Pdf.Models;
 using Unchained.Pdf.Tests.Shared;
+using System.Globalization;
+using System.Text;
+using Unchained.Pdf.Core;
+using Unchained.Pdf.Engine;
 using Xunit;
 
 namespace Unchained.Pdf.Tests.IntegrationTests;
@@ -309,5 +313,46 @@ public sealed class InfoWriteTests : PdfTestBase
         );
 
         doc.PageCount.ShouldBe(3);
+    }
+
+    private static byte[] WithInfo(string info) =>
+        Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(RawPdfBuilder.Build(["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>", info])).Replace("/Root 1 0 R", "/Root 1 0 R /Info 4 0 R"));
+
+    [
+        Theory,
+        InlineData("D:20240615143005+02'00'", "2024-06-15T14:30:05+02:00"),
+        InlineData("D:20240615143005-05'30", "2024-06-15T14:30:05-05:30"),
+        InlineData("D:20240615143005Z", "2024-06-15T14:30:05+00:00"),
+        InlineData("D:20240615143005Z00'00'", "2024-06-15T14:30:05+00:00"),
+        InlineData("D:20240615143005Z05'00'", "2024-06-15T14:30:05+00:00"), // §7.9.4: Z is UT, an offset after it says nothing
+        InlineData("D:20240615143005Z05'30", "2024-06-15T14:30:05+00:00"),
+        InlineData("D:202406", "2024-06-01T00:00:00+00:00"),
+        InlineData("20240615", "2024-06-15T00:00:00+00:00"),
+        InlineData("D:20241315", null),
+        InlineData("yesterday", null)
+    ]
+    public async Task Info_DatesAreRead(string value, string? expected)
+    {
+        await using var doc = await LoadAsync(WithInfo($"<< /CreationDate ({value}) /ModDate ({value}) >>"), TestContext.Current.CancellationToken);
+        var date = expected is null ? (DateTimeOffset?)null : DateTimeOffset.Parse(expected, CultureInfo.InvariantCulture);
+        doc.Metadata.CreationDate.ShouldBe(date);
+        doc.Metadata.ModificationDate.ShouldBe(date);
+        doc.Metadata.CreationDate?.Offset.ShouldBe(date!.Value.Offset);
+    }
+
+    [Fact]
+    public async Task SetMetadata_WritesDates_AndKeepsEverythingElse()
+    {
+        await using var doc = await LoadAsync(WithInfo("<< /Title (Old) /Company (Acme) /Trapped /True /CreationDate (D:20200101000000Z) >>"), TestContext.Current.CancellationToken);
+        var modified = new DateTimeOffset(2024, 6, 15, 14, 30, 5, TimeSpan.FromHours(2));
+        await Processor.SetMetadataAsync(doc, DocumentMetadata.Empty with { Title = "New", ModificationDate = modified }, TestContext.Current.CancellationToken);
+
+        await using var saved = await SaveAndReloadAsync(doc, TestContext.Current.CancellationToken);
+        saved.Metadata.Title.ShouldBe("New");
+        saved.Metadata.ModificationDate.ShouldBe(modified);
+        saved.Metadata.CreationDate.ShouldBe(new DateTimeOffset(2020, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var info = ((PdfDocumentAdapter)saved).Core.Info.ShouldNotBeNull();
+        info.Get<PdfString>("Company")!.ToText().ShouldBe("Acme");
+        info.GetName("Trapped").ShouldBe("True");
     }
 }

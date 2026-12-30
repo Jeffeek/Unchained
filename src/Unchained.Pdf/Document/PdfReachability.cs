@@ -22,14 +22,41 @@ internal static class PdfReachability
         PdfDocumentCore core
     )
     {
-        var reachable = new HashSet<int>();
-        var queue = new Queue<PdfObject>();
+        var roots = leaves.ToList();
+        return Walk(
+            roots.Select(static l => l.Value),
+            [.. roots.Select(static l => l.ObjectNumber)],
+            number =>
+            {
+                try
+                {
+                    return core.ResolveIndirect(number).Value;
+                }
+                catch (PdfException)
+                {
+                    return null; // free in the old xref (belonged to a deleted page)
+                }
+            }
+        );
+    }
 
-        foreach (var leaf in leaves)
-        {
-            _ = reachable.Add(leaf.ObjectNumber);
-            queue.Enqueue(leaf.Value);
-        }
+    /// <summary>
+    ///     Drops the objects that nothing in <paramref name="trailer" /> leads to: replaced versions,
+    ///     removed content, and the object and cross-reference streams of the source.
+    /// </summary>
+    internal static List<PdfIndirectObject> Prune(IReadOnlyCollection<PdfIndirectObject> objects, PdfDictionary trailer)
+    {
+        var values = new Dictionary<int, PdfObject>();
+        foreach (var o in objects)
+            values[o.ObjectNumber] = o.Value;
+        var reachable = Walk([trailer], [], number => values.GetValueOrDefault(number));
+        return [.. objects.Where(o => reachable.Contains(o.ObjectNumber))];
+    }
+
+    /// <summary>Adds every object number that the roots lead to; an object that <paramref name="resolve" /> does not give is an end.</summary>
+    internal static HashSet<int> Walk(IEnumerable<PdfObject> roots, HashSet<int> reachable, Func<int, PdfObject?> resolve)
+    {
+        var queue = new Queue<PdfObject>(roots);
 
         while (queue.Count > 0)
         {
@@ -37,17 +64,8 @@ internal static class PdfReachability
             switch (obj)
             {
                 case PdfIndirectReference r:
-                    if (reachable.Add(r.ObjectNumber))
-                    {
-                        try
-                        {
-                            queue.Enqueue(core.ResolveIndirect(r.ObjectNumber).Value);
-                        }
-                        catch (PdfException)
-                        {
-                            // Free in the old xref (belonged to a deleted page) — nothing to walk.
-                        }
-                    }
+                    if (reachable.Add(r.ObjectNumber) && resolve(r.ObjectNumber) is { } target)
+                        queue.Enqueue(target);
 
                 break;
                 case PdfArray arr:

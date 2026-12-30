@@ -128,19 +128,9 @@ internal sealed partial class SlideRasterizer(FontCache fonts, MediaStore? media
         return map;
     }
 
-    // Resolves the effective background fill by walking slide → layout → master.
-    private static FillFormat? ResolveBackground(Slide slide) =>
-        slide.Background.Fill.Type != FillType.None
-            ? slide.Background.Fill
-            : slide.Layout.Background.Fill.Type != FillType.None
-                ? slide.Layout.Background.Fill
-                : slide.Master.Background.Fill.Type != FillType.None
-                    ? slide.Master.Background.Fill
-                    : null;
-
     private static void PaintBackground(RasterBuffer buffer, Slide slide, ColorScheme? colorScheme)
     {
-        var fill = ResolveBackground(slide);
+        var fill = slide.ResolveBackgroundFill();
 
         if (fill is null)
         {

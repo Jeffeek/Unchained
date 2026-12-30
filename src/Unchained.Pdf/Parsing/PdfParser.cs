@@ -24,6 +24,23 @@ namespace Unchained.Pdf.Parsing;
 /// </summary>
 internal sealed class PdfParser(ReadOnlyMemory<byte> source)
 {
+    // Far deeper than any real document, and well inside the default thread stack.
+    private const int MaxNesting = 500;
+
+    // Unreadable objects cost a scan each; a file full of them is not worth a precise recovery.
+    private const int MaxUnreadableObjects = 100;
+
+    private bool _isResolvingLength;
+
+    /// <summary>Resolves an indirect /Length; without it the stream is measured by its <c>endstream</c>.</summary>
+    internal Func<PdfIndirectReference, PdfObject>? ResolveReference { get; init; }
+
+    /// <summary>Tells whether a reference names a generation that does not exist, which makes it null (§7.3.10).</summary>
+    internal Func<PdfIndirectReference, bool>? IsStale { get; init; }
+
+    /// <summary><see langword="true" /> once a stream was read whose /Length is wrong.</summary>
+    internal bool FoundWrongLength { get; private set; }
+
     // ── Entry points ──────────────────────────────────────────────────────────
 
     /// <summary>
@@ -58,7 +75,9 @@ internal sealed class PdfParser(ReadOnlyMemory<byte> source)
     /// </param>
     /// <returns>The parsed <see cref="PdfIndirectObject" />.</returns>
     /// <exception cref="PdfException">Thrown when the object header or body is malformed.</exception>
-    public PdfIndirectObject ReadObject(long byteOffset)
+    public PdfIndirectObject ReadObject(long byteOffset) => ReadObject(byteOffset, out _);
+
+    private PdfIndirectObject ReadObject(long byteOffset, out int end)
     {
         var lexer = new Lexer(source, (int)byteOffset);
 
@@ -79,19 +98,15 @@ internal sealed class PdfParser(ReadOnlyMemory<byte> source)
 
         // A stream object follows with "stream" keyword — consume it if present.
         var next = lexer.Peek();
+        end = lexer.Position;
         if (!next.Is(PdfTokenKind.Stream) || value is not PdfDictionary dict)
             return new PdfIndirectObject((int)objNum, (int)generation, value);
 
         _ = lexer.ReadNext(); // consume "stream"
         SkipNewline(lexer);
 
-        // /Length may be stored as an indirect reference (/Length 3 0 R).
-        // dict.Get<PdfInteger> returns null in that case, giving length=0 and an
-        // empty stream. Fall back to scanning for "endstream" when this happens.
-        var length = dict.Get<PdfInteger>(PdfName.Length)?.Value
-                     ?? ScanForStreamLength(source.Span, lexer.Position);
-
-        var data = source.Slice(lexer.Position, (int)length);
+        var data = source.Slice(lexer.Position, ReadStreamLength(dict, lexer.Position));
+        end = lexer.Position + data.Length;
         value = new PdfStream(dict, data);
 
         return new PdfIndirectObject((int)objNum, (int)generation, value);
@@ -118,8 +133,8 @@ internal sealed class PdfParser(ReadOnlyMemory<byte> source)
             PdfTokenKind.Name => ParseName(token),
             PdfTokenKind.LiteralString => ParseLiteralString(token),
             PdfTokenKind.HexString => ParseHexString(token),
-            PdfTokenKind.ArrayBegin => ReadArray(lexer),
-            PdfTokenKind.DictionaryBegin => ReadDictionary(lexer),
+            PdfTokenKind.ArrayBegin => ReadNested(lexer, token, true),
+            PdfTokenKind.DictionaryBegin => ReadNested(lexer, token, false),
             // ReSharper disable PatternIsRedundant
             PdfTokenKind.DictionaryEnd or
                 PdfTokenKind.ArrayEnd or
@@ -139,7 +154,7 @@ internal sealed class PdfParser(ReadOnlyMemory<byte> source)
     }
 
     // Disambiguates between a bare integer and the start of an indirect reference "N G R".
-    private static PdfObject ReadIntegerOrRef(PdfToken first, Lexer lexer)
+    private PdfObject ReadIntegerOrRef(PdfToken first, Lexer lexer)
     {
         var next = lexer.Peek();
         if (next.Kind != PdfTokenKind.Integer)
@@ -151,14 +166,31 @@ internal sealed class PdfParser(ReadOnlyMemory<byte> source)
         if (third.Kind == PdfTokenKind.IndirectRef)
         {
             _ = lexer.ReadNext(); // consume R
-            return new PdfIndirectReference(
+            var reference = new PdfIndirectReference(
                 (int)ParseRawInteger(first.Raw.Span),
                 (int)ParseRawInteger(second.Raw.Span)
             );
+            return IsStale?.Invoke(reference) == true ? PdfNull.Instance : reference;
         }
 
         lexer.Seek(saved);
         return ParseInteger(first);
+    }
+
+    private PdfObject ReadNested(Lexer lexer, PdfToken token, bool isArray)
+    {
+        if (lexer.Nesting >= MaxNesting)
+            throw new PdfException($"Objects are nested deeper than {MaxNesting} levels.", token.Offset);
+
+        lexer.Nesting++;
+        try
+        {
+            return isArray ? ReadArray(lexer) : ReadDictionary(lexer);
+        }
+        finally
+        {
+            lexer.Nesting--;
+        }
     }
 
     private PdfArray ReadArray(Lexer lexer)
@@ -211,52 +243,157 @@ internal sealed class PdfParser(ReadOnlyMemory<byte> source)
 
     // ── Stream length fallback ────────────────────────────────────────────────
 
-    // When /Length is an indirect reference (e.g. /Length 3 0 R), dict.Get<PdfInteger>
-    // returns null. This helper scans forward from the stream data start for the
-    // "endstream" keyword (preceded by CR, LF, or CRLF) to determine the true length.
-    private static long ScanForStreamLength(ReadOnlySpan<byte> source, int dataStart)
+    // §7.3.8.2 — /Length is right when "endstream" follows the data; otherwise that keyword decides.
+    private int ReadStreamLength(PdfDictionary dict, int start)
     {
-        // Search for <LF>endstream or <CR><LF>endstream
-        var endstream = "endstream"u8;
-        for (var i = dataStart; i < source.Length - endstream.Length; i++)
-        {
-            if (source[i] != (byte)'e')
-                continue;
-            if (!source.Slice(i, endstream.Length).SequenceEqual(endstream))
-                continue;
+        var data = source.Span[start..];
+        var declared = DeclaredLength(dict[PdfName.Length]);
+        if (declared >= 0 && declared <= data.Length && data[(int)declared..].TrimStart(" \t\r\n\f\0"u8).StartsWith("endstream"u8))
+            return (int)declared.Value;
 
-            // Verify it's preceded by a newline
-            var beforeLen = i - dataStart;
-            return beforeLen switch
+        FoundWrongLength |= declared is not null;
+        var length = data.IndexOf("endstream"u8);
+        if (length < 0)
+            length = data.IndexOf("endobj"u8);
+        if (length < 0)
+            return data.Length;
+
+        if (length > 0 && data[length - 1] == '\n')
+            length--;
+        if (length > 0 && data[length - 1] == '\r')
+            length--;
+        return length;
+    }
+
+    private long? DeclaredLength(PdfObject? value)
+    {
+        // The flag stops a /Length that refers to its own stream.
+        if (value is PdfIndirectReference reference && ResolveReference is not null && !_isResolvingLength)
+        {
+            _isResolvingLength = true;
+            try
             {
-                > 0 when source[i - 1] == '\n' => beforeLen - 1,
-                > 1 when source[i - 2] == '\r' && source[i - 1] == '\n' => beforeLen - 2,
-                > 0 when source[i - 1] == '\r' => beforeLen - 1,
-                _ => beforeLen
-            };
+                value = ResolveReference(reference);
+            }
+            catch (PdfException)
+            {
+                return null;
+            }
+            finally
+            {
+                _isResolvingLength = false;
+            }
         }
 
-        return 0;
+        return (value as PdfInteger)?.Value;
+    }
+
+    // ── Recovery ──────────────────────────────────────────────────────────────
+
+    /// <summary>Whether the object header "<paramref name="number" /> G obj" starts at <paramref name="offset" />.</summary>
+    internal bool HasHeaderAt(long offset, int number, int? generation = null)
+    {
+        var span = source.Span;
+        if (offset <= 0 || offset >= span.Length)
+            return false;
+
+        span = span[(int)offset..].TrimStart(" \t\r\n\f\0"u8);
+        return ReadDigits(ref span) == number && ReadDigits(ref span) is >= 0 and var found && (generation ?? found) == found && span.StartsWith("obj"u8);
+
+        static long ReadDigits(ref ReadOnlySpan<byte> span)
+        {
+            var count = span.IndexOfAnyExceptInRange((byte)'0', (byte)'9');
+            if (count is < 1 or > 10)
+                return -1;
+
+            var value = PdfNumericExtensions.ParseRawInteger(span[..count]);
+            span = span[count..].TrimStart(" \t\r\n\f\0"u8);
+            return value;
+        }
+    }
+
+    /// <summary>
+    ///     Finds every object of the file by its "N G obj" header, in file order and without the cross-reference table.
+    ///     The type is the object's /Type, if it can be read.
+    /// </summary>
+    internal List<(int Number, int Generation, int Offset, string? Type)> ScanObjects()
+    {
+        var result = new List<(int, int, int, string?)>();
+        var span = source.Span;
+        var unreadable = 0;
+        var position = 0;
+        while (span[position..].IndexOf("obj"u8) is var found and >= 0)
+        {
+            var header = position + found;
+            position = header + 3;
+            var before = span[..header];
+            if (!TryReadBackwards(ref before, out var generation) || !TryReadBackwards(ref before, out var number) || number == 0)
+                continue;
+
+            string? type = null;
+            if (unreadable < MaxUnreadableObjects)
+            {
+                try
+                {
+                    // Continuing behind the object skips whatever its stream data looks like.
+                    var value = ReadObject(before.Length, out var end).Value;
+                    type = ((value as PdfStream)?.Dictionary ?? value as PdfDictionary)?.GetName(PdfName.Type.Value);
+                    position = Math.Max(position, end);
+                }
+                catch (Exception e) when (e is PdfException or ArgumentException or FormatException or OverflowException)
+                {
+                    unreadable++;
+                }
+            }
+
+            result.Add((number, generation, before.Length, type));
+        }
+
+        return result;
+
+        // Takes "digits, white space" off the end.
+        static bool TryReadBackwards(ref ReadOnlySpan<byte> before, out int value)
+        {
+            value = 0;
+            var trimmed = before.TrimEnd(" \t\r\n\f\0"u8);
+            var start = trimmed.LastIndexOfAnyExceptInRange((byte)'0', (byte)'9') + 1;
+            if (trimmed.Length == before.Length || start == trimmed.Length || !int.TryParse(trimmed[start..], NumberStyles.None, CultureInfo.InvariantCulture, out value))
+                return false;
+
+            before = before[..start];
+            return true;
+        }
+    }
+
+    /// <summary>The last classic trailer dictionary that names a catalog, wherever it is in the file.</summary>
+    internal PdfDictionary? ScanTrailer()
+    {
+        var before = source.Span;
+        for (var attempt = 0; attempt < MaxUnreadableObjects && before.LastIndexOf("trailer"u8) is var found and >= 0; attempt++)
+        {
+            try
+            {
+                if (ReadValue(new Lexer(source, found + 7)) is PdfDictionary trailer && trailer[PdfName.Root] is not null)
+                    return trailer;
+            }
+            catch (PdfException)
+            {
+                // an earlier trailer may be intact
+            }
+
+            before = before[..found];
+        }
+
+        return null;
     }
 
     // ── Cross-reference parsing ───────────────────────────────────────────────
 
-    // Scans backwards from the end of the file (last 1 KB) for "startxref"
-    // and returns the xref byte offset that follows it.
-    private long FindStartXref()
-    {
-        var span = source.Span;
-        var searchStart = Math.Max(0, span.Length - PdfConstants.XrefScanWindowBytes);
-        for (var i = span.Length - 9; i >= searchStart; i--)
-        {
-            if (!span.Slice(i, 9).SequenceEqual("startxref"u8))
-                continue;
-
-            return ExpectInteger(new Lexer(source, i + 9));
-        }
-
-        throw new PdfException("Could not locate 'startxref' near end of file.");
-    }
+    // Returns the offset that follows the last "startxref"; any amount of data may trail it.
+    internal long FindStartXref() =>
+        source.Span.LastIndexOf("startxref"u8) is var found and >= 0
+            ? ExpectInteger(new Lexer(source, found + 9))
+            : throw new PdfException("Could not locate 'startxref'.");
 
     // Follows the /Prev chain, merging all xref sections into a single table.
     // Earlier sections take priority: TryAdd ensures the first (most-recent) definition wins.
@@ -265,11 +402,19 @@ internal sealed class PdfParser(ReadOnlyMemory<byte> source)
         var allEntries = new Dictionary<int, CrossReferenceEntry>();
         PdfDictionary? trailer = null;
 
-        while (xrefOffset > 0)
+        var seen = new HashSet<long>();
+        while (xrefOffset > 0 && seen.Add(xrefOffset))
         {
             var (entries, trailerDict, prev) = ParseSingleXref(xrefOffset);
             foreach (var (k, v) in entries)
                 _ = allEntries.TryAdd(k, v);
+
+            // §7.5.8.4 — a hybrid file lists further objects in a stream, looked up before /Prev.
+            if (trailerDict.Get<PdfInteger>("XRefStm")?.Value is { } hidden && seen.Add(hidden))
+            {
+                foreach (var (k, v) in ParseXrefStream(hidden).Item1)
+                    _ = allEntries.TryAdd(k, v);
+            }
 
             trailer ??= trailerDict;
             xrefOffset = prev;
@@ -369,7 +514,7 @@ internal sealed class PdfParser(ReadOnlyMemory<byte> source)
             for (var i = 0; i < count; i++)
             {
                 // ReSharper disable CommentTypo
-                // Each entry is exactly 20 bytes: "nnnnnnnnnn ggggg f/n\r\n"
+                // Each entry is exactly 20 bytes: "nnnnnnnnnn ggggg f/n" + a two-character line end
                 // ReSharper restore CommentTypo
                 var offsetTok = lexer.ReadNext();
                 var genTok = lexer.ReadNext();
@@ -503,24 +648,92 @@ internal sealed class PdfParser(ReadOnlyMemory<byte> source)
     private static PdfName ParseName(PdfToken token) =>
         PdfName.Get(ParseRawName(token.Raw.Span));
 
-    // Strips the surrounding parentheses from a literal string token.
-    // NOTE: PDF escape sequences (\n, \r, \ddd etc. per §7.3.4.2) are NOT decoded here.
-    // The raw bytes are preserved so that PdfWriter can round-trip them faithfully.
-    // Callers that need the decoded bytes (e.g. text rendering) call GetBinaryBytes().
+    // §7.3.4.2 — literal string: expands escapes and turns every bare line ending into LF.
+    // Strings without either are returned as a slice of the source.
     private static PdfString ParseLiteralString(PdfToken token)
     {
         var inner = token.Raw[1..^1];
-        return new PdfString(inner);
+        var span = inner.Span;
+        if (span.IndexOfAny((byte)'\\', (byte)'\r') < 0)
+            return new PdfString(inner);
+
+        var result = new byte[span.Length];
+        var n = 0;
+        for (var i = 0; i < span.Length; i++)
+        {
+            var b = span[i];
+            if (b == '\r')
+            {
+                if (i + 1 < span.Length && span[i + 1] == '\n')
+                    i++;
+                result[n++] = (byte)'\n';
+                continue;
+            }
+
+            if (b != '\\' || ++i == span.Length)
+            {
+                if (b != '\\')
+                    result[n++] = b;
+                continue;
+            }
+
+            switch (span[i])
+            {
+                case (byte)'n': result[n++] = (byte)'\n'; break;
+                case (byte)'r': result[n++] = (byte)'\r'; break;
+                case (byte)'t': result[n++] = (byte)'\t'; break;
+                case (byte)'b': result[n++] = (byte)'\b'; break;
+                case (byte)'f': result[n++] = (byte)'\f'; break;
+                case (byte)'\n': break; // line continuation
+                case (byte)'\r':
+                    if (i + 1 < span.Length && span[i + 1] == '\n')
+                        i++;
+                break;
+                case >= (byte)'0' and <= (byte)'7':
+                {
+                    var value = span[i] - '0';
+                    for (var digits = 1; digits < 3 && i + 1 < span.Length && span[i + 1] is >= (byte)'0' and <= (byte)'7'; digits++)
+                        value = (value << 3) | (span[++i] - '0');
+                    result[n++] = (byte)value; // high-order overflow is ignored
+                    break;
+                }
+                default: result[n++] = span[i]; break;
+            }
+        }
+
+        return new PdfString(result.AsMemory(0, n));
     }
 
-    // Strips the surrounding angle brackets from a hex string token.
-    // The raw hex digit characters are preserved in Bytes so that PdfWriter can
-    // round-trip them faithfully. Call PdfString.DecodeHexBytes() when the actual
-    // binary content is needed (e.g. for text char-code decoding in the renderer).
+    // §7.3.4.3 — hex string: white space (and anything that is not a digit) is skipped, a missing last digit is 0.
     private static PdfString ParseHexString(PdfToken token)
     {
-        var inner = token.Raw[1..^1];
-        return new PdfString(inner, true);
+        var span = token.Raw.Span[1..^1];
+        var result = new byte[(span.Length + 1) / 2];
+        var n = 0;
+        var high = -1;
+        var damaged = false;
+        foreach (var b in span)
+        {
+            if (!TryHexNibble(b, out var nibble))
+            {
+                damaged |= b is not (0 or 9 or 10 or 12 or 13 or 32);
+                continue;
+            }
+
+            if (high < 0)
+                high = nibble;
+            else
+            {
+                result[n++] = (byte)((high << 4) | nibble);
+                high = -1;
+            }
+        }
+
+        damaged |= high >= 0; // an odd number of digits
+        if (high >= 0)
+            result[n++] = (byte)(high << 4);
+
+        return new PdfString(result.AsMemory(0, n), true) { IsDamagedHex = damaged };
     }
 
     private static long ParseRawInteger(ReadOnlySpan<byte> span) => PdfNumericExtensions.ParseRawInteger(span);
@@ -541,10 +754,8 @@ internal sealed class PdfParser(ReadOnlyMemory<byte> source)
         var sb = new StringBuilder(span.Length);
         for (var i = start; i < span.Length; i++)
         {
-            if (span[i] == (byte)'#' && i + 2 < span.Length)
+            if (span[i] == (byte)'#' && i + 2 < span.Length && TryHexNibble(span[i + 1], out var hi) && TryHexNibble(span[i + 2], out var lo))
             {
-                var hi = HexNibble(span[i + 1]);
-                var lo = HexNibble(span[i + 2]);
                 _ = sb.Append((char)((hi << 4) | lo));
                 i += 2;
             }
@@ -555,11 +766,15 @@ internal sealed class PdfParser(ReadOnlyMemory<byte> source)
         return sb.ToString();
     }
 
-    private static int HexNibble(byte b) => b switch
+    private static bool TryHexNibble(byte b, out int value)
     {
-        >= (byte)'0' and <= (byte)'9' => b - '0',
-        >= (byte)'a' and <= (byte)'f' => b - 'a' + 10,
-        >= (byte)'A' and <= (byte)'F' => b - 'A' + 10,
-        _ => throw new PdfException($"Invalid hex digit 0x{b:X2}")
-    };
+        value = b switch
+        {
+            >= (byte)'0' and <= (byte)'9' => b - '0',
+            >= (byte)'a' and <= (byte)'f' => b - 'a' + 10,
+            >= (byte)'A' and <= (byte)'F' => b - 'A' + 10,
+            _ => -1
+        };
+        return value >= 0;
+    }
 }

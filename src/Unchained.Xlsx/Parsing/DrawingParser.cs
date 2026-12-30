@@ -123,12 +123,7 @@ internal static class DrawingParser
         if (embed == null)
             return null;
 
-        var rel = drawingPart.Relationships.FirstOrDefault(r => r.Id == embed);
-        if (rel == null)
-            return null;
-
-        var mediaUri = drawingPart.ResolveUri(rel.TargetUri);
-        var mediaPart = document.Package?.TryGetPart(mediaUri);
+        var mediaPart = drawingPart.TryGetRelatedPart(document.Package, embed, out var mediaUri);
         if (mediaPart == null)
             return null;
 
@@ -152,12 +147,7 @@ internal static class DrawingParser
         if (relId == null)
             return null;
 
-        var rel = drawingPart.Relationships.FirstOrDefault(r => r.Id == relId);
-        if (rel == null)
-            return null;
-
-        var chartUri = drawingPart.ResolveUri(rel.TargetUri);
-        var chartPart = document.Package?.TryGetPart(chartUri);
+        var chartPart = drawingPart.TryGetRelatedPart(document.Package, relId, out var chartUri);
         if (chartPart == null)
             return null;
 
@@ -170,7 +160,7 @@ internal static class DrawingParser
             RelationshipId = relId,
             ChartPartUri = chartUri,
             ChartPartData = chartPart.Data,
-            Chart = ChartXml.Parse(OoXmlHelper.ParseXml(chartPart.Data).Root),
+            Chart = ChartXml.Parse(OoXmlHelper.ParseDrawingXml(chartPart.Data).Root),
             Workbook = document
         };
     }

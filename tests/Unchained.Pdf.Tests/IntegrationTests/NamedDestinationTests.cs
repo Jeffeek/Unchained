@@ -1,3 +1,4 @@
+using Unchained.Pdf.Models;
 using Shouldly;
 using Unchained.Pdf.Engine;
 using Unchained.Pdf.Tests.Shared;
@@ -175,5 +176,41 @@ public sealed class NamedDestinationTests : PdfTestBase
         using var cts = new CancellationTokenSource();
         await cts.CancelAsync();
         await Should.ThrowAsync<OperationCanceledException>(() => Editor.RemoveDestinationAsync(doc, "x", cts.Token));
+    }
+
+    [Fact]
+    public async Task EditDestinations_KeepsEmbeddedFiles()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var files = new EmbeddedFileEditor();
+        await using var doc = await LoadAsync(PdfFixtures.MultiPage(2), ct);
+        await files.AddEmbeddedFileAsync(doc, new EmbeddedFile("a", "a.txt", null, null, [1, 2]), ct);
+
+        await Editor.SetDestinationAsync(doc, "chapter", 1, ct);
+        files.GetEmbeddedFiles(doc).ShouldHaveSingleItem().Name.ShouldBe("a");
+
+        await Editor.RemoveDestinationAsync(doc, "chapter", ct);
+        files.GetEmbeddedFiles(doc).ShouldHaveSingleItem().Name.ShouldBe("a");
+        doc.GetNamedDestinations().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task SetDestination_NameTreeWithKids_KeepsExistingEntries()
+    {
+        var bodies = new[]
+        {
+            "<< /Type /Catalog /Pages 2 0 R /Names << /Dests << /Kids [4 0 R 5 0 R] >> >> >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>",
+            "<< /Limits [(a) (a)] /Names [(a) [3 0 R /Fit]] >>",
+            "<< /Limits [(z) (z)] /Names 6 0 R >>",
+            "[(z) [3 0 R /Fit]]"
+        };
+        var ct = TestContext.Current.CancellationToken;
+        await using var doc = await LoadAsync(RawPdfBuilder.Build(bodies), ct);
+
+        await Editor.SetDestinationAsync(doc, "m", 1, ct);
+
+        doc.GetNamedDestinations().Select(static d => d.Name).ShouldBe(["a", "m", "z"]);
     }
 }

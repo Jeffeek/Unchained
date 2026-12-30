@@ -14,11 +14,16 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Unchained.Pdf.Tests" />
     <InternalsVisibleTo Include="Unchained.Pdf.Rendering" />
-    <InternalsVisibleTo Include="Unchained.Pdf.Rendering.Proprietary" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Unchained.Drawing\Unchained.Drawing.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Resources\nfkc-3.2.bin" />
+    <EmbeddedResource Include="Resources\cmaps.bin" />
+    <EmbeddedResource Include="Resources\bidi.bin" />
   </ItemGroup>
 
   <ItemGroup>

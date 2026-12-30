@@ -1,4 +1,5 @@
 using System.Xml.Linq;
+using Unchained.Pptx.Core.Xml;
 using Unchained.Pptx.Slides;
 
 namespace Unchained.Pptx.Parsing;
@@ -9,7 +10,7 @@ namespace Unchained.Pptx.Parsing;
 /// </summary>
 internal static class SectionParser
 {
-    private const string SectionExtUri = "{521415D9-36F7-43E2-AB2F-B90AF26B5E84}";
+    internal const string SectionExtUri = "{521415D9-36F7-43E2-AB2F-B90AF26B5E84}";
     // PowerPoint 2010 extensions
     private static readonly XNamespace P14 =
         "http://schemas.microsoft.com/office/powerpoint/2010/main";
@@ -20,9 +21,7 @@ internal static class SectionParser
     /// </summary>
     public static void Parse(XElement presentationRoot, SectionCollection sections)
     {
-        var pml = XNamespace.Get(
-            "http://schemas.openxmlformats.org/presentationml/2006/main"
-        );
+        var pml = PmlNames.Pml;
 
         var extLst = presentationRoot.Element(pml + "extLst");
         if (extLst == null)
@@ -42,7 +41,7 @@ internal static class SectionParser
             foreach (var sec in sectionLst.Elements(P14 + "section"))
             {
                 var name = (string?)sec.Attribute("name") ?? string.Empty;
-                var section = new PptxSection(name);
+                var section = new PptxSection(name) { Id = (string?)sec.Attribute("id") ?? PptxSection.NewId() };
 
                 var sldIdLst = sec.Element(P14 + "sldIdLst");
                 if (sldIdLst != null)

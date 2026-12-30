@@ -3,7 +3,7 @@ using Unchained.Drawing;
 using Unchained.Drawing.Text;
 using Unchained.Pdf.Core;
 using Unchained.Pdf.Models;
-using Unchained.Pdf.Rendering.Proprietary.Rendering;
+using Unchained.Pdf.Rendering.Engine;
 using Xunit;
 
 namespace Unchained.Pdf.Rendering.Tests.UnitTests.Rendering;
@@ -25,22 +25,18 @@ public sealed class PageRendererDirectDispatchTests : IDisposable
 
     public void Dispose() => _fonts.Dispose();
 
-    private PageRenderer NewRenderer(
-        IReadOnlyDictionary<string, ShadingInfo>? shadings = null,
-        IReadOnlyDictionary<string, TilingPatternInfo>? tilingPatterns = null,
-        IReadOnlyDictionary<string, ColorSpaceInfo>? colorSpaces = null,
-        IReadOnlyDictionary<string, byte[]?>? embeddedFontBytes = null
-    ) =>
-        new(
-            _buffer,
-            _fonts,
-            1.0,
-            100.0,
-            embeddedFontBytes,
-            shadings: shadings,
-            tilingPatterns: tilingPatterns,
-            colorSpaces: colorSpaces
-        );
+    private PageRenderer NewRenderer(PdfDictionary? resources = null) =>
+        new(_buffer, _fonts, [1, 0, 0, -1, 0, 100], null, resources);
+
+    // Resources with one entry in one category, such as /Font << /F1 ... >>.
+    private static PdfDictionary Resources(string category, string name, PdfObject value) =>
+        Dict((category, Dict((name, value))));
+
+    private static PdfDictionary Dict(params (string Key, PdfObject Value)[] entries) =>
+        new(entries.ToDictionary(static e => e.Key, static e => e.Value));
+
+    private static PdfArray Numbers(params double[] values) =>
+        new([.. values.Select(static v => (PdfObject)new PdfReal(v))]);
 
     private static void Render(PageRenderer r, params ContentOperator[] ops) =>
         r.Render(ops, EmptyFontMap);
@@ -71,11 +67,9 @@ public sealed class PageRendererDirectDispatchTests : IDisposable
     {
         // Garbage embedded font bytes for "F1": the font subsystem must degrade gracefully
         // (fallback face) rather than crash the page. No text error is recorded.
-        var embedded = new Dictionary<string, byte[]?>
-        {
-            ["F1"] = [0xDE, 0xAD, 0xBE, 0xEF, 0x00, 0x01, 0x02, 0x03]
-        };
-        var r = NewRenderer(embeddedFontBytes: embedded);
+        var program = new PdfStream(Dict(), new byte[] { 0xDE, 0xAD, 0xBE, 0xEF, 0x00, 0x01, 0x02, 0x03 });
+        var font = Dict(("Subtype", Name("TrueType")), ("BaseFont", Name("Broken")), ("FontDescriptor", Dict(("FontFile2", program))));
+        var r = NewRenderer(Resources("Font", "F1", font));
         Should.NotThrow(() => Render(
                 r,
                 Op("BT"),
@@ -279,17 +273,9 @@ public sealed class PageRendererDirectDispatchTests : IDisposable
     [Fact]
     public void Scn_NamedShading_SetsFillShadingName()
     {
-        var shadings = new Dictionary<string, ShadingInfo>
-        {
-            ["Sh1"] = new(
-                2,
-                [0, 0, 100, 100],
-                true,
-                true,
-                new byte[256 * 3]
-            )
-        };
-        var r = NewRenderer(shadings);
+        var function = Dict(("FunctionType", I(2)), ("Domain", Numbers(0, 1)), ("N", I(1)), ("C0", Numbers(0, 0, 0)), ("C1", Numbers(1, 1, 1)));
+        var shading = Dict(("ShadingType", I(2)), ("ColorSpace", Name("DeviceRGB")), ("Coords", Numbers(0, 0, 100, 100)), ("Function", function));
+        var r = NewRenderer(Resources("Pattern", "Sh1", Dict(("PatternType", I(2)), ("Shading", shading))));
         // scn with only a name that matches a known shading → FillShadingName set.
         Should.NotThrow(() => Render(r, Op("scn", Name("Sh1"))));
     }
@@ -297,18 +283,8 @@ public sealed class PageRendererDirectDispatchTests : IDisposable
     [Fact]
     public void Scn_NamedTilingPattern_SetsFillTilingName()
     {
-        var tilings = new Dictionary<string, TilingPatternInfo>
-        {
-            ["P1"] = new(
-                1,
-                [0, 0, 10, 10],
-                10,
-                10,
-                [1, 0, 0, 1, 0, 0],
-                []
-            )
-        };
-        var r = NewRenderer(tilingPatterns: tilings);
+        var cell = Dict(("PatternType", I(1)), ("PaintType", I(1)), ("BBox", Numbers(0, 0, 10, 10)), ("XStep", I(10)), ("YStep", I(10)));
+        var r = NewRenderer(Resources("Pattern", "P1", new PdfStream(cell, ReadOnlyMemory<byte>.Empty)));
         Should.NotThrow(() => Render(r, Op("scn", Name("P1"))));
     }
 
@@ -506,11 +482,7 @@ public sealed class PageRendererDirectDispatchTests : IDisposable
     [Fact]
     public void Sc_NamedSpacePresent_UsesColorSpaceInfo()
     {
-        var colorSpaces = new Dictionary<string, ColorSpaceInfo>
-        {
-            ["CS1"] = ColorSpaceInfo.Device("DeviceRGB")
-        };
-        var r = NewRenderer(colorSpaces: colorSpaces);
+        var r = NewRenderer(Resources("ColorSpace", "CS1", new PdfArray([Name("DeviceRGB")])));
         Render(r, Op("cs", Name("CS1")), Op("sc", N(0), N(1), N(0)), FillPage()[0], FillPage()[1]);
         var (_, gg, _) = _buffer.GetPixelRgb(50, 50);
         gg.ShouldBeGreaterThan((byte)200);

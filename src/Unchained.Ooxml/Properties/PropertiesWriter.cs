@@ -38,7 +38,48 @@ internal static class PropertiesWriter
         writeApp?.Invoke(package, props);
     }
 
+    /// <summary>
+    ///     Writes the properties that differ from <paramref name="loaded" /> into the parts of
+    ///     <paramref name="package" />, which keep everything else. Returns false when there are none.
+    /// </summary>
+    public static bool Update(OpcPackage package, OoXmlCoreProperties loaded, OoXmlCoreProperties props, string defaultAppName) =>
+        Update(package, CoreRelType, CoreUri, OoxmlContentTypes.CoreProperties, CreateCore(loaded), CreateCore(props))
+        | Update(package, AppRelType, AppUri, OoxmlContentTypes.ExtendedProperties, CreateApp(loaded, defaultAppName), CreateApp(props, defaultAppName));
+
+    private static bool Update(OpcPackage package, string relType, string uri, string contentType, XElement loaded, XElement now)
+    {
+        var names = loaded.Elements().Concat(now.Elements()).Select(static e => e.Name).Distinct()
+            .Where(name => !XNode.DeepEquals(loaded.Element(name), now.Element(name)))
+            .ToList();
+        if (names.Count == 0)
+            return false;
+
+        var relationship = package.PackageRelationships.FirstOrDefault(r => r.RelationshipType.Equals(relType, StringComparison.Ordinal));
+        if (relationship == null || package.TryGetPart(relationship.TargetUri) is not { } part)
+        {
+            _ = package.AddOrReplacePart(uri, contentType, now.ToPartBytes());
+            package.EnsurePackageRelationship(relType, uri.TrimStart('/'));
+            return true;
+        }
+
+        var root = OoXmlHelper.ParseXml(part.Data).Root!;
+        foreach (var name in names)
+        {
+            root.Element(name)?.Remove();
+            root.Add(now.Element(name)); // the schemas allow any order
+        }
+
+        part.Data = root.ToPartBytes();
+        return true;
+    }
+
     private static void WriteCore(OpcPackage package, OoXmlCoreProperties props)
+    {
+        _ = package.AddOrReplacePart(CoreUri, OoxmlContentTypes.CoreProperties, CreateCore(props).ToPartBytes());
+        package.EnsurePackageRelationship(CoreRelType, "docProps/core.xml");
+    }
+
+    private static XElement CreateCore(OoXmlCoreProperties props)
     {
         var root = new XElement(
             Cp + "coreProperties",
@@ -60,9 +101,7 @@ internal static class PropertiesWriter
         AddDate(root, Dcterms + "modified", props.Modified);
         AddDate(root, Cp + "lastPrinted", props.LastPrinted);
 
-        var bytes = new XDocument(new XDeclaration("1.0", "UTF-8", "yes"), root).ToUtf8Bytes();
-        _ = package.AddOrReplacePart(CoreUri, OoxmlContentTypes.CoreProperties, bytes);
-        package.EnsurePackageRelationship(CoreRelType, "docProps/core.xml");
+        return root;
     }
 
     private static void AddIfPresent(XContainer root, XName name, string? value)
@@ -92,6 +131,12 @@ internal static class PropertiesWriter
     /// </summary>
     public static void WriteApp(OpcPackage package, OoXmlCoreProperties props, string defaultAppName)
     {
+        _ = package.AddOrReplacePart(AppUri, OoxmlContentTypes.ExtendedProperties, CreateApp(props, defaultAppName).ToPartBytes());
+        package.EnsurePackageRelationship(AppRelType, "docProps/app.xml");
+    }
+
+    private static XElement CreateApp(OoXmlCoreProperties props, string defaultAppName)
+    {
         var root = new XElement(
             Ep + "Properties",
             new XAttribute("xmlns", Ep.NamespaceName)
@@ -101,8 +146,6 @@ internal static class PropertiesWriter
         AddIfPresent(root, Ep + "Company", props.Company);
         AddIfPresent(root, Ep + "Manager", props.Manager);
 
-        var bytes = new XDocument(new XDeclaration("1.0", "UTF-8", "yes"), root).ToUtf8Bytes();
-        _ = package.AddOrReplacePart(AppUri, OoxmlContentTypes.ExtendedProperties, bytes);
-        package.EnsurePackageRelationship(AppRelType, "docProps/app.xml");
+        return root;
     }
 }

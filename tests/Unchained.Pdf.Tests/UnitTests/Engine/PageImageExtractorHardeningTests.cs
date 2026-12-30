@@ -217,15 +217,15 @@ public sealed class PageImageExtractorHardeningTests
     }
 
     [Fact]
-    public void UnsupportedColorSpace_FallsBackToGreyPlaceholder()
+    public void SixteenBitImage_IsDecoded()
     {
-        // 16-bpc DeviceRGB hits no decode case → default grey placeholder (128).
-        var data = new byte[2 * 3 * 2]; // 2 px × 3 ch × 2 bytes
+        // 16 bits per component are valid since PDF 1.5 (§8.9.5.1); the high byte decides the 8-bit value.
+        byte[] data = [0x40, 0, 0x80, 0, 0xFF, 0xFF, 0, 0, 0, 0, 0, 0]; // 2 px × 3 ch × 2 bytes
         var img = PageImageExtractor.GetImageXObjects(
             PageWithImage(Image(2, 1, 16, data, PdfName.Get("DeviceRGB"))),
             Core()
         )["Im1"];
-        img.RgbData[0].ShouldBe((byte)128);
+        img.RgbData.ShouldBe([0x40, 0x80, 0xFF, 0, 0, 0]);
     }
 
     [Fact]

@@ -1,5 +1,6 @@
 using System.Xml.Linq;
 using Unchained.Ooxml.Text;
+using Unchained.Pptx.Shapes;
 
 namespace Unchained.Pptx.Slides;
 
@@ -33,4 +34,7 @@ public sealed class NotesSlide
     ///     Raw XML preserved from the source file for round-trip fidelity.
     /// </summary>
     internal XElement? RawElement { get; set; }
+
+    /// <summary>What <see cref="RawElement" /> refers to by relationship id, e.g. the targets of links.</summary>
+    internal List<RelatedPart> RelatedParts { get; set; } = [];
 }

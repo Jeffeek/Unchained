@@ -114,7 +114,7 @@ internal static class WorksheetParser
             case "inlineStr":
             {
                 var inline = cellElement.Child(SmlNames.InlineString);
-                cell.SetStringInternal(ExtractInlineText(inline));
+                cell.SetStringInternal(inline == null ? string.Empty : SharedStringsTable.ExtractText(inline));
                 break;
             }
             case "str":
@@ -202,21 +202,6 @@ internal static class WorksheetParser
                 cell.Number = ParseDouble(valueElement.Value);
             break;
         }
-    }
-
-    private static string ExtractInlineText(XElement? inlineString)
-    {
-        if (inlineString == null)
-            return string.Empty;
-
-        var direct = inlineString.Child(SmlNames.Text);
-        return direct != null && !inlineString.Children(SmlNames.RichRun).Any()
-            ? direct.Value
-            : string
-                .Concat(
-                    inlineString.Children(SmlNames.RichRun)
-                        .Select(static r => r.Child(SmlNames.Text)?.Value ?? string.Empty)
-                );
     }
 
     private static int ParseInt(string? value) =>

@@ -1,5 +1,6 @@
 using Unchained.Ooxml.Charts;
 using Unchained.Ooxml.Media;
+using Unchained.Ooxml.Opc;
 using Unchained.Ooxml.Xml;
 using Unchained.Xlsx.Core.Xml;
 using Unchained.Xlsx.Drawings;
@@ -163,15 +164,10 @@ public sealed partial class Worksheet
         if (part == null || drawingRelId == null)
             return;
 
-        var rel = part.Relationships.FirstOrDefault(r => r.Id == drawingRelId);
-        if (rel == null)
-            return;
-
-        var drawingUri = part.ResolveUri(rel.TargetUri);
-        var drawingPart = Document.Package.TryGetPart(drawingUri);
+        var drawingPart = part.TryGetRelatedPart(Document.Package, drawingRelId, out var drawingUri);
         if (drawingPart == null)
             return;
 
-        DrawingParser.Parse(Document, drawingPart, drawingUri, OoXmlHelper.ParseXml(drawingPart.Data).Root!, drawings);
+        DrawingParser.Parse(Document, drawingPart, drawingUri, OoXmlHelper.ParseDrawingXml(drawingPart.Data).Root!, drawings);
     }
 }

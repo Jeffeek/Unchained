@@ -21,4 +21,10 @@ internal static class PdfDictionaryExtensions
         /// <summary>Whether the dictionary is the document catalog (<c>/Type /Catalog</c>).</summary>
         internal bool IsCatalog() => dict.IsType(PdfName.Catalog.Value);
     }
+
+    extension(PdfDictionary dict)
+    {
+        /// <summary>A copy of the dictionary with <paramref name="key" /> set to <paramref name="value" />.</summary>
+        internal PdfDictionary With(string key, PdfObject value) => new(new Dictionary<string, PdfObject>(dict.Entries) { [key] = value });
+    }
 }

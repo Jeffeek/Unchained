@@ -36,4 +36,17 @@ internal static class Matrix2D
         double x,
         double y
     ) => ((m[0] * x) + (m[2] * y) + m[4], (m[1] * x) + (m[3] * y) + m[5]);
+
+    /// <summary>Returns the inverse, or null when the matrix has none.</summary>
+    internal static double[]? Invert(double[] m)
+    {
+        var det = (m[0] * m[3]) - (m[1] * m[2]);
+        return Math.Abs(det) < 1e-12 || !double.IsFinite(det)
+            ? null
+            :
+            [
+                m[3] / det, -m[1] / det, -m[2] / det, m[0] / det,
+                ((m[2] * m[5]) - (m[3] * m[4])) / det, ((m[1] * m[4]) - (m[0] * m[5])) / det
+            ];
+    }
 }

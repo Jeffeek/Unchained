@@ -1,5 +1,4 @@
-using Unchained.Ooxml.Drawing;
-using Unchained.Ooxml.Media;
+using System.Xml.Linq;
 using Unchained.Ooxml.Opc;
 using Unchained.Ooxml.Text;
 using Unchained.Ooxml.Xml;
@@ -38,7 +37,7 @@ internal sealed class SlideParser(
             };
         }
 
-        var doc = OoXmlHelper.ParseXml(part.Data);
+        var doc = OoXmlHelper.ParseDrawingXml(part.Data);
         var root = doc.Root;
 
         var slide = new Slide
@@ -71,11 +70,15 @@ internal sealed class SlideParser(
         var cSld = root.Element(PmlNames.CommonSlideData);
         slide.Name = cSld?.GetAttr(PmlNames.AttributeName, string.Empty) ?? string.Empty;
 
+        BackgroundParser.Parse(cSld?.Element(PmlNames.Background), slide.Background);
+
         var spTree = cSld?.Element(PmlNames.ShapeTree);
         if (spTree != null)
         {
             var shapeParser = new ShapeParser();
             shapeParser.ParseTree(spTree, slide.Shapes);
+            slide.RawTree = spTree;
+            slide.RelatedParts = ReadUnknownParts(part, spTree);
         }
 
         // Parse transition and animations (M6)
@@ -90,7 +93,7 @@ internal sealed class SlideParser(
         slide.ColorMapOverrideElement = root.Element(PmlNames.ColorMapOverride);
 
         // Resolve embedded images (second pass)
-        ResolveImages(part, slide);
+        new ImageResolver(package, mediaStore).Resolve(part, slide.Background, slide.Shapes);
 
         // Resolve chart parts (second pass)
         ResolveCharts(part, slide);
@@ -115,9 +118,12 @@ internal sealed class SlideParser(
             var notesPart = package.TryGetPart(notesUri);
             if (notesPart != null)
             {
-                var notesDoc = OoXmlHelper.ParseXml(notesPart.Data);
+                var notesDoc = OoXmlHelper.ParseDrawingXml(notesPart.Data);
                 if (notesDoc.Root != null)
+                {
                     NotesParser.Parse(notesDoc.Root, slide.Notes);
+                    slide.Notes.RelatedParts = ReadUsedParts(notesPart, notesDoc.Root.DescendantsAndSelf().Attributes());
+                }
             }
         }
 
@@ -138,90 +144,43 @@ internal sealed class SlideParser(
         return slide;
     }
 
-    // ── Image resolution ──────────────────────────────────────────────────────
+    // ── Content the model does not know ───────────────────────────────────────
 
-    private void ResolveImages(OpcPart slidePart, Slide slide) =>
-        // Walk all shapes and resolve picture fills and PictureShape images.
-        ResolveImagesInCollection(slidePart, slide.Shapes);
-
-    private void ResolveImagesInCollection(OpcPart slidePart, ShapeCollection shapes)
+    // What the relationship ids in the XML of a part refer to.
+    private List<RelatedPart> ReadUsedParts(OpcPart part, IEnumerable<XAttribute> attributes)
     {
-        foreach (var shape in shapes)
-        {
-            // Resolve PictureShape blipFill (p:pic/p:blipFill/a:blip r:embed)
-            if (shape is PictureShape { Image: null } pictureShape)
-            {
-                var rawEl = pictureShape.RawElement;
-                if (rawEl != null)
-                {
-                    var blipFill = rawEl.Element(PmlNames.BlipFill);
-                    var blip = blipFill?.Element(DmlNames.Blip);
-                    var rId = (string?)blip?.Attribute(PmlNames.RelationshipEmbed)
-                              ?? (string?)blip?.Attribute(PmlNames.RelationshipId);
-                    if (rId != null)
-                        pictureShape.Image = ResolveImageRelationship(slidePart, rId);
-                }
-            }
-
-            // Resolve spPr blipFill on any shape type (e.g. AutoShape background images)
-            if (shape.Fill.Type == FillType.Picture &&
-                shape.Fill.Picture?.Image == null &&
-                shape.Fill.Picture?.RelationshipId != null)
-            {
-                shape.Fill.Picture.Image =
-                    ResolveImageRelationship(slidePart, shape.Fill.Picture.RelationshipId);
-            }
-
-            // Recurse into groups
-            if (shape is GroupShape group)
-                ResolveImagesInCollection(slidePart, group.Children);
-        }
+        var ids = attributes.Where(static a => a.Name.Namespace == PmlNames.Relationships).Select(static a => a.Value).ToHashSet(StringComparer.Ordinal);
+        return ids.Count == 0 ? [] : [.. RelatedPartReader.Read(package, part).Where(related => ids.Contains(related.RelationshipId))];
     }
 
-    private EmbeddedImage? ResolveImageRelationship(OpcPart sourcePart, string relationshipId)
+    private List<RelatedPart> ReadUnknownParts(OpcPart slidePart, XElement spTree)
     {
-        var rel = sourcePart.Relationships.FirstOrDefault(r =>
-            r.Id.Equals(relationshipId, StringComparison.Ordinal)
-        );
+        var attributes = ShapeParser.UnknownContent(spTree).DescendantsAndSelf().Attributes().ToList();
+        if (attributes.Count == 0)
+            return [];
 
-        if (rel == null)
-            return null;
-
-        var imageUri = sourcePart.ResolveUri(rel.TargetUri);
-        var imagePart = package.TryGetPart(imageUri);
-        if (imagePart == null)
-            return null;
-
-        // Check if already in the media store (dedup by URI)
-        var existing = mediaStore.Images.FirstOrDefault(img =>
-            img.PartUri.Equals(imageUri, StringComparison.OrdinalIgnoreCase)
-        );
-
-        if (existing != null)
-            return existing;
-
-        var image = new EmbeddedImage(imagePart.ContentType, imagePart.Data)
-        {
-            PartUri = imageUri,
-            RelationshipId = relationshipId
-        };
-        return mediaStore.AddImage(image);
+        var ids = attributes.Where(static a => a.Name.Namespace == PmlNames.Relationships).Select(static a => a.Value).ToHashSet(StringComparer.Ordinal);
+        // An OLE object names its shape in the VML drawing, but not the relationship to that drawing.
+        var usesVml = attributes.Exists(static a => a.Name == "spid");
+        return
+        [
+            .. RelatedPartReader.Read(package, slidePart)
+                .Where(related => ids.Contains(related.RelationshipId) || (usesVml && related.RelationshipType == PmlNames.RelTypeVmlDrawing))
+        ];
     }
 
     // ── Chart resolution ──────────────────────────────────────────────────────
 
     private void ResolveCharts(OpcPart slidePart, Slide slide)
     {
-        foreach (var shape in slide.Shapes.OfType<ChartShape>().Where(static shape => !string.IsNullOrEmpty(shape.RelationshipId)))
+        foreach (var shape in ShapeTextWalker.EnumerateAllShapes(slide.Shapes).OfType<ChartShape>().Where(static shape => !string.IsNullOrEmpty(shape.RelationshipId)))
             LoadChartPart(slidePart, shape);
     }
 
     private void LoadChartPart(OpcPart slidePart, ChartShape shape)
     {
-        var rel = slidePart.Relationships.FirstOrDefault(r =>
-            r.Id.Equals(shape.RelationshipId, StringComparison.Ordinal)
-        );
-        if (rel == null)
+        var rel = slidePart.FindRelationshipById(shape.RelationshipId);
+        if (rel?.RelationshipType != PmlNames.RelTypeChart)
             return;
 
         var chartUri = slidePart.ResolveUri(rel.TargetUri);
@@ -236,41 +195,10 @@ internal sealed class SlideParser(
 
         // Capture the chart part's own relationships (embedded workbook, chart style/colour parts)
         // so the writer can re-emit them and the chart's r:id references keep resolving.
-        foreach (var chartRel in chartPart.Relationships)
-        {
-            if (chartRel.IsExternal)
-            {
-                shape.RelatedParts.Add(
-                    new ChartRelatedPart
-                    {
-                        RelationshipId = chartRel.Id,
-                        RelationshipType = chartRel.RelationshipType,
-                        IsExternal = true,
-                        Target = chartRel.TargetUri
-                    }
-                );
-                continue;
-            }
-
-            var subUri = chartPart.ResolveUri(chartRel.TargetUri);
-            var subPart = package.TryGetPart(subUri);
-            if (subPart == null)
-                continue;
-
-            shape.RelatedParts.Add(
-                new ChartRelatedPart
-                {
-                    RelationshipId = chartRel.Id,
-                    RelationshipType = chartRel.RelationshipType,
-                    Target = subUri,
-                    ContentType = subPart.ContentType,
-                    Data = subPart.Data
-                }
-            );
-        }
+        shape.RelatedParts = RelatedPartReader.Read(package, chartPart);
 
         // Parse into ChartModel so callers can inspect and modify chart data
-        var chartDoc = OoXmlHelper.ParseXml(chartPart.Data);
+        var chartDoc = OoXmlHelper.ParseDrawingXml(chartPart.Data);
         if (chartDoc.Root != null)
             ChartParser.Parse(chartDoc.Root, shape.Chart);
     }
@@ -279,7 +207,7 @@ internal sealed class SlideParser(
 
     private void ResolveSmartArt(OpcPart slidePart, Slide slide)
     {
-        foreach (var shape in slide.Shapes.OfType<SmartArtShape>())
+        foreach (var shape in ShapeTextWalker.EnumerateAllShapes(slide.Shapes).OfType<SmartArtShape>())
             LoadSmartArtParts(slidePart, shape);
     }
 
@@ -295,7 +223,7 @@ internal sealed class SlideParser(
         {
             shape.DataPartData = dataPart.Data;
 
-            var dataDoc = OoXmlHelper.ParseXml(dataPart.Data);
+            var dataDoc = OoXmlHelper.ParseDrawingXml(dataPart.Data);
             var dataModel = dataDoc.Root;
             if (dataModel != null)
             {
@@ -352,9 +280,7 @@ internal sealed class SlideParser(
         if (string.IsNullOrEmpty(relationshipId))
             return null;
 
-        var rel = sourcePart.Relationships.FirstOrDefault(r =>
-            r.Id.Equals(relationshipId, StringComparison.Ordinal)
-        );
+        var rel = sourcePart.FindRelationshipById(relationshipId);
         if (rel == null)
             return null;
 
@@ -367,69 +293,47 @@ internal sealed class SlideParser(
 
     private static void ResolveHyperlinks(OpcPart slidePart, Slide slide)
     {
-        foreach (var shape in EnumerateAllShapes(slide.Shapes)
+        foreach (var shape in ShapeTextWalker.EnumerateAllShapes(slide.Shapes)
                      .Where(static shape => shape.ClickAction is not null))
-            ResolveHyperlinkTarget(slidePart, shape.ClickAction!);
-
-        // Run-level hyperlinks across every text frame on the slide.
-        foreach (var run in from frame in ShapeTextWalker.EnumerateTextFrames(slide.Shapes)
-                            from paragraph in frame.Paragraphs
-                            from run in paragraph.Runs
-                            where run.Format.Hyperlink is not null
-                            select run)
-            ResolveRunHyperlinkTarget(slidePart, run.Format.Hyperlink!);
-    }
-
-    private static IEnumerable<Shape> EnumerateAllShapes(IEnumerable<Shape> shapes)
-    {
-        foreach (var shape in shapes)
         {
-            yield return shape;
-
-            if (shape is not GroupShape group)
+            var action = shape.ClickAction!;
+            if (ResolveHyperlinkTarget(slidePart, action.RelationshipId) is not { } target)
                 continue;
 
-            foreach (var child in EnumerateAllShapes(group.Children))
-                yield return child;
+            if (target.IsExternal)
+                action.Url = target.Uri;
+            else
+            {
+                // Internal jump to another slide; capture the part URI now and turn it into a
+                // 1-based slide number once all slides are parsed (see PresentationParser).
+                action.TargetSlidePartUri = target.Uri;
+            }
         }
-    }
 
-    private static void ResolveHyperlinkTarget(OpcPart slidePart, HyperlinkAction action)
-    {
-        if (string.IsNullOrEmpty(action.RelationshipId))
-            return; // e.g. action-only links
-
-        var rel = slidePart.Relationships.FirstOrDefault(r =>
-            r.Id.Equals(action.RelationshipId, StringComparison.Ordinal)
-        );
-        if (rel == null)
-            return;
-
-        if (rel.IsExternal)
-            action.Url = rel.TargetUri;
-        else
+        // Run-level hyperlinks across every text frame on the slide.
+        foreach (var link in ShapeTextWalker.EnumerateRunHyperlinks(slide.Shapes))
         {
-            // Internal jump to another slide; capture the part URI now and turn it into a
-            // 1-based slide number once all slides are parsed (see PresentationParser).
-            action.TargetSlidePartUri = slidePart.ResolveUri(rel.TargetUri);
+            if (ResolveHyperlinkTarget(slidePart, link.RelationshipId) is not { } target)
+                continue;
+
+            if (target.IsExternal)
+                link.Url = target.Uri;
+            else
+                link.TargetPartUri = target.Uri;
         }
     }
 
-    private static void ResolveRunHyperlinkTarget(OpcPart slidePart, RunHyperlink link)
+    // The raw target of an external link, or the resolved part URI of an internal one.
+    private static (string Uri, bool IsExternal)? ResolveHyperlinkTarget(OpcPart slidePart, string relationshipId)
     {
-        if (string.IsNullOrEmpty(link.RelationshipId))
-            return;
+        if (string.IsNullOrEmpty(relationshipId))
+            return null; // e.g. action-only links
 
-        var rel = slidePart.Relationships.FirstOrDefault(r =>
-            r.Id.Equals(link.RelationshipId, StringComparison.Ordinal)
-        );
+        var rel = slidePart.FindRelationshipById(relationshipId);
         if (rel == null)
-            return;
+            return null;
 
-        if (rel.IsExternal)
-            link.Url = rel.TargetUri;
-        else
-            link.TargetPartUri = slidePart.ResolveUri(rel.TargetUri);
+        return rel.IsExternal ? (rel.TargetUri, true) : (slidePart.ResolveUri(rel.TargetUri), false);
     }
 
     // ── Placeholder geometry inheritance ─────────────────────────────────────────
@@ -442,7 +346,7 @@ internal sealed class SlideParser(
         var layoutPlaceholders = layout.Shapes is { } ls ? CollectPlaceholders(ls) : [];
         var masterPlaceholders = layout.Master.Shapes is { } ms ? CollectPlaceholders(ms) : [];
 
-        foreach (var shape in EnumerateAllShapes(slide.Shapes))
+        foreach (var shape in ShapeTextWalker.EnumerateAllShapes(slide.Shapes))
         {
             if (!shape.IsPlaceholder)
                 continue;
@@ -458,11 +362,12 @@ internal sealed class SlideParser(
             shape.Y = source.Y;
             shape.Width = source.Width;
             shape.Height = source.Height;
+            shape.InheritedGeometry = (source.X, source.Y, source.Width, source.Height);
         }
     }
 
     private static List<Shape> CollectPlaceholders(IEnumerable<Shape> shapes) =>
-        [.. EnumerateAllShapes(shapes).Where(static s => s.IsPlaceholder)];
+        [.. ShapeTextWalker.EnumerateAllShapes(shapes).Where(static s => s.IsPlaceholder)];
 
     // Matches a slide placeholder to its layout/master definition: prefer an exact index match,
     // then a type match, then (for the common single-body case) a compatible body/content/object.
@@ -506,7 +411,7 @@ internal sealed class SlideParser(
 
     private SlideLayout GetFallbackLayout()
     {
-        var layout = masters.FirstOrDefault()?.Layouts.FirstOrDefault();
+        var layout = masters.SelectMany(static m => m.Layouts).FirstOrDefault();
         if (layout != null)
             return layout;
 

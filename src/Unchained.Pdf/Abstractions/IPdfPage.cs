@@ -65,14 +65,9 @@ public interface IPdfPage
     ///     Extracts text from this page as positioned <see cref="TextSpan" /> instances,
     ///     sorted in reading order (top-to-bottom, left-to-right).
     ///     <para>
-    ///         Advance widths are computed using hardcoded AFM tables for the Standard 14 fonts.
-    ///         Fonts not in the Standard 14 (embedded TrueType/OpenType/CFF) receive a fallback
-    ///         width of 500/1000 em per character — positions will be approximate until the full
-    ///         font subsystem is implemented in Milestone 6.
-    ///     </para>
-    ///     <para>
-    ///         CTM transformations (rotation, shear) are not applied in this release;
-    ///         only axis-aligned text is positioned accurately.
+    ///         Codes are decoded with <c>/ToUnicode</c>, the font encoding or its glyph names, and
+    ///         <c>/ActualText</c> replaces the glyphs it covers. U+FFFD marks a glyph that the file does not explain,
+    ///         such as text that relies on a predefined CJK CMap other than the Unicode ones.
     ///     </para>
     /// </summary>
     IReadOnlyList<TextSpan> GetTextSpans();

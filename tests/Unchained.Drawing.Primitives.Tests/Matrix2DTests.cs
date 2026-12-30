@@ -69,4 +69,15 @@ public sealed class Matrix2DTests
 
         left.ShouldBe(right);
     }
+
+    [Fact]
+    public void Invert_UndoesTheMatrix_AndRefusesAFlatOne()
+    {
+        double[] matrix = [2, 1, -3, 4, 5, 6];
+
+        var (x, y) = Matrix2D.Transform(Matrix2D.Multiply(matrix, Matrix2D.Invert(matrix)!), 7, 8);
+        x.ShouldBe(7, 1e-9);
+        y.ShouldBe(8, 1e-9);
+        Matrix2D.Invert([1, 2, 2, 4, 0, 0]).ShouldBeNull();
+    }
 }

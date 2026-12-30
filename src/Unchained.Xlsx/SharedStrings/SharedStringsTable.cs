@@ -67,8 +67,8 @@ internal sealed class SharedStringsTable
         return table;
     }
 
-    /// <summary>Concatenates the plain text of an <c>&lt;si&gt;</c> element (rich runs included).</summary>
-    private static string ExtractText(XElement si)
+    /// <summary>Concatenates the plain text of an <c>&lt;si&gt;</c> or <c>&lt;is&gt;</c> element (rich runs included).</summary>
+    internal static string ExtractText(XElement si)
     {
         // Plain string: <si><t>...</t></si>
         var direct = si.Child(SmlNames.Text);
@@ -104,7 +104,7 @@ internal sealed class SharedStringsTable
             root.Add(new XElement(SmlNames.Si, MakeText(_strings[i])));
         }
 
-        return new XDocument(new XDeclaration("1.0", "UTF-8", "yes"), root).ToUtf8Bytes();
+        return root.ToPartBytes();
     }
 
     private static XElement MakeText(string value)

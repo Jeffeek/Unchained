@@ -24,13 +24,49 @@ internal sealed class ShapeParser
         ArgumentNullException.ThrowIfNull(spTree);
         ArgumentNullException.ThrowIfNull(collection);
 
-        foreach (var shape in spTree.Elements().Select(TryParseShape).OfType<Shape>())
+        foreach (var shape in spTree.Elements().Select(ParseShape).OfType<Shape>())
             collection.AddParsed(shape);
+        collection.ReserveIds(spTree);
     }
+
+    // ── Content that is not a shape of the model ──────────────────────────────
+
+    /// <summary>True for an element that is read into a <see cref="Shape" />.</summary>
+    internal static bool IsShape(XElement element) =>
+        element.Name == PmlNames.Shape || element.Name == PmlNames.Picture || element.Name == PmlNames.GraphicFrame
+        || element.Name == PmlNames.GroupShape || element.Name == PmlNames.Connector;
+
+    /// <summary>True for a child of a shape tree or group that is neither a shape nor one of its properties, e.g. alternate content.</summary>
+    internal static bool IsUnknown(XElement element) =>
+        !IsShape(element) && element.Name != PmlNames.NonVisualGroupShapeProperties && element.Name != PmlNames.GroupShapeProperties
+        && element.Name != PmlNames.Pml + "extLst";
+
+    /// <summary>What the writer copies from <paramref name="tree" /> as it is: unknown elements and graphic frames, also in groups.</summary>
+    internal static IEnumerable<XElement> UnknownContent(XElement tree) =>
+        tree.Elements().SelectMany(static element =>
+            element.Name == PmlNames.GroupShape
+                ? UnknownContent(element)
+                : IsUnknown(element) || (element.Name == PmlNames.GraphicFrame && !IsKnownGraphic(GraphicUri(element)))
+                    ? [element]
+                    : []
+        );
+
+    private static string? GraphicUri(XElement frame) =>
+        frame.Element(DmlNames.Graphic)?.Element(DmlNames.GraphicData)?.GetAttr(DmlNames.AttributeUri);
+
+    private static bool IsKnownGraphic(string? uri) =>
+        uri is DmlNames.GraphicDataTableUri or DmlNames.GraphicDataChartUri or DmlNames.GraphicDataDiagramUri;
+
+    /// <summary>The id of the shape that <paramref name="element" /> describes, or 0.</summary>
+    internal static uint ReadShapeId(XElement element) =>
+        uint.TryParse((string?)element.Elements().Elements(PmlNames.CommonNonVisualProperties).FirstOrDefault()?.Attribute(PmlNames.AttributeId), out var id)
+            ? id
+            : 0;
 
     // ── Shape dispatch ────────────────────────────────────────────────────────
 
-    private Shape? TryParseShape(XElement element) =>
+    /// <summary>Reads one element of a shape tree; <see langword="null" /> when it is not a shape the model knows.</summary>
+    public Shape? ParseShape(XElement element) =>
         element.Name == PmlNames.Shape
             ? ParseAutoShape(element)
             : element.Name == PmlNames.Picture
@@ -49,9 +85,7 @@ internal sealed class ShapeParser
     {
         var shape = new AutoShape();
         ReadNonVisualProperties(spEl.Element(PmlNames.NonVisualShapeProperties), shape);
-        ReadTransform(spEl.Element(PmlNames.ShapeProperties), shape);
-        ReadGeometry(spEl.Element(PmlNames.ShapeProperties), shape);
-        ReadFillAndLine(spEl.Element(PmlNames.ShapeProperties), shape);
+        ReadShapeProperties(spEl.Element(PmlNames.ShapeProperties), shape);
 
         // Detect text box (cNvSpPr/@txBox="1")
         var cNvSpPr = spEl.Element(PmlNames.NonVisualShapeProperties)
@@ -78,8 +112,7 @@ internal sealed class ShapeParser
     {
         var shape = new PictureShape();
         ReadNonVisualProperties(picEl.Element(PmlNames.NonVisualPictureProperties), shape);
-        ReadTransform(picEl.Element(PmlNames.ShapeProperties), shape);
-        ReadFillAndLine(picEl.Element(PmlNames.ShapeProperties), shape);
+        ReadShapeProperties(picEl.Element(PmlNames.ShapeProperties), shape);
 
         // Resolve image via relationship
         var blipFill = picEl.Element(PmlNames.BlipFill);
@@ -152,7 +185,7 @@ internal sealed class ShapeParser
         }
 
         var grid = tbl.Element(DmlNames.TableGrid);
-        foreach (var w in from col in grid?.Elements(DmlNames.GridColumn) ?? [] select col.GetAttrLong(DmlNames.AttributeWidth, 0))
+        foreach (var w in from col in grid?.Elements(DmlNames.GridColumn) ?? [] select col.GetAttrLong("w", col.GetAttrLong(DmlNames.AttributeWidth, 0)))
             shape.Grid.AddColumnWidth(new Emu(w));
 
         foreach (var tr in tbl.Elements(DmlNames.TableRow))
@@ -170,15 +203,14 @@ internal sealed class ShapeParser
             ColumnSpan = tcEl.GetAttrInt("gridSpan", 1),
             RowSpan = tcEl.GetAttrInt("rowSpan", 1),
             IsHorizontalMergeContinuation = tcEl.GetAttrBool("hMerge") ?? false,
-            IsVerticalMergeContinuation = tcEl.GetAttrBool("vMerge") ?? false
+            IsVerticalMergeContinuation = tcEl.GetAttrBool("vMerge") ?? false,
+            RawElement = tcEl
         };
 
         var txBody = tcEl.Element(DmlNames.TextBody);
         if (txBody != null)
         {
-            var parsedCell = TextParser.ParseTextBody(txBody);
-            foreach (var para in parsedCell.Paragraphs)
-                cell.TextFrame.Paragraphs.Add(para);
+            cell.TextFrame.AbsorbFrom(TextParser.ParseTextBody(txBody));
         }
 
         var tcPr = tcEl.Element(DmlNames.TableCellProperties);
@@ -258,15 +290,9 @@ internal sealed class ShapeParser
         var shape = new GroupShape();
         ReadNonVisualProperties(grpEl.Element(PmlNames.NonVisualGroupShapeProperties), shape);
 
-        var grpSpPr = grpEl.Element(PmlNames.GroupShapeProperties);
-        if (grpSpPr != null)
-            ReadGroupTransform(grpSpPr, shape);
+        ReadShapeProperties(grpEl.Element(PmlNames.GroupShapeProperties), shape);
 
-        foreach (var child2 in from child in grpEl.Elements()
-                               where child.Name != PmlNames.NonVisualGroupShapeProperties
-                               where child.Name != PmlNames.GroupShapeProperties
-                               select TryParseShape(child))
-            shape.Children.AddParsed(child2);
+        ParseTree(grpEl, shape.Children);
 
         shape.RawElement = grpEl;
         return shape;
@@ -280,12 +306,15 @@ internal sealed class ShapeParser
         ReadNonVisualProperties(cxnEl.Element(PmlNames.NonVisualConnectorProperties), shape);
         ReadTransform(cxnEl.Element(PmlNames.ShapeProperties), shape);
         ReadFillAndLine(cxnEl.Element(PmlNames.ShapeProperties), shape);
+        shape.ConnectorType = ReadConnectorType(cxnEl.Element(PmlNames.ShapeProperties));
 
-        var prst = cxnEl.Element(PmlNames.ShapeProperties)
-            ?.Element(DmlNames.PresetGeometry)
-            ?.GetAttr(DmlNames.AttributePreset, string.Empty);
+        shape.RawElement = cxnEl;
+        return shape;
+    }
 
-        shape.ConnectorType = prst switch
+    /// <summary>The routing style that the preset geometry of a connector's <c>p:spPr</c> stands for.</summary>
+    internal static ConnectorType ReadConnectorType(XElement? spPr) =>
+        spPr?.Element(DmlNames.PresetGeometry)?.GetAttr(DmlNames.AttributePreset, string.Empty) switch
         {
             "bentConnector2" or "bentConnector3" or "bentConnector4" or "bentConnector5"
                 => ConnectorType.Bent,
@@ -294,11 +323,27 @@ internal sealed class ShapeParser
             _ => ConnectorType.Straight
         };
 
-        shape.RawElement = cxnEl;
-        return shape;
-    }
-
     // ── Shared read helpers ───────────────────────────────────────────────────
+
+    /// <summary>
+    ///     Reads <c>p:spPr</c> / <c>p:grpSpPr</c> into <paramref name="shape" />. The writer also uses it,
+    ///     to tell which parts of a loaded element the model still agrees with.
+    /// </summary>
+    internal static void ReadShapeProperties(XElement? spPr, Shape shape)
+    {
+        if (spPr == null)
+            return;
+
+        ReadGroupTransform(spPr, shape);
+
+        // Group fill and effects are not modelled; the writer keeps them from the loaded XML.
+        if (shape is GroupShape)
+            return;
+
+        if (shape is AutoShape auto)
+            ReadGeometry(spPr, auto);
+        ReadFillAndLine(spPr, shape);
+    }
 
     private static void ReadNonVisualProperties(XContainer? nvPrContainer, Shape shape)
     {
@@ -313,21 +358,12 @@ internal sealed class ShapeParser
         shape.Name = cNvPr.GetAttr(PmlNames.AttributeName, string.Empty);
         shape.AltText = cNvPr.GetAttr(DmlNames.AttributeDescription);
         shape.AltTextTitle = cNvPr.GetAttr("title");
+        shape.IsHidden = cNvPr.GetAttrBool("hidden") ?? false;
 
         // IsDecorative: Microsoft extension stored in a16:creationId ext list.
         // The standard attribute is on the cNvPr/@decor extension or extLst.
         // Check for <a:extLst><a:ext><a16:decorative val="1"/></a:ext></a:extLst>.
-        var extLst = cNvPr.Element(DmlNames.Dml + "extLst");
-        if (extLst is not null)
-        {
-            foreach (var decorative in extLst.Elements(DmlNames.Dml + "ext")
-                         .Select(static ext => ext.Elements().FirstOrDefault(static e => e.Name.LocalName == "decorative"))
-                         .OfType<XElement>())
-            {
-                shape.IsDecorative = decorative.GetAttrBool(DmlNames.AttributeValue) ?? false;
-                break;
-            }
-        }
+        shape.IsDecorative = IsDecorative(cNvPr.Element(DmlNames.Dml + "extLst"));
 
         // Click hyperlink (<a:hlinkClick>) — capture the relationship id + tooltip; the target is
         // resolved against the slide's relationships in a second pass (SlideParser).
@@ -347,8 +383,16 @@ internal sealed class ShapeParser
             shape.PlaceholderIndex = idx.Value;
     }
 
+    /// <summary>Reads the decorative flag from a <c>p:cNvPr</c> extension list.</summary>
+    internal static bool IsDecorative(XElement? extLst) =>
+        extLst?.Elements(DmlNames.Dml + "ext")
+            .Select(static ext => ext.Elements().FirstOrDefault(static e => e.Name.LocalName == "decorative"))
+            .OfType<XElement>()
+            .FirstOrDefault()
+            ?.GetAttrBool(DmlNames.AttributeValue) ?? false;
+
     /// <summary>Maps a <c>p:ph/@type</c> value to <see cref="PlaceholderType" />. Absent = Content.</summary>
-    private static PlaceholderType ParsePlaceholderType(string? type) => type switch
+    internal static PlaceholderType ParsePlaceholderType(string? type) => type switch
     {
         null or "" => PlaceholderType.Content,
         "title" => PlaceholderType.Title,
@@ -453,7 +497,7 @@ internal sealed class ShapeParser
         var prstGeom = spPr.Element(DmlNames.PresetGeometry);
         if (prstGeom != null)
         {
-            shape.ShapeType = MapPresetGeometry(prstGeom.GetAttr(DmlNames.AttributePreset, "rect"));
+            shape.ShapeType = PresetGeometry.TypeOf(prstGeom.GetAttr(DmlNames.AttributePreset, "rect"));
             return;
         }
 
@@ -496,77 +540,4 @@ internal sealed class ShapeParser
         // The SlideParser will call PostProcessImages after initial parse.
         // For now return null; images are resolved in a second pass.
         null;
-
-    // ── Preset geometry map ───────────────────────────────────────────────────
-
-    private static AutoShapeType MapPresetGeometry(string prst) => prst switch
-    {
-        "rect" => AutoShapeType.Rectangle,
-        "roundRect" => AutoShapeType.RoundedRectangle,
-        "ellipse" => AutoShapeType.Ellipse,
-        "triangle" => AutoShapeType.IsoscelesTriangle,
-        "rtTriangle" => AutoShapeType.RightTriangle,
-        "diamond" => AutoShapeType.Diamond,
-        "parallelogram" => AutoShapeType.Parallelogram,
-        "trapezoid" => AutoShapeType.Trapezoid,
-        "pentagon" => AutoShapeType.Pentagon,
-        "hexagon" => AutoShapeType.Hexagon,
-        "heptagon" => AutoShapeType.Heptagon,
-        "octagon" => AutoShapeType.Octagon,
-        "decagon" => AutoShapeType.Decagon,
-        "dodecagon" => AutoShapeType.Dodecagon,
-        "star4" => AutoShapeType.Star4,
-        "star5" => AutoShapeType.Star5,
-        "star6" => AutoShapeType.Star6,
-        "star7" => AutoShapeType.Star7,
-        "star8" => AutoShapeType.Star8,
-        "star10" => AutoShapeType.Star10,
-        "star12" => AutoShapeType.Star12,
-        "star16" => AutoShapeType.Star16,
-        "star24" => AutoShapeType.Star24,
-        "star32" => AutoShapeType.Star32,
-        "rightArrow" => AutoShapeType.RightArrow,
-        "leftArrow" => AutoShapeType.LeftArrow,
-        "upArrow" => AutoShapeType.UpArrow,
-        "downArrow" => AutoShapeType.DownArrow,
-        "leftRightArrow" => AutoShapeType.LeftRightArrow,
-        "upDownArrow" => AutoShapeType.UpDownArrow,
-        "plus" => AutoShapeType.Plus,
-        "donut" => AutoShapeType.Donut,
-        "noSmoking" => AutoShapeType.NoSymbol,
-        "cube" => AutoShapeType.Cube,
-        "can" => AutoShapeType.Can,
-        "bevel" => AutoShapeType.Bevel,
-        "foldedCorner" => AutoShapeType.FoldedCorner,
-        "smileyFace" => AutoShapeType.SmileyFace,
-        "heart" => AutoShapeType.Heart,
-        "lightningBolt" => AutoShapeType.LightningBolt,
-        "sun" => AutoShapeType.Sun,
-        "moon" => AutoShapeType.Moon,
-        "cloud" => AutoShapeType.Cloud,
-        "arc" => AutoShapeType.Arc,
-        "wave" => AutoShapeType.Wave,
-        "doubleWave" => AutoShapeType.DoubleWave,
-        "callout1" => AutoShapeType.RectangularCallout,
-        "roundedRectCallout" => AutoShapeType.RoundedRectangularCallout,
-        "ellipseCallout" => AutoShapeType.OvalCallout,
-        "cloudCallout" => AutoShapeType.CloudCallout,
-        "flowChartProcess" => AutoShapeType.FlowChartProcess,
-        "flowChartDecision" => AutoShapeType.FlowChartDecision,
-        "flowChartInputOutput" => AutoShapeType.FlowChartInputOutput,
-        "flowChartTerminator" => AutoShapeType.FlowChartTerminator,
-        "flowChartDocument" => AutoShapeType.FlowChartDocument,
-        "flowChartConnector" => AutoShapeType.FlowChartConnector,
-        "mathPlus" => AutoShapeType.MathPlus,
-        "mathMinus" => AutoShapeType.MathMinus,
-        "mathMultiply" => AutoShapeType.MathMultiply,
-        "mathDivide" => AutoShapeType.MathDivide,
-        "mathEqual" => AutoShapeType.MathEqual,
-        "mathNotEqual" => AutoShapeType.MathNotEqual,
-        "line" => AutoShapeType.Line,
-        "straightConnector1" => AutoShapeType.StraightConnector,
-        "bentConnector2" or "bentConnector3" or "bentConnector4" => AutoShapeType.BentConnector,
-        "curvedConnector2" or "curvedConnector3" or "curvedConnector4" => AutoShapeType.CurvedConnector,
-        _ => AutoShapeType.Rectangle
-    };
 }

@@ -90,10 +90,11 @@ internal static class ColorParser
 
     private static ThemeColorSlot ParseThemeSlot(string name) => name switch
     {
-        "dk1" => ThemeColorSlot.Dark1,
-        "lt1" => ThemeColorSlot.Light1,
-        "dk2" => ThemeColorSlot.Dark2,
-        "lt2" => ThemeColorSlot.Light2,
+        // bg/tx are the mapped names of lt/dk under the standard colour map.
+        "dk1" or "tx1" => ThemeColorSlot.Dark1,
+        "lt1" or "bg1" => ThemeColorSlot.Light1,
+        "dk2" or "tx2" => ThemeColorSlot.Dark2,
+        "lt2" or "bg2" => ThemeColorSlot.Light2,
         "accent1" => ThemeColorSlot.Accent1,
         "accent2" => ThemeColorSlot.Accent2,
         "accent3" => ThemeColorSlot.Accent3,

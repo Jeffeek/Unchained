@@ -8,72 +8,87 @@ namespace Unchained.Pdf.Core;
 /// </summary>
 internal sealed class PdfEncryptionContext
 {
-    private readonly PdfEncryptionAlgorithm _algorithm;
+    private readonly PdfDictionary? _cryptFilters;
+    private readonly bool _encryptMetadata;
     private readonly byte[] _fileKey;
+    private readonly Method _streamMethod;
+    private readonly Method _stringMethod;
 
+    /// <param name="fileKey">The file encryption key.</param>
+    /// <param name="encryptDict">The <c>/Encrypt</c> dictionary, which selects the ciphers.</param>
+    /// <param name="permissions">What the opened document allows.</param>
+    internal PdfEncryptionContext(byte[] fileKey, PdfDictionary encryptDict, PdfPermissions permissions = PdfPermissions.All)
+    {
+        _fileKey = fileKey;
+        Permissions = permissions;
+        _encryptMetadata = encryptDict.Get<PdfBoolean>("EncryptMetadata")?.Value ?? true;
+        if (encryptDict.Get<PdfInteger>(PdfName.V)?.Value >= 4)
+        {
+            _cryptFilters = encryptDict.Get<PdfDictionary>("CF");
+            _streamMethod = FindMethod(encryptDict.GetName("StmF"));
+            _stringMethod = FindMethod(encryptDict.GetName("StrF"));
+        }
+        else
+            _streamMethod = _stringMethod = Method.Rc4;
+
+        Algorithm = (_streamMethod == Method.Identity ? _stringMethod : _streamMethod) switch
+        {
+            Method.Aes256 => PdfEncryptionAlgorithm.Aes256,
+            Method.Aes128 => PdfEncryptionAlgorithm.Aes128,
+            _ => PdfEncryptionAlgorithm.Rc4_128
+        };
+    }
+
+    /// <summary>Uses one algorithm for all strings and streams.</summary>
     internal PdfEncryptionContext(byte[] fileKey, PdfEncryptionAlgorithm algorithm, PdfPermissions permissions = PdfPermissions.All)
     {
         _fileKey = fileKey;
-        _algorithm = algorithm;
-        Permissions = permissions;
+        _encryptMetadata = true;
         Algorithm = algorithm;
+        Permissions = permissions;
+        _streamMethod = _stringMethod = algorithm switch
+        {
+            PdfEncryptionAlgorithm.Aes256 => Method.Aes256,
+            PdfEncryptionAlgorithm.Aes128 => Method.Aes128,
+            _ => Method.Rc4
+        };
     }
 
-    /// <summary>The encryption algorithm used to protect the document.</summary>
+    /// <summary>The encryption algorithm in use.</summary>
     internal PdfEncryptionAlgorithm Algorithm { get; }
 
-    /// <summary>
-    ///     Operations permitted when the document is opened with the user password.
-    ///     Always <see cref="PdfPermissions.All" /> on the write path (owner has full access).
-    /// </summary>
+    /// <summary>The permissions of the opened document; everything for the owner.</summary>
     internal PdfPermissions Permissions { get; }
 
-    // ── Stream data encrypt / decrypt ─────────────────────────────────────────
-
-    /// <summary>Encrypts stream data. Returns IV + ciphertext for AES, or RC4 output for RC4.</summary>
-    internal byte[] EncryptStream(ReadOnlySpan<byte> data, int objNum, int genNum)
-    {
-        if (_algorithm == PdfEncryptionAlgorithm.Aes256)
-            return PdfEncryption.AesEncryptCbcWithIv(_fileKey, [.. data]);
-
-        var key = PdfEncryption.DeriveObjectKey(_fileKey, objNum, genNum, _algorithm == PdfEncryptionAlgorithm.Aes128);
-
-        return _algorithm == PdfEncryptionAlgorithm.Aes128
-            ? PdfEncryption.AesEncryptCbcWithIv(key, [.. data])
-            : PdfEncryption.Rc4(key, [.. data]);
-    }
-
-    /// <summary>Decrypts stream data. Handles IV-prefix for AES; RC4 is self-inverse.</summary>
-    internal byte[] DecryptStream(ReadOnlySpan<byte> data, int objNum, int genNum)
-    {
-        if (data.IsEmpty)
-            return [];
-
-        if (_algorithm == PdfEncryptionAlgorithm.Aes256)
+    // §7.6.5: a crypt filter that is not named means Identity, and /CF cannot redefine Identity.
+    private Method FindMethod(string? name) => name is null or "Identity"
+        ? Method.Identity
+        : _cryptFilters?.Get<PdfDictionary>(name)?.GetName("CFM") switch
         {
-            return data.Length < 16
-                ? [.. data] // too short to be valid AES
-                : PdfEncryption.AesDecryptCbc(_fileKey, [.. data[..16]], [.. data[16..]]);
-        }
+            "V2" => Method.Rc4,
+            "AESV2" => Method.Aes128,
+            "AESV3" => Method.Aes256,
+            var method => throw new PdfEncryptedException($"Unsupported crypt filter /{name} (/CFM /{method}).")
+        };
 
-        var key = PdfEncryption.DeriveObjectKey(_fileKey, objNum, genNum, _algorithm == PdfEncryptionAlgorithm.Aes128);
+    // ── Data ──────────────────────────────────────────────────────────────────
 
-        return _algorithm != PdfEncryptionAlgorithm.Aes128
-            ? PdfEncryption.Rc4(key, [.. data])
-            : data.Length < 16
-                ? [.. data]
-                : PdfEncryption.AesDecryptCbc(key, [.. data[..16]], [.. data[16..]]);
+    internal byte[] EncryptStream(ReadOnlySpan<byte> data, int objNum, int genNum) => Transform(data, _streamMethod, objNum, genNum, true);
+
+    internal byte[] DecryptStream(ReadOnlySpan<byte> data, int objNum, int genNum) => Transform(data, _streamMethod, objNum, genNum, false);
+
+    private byte[] Transform(ReadOnlySpan<byte> data, Method method, int objNum, int genNum, bool encrypt)
+    {
+        if (method == Method.Identity)
+            return data.ToArray();
+
+        var key = method == Method.Aes256 ? _fileKey : PdfEncryption.DeriveObjectKey(_fileKey, objNum, genNum, method == Method.Aes128);
+        return method == Method.Rc4
+            ? PdfEncryption.Rc4(key, data.ToArray())
+            : encrypt
+                ? PdfEncryption.AesEncryptCbcWithIv(key, data.ToArray())
+                : PdfEncryption.AesDecryptCbc(key, data);
     }
-
-    // ── String encrypt / decrypt ──────────────────────────────────────────────
-
-    /// <summary>Encrypts a raw string byte array.</summary>
-    private byte[] EncryptString(ReadOnlySpan<byte> data, int objNum, int genNum)
-        => EncryptStream(data, objNum, genNum); // same algorithm, same key derivation
-
-    /// <summary>Decrypts a raw string byte array.</summary>
-    private byte[] DecryptString(ReadOnlySpan<byte> data, int objNum, int genNum)
-        => DecryptStream(data, objNum, genNum);
 
     // ── Object-tree walk: decrypt all strings and streams ────────────────────
 
@@ -93,16 +108,18 @@ internal sealed class PdfEncryptionContext
     ///     Returns a new <see cref="PdfIndirectObject" /> with all <see cref="PdfString" /> values
     ///     and <see cref="PdfStream" /> data encrypted. Used during the write path.
     /// </summary>
-    internal PdfIndirectObject EncryptObject(PdfIndirectObject obj)
+    /// <param name="obj">The object to encrypt.</param>
+    /// <param name="generation">The generation it is written with, which is part of the key (§7.6.2); 0 in a new file.</param>
+    internal PdfIndirectObject EncryptObject(PdfIndirectObject obj, int generation = 0)
     {
-        var encrypted = EncryptValue(obj.Value, obj.ObjectNumber, obj.Generation);
+        var encrypted = EncryptValue(obj.Value, obj.ObjectNumber, generation);
 
-        return encrypted == obj.Value ? obj : new PdfIndirectObject(obj.ObjectNumber, obj.Generation, encrypted);
+        return encrypted == obj.Value ? obj : new PdfIndirectObject(obj.ObjectNumber, generation, encrypted);
     }
 
     private PdfObject DecryptValue(PdfObject value, int objNum, int gen) => value switch
     {
-        PdfString s => new PdfString(DecryptString(s.Bytes.Span, objNum, gen), s.IsHex),
+        PdfString s => new PdfString(Transform(s.Bytes.Span, _stringMethod, objNum, gen, false), s.IsHex),
         PdfStream st => DecryptPdfStream(st, objNum, gen),
         PdfDictionary d => DecryptDictionary(d, objNum, gen),
         PdfArray a => DecryptArray(a, objNum, gen),
@@ -113,7 +130,7 @@ internal sealed class PdfEncryptionContext
     {
         // Always use hex encoding for encrypted strings: binary AES output is not safe
         // in literal (parenthesis) strings due to potential null-byte and escape issues.
-        PdfString s => new PdfString(EncryptString(s.Bytes.Span, objNum, gen), true),
+        PdfString s => new PdfString(Transform(s.Bytes.Span, _stringMethod, objNum, gen, true), true),
         PdfStream st => EncryptPdfStream(st, objNum, gen),
         PdfDictionary d => EncryptDictionary(d, objNum, gen),
         PdfArray a => EncryptArray(a, objNum, gen),
@@ -122,29 +139,35 @@ internal sealed class PdfEncryptionContext
 
     private PdfStream DecryptPdfStream(PdfStream stream, int objNum, int gen)
     {
-        var decrypted = DecryptStream(stream.Data.Span, objNum, gen);
-        var newDict = DecryptDictionary(stream.Dictionary, objNum, gen);
-        // Update /Length to match decrypted size
-        var dictEntries = new Dictionary<string, PdfObject>(newDict.Entries)
-        {
-            [PdfName.Length.Value] = new PdfInteger(decrypted.Length)
-        };
+        // A cross-reference stream is never encrypted (§7.5.8.2).
+        if (stream.Dictionary.IsType("XRef"))
+            return stream;
 
-        return new PdfStream(new PdfDictionary(dictEntries), decrypted);
+        var method = IsPlainMetadata(stream) ? Method.Identity : _streamMethod;
+        var entries = new Dictionary<string, PdfObject>(DecryptDictionary(stream.Dictionary, objNum, gen).Entries);
+
+        // The stream can name its own crypt filter (§7.4.10). It is undone here, so it is not part of the filters any more.
+        var filter = entries.GetValueOrDefault(PdfName.Filter.Value);
+        if (((filter as PdfArray)?.Elements.FirstOrDefault() ?? filter) is PdfName { Value: "Crypt" })
+        {
+            var parameters = entries.GetValueOrDefault(PdfName.DecodeParms.Value);
+            method = FindMethod((((parameters as PdfArray)?.Elements.FirstOrDefault() ?? parameters) as PdfDictionary)?.GetName("Name"));
+            _ = entries.Remove(PdfName.DecodeParms.Value);
+            entries[PdfName.Filter.Value] = new PdfArray([.. (filter as PdfArray)?.Elements.Skip(1) ?? []]);
+            if (parameters is PdfArray { Count: > 1 } a)
+                entries[PdfName.DecodeParms.Value] = new PdfArray([.. a.Elements.Skip(1)]);
+        }
+
+        return new PdfStream(new PdfDictionary(entries), Transform(stream.Data.Span, method, objNum, gen, false));
     }
 
-    private PdfStream EncryptPdfStream(PdfStream stream, int objNum, int gen)
-    {
-        // Don't double-encrypt streams that already have /Filter
-        var encrypted = EncryptStream(stream.Data.Span, objNum, gen);
-        var newDict = EncryptDictionary(stream.Dictionary, objNum, gen);
-        var dictEntries = new Dictionary<string, PdfObject>(newDict.Entries)
-        {
-            [PdfName.Length.Value] = new PdfInteger(encrypted.Length)
-        };
+    private PdfStream EncryptPdfStream(PdfStream stream, int objNum, int gen) =>
+        new(EncryptDictionary(stream.Dictionary, objNum, gen), IsPlainMetadata(stream) ? stream.Data.ToArray() : EncryptStream(stream.Data.Span, objNum, gen));
 
-        return new PdfStream(new PdfDictionary(dictEntries), encrypted);
-    }
+    private bool IsPlainMetadata(PdfStream stream) => !_encryptMetadata && stream.Dictionary.IsType(PdfName.Metadata.Value);
+
+    // The value of a signature is written after encryption and stays readable (ISO 32000-2 §7.6.2).
+    private static bool IsSignatureValue(PdfDictionary dict, string key) => key == PdfName.Contents.Value && dict[PdfName.ByteRange] is not null;
 
     private PdfDictionary DecryptDictionary(PdfDictionary dict, int objNum, int gen)
     {
@@ -152,7 +175,7 @@ internal sealed class PdfEncryptionContext
         var entries = new Dictionary<string, PdfObject>(dict.Entries.Count);
         foreach (var (k, v) in dict.Entries)
         {
-            var newV = DecryptValue(v, objNum, gen);
+            var newV = IsSignatureValue(dict, k) ? v : DecryptValue(v, objNum, gen);
             entries[k] = newV;
 
             if (!ReferenceEquals(newV, v))
@@ -168,8 +191,7 @@ internal sealed class PdfEncryptionContext
         var entries = new Dictionary<string, PdfObject>(dict.Entries.Count);
         foreach (var (k, v) in dict.Entries)
         {
-            // Don't encrypt /Contents entry in signature dicts or /Encrypt dict keys
-            var newV = EncryptValue(v, objNum, gen);
+            var newV = IsSignatureValue(dict, k) ? v : EncryptValue(v, objNum, gen);
             entries[k] = newV;
             if (!ReferenceEquals(newV, v))
                 changed = true;
@@ -193,4 +215,6 @@ internal sealed class PdfEncryptionContext
             ? array
             : new PdfArray(elements);
     }
+
+    private enum Method { Identity, Rc4, Aes128, Aes256 }
 }
