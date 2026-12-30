@@ -1,3 +1,5 @@
+using Unchained.Ooxml.Drawing;
+using Unchained.Ooxml.Media;
 using Unchained.Ooxml.Text;
 using Unchained.Pptx.Shapes;
 
@@ -21,6 +23,18 @@ internal static class ShapeTextWalker
 
             foreach (var child in EnumerateAllShapes(group.Children))
                 yield return child;
+        }
+    }
+
+    /// <summary>Yields the image of every picture and picture fill in <paramref name="shapes" />, recursing into groups.</summary>
+    public static IEnumerable<EmbeddedImage> EnumerateImages(IEnumerable<Shape> shapes)
+    {
+        foreach (var shape in EnumerateAllShapes(shapes))
+        {
+            if (shape is PictureShape { Image: { } image })
+                yield return image;
+            if (shape.Fill is { Type: FillType.Picture, Picture.Image: { } fillImage })
+                yield return fillImage;
         }
     }
 

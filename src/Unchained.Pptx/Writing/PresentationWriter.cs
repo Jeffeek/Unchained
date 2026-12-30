@@ -75,11 +75,19 @@ internal sealed class PresentationWriter
                 master.RelationshipId = $"rId{100 + i}";
         }
 
+        var usedRelIds = slides.Select(static s => s.RelationshipId)
+            .Concat(masters.Select(static m => m.RelationshipId))
+            .ToHashSet(StringComparer.Ordinal);
         for (var i = 0; i < slides.Count; i++)
         {
             var slide = slides[i];
-            if (string.IsNullOrEmpty(slide.RelationshipId))
-                slide.RelationshipId = $"rId{i + 1}";
+            if (!string.IsNullOrEmpty(slide.RelationshipId))
+                continue;
+
+            var number = i + 1;
+            while (!usedRelIds.Add($"rId{number}"))
+                number++;
+            slide.RelationshipId = $"rId{number}";
         }
 
         // Write media assets first so shapes can reference relationship IDs
@@ -325,9 +333,7 @@ internal sealed class PresentationWriter
             var rId = 2;
 
             // An image can be on several slides, so its ID is only valid for the slide that is written now.
-            var images = slide.Shapes.OfType<PictureShape>()
-                .Select(static p => p.Image)
-                .OfType<EmbeddedImage>()
+            var images = ShapeTextWalker.EnumerateImages(slide.Shapes)
                 .Where(static image => image.PartUri.Length > 0)
                 .Distinct()
                 .ToList();
@@ -828,23 +834,6 @@ internal sealed class PresentationWriter
 
         pres.Add(masterIdLst);
 
-        // Slide size
-        pres.Add(
-            new XElement(
-                PmlNames.SlideSize,
-                new XAttribute(PmlNames.AttributeWidth, slideSize.Width.Value),
-                new XAttribute(PmlNames.AttributeHeight, slideSize.Height.Value)
-            )
-        );
-
-        pres.Add(
-            new XElement(
-                PmlNames.NotesSize,
-                new XAttribute(PmlNames.AttributeWidth, Emu.FromInches(7.5).Value),
-                new XAttribute(PmlNames.AttributeHeight, Emu.FromInches(10).Value)
-            )
-        );
-
         // Slide IDs
         var slideIdLst = new XElement(PmlNames.SlideIdList);
         for (var i = 0; i < slides.Count; i++)
@@ -863,6 +852,23 @@ internal sealed class PresentationWriter
         }
 
         pres.Add(slideIdLst);
+
+        // Slide size
+        pres.Add(
+            new XElement(
+                PmlNames.SlideSize,
+                new XAttribute(PmlNames.AttributeWidth, slideSize.Width.Value),
+                new XAttribute(PmlNames.AttributeHeight, slideSize.Height.Value)
+            )
+        );
+
+        pres.Add(
+            new XElement(
+                PmlNames.NotesSize,
+                new XAttribute(PmlNames.AttributeWidth, Emu.FromInches(7.5).Value),
+                new XAttribute(PmlNames.AttributeHeight, Emu.FromInches(10).Value)
+            )
+        );
 
         // Write-protection (M8)
         if (protection?.IsWriteProtected == true)
@@ -916,7 +922,7 @@ internal sealed class PresentationWriter
         {
             package.AddRelationship(
                 PresentationPartUri,
-                $"rId{rIdCounter++}",
+                package.NextFreeRelId(PresentationPartUri, "rId"),
                 PmlNames.RelTypeCommentAuthors,
                 OpcPackage.GetRelativeUri(PresentationPartUri, CommentAuthorsPartUri)
             );
@@ -927,8 +933,7 @@ internal sealed class PresentationWriter
         {
             package.AddRelationship(
                 PresentationPartUri,
-                // ReSharper disable once RedundantAssignment
-                $"rId{rIdCounter++}",
+                package.NextFreeRelId(PresentationPartUri, "rId"),
                 PmlNames.RelTypePresProps,
                 OpcPackage.GetRelativeUri(PresentationPartUri, PresPropsPartUri)
             );

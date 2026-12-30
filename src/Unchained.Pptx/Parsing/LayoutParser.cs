@@ -32,12 +32,13 @@ internal sealed class LayoutParser(OpcPackage package)
         if (root == null)
             return layout;
 
-        layout.Name = root.GetAttr(PmlNames.AttributeName, string.Empty);
         layout.LayoutType = ParseLayoutType(root.GetAttr("type", string.Empty));
         layout.RawElement = root;
 
         // Parse shapes from the common slide data
         var cSld = root.Element(PmlNames.CommonSlideData);
+        // Earlier versions of this library wrote the name on the root.
+        layout.Name = cSld?.GetAttr(PmlNames.AttributeName) ?? root.GetAttr(PmlNames.AttributeName, string.Empty);
         var spTree = cSld?.Element(PmlNames.ShapeTree);
 
         if (spTree == null)

@@ -26,7 +26,7 @@ internal static class ThemeWriter
 
         elements.Add(WriteColorScheme(theme.Colors));
         elements.Add(WriteFontScheme(theme.Fonts));
-        elements.Add(WriteFormatScheme());
+        elements.Add(theme.FormatScheme ?? WriteFormatScheme());
 
         themeEl.Add(elements);
         themeEl.Add(new XElement(dml + "objectDefaults"));
@@ -112,18 +112,8 @@ internal static class ThemeWriter
         scheme.Add(WriteFillStyleList(dml + "fillStyleLst"));
 
         var lnStyleLst = new XElement(dml + "lnStyleLst");
-        lnStyleLst.Add(
-            new XElement(
-                DmlNames.Line,
-                new XAttribute(DmlNames.AttributeLineWidth, 6350),
-                new XElement(
-                    DmlNames.SolidFill,
-                    new XElement(DmlNames.SchemeColor, new XAttribute(DmlNames.AttributeValue, DmlNames.SchemeColorPhClr))
-                )
-            )
-        );
-        lnStyleLst.Add(new XElement(DmlNames.Line, new XAttribute(DmlNames.AttributeLineWidth, (int)Emu.EmusPerPoint)));
-        lnStyleLst.Add(new XElement(DmlNames.Line, new XAttribute(DmlNames.AttributeLineWidth, 19050)));
+        foreach (var width in (ReadOnlySpan<int>)[6350, (int)Emu.EmusPerPoint, 19050])
+            lnStyleLst.Add(new XElement(DmlNames.Line, new XAttribute(DmlNames.AttributeLineWidth, width), WritePlaceholderFill()));
         scheme.Add(lnStyleLst);
 
         var effectStyleLst = new XElement(dml + "effectStyleLst");
@@ -139,13 +129,12 @@ internal static class ThemeWriter
 
     // The fill and background-fill style lists have the same content.
     private static XElement WriteFillStyleList(XName name) =>
+        new(name, WritePlaceholderFill(), WritePlaceholderFill(), WritePlaceholderFill());
+
+    // The colour of the shape that uses the style.
+    private static XElement WritePlaceholderFill() =>
         new(
-            name,
-            new XElement(
-                DmlNames.SolidFill,
-                new XElement(DmlNames.SchemeColor, new XAttribute(DmlNames.AttributeValue, DmlNames.SchemeColorPhClr))
-            ),
-            new XElement(DmlNames.GradientFill),
-            new XElement(DmlNames.GradientFill)
+            DmlNames.SolidFill,
+            new XElement(DmlNames.SchemeColor, new XAttribute(DmlNames.AttributeValue, DmlNames.SchemeColorPhClr))
         );
 }

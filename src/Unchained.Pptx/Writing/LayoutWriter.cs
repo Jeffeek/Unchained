@@ -20,9 +20,6 @@ internal static class LayoutWriter
 
         var sldLayout = new XElement(PmlNames.SlideLayout, SlideWriter.NamespaceDeclarations());
 
-        if (!string.IsNullOrEmpty(layout.Name))
-            sldLayout.Add(new XAttribute(PmlNames.AttributeName, layout.Name));
-
         var typeString = LayoutTypeToString(layout.LayoutType);
         if (!string.IsNullOrEmpty(typeString))
             sldLayout.Add(new XAttribute("type", typeString));

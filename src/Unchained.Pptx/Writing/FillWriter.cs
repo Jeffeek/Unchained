@@ -75,7 +75,7 @@ internal static class FillWriter
         gradFill.Add(
             new XElement(
                 DmlNames.LinearGradient,
-                new XAttribute(DmlNames.AttributeRotation, ang),
+                new XAttribute("ang", ang),
                 new XAttribute("scaled", "0")
             )
         );
@@ -90,13 +90,8 @@ internal static class FillWriter
             new XAttribute(DmlNames.AttributePreset, LineStyles.PatternPresetToString(pattern.Preset))
         );
 
-        var fg = new XElement(DmlNames.SolidFill);
-        fg.Add(ColorWriter.Write(pattern.ForegroundColor));
-        pattFill.Add(new XElement(DmlNames.Dml + "fgClr", fg));
-
-        var bg = new XElement(DmlNames.SolidFill);
-        bg.Add(ColorWriter.Write(pattern.BackgroundColor));
-        pattFill.Add(new XElement(DmlNames.Dml + "bgClr", bg));
+        pattFill.Add(new XElement(DmlNames.Dml + "fgClr", ColorWriter.Write(pattern.ForegroundColor)));
+        pattFill.Add(new XElement(DmlNames.Dml + "bgClr", ColorWriter.Write(pattern.BackgroundColor)));
 
         return pattFill;
     }

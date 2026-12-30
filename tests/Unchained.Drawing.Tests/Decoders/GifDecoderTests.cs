@@ -5,7 +5,7 @@ using Xunit;
 namespace Unchained.Drawing.Tests.Decoders;
 
 /// <summary>
-///     Tests for <see cref="GifDecoder" /> — GIF89a signature detection and single-frame decoding,
+///     Tests for <see cref="GifDecoder" /> — GIF signature detection and single-frame decoding,
 ///     including the reject paths (truncated, wrong signature, zero size, trailer, unknown block).
 /// </summary>
 public sealed class GifDecoderTests
@@ -27,11 +27,12 @@ public sealed class GifDecoderTests
     [
         Theory,
         InlineData(true, new byte[] { 0x47, 0x49, 0x46, 0x38, 0x39, 0x61 }),
-        InlineData(false, new byte[] { 0x47, 0x49, 0x46, 0x38, 0x37, 0x61 }), // GIF87a unsupported
+        InlineData(true, new byte[] { 0x47, 0x49, 0x46, 0x38, 0x37, 0x61 }),
+        InlineData(false, new byte[] { 0x47, 0x49, 0x46, 0x38, 0x38, 0x61 }), // no such version
         InlineData(false, new byte[] { 0x47, 0x49, 0x46 }),                    // too short
         InlineData(false, new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A })   // PNG signature
     ]
-    public void IsGif_MatchesOnlyGif89aSignature(bool expected, byte[] bytes) =>
+    public void IsGif_MatchesTheKnownSignatures(bool expected, byte[] bytes) =>
         GifDecoder.IsGif(bytes).ShouldBe(expected);
 
     [Fact]
@@ -152,6 +153,14 @@ public sealed class GifDecoderTests
         var rgb = GifDecoder.TryDecodeToRgb(TenByTenGif, out _, out _);
 
         Letters(rgb.ShouldNotBeNull()).ShouldBe(TenByTenPixels);
+    }
+
+    [Fact]
+    public void TryDecodeToRgb_Gif87a_ReturnsEveryPixel()
+    {
+        byte[] bytes = [.. "GIF87a"u8, .. TenByTenGif.AsSpan(6, 19), .. TenByTenGif.AsSpan(33)]; // 87a has no extensions
+
+        Letters(GifDecoder.TryDecodeToRgb(bytes, out _, out _).ShouldNotBeNull()).ShouldBe(TenByTenPixels);
     }
 
     [Fact]

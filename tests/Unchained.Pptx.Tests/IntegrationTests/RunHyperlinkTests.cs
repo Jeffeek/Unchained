@@ -149,12 +149,11 @@ public sealed class RunHyperlinkTests : PptxTestBase
         {
             var pictures = last.Slides[i].Shapes.OfType<PictureShape>().ToList();
             pictures[0].ClickAction!.Url.ShouldBe($"https://example.com/shape{i}");
-            if (!useOpenXmlEngine)
-                pictures.ShouldAllBe(static p => p.Image != null);
+            pictures.ShouldAllBe(static p => p.Image != null);
         }
 
         if (useOpenXmlEngine)
-            return; // that reader resolves neither run links nor the r:id that PresentationWriter puts on pictures
+            return; // that reader does not resolve run links
 
         Links(last, 0).ShouldBe(["https://example.com/run0", "https://example.com/added"]);
         Links(last, 1).ShouldBe(["https://example.com/before", "https://example.com/run1"]);

@@ -36,6 +36,14 @@ internal static class MasterWriter
         cSld.Add(spTree);
         sldMaster.Add(cSld);
 
+        // The slides use the theme colours under their usual names.
+        var clrMap = new XElement(PmlNames.Pml + "clrMap");
+        foreach (var (name, color) in (ReadOnlySpan<(string, string)>)[("bg1", "lt1"), ("tx1", "dk1"), ("bg2", "lt2"), ("tx2", "dk2")])
+            clrMap.Add(new XAttribute(name, color));
+        foreach (var name in (ReadOnlySpan<string>)["accent1", "accent2", "accent3", "accent4", "accent5", "accent6", "hlink", "folHlink"])
+            clrMap.Add(new XAttribute(name, name));
+        sldMaster.Add(clrMap);
+
         // Layout ID list
         var sldLayoutIdLst = new XElement(PmlNames.SlideLayoutIdList);
         var idCounter = 2147483649u;
@@ -56,7 +64,6 @@ internal static class MasterWriter
         sldMaster.Add(sldLayoutIdLst);
 
         sldMaster.Add(new XElement(PmlNames.Pml + "txStyles"));
-        sldMaster.Add(SlideWriter.MasterColorMapping());
 
         return sldMaster;
     }

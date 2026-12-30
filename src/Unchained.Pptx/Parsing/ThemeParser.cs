@@ -39,6 +39,11 @@ internal static class ThemeParser
         if (fontScheme != null)
             theme.Fonts = ParseFontScheme(fontScheme);
 
+        // Styles that refer to a picture are left out: the parts of a theme are not kept.
+        var formatScheme = elements.Element(DmlNames.FormatScheme);
+        if (formatScheme?.Descendants().Attributes().Any(static a => a.Name.Namespace == PmlNames.Relationships) == false)
+            theme.FormatScheme = formatScheme;
+
         return theme;
     }
 

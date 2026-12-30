@@ -3,7 +3,7 @@ using System.Buffers.Binary;
 namespace Unchained.Drawing.Decoders;
 
 /// <summary>
-///     Minimal GIF89a decoder that returns the first frame. Transparent pixels keep their palette colour,
+///     Minimal GIF decoder (87a and 89a) that returns the first frame. Transparent pixels keep their palette colour,
 ///     and the screen area outside the frame is black.
 /// </summary>
 internal static class GifDecoder
@@ -14,7 +14,7 @@ internal static class GifDecoder
     internal static bool IsGif(ReadOnlySpan<byte> bytes) =>
         bytes.Length >= 6
         && bytes[0] == 'G' && bytes[1] == 'I' && bytes[2] == 'F' && bytes[3] == '8'
-        && bytes[4] == '9' && bytes[5] == 'a';
+        && (bytes[4] is (byte)'7' or (byte)'9') && bytes[5] == 'a';
 
     internal static byte[]? TryDecodeToRgb(ReadOnlySpan<byte> bytes, out int width, out int height)
     {

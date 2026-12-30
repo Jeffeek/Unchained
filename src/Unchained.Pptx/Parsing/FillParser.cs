@@ -59,7 +59,7 @@ internal static class FillParser
         if (linear != null)
         {
             gf.IsLinear = true;
-            var ang = linear.GetAttrInt(DmlNames.AttributeRotation, 0);
+            var ang = linear.GetAttrInt("ang", linear.GetAttrInt(DmlNames.AttributeRotation, 0));
             gf.LinearAngleDegrees = OoXmlHelper.OoxmlRotationToDegrees(ang);
         }
 
@@ -78,34 +78,23 @@ internal static class FillParser
     private static void ParsePattern(XElement patternElement, FillFormat fill)
     {
         var preset = patternElement.GetAttr(DmlNames.AttributePreset, "pct5");
-        var foreground = patternElement.Element(DmlNames.SolidFill) is { } fg
-            ? ColorParser.Parse(fg)
-            : default;
-
-        // The second child is <a:bgClr>, which wraps a color element per ECMA-376.
-        // The color element may be <solidFill> (spec-correct) or directly a colour element.
-        var bgClr = patternElement.Elements().Skip(1).FirstOrDefault();
-        var background = bgClr != null ? ReadBgClrColor(bgClr) : default;
-
         fill.Type = FillType.Pattern;
         fill.Pattern = new PatternFill
         {
             Preset = LineStyles.ParsePatternPreset(preset),
-            ForegroundColor = foreground,
-            BackgroundColor = background
+            ForegroundColor = patternElement.Element(DmlNames.SolidFill) is { } bareFill
+                ? ColorParser.Parse(bareFill)
+                : ReadPatternColor(patternElement, "fgClr"),
+            BackgroundColor = ReadPatternColor(patternElement, "bgClr")
         };
     }
 
-    private static ColorSpec ReadBgClrColor(XElement bgClr)
-    {
-        // Per ECMA-376 §20.1.8.4, <bgClr> wraps a colour element.
-        // Try <solidFill> first (spec-correct), then fall back to direct colour child.
-        var solidFill = bgClr.Element(DmlNames.SolidFill);
-        return ColorParser.Parse(
-            solidFill ??
-            bgClr // Direct colour child (legacy / malformed but seen in practice).
-        );
-    }
+    // <a:fgClr> and <a:bgClr> hold a colour directly (ECMA-376 §20.1.8.10, §20.1.8.22).
+    // Earlier versions of this library wrapped it in <a:solidFill>.
+    private static ColorSpec ReadPatternColor(XElement patternElement, string name) =>
+        patternElement.Element(DmlNames.Dml + name) is { } color
+            ? ColorParser.Parse(color.Element(DmlNames.SolidFill) ?? color)
+            : default;
 
     private static void ParsePicture(XContainer blipElement, FillFormat fill)
     {

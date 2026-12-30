@@ -238,14 +238,11 @@ internal static class OpenXmlPresentationWriter
             // A newly-added picture's image isn't in this slide part yet (its model relationship id,
             // if any, comes from the model's media store, not the SDK package) — add it and wire the
             // relationship id the generated blip will reference.
-            if (model is PictureShape { Image: { } image } && !HasImagePart(part, image.RelationshipId))
+            foreach (var image in ShapeTextWalker.EnumerateImages([model]).Where(image => !HasImagePart(part, image.RelationshipId)))
                 EnsureImagePart(part, image);
 
             if (ShapeWriter.Write(model) is not { } generated)
                 continue;
-
-            if (model is PictureShape)
-                NormalizeBlipEmbed(generated);
 
             ordered.Add(generated);
         }
@@ -433,19 +430,6 @@ internal static class OpenXmlPresentationWriter
         using var stream = new MemoryStream(image.Data.ToArray());
         imagePart.FeedData(stream);
         image.RelationshipId = part.GetIdOfPart(imagePart);
-    }
-
-    // ShapeWriter emits the blip relationship as r:id, but a DrawingML <a:blip> references its image
-    // through r:embed — rewrite it so the added picture resolves in the SDK package (and PowerPoint).
-    private static void NormalizeBlipEmbed(XContainer pictureElement)
-    {
-        var blip = pictureElement.Element(PmlNames.Pml + "blipFill")?.Element(DmlNames.Dml + "blip");
-        var idAttribute = blip?.Attribute(PmlNames.Relationships + "id");
-        if (idAttribute is null)
-            return;
-
-        blip!.SetAttributeValue(PmlNames.Relationships + "embed", idAttribute.Value);
-        idAttribute.Remove();
     }
 
     // Sets the shape's offset/extents (and, for an a:xfrm, rotation/flips) from the model. A group's

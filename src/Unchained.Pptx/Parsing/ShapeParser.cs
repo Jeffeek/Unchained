@@ -152,7 +152,7 @@ internal sealed class ShapeParser
         }
 
         var grid = tbl.Element(DmlNames.TableGrid);
-        foreach (var w in from col in grid?.Elements(DmlNames.GridColumn) ?? [] select col.GetAttrLong(DmlNames.AttributeWidth, 0))
+        foreach (var w in from col in grid?.Elements(DmlNames.GridColumn) ?? [] select col.GetAttrLong("w", col.GetAttrLong(DmlNames.AttributeWidth, 0)))
             shape.Grid.AddColumnWidth(new Emu(w));
 
         foreach (var tr in tbl.Elements(DmlNames.TableRow))

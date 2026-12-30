@@ -78,7 +78,7 @@ internal static class ShapeWriter
         {
             var blip = new XElement(
                 DmlNames.Blip,
-                new XAttribute(PmlNames.RelationshipId, shape.Image.RelationshipId)
+                new XAttribute(PmlNames.RelationshipEmbed, shape.Image.RelationshipId)
             );
             blipFill.Add(blip);
         }
@@ -132,7 +132,7 @@ internal static class ShapeWriter
             tblGrid.Add(
                 new XElement(
                     DmlNames.GridColumn,
-                    new XAttribute(DmlNames.AttributeWidth, width.Value)
+                    new XAttribute("w", width.Value)
                 )
             );
         }
