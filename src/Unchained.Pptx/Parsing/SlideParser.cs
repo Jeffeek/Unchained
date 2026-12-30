@@ -7,6 +7,7 @@ using Unchained.Pptx.Core.Xml;
 using Unchained.Pptx.Media;
 using Unchained.Pptx.Shapes;
 using Unchained.Pptx.Slides;
+using Unchained.Pptx.Writing;
 
 namespace Unchained.Pptx.Parsing;
 
@@ -81,18 +82,21 @@ internal sealed class SlideParser(
         }
 
         // Parse transition and animations (M6)
-        var transitionEl = root.Element(PmlNames.Transition);
-        if (transitionEl != null)
-            TransitionParser.Parse(transitionEl, slide.Transition);
+        slide.TransitionSource = ElementOrAlternateContent(root, PmlNames.Transition);
+        if (slide.TransitionSource != null)
+            TransitionParser.Parse(slide.TransitionSource, slide.Transition);
 
         var timingEl = root.Element(PmlNames.Timing);
         if (timingEl != null)
             AnimationParser.Parse(timingEl, slide.Animations);
 
         slide.ColorMapOverrideElement = root.Element(PmlNames.ColorMapOverride);
-        slide.TransitionSource = ElementOrAlternateContent(root, PmlNames.Transition);
         slide.TimingSource = ElementOrAlternateContent(root, PmlNames.Timing);
-        slide.RelatedParts = ReadKeptParts(part, spTree, slide.TransitionSource, slide.TimingSource);
+        slide.RelatedParts = ReadKeptParts(
+            part,
+            spTree,
+            [slide.TransitionSource, slide.TimingSource, root.Element(PmlNames.Pml + "extLst"), .. SlideWriter.UnmodelledSlideData(root)]
+        );
 
         // Resolve embedded images (second pass)
         new ImageResolver(package, mediaStore).Resolve(part, slide.Background, slide.Shapes);
@@ -155,7 +159,7 @@ internal sealed class SlideParser(
         return ids.Count == 0 ? [] : [.. RelatedPartReader.Read(package, part).Where(related => ids.Contains(related.RelationshipId))];
     }
 
-    private static XElement? ElementOrAlternateContent(XElement slide, XName name) =>
+    internal static XElement? ElementOrAlternateContent(XElement slide, XName name) =>
         slide.Elements().FirstOrDefault(e => e.Name == name || (e.Name == PmlNames.MarkupCompatibility + "AlternateContent" && e.Descendants(name).Any()));
 
     // What the XML that is saved as it was loaded refers to: content the model does not know, the media of pictures,

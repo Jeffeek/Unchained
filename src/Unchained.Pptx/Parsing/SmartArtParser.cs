@@ -16,6 +16,8 @@ namespace Unchained.Pptx.Parsing;
 /// </remarks>
 internal static class SmartArtParser
 {
+    private static readonly XNamespace Drawing = "http://schemas.microsoft.com/office/drawing/2008/diagram";
+
     public static void Parse(XElement dataModel, SmartArtShape shape)
     {
         var ptLst = dataModel.Element(DmlNames.DiagramPointList);
@@ -112,9 +114,10 @@ internal static class SmartArtParser
     ///     Applies the current <see cref="SmartArtNode.Text" /> of each node back onto its matching
     ///     <c>dgm:pt</c> in <paramref name="dataModel" />, so edits are reflected on save. A point whose text was
     ///     edited gets one plain run per line, the others stay as they are; nodes without a model id are skipped.
-    ///     Returns <see langword="false" /> when nothing was edited.
+    ///     The edited text is also written into <paramref name="drawing" />, the cached picture of the diagram that some
+    ///     applications show. Returns <see langword="false" /> when nothing was edited.
     /// </summary>
-    public static bool ApplyTextEdits(XElement dataModel, IEnumerable<SmartArtNode> nodes)
+    public static bool ApplyTextEdits(XElement dataModel, IEnumerable<SmartArtNode> nodes, XElement? drawing = null)
     {
         var ptLst = dataModel.Element(DmlNames.DiagramPointList);
         if (ptLst == null)
@@ -128,17 +131,58 @@ internal static class SmartArtParser
                 byId[modelId] = pt;
         }
 
-        var isEdited = false;
+        var edits = new Dictionary<string, (string Old, string New)>(StringComparer.Ordinal);
         foreach (var node in Flatten(nodes).Where(static node => !string.IsNullOrEmpty(node.ModelId)))
         {
-            if (!byId.TryGetValue(node.ModelId, out var pt) || ReadNodeText(pt) == node.Text)
+            if (!byId.TryGetValue(node.ModelId, out var pt) || ReadNodeText(pt) is var old && old == node.Text)
                 continue;
 
+            edits[node.ModelId] = (old, node.Text);
             SetNodeText(pt, node.Text);
-            isEdited = true;
         }
 
-        return isEdited;
+        if (drawing != null && edits.Count > 0)
+            SetDrawingText(dataModel, drawing, edits);
+        return edits.Count > 0;
+    }
+
+    // A drawn shape names the presentation point it was drawn for, which presOf connections give its nodes.
+    private static void SetDrawingText(XElement dataModel, XElement drawing, Dictionary<string, (string Old, string New)> edits)
+    {
+        var a = DmlNames.Dml;
+        var presented = (dataModel.Element(DmlNames.DiagramConnectionList)?.Elements(DmlNames.DiagramConnection) ?? [])
+            .Where(static cxn => (string?)cxn.Attribute("type") == "presOf")
+            .ToLookup(static cxn => (string?)cxn.Attribute("destId") ?? string.Empty, static cxn => (string?)cxn.Attribute("srcId") ?? string.Empty);
+
+        foreach (var shape in drawing.Descendants(Drawing + "sp"))
+        {
+            foreach (var nodeId in presented[(string?)shape.Attribute("modelId") ?? string.Empty])
+            {
+                if (!edits.TryGetValue(nodeId, out var edit))
+                    continue;
+
+                // One shape can show several nodes, each in paragraphs of its own.
+                var paragraphs = shape.Descendants(a + "p").ToList();
+                var old = edit.Old.Split('\n');
+                var start = Enumerable.Range(0, Math.Max(0, paragraphs.Count - old.Length + 1))
+                    .Where(i => paragraphs.Skip(i).Take(old.Length).Select(p => string.Concat(p.Elements(a + "r").Elements(a + "t").Select(static t => t.Value))).SequenceEqual(old))
+                    .DefaultIfEmpty(-1)
+                    .First();
+                if (start < 0)
+                    continue;
+
+                var first = paragraphs[start];
+                first.AddBeforeSelf(
+                    edit.New.Split('\n').Select(line => new XElement(
+                            a + "p",
+                            first.Element(a + "pPr"),
+                            new XElement(a + "r", first.Elements(a + "r").Elements(a + "rPr").FirstOrDefault(), new XElement(a + "t", line))
+                        )
+                    )
+                );
+                paragraphs.Skip(start).Take(old.Length).ToList().ForEach(static p => p.Remove());
+            }
+        }
     }
 
     private static IEnumerable<SmartArtNode> Flatten(IEnumerable<SmartArtNode> nodes)

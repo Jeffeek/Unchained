@@ -24,6 +24,11 @@ internal static class SlideWriter
         if (slide.IsHidden)
             sld.Add(new XAttribute(PmlNames.AttributeShow, "0"));
 
+        // The loaded p:sld; a copy has none.
+        var loaded = slide.RawTree?.Parent?.Parent;
+        sld.Add(loaded?.Attribute(PmlNames.AttributeShowMasterShapes), loaded?.Attribute("showMasterPhAnim"));
+        KeepIgnorable(sld, loaded);
+
         // Common slide data
         var cSld = new XElement(PmlNames.CommonSlideData);
         if (!string.IsNullOrEmpty(slide.Name))
@@ -31,7 +36,7 @@ internal static class SlideWriter
 
         cSld.Add(BackgroundWriter.Write(slide.Background));
 
-        cSld.Add(WriteTree(slide, kept));
+        cSld.Add(WriteTree(slide, kept), UnmodelledSlideData(loaded));
         sld.Add(cSld);
 
         // Colour map override
@@ -40,39 +45,118 @@ internal static class SlideWriter
         else
             sld.Add(MasterColorMapping());
 
-        sld.Add(WriteTransition(slide, kept));
+        sld.Add(Copy(CurrentTransition(slide.TransitionSource, slide.Transition), kept));
         sld.Add(WriteTiming(slide, ShapeIds(sld), kept));
+        sld.Add(loaded?.Element(PmlNames.Pml + "extLst"));
+        RemoveTimingOfRemovedShapes(sld);
 
         return sld;
     }
 
-    // ── Transition and timing ─────────────────────────────────────────────────
-
-    // The loaded element stays while the model agrees with it, as it holds what the model does not know: sounds,
-    // newer effects, alternate content. Alternate content is not read into the model, so it stays until the model
-    // gets a transition or effects of its own.
-    private static XElement? WriteTransition(Slide slide, IReadOnlySet<string>? kept)
+    // Content of other vendors that the slide keeps stays ignorable, with the prefixes that say so.
+    private static void KeepIgnorable(XElement written, XElement? loaded)
     {
-        var loaded = new SlideTransition();
-        if (slide.TransitionSource is { } source && source.Name == PmlNames.Transition)
-            TransitionParser.Parse(source, loaded);
-        var now = TransitionWriter.Write(slide.Transition);
-        return XNode.DeepEquals(TransitionWriter.Write(loaded), now) ? Copy(slide.TransitionSource, kept) : now;
+        if (loaded?.Attribute(PmlNames.MarkupCompatibility + "Ignorable") is not { } ignorable)
+            return;
+
+        foreach (var prefix in ignorable.Value.Split(' ', StringSplitOptions.RemoveEmptyEntries).Append("mc"))
+        {
+            var name = prefix == "mc" ? PmlNames.MarkupCompatibility : loaded.GetNamespaceOfPrefix(prefix);
+            if (name != null)
+                written.SetAttributeValue(XNamespace.Xmlns + prefix, name.NamespaceName);
+        }
+
+        written.Add(ignorable);
     }
 
+    /// <summary>What follows the shapes of a loaded slide: customer data, controls and extensions.</summary>
+    internal static IEnumerable<XElement> UnmodelledSlideData(XElement? slide) =>
+        slide?.Element(PmlNames.CommonSlideData)?.Element(PmlNames.ShapeTree)?.ElementsAfterSelf() ?? [];
+
+    // ── Transition and timing ─────────────────────────────────────────────────
+
+    /// <summary>
+    ///     The transition to save: <paramref name="loaded" /> itself while the model agrees with it, as it holds what the
+    ///     model does not know (sounds, newer effects); otherwise one that says what the model does.
+    /// </summary>
+    internal static XElement? CurrentTransition(XElement? loaded, SlideTransition model)
+    {
+        var before = new SlideTransition();
+        if (loaded != null)
+            TransitionParser.Parse(loaded, before);
+        var now = TransitionWriter.Write(model);
+        if (XNode.DeepEquals(TransitionWriter.Write(before), now))
+            return loaded;
+
+        // When only the timing was edited, the loaded effect and sound stay.
+        return loaded != null && model.Effect == before.Effect ? TransitionWriter.Write(model, loaded) : now;
+    }
+
+    // The loaded timing stays while the model agrees with it. Alternate content is not read into the model, so it stays
+    // until the model gets effects of its own.
     private static XElement? WriteTiming(Slide slide, IReadOnlySet<uint> shapeIds, IReadOnlySet<string>? kept)
     {
         var loaded = new AnimationTimeline();
         if (slide.TimingSource is { } source && source.Name == PmlNames.Timing)
             AnimationParser.Parse(source, loaded);
-        var now = AnimationWriter.Write(slide.Animations, shapeIds);
-        var isKept = XNode.DeepEquals(AnimationWriter.Write(loaded), now) && !PlaysRemovedShape(slide.TimingSource, shapeIds);
-        return Copy(isKept ? slide.TimingSource : now, kept);
+        var isEdited = !XNode.DeepEquals(AnimationWriter.Write(loaded), AnimationWriter.Write(slide.Animations));
+        return Copy(isEdited ? AnimationWriter.Write(slide.Animations, shapeIds) : slide.TimingSource, kept);
     }
 
-    /// <summary>Whether the timing names a shape that is not there; PowerPoint does not open such a file.</summary>
-    internal static bool PlaysRemovedShape(XElement? timing, IReadOnlySet<uint> shapeIds) =>
-        timing?.Descendants(PmlNames.Pml + "spTgt").Any(target => uint.TryParse((string?)target.Attribute("spid"), out var id) && !shapeIds.Contains(id)) == true;
+    /// <summary>
+    ///     Removes from the timing of a slide, layout or master what plays a shape that is not there, also in alternate
+    ///     content; PowerPoint does not open a file that has it.
+    /// </summary>
+    internal static void RemoveTimingOfRemovedShapes(XElement root)
+    {
+        var shapeIds = ShapeIds(root);
+        var pml = PmlNames.Pml;
+        var target = pml + "spTgt";
+        var children = pml + "childTnLst";
+        var alternatives = root.Elements(PmlNames.MarkupCompatibility + "AlternateContent").Where(static e => e.Descendants(PmlNames.Timing).Any()).ToList();
+        foreach (var timing in root.Descendants(PmlNames.Timing).ToList())
+        {
+            // A sequence that clicking a removed shape starts.
+            timing.Descendants(pml + "seq")
+                .Where(seq => seq.Elements(PmlNames.AnimationContainer).Elements(pml + "stCondLst")
+                    .Concat(seq.Elements(pml + "prevCondLst"))
+                    .Concat(seq.Elements(pml + "nextCondLst"))
+                    .Descendants(target)
+                    .Any(IsRemoved)
+                )
+                .ToList()
+                .ForEach(Delete);
+
+            // The effects and media that play one.
+            while (timing.Parent != null && timing.Element(pml + "tnLst")?.Descendants(target).FirstOrDefault(IsRemoved) is { } removed)
+            {
+                Delete(
+                    removed.Ancestors(pml + "par").FirstOrDefault(static par => par.Element(PmlNames.AnimationContainer)?.Attribute("presetID") != null)
+                    ?? removed.Ancestors().FirstOrDefault(e => e.Parent?.Name == children)
+                    ?? timing
+                );
+            }
+
+            timing.Elements(pml + "bldLst").Elements().Where(IsRemoved).ToList().Remove();
+            timing.Elements(pml + "bldLst").Where(static list => !list.HasElements).Remove();
+        }
+
+        alternatives.Where(static e => !e.Elements().Elements().Any()).ToList().ForEach(static e => e.Remove());
+        return;
+
+        bool IsRemoved(XElement element) => uint.TryParse((string?)element.Attribute("spid"), out var id) && !shapeIds.Contains(id);
+
+        void Delete(XElement node)
+        {
+            // A list of time nodes cannot be empty, so the node that has it goes with its last one.
+            while (node.Parent is { } list && list.Name == children && list.Elements().Count() == 1)
+                node = list.Parent!.Parent!;
+            if (node.Parent?.Name == pml + "tnLst")
+                node.Parent.Parent!.Remove(); // the root node, so the whole timing
+            else
+                node.Remove();
+        }
+    }
 
     // A copy without the sounds that this slide has no relationship for.
     private static XElement? Copy(XElement? source, IReadOnlySet<string>? kept)

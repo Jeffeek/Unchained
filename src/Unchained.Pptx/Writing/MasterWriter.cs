@@ -21,6 +21,7 @@ internal static class MasterWriter
             var loaded = SlideWriter.WriteLoaded(master.RawElement, master.Name, master.Background, master.Shapes, relationshipIds);
             loaded.Element(PmlNames.SlideLayoutIdList)?.Remove();
             loaded.Element(ColorMap)?.AddAfterSelf(WriteLayoutIds(master));
+            SlideWriter.RemoveTimingOfRemovedShapes(loaded);
             return loaded;
         }
 

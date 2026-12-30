@@ -218,54 +218,41 @@ internal static class OpenXmlPresentationWriter
         }
     }
 
-    // Writes the transition only when the model carries one (TransitionWriter returns null otherwise),
-    // so a slide whose transition wasn't edited keeps its original element verbatim.
+    // Writes the transition when it differs from what loading that of the slide gives.
     private static void PatchTransition(XElement slideXml, SlideTransition transition)
     {
-        var generated = TransitionWriter.Write(transition);
-        if (generated is null)
+        var existing = SlideParser.ElementOrAlternateContent(slideXml, PmlNames.Transition);
+        var current = SlideWriter.CurrentTransition(existing, transition);
+        if (current == existing)
             return;
 
-        var existing = slideXml.Element(PmlNames.Transition);
-        if (existing is not null)
-        {
-            var loaded = new SlideTransition();
-            TransitionParser.Parse(existing, loaded);
-            if (XNode.DeepEquals(TransitionWriter.Write(loaded), generated))
-                return;
-
-            existing.ReplaceWith(generated);
-            return;
-        }
-
-        Place(slideXml, generated, "clrMapOvr", "cSld");
+        if (current is null)
+            existing!.Remove();
+        else if (existing is not null)
+            existing.ReplaceWith(current);
+        else
+            Place(slideXml, current, "clrMapOvr", "cSld");
     }
 
     // Writes the animations when they differ from what loading the timing of the slide gives.
     private static void PatchTiming(XElement slideXml, AnimationTimeline animations)
     {
-        var shapeIds = SlideWriter.ShapeIds(slideXml);
-
-        // Timing in alternate content is not in the model, so it goes as a whole when it plays a removed shape.
-        slideXml.Elements(PmlNames.MarkupCompatibility + "AlternateContent")
-            .Where(e => e.Descendants(PmlNames.Timing).Any() && SlideWriter.PlaysRemovedShape(e, shapeIds))
-            .ToList()
-            .Remove();
-
         var existing = slideXml.Element(PmlNames.Timing);
         var loaded = new AnimationTimeline();
         if (existing is not null)
             AnimationParser.Parse(existing, loaded);
-        var generated = AnimationWriter.Write(animations, shapeIds);
-        if (XNode.DeepEquals(AnimationWriter.Write(loaded), generated))
-            return;
+        if (!XNode.DeepEquals(AnimationWriter.Write(loaded), AnimationWriter.Write(animations)))
+        {
+            var generated = AnimationWriter.Write(animations, SlideWriter.ShapeIds(slideXml));
+            if (generated is null)
+                existing?.Remove();
+            else if (existing is not null)
+                existing.ReplaceWith(generated);
+            else
+                Place(slideXml, generated, "transition", "clrMapOvr", "cSld");
+        }
 
-        if (generated is null)
-            existing?.Remove();
-        else if (existing is not null)
-            existing.ReplaceWith(generated);
-        else
-            Place(slideXml, generated, "transition", "clrMapOvr", "cSld");
+        SlideWriter.RemoveTimingOfRemovedShapes(slideXml);
     }
 
     // Puts a new child of p:sld after the last of those that precede it in the schema. An alternate content form
@@ -294,14 +281,29 @@ internal static class OpenXmlPresentationWriter
             if (art.DataRelationshipId.Length == 0 || part.Parts.FirstOrDefault(p => p.RelationshipId == art.DataRelationshipId).OpenXmlPart is not DiagramDataPart data)
                 continue;
 
-            XDocument xml;
-            using (var stream = data.GetStream(FileMode.Open, FileAccess.Read))
-                xml = XDocument.Load(stream, LoadOptions.PreserveWhitespace);
-            if (!SmartArtParser.ApplyTextEdits(xml.Root!, art.Nodes))
+            var xml = Load(data);
+            var drawingPart = part.Parts.FirstOrDefault(p => p.RelationshipId == art.DrawingRelationshipId).OpenXmlPart;
+            var drawing = drawingPart is null ? null : Load(drawingPart);
+            if (!SmartArtParser.ApplyTextEdits(xml.Root!, art.Nodes, drawing?.Root))
                 continue;
 
-            using var updated = new MemoryStream(xml.ToUtf8Bytes());
-            data.FeedData(updated);
+            Feed(data, xml);
+            if (drawingPart is not null)
+                Feed(drawingPart, drawing!);
+        }
+
+        return;
+
+        static XDocument Load(OpenXmlPart part)
+        {
+            using var stream = part.GetStream(FileMode.Open, FileAccess.Read);
+            return XDocument.Load(stream, LoadOptions.PreserveWhitespace);
+        }
+
+        static void Feed(OpenXmlPart part, XDocument xml)
+        {
+            using var stream = new MemoryStream(xml.ToUtf8Bytes());
+            part.FeedData(stream);
         }
     }
 

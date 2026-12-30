@@ -21,6 +21,7 @@ internal static class LayoutWriter
             var loaded = SlideWriter.WriteLoaded(layout.RawElement, layout.Name, layout.Background, layout.Shapes, relationshipIds);
             if (layout.LayoutType != LayoutParser.ParseLayoutType((string?)loaded.Attribute("type")))
                 loaded.SetAttributeValue("type", LayoutTypeToString(layout.LayoutType) is { Length: > 0 } type ? type : null);
+            SlideWriter.RemoveTimingOfRemovedShapes(loaded);
             return loaded;
         }
 

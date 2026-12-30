@@ -60,6 +60,15 @@ internal sealed class PreservedContent
     /// <summary>The presentation properties, for the settings the model does not have.</summary>
     public RelatedPart? PresentationProperties { get; set; }
 
+    /// <summary>The loaded <c>p:presentation</c>, for what the model does not have, e.g. the default text style.</summary>
+    public XElement? Presentation { get; set; }
+
+    /// <summary>What else the presentation refers to: view properties, fonts, custom XML and unknown parts.</summary>
+    public List<RelatedPart> PresentationParts { get; set; } = [];
+
+    /// <summary>What else the package refers to: the thumbnail, ribbon customizations and unknown parts.</summary>
+    public List<RelatedPart> PackageParts { get; set; } = [];
+
     /// <summary>The <c>p:custShowLst</c>, whose <c>r:id</c> attributes hold slide ids.</summary>
     public XElement? CustomShows { get; set; }
 

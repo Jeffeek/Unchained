@@ -70,6 +70,7 @@ internal sealed class PresentationWriter
         // Assign relationship IDs before writing presentation.xml
         var usedRelIds = slides.Select(static s => s.RelationshipId)
             .Concat(masters.Select(static m => m.RelationshipId))
+            .Concat(preserved?.PresentationParts.Select(static part => part.RelationshipId) ?? [])
             .ToHashSet(StringComparer.Ordinal);
         foreach (var master in masters.Where(static m => string.IsNullOrEmpty(m.RelationshipId)))
             master.RelationshipId = NextRelId(usedRelIds, 100);
@@ -140,12 +141,15 @@ internal sealed class PresentationWriter
             hasMacros,
             notesMasterUri,
             handoutMasterUri,
-            preserved?.CustomShows
+            preserved,
+            names
         );
 
         // The loaded properties keep what the model does not know; the settings it has are written into them.
         if (loadedProperties != null)
             _ = UpdatePresentationProperties(package, package.GetPart(PresentationPartUri), slideShow ?? new SlideShowSettings(), readOnly);
+
+        WritePackageParts(package, contentTypes, preserved?.PackageParts ?? [], slides, names);
 
         // Re-emit verbatim-preserved content (VBA project, digital signatures) (M-G).
         if (preserved is { IsEmpty: false })
@@ -1177,17 +1181,20 @@ internal sealed class PresentationWriter
         PartNames names
     )
     {
+        // Two relationships of one part can lead to the same part, which is written once.
+        var written = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var part in parts.Where(part => IsWritten(part, slides)))
         {
             var target = part.TargetSlide?.PartUri ?? part.Target;
-            if (part.Data != null)
+            if (part.Data != null && !written.TryGetValue(part.Target, out target!))
             {
                 target = part.RelationshipType switch
                 {
-                    PmlNames.RelTypeImage => names.UniqueImage(target, part.Data),
-                    PmlNames.RelTypeAudio or PmlNames.RelTypeVideo or PmlNames.RelTypeMedia => names.UniqueMedia(target, part.Data),
-                    _ => names.Unique(target)
+                    PmlNames.RelTypeImage => names.UniqueImage(part.Target, part.Data),
+                    PmlNames.RelTypeAudio or PmlNames.RelTypeVideo or PmlNames.RelTypeMedia => names.UniqueMedia(part.Target, part.Data),
+                    _ => names.Unique(part.Target)
                 };
+                written[part.Target] = target;
                 _ = package.AddOrReplacePart(target, part.ContentType, part.Data);
                 contentTypes.Register(target, part.ContentType);
                 WriteRelatedParts(package, contentTypes, target, part.RelatedParts, slides, names);
@@ -1220,10 +1227,15 @@ internal sealed class PresentationWriter
     {
         // Data part — apply node-text edits onto the preserved data document, if present.
         var dataBytes = shape.DataPartData;
+        var drawingBytes = shape.DrawingPartData;
         if (shape.DiagramDataDocument?.Root != null)
         {
-            SmartArtParser.ApplyTextEdits(shape.DiagramDataDocument.Root, shape.Nodes);
-            dataBytes = shape.DiagramDataDocument.ToUtf8Bytes();
+            // The loaded documents stay as they are, so that every save writes the same.
+            var data = new XDocument(shape.DiagramDataDocument);
+            var drawing = drawingBytes == null ? null : OoXmlHelper.ParseXml(drawingBytes);
+            if (SmartArtParser.ApplyTextEdits(data.Root!, shape.Nodes, drawing?.Root))
+                drawingBytes = drawing?.ToUtf8Bytes();
+            dataBytes = data.ToUtf8Bytes();
         }
 
         WriteDiagramPart(
@@ -1276,7 +1288,7 @@ internal sealed class PresentationWriter
             slideUri,
             shape.DrawingRelationshipId,
             shape.DrawingPartUri,
-            shape.DrawingPartData,
+            drawingBytes,
             PmlNames.RelTypeDiagramDrawing,
             PmlNames.ContentTypeDiagramDrawing
         );
@@ -1411,7 +1423,8 @@ internal sealed class PresentationWriter
         bool hasMacros,
         string? notesMasterUri,
         string? handoutMasterUri,
-        XElement? customShows
+        PreservedContent? preserved,
+        PartNames names
     )
     {
         var pml = PmlNames.Pml;
@@ -1426,7 +1439,11 @@ internal sealed class PresentationWriter
         // Slide master IDs
         pres.Add(WriteMasterIds(masters));
 
-        var usedIds = masters.Select(static m => m.RelationshipId).Concat(slides.Select(static s => s.RelationshipId)).ToHashSet(StringComparer.Ordinal);
+        var otherParts = preserved?.PresentationParts ?? [];
+        var usedIds = masters.Select(static m => m.RelationshipId)
+            .Concat(slides.Select(static s => s.RelationshipId))
+            .Concat(otherParts.Select(static part => part.RelationshipId))
+            .ToHashSet(StringComparer.Ordinal);
         var notesMasterId = NextRelId(usedIds);
         var handoutMasterId = NextRelId(usedIds);
         if (notesMasterUri != null)
@@ -1454,7 +1471,7 @@ internal sealed class PresentationWriter
             )
         );
 
-        if (customShows != null)
+        if (preserved?.CustomShows is { } customShows)
             pres.Add(WriteCustomShows(customShows, slides));
 
         // Write-protection (M8)
@@ -1465,6 +1482,9 @@ internal sealed class PresentationWriter
         if (sections is { Count: > 0 })
             pres.Add(new XElement(pml + "extLst", WriteSections(sections, slides)));
 
+        if (preserved?.Presentation is { } loaded)
+            KeepLoaded(pres, loaded);
+
         // A presentation that carries a VBA project must use the macro-enabled content type.
         var presContentType = hasMacros
             ? PmlNames.ContentTypePresentationMacroEnabled
@@ -1472,7 +1492,8 @@ internal sealed class PresentationWriter
         _ = package.AddOrReplacePart(PresentationPartUri, presContentType, pres.ToPartBytes());
         contentTypes.Register(PresentationPartUri, presContentType);
 
-        // Presentation relationships
+        // Presentation relationships. The loaded ones go first: new ids must not take theirs.
+        WriteRelatedParts(package, contentTypes, PresentationPartUri, otherParts, slides, names);
         if (notesMasterUri != null)
         {
             package.AddRelationship(
@@ -1547,6 +1568,65 @@ internal sealed class PresentationWriter
         }
     }
 
+    // The children of p:presentation, in the order of the schema.
+    private static readonly string[] PresentationChildren =
+    [
+        "sldMasterIdLst", "notesMasterIdLst", "handoutMasterIdLst", "sldIdLst", "sldSz", "notesSz", "smartTags", "embeddedFontLst", "custShowLst",
+        "photoAlbum", "custDataLst", "kinsoku", "defaultTextStyle", "modifyVerifier", "extLst"
+    ];
+
+    // Adds to the written p:presentation what the loaded one has and the model does not: attributes, the default text
+    // style, embedded fonts, extensions and so on.
+    private static void KeepLoaded(XElement written, XElement loaded)
+    {
+        var pml = PmlNames.Pml;
+        // The conformance class would claim Strict markup, which is not what is written.
+        written.Add(loaded.Attributes().Where(a => a.Name != "conformance" && written.Attribute(a.Name) == null).ToList());
+
+        var size = written.Element(PmlNames.SlideSize)!;
+        if (loaded.Element(PmlNames.SlideSize) is { } loadedSize
+            && (string?)loadedSize.Attribute(PmlNames.AttributeWidth) == (string?)size.Attribute(PmlNames.AttributeWidth)
+            && (string?)loadedSize.Attribute(PmlNames.AttributeHeight) == (string?)size.Attribute(PmlNames.AttributeHeight))
+            size.ReplaceWith(loadedSize);
+        if (loaded.Element(PmlNames.NotesSize) is { } notesSize)
+            written.Element(PmlNames.NotesSize)!.ReplaceWith(notesSize);
+
+        // The writer has these, or has left them out on purpose.
+        string[] own = ["sldMasterIdLst", "notesMasterIdLst", "handoutMasterIdLst", "sldIdLst", "sldSz", "notesSz", "custShowLst", "modifyVerifier", "extLst"];
+        written.Add(loaded.Elements().Where(e => e.Name.Namespace != pml || !own.Contains(e.Name.LocalName)).ToList());
+
+        var extensions = loaded.Element(pml + "extLst")?.Elements()
+            .Where(static e => !SectionParser.SectionExtUri.Equals((string?)e.Attribute("uri"), StringComparison.OrdinalIgnoreCase))
+            .ToList() ?? [];
+        if (extensions.Count > 0)
+        {
+            if (written.Element(pml + "extLst") is { } list)
+                list.Add(extensions);
+            else
+                written.Add(new XElement(pml + "extLst", extensions));
+        }
+
+        written.ReplaceNodes(
+            written.Elements()
+                .OrderBy(e => Array.IndexOf(PresentationChildren, e.Name.Namespace == pml ? e.Name.LocalName : "modifyVerifier"))
+                .ToList()
+        );
+    }
+
+    // The parts and links of the package itself, under new ids, as nothing refers to those.
+    private static void WritePackageParts(OpcPackage package, ContentTypeMap contentTypes, List<RelatedPart> parts, SlideCollection slides, PartNames names)
+    {
+        for (var i = 0; i < parts.Count; i++)
+        {
+            var part = parts[i];
+            var uri = names.Unique(part.Target);
+            _ = package.AddOrReplacePart(uri, part.ContentType, part.Data!);
+            contentTypes.Register(uri, part.ContentType);
+            WriteRelatedParts(package, contentTypes, uri, part.RelatedParts, slides, names);
+            package.AddPackageRelationship($"rIdKept{i + 1}", part.RelationshipType, uri.TrimStart('/'));
+        }
+    }
+
     // Writes a loaded part with what it refers to and returns its name.
     private static string WriteLoadedPart(OpcPackage package, ContentTypeMap contentTypes, RelatedPart part, SlideCollection slides, PartNames names)
     {
@@ -1601,7 +1681,6 @@ internal sealed class PresentationWriter
 
         // Anchor relationships connect a known source to a preserved part. Use fresh ids so they
         // do not collide with relationships the writer already added to presentation.xml.
-        var presRelIndex = 1000;
         foreach (var anchor in preserved.AnchorRelationships)
         {
             if (anchor.SourceUri is null)
@@ -1609,7 +1688,7 @@ internal sealed class PresentationWriter
                 // presentation.xml → VBA project (or similar).
                 package.AddRelationship(
                     PresentationPartUri,
-                    $"rId{presRelIndex++}",
+                    package.NextFreeRelId(PresentationPartUri, "rId"),
                     anchor.Type,
                     OpcPackage.GetRelativeUri(PresentationPartUri, anchor.Target),
                     anchor.IsExternal

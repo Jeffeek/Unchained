@@ -212,6 +212,9 @@ internal sealed class PresentationParser
         preserved.HandoutMaster = CaptureWithTheme(package, presentationPart, PmlNames.RelTypeHandoutMaster);
         preserved.PresentationProperties = CaptureWithTheme(package, presentationPart, PmlNames.RelTypePresProps);
         CaptureCustomShows(package, root, presentationPart, slides, preserved);
+        preserved.Presentation = root;
+        preserved.PresentationParts = ReadOtherPresentationParts(package, presentationPart);
+        preserved.PackageParts = ReadOtherPackageParts(package);
 
         return new ParsedPresentation(
             package,
@@ -323,6 +326,64 @@ internal sealed class PresentationParser
         }
 
         return preserved;
+    }
+
+    // What the presentation refers to and nothing else here reads. Its XML can name these relationships, e.g. those
+    // of embedded fonts, so they keep their ids.
+    private static List<RelatedPart> ReadOtherPresentationParts(OpcPackage package, OpcPart presentationPart) =>
+    [
+        .. RelatedPartReader.Read(package, presentationPart)
+            .Where(static part => part.RelationshipType is not (PmlNames.RelTypeSlide or PmlNames.RelTypeHandoutMaster or PmlNames.RelTypePresProps
+                or PmlNames.RelTypeCommentAuthors or PmlNames.RelTypeTableStyles or PmlNames.RelTypeVbaProject))
+            .Select(WithoutOutlineSlides)
+    ];
+
+    // The view properties can list the slides that are collapsed in the outline view, one of which may be removed.
+    private static RelatedPart WithoutOutlineSlides(RelatedPart part)
+    {
+        if (!part.RelatedParts.Exists(static related => related.RelationshipType == PmlNames.RelTypeSlide))
+            return part;
+
+        var root = OoXmlHelper.ParseXml(part.Data!).Root!;
+        root.Element(PmlNames.Pml + "outlineViewPr")?.Elements(PmlNames.Pml + "sldLst").Remove();
+        return new RelatedPart
+        {
+            RelationshipId = part.RelationshipId,
+            RelationshipType = part.RelationshipType,
+            Target = part.Target,
+            ContentType = part.ContentType,
+            Data = root.ToPartBytes(),
+            RelatedParts = [.. part.RelatedParts.Where(static related => related.RelationshipType != PmlNames.RelTypeSlide)]
+        };
+    }
+
+    // The presentation, the document properties and signatures are read or preserved by their own code.
+    private static List<RelatedPart> ReadOtherPackageParts(OpcPackage package)
+    {
+        var result = new List<RelatedPart>();
+        // By the end of the type, which Strict files share.
+        string[] own = ["/officeDocument", "/core-properties", "/extended-properties", "/custom-properties", "/digital-signature/origin"];
+        foreach (var relationship in package.PackageRelationships.Where(r => !r.IsExternal
+                     && !own.Any(type => r.RelationshipType.EndsWith(type, StringComparison.OrdinalIgnoreCase))
+                 ))
+        {
+            var uri = "/" + relationship.TargetUri.TrimStart('/');
+            if (package.TryGetPart(uri) is { } part)
+            {
+                result.Add(
+                    new RelatedPart
+                    {
+                        RelationshipType = relationship.RelationshipType,
+                        Target = uri,
+                        ContentType = part.ContentType,
+                        Data = part.Data,
+                        RelatedParts = RelatedPartReader.Read(package, part)
+                    }
+                );
+            }
+        }
+
+        return result;
     }
 
     // A part of the presentation with what it refers to, e.g. the notes master with its theme and pictures.

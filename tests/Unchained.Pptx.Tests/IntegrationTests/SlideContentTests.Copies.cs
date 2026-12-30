@@ -209,11 +209,11 @@ public sealed partial class SlideContentTests
             choice.GetNamespaceOfPrefix("p14").ShouldBe(P14);
     }
 
-    // Timing in alternate content is not in the model, so it cannot be kept for some of its shapes only.
+    // Timing in alternate content is not in the model; the effects of the other shapes stay.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task TimingInAlternateContent_OfARemovedShape_IsNotSaved(bool openXmlEngine)
+    public async Task TimingInAlternateContent_OfARemovedShape_IsNotSaved_AndTheOthersStay(bool openXmlEngine)
     {
         var timing = new XElement(
             Mc + "AlternateContent",
@@ -227,7 +227,13 @@ public sealed partial class SlideContentTests
 
         using var package = Sdk.Open(new MemoryStream(await SaveAsync(doc, openXmlEngine)), false);
 
-        Slide(package, 0).Xml.Descendants(P + "spTgt").ShouldBeEmpty();
+        var branches = Slide(package, 0).Xml.Elements(Mc + "AlternateContent").Single(static e => e.Descendants(P + "timing").Any()).Elements().ToList();
+        branches.Count.ShouldBe(2);
+        foreach (var targets in branches.Select(static branch => branch.Descendants(P + "spTgt").Select(static e => (string?)e.Attribute("spid")).ToList()))
+        {
+            targets.ShouldNotBeEmpty();
+            targets.ShouldAllBe(static id => id == "101");
+        }
     }
 
     // ── Media ─────────────────────────────────────────────────────────────────

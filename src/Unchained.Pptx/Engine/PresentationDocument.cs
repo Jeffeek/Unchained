@@ -48,6 +48,7 @@ public sealed class PresentationDocument : IDisposable, IAsyncDisposable
         CommentAuthors = commentAuthors ?? [];
         slides.OwnerAuthors = CommentAuthors;
         Sections = sections ?? [];
+        slides.OwnerSections = Sections;
         Engine = engine;
     }
 

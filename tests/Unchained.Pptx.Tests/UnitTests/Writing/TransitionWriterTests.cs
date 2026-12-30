@@ -1,3 +1,4 @@
+using System.Xml.Linq;
 using Shouldly;
 using Unchained.Pptx.Animations;
 using Unchained.Pptx.Parsing;
@@ -36,7 +37,9 @@ public sealed class TransitionWriterTests
         var transition = new SlideTransition { Effect = TransitionEffect.Cut, DurationSeconds = 1.5 };
         var el = TransitionWriter.Write(transition);
         el.ShouldNotBeNull();
-        el.Attribute("dur")!.Value.ShouldBe("1500");
+        // PowerPoint reads the duration from p14:dur in alternate content.
+        XNamespace p14 = "http://schemas.microsoft.com/office/powerpoint/2010/main";
+        el.Descendants().Attributes(p14 + "dur").Single().Value.ShouldBe("1500");
     }
 
     [Fact]

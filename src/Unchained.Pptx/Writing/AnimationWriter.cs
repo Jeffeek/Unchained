@@ -79,7 +79,7 @@ internal static class AnimationWriter
         var used = new HashSet<(uint, int)>();
         foreach (var effect in effects)
         {
-            if (!IsUnedited(effect))
+            if (LoadedAs(effect) == null)
                 continue;
 
             var id = (int?)effect.Source!.Element(PmlNames.AnimationContainer)!.Attribute("grpId");
@@ -99,14 +99,69 @@ internal static class AnimationWriter
         return result;
     }
 
-    private static bool IsUnedited(AnimationEffect effect) =>
+    // The effect as its source loads, while it has the same shape and preset: the source, with what it does, stays then.
+    private static AnimationEffect? LoadedAs(AnimationEffect effect) =>
         effect.Source is { } source
         && AnimationParser.ParseEffect(source) is { } loaded
         && (loaded.TargetShapeId, loaded.Preset, loaded.Category) == (effect.TargetShapeId, effect.Preset, effect.Category)
-        && Times(loaded.Timing) == Times(effect.Timing);
+            ? loaded
+            : null;
 
-    private static (double, double, int, bool, double, double) Times(EffectTiming timing) =>
-        (timing.DelaySeconds, timing.DurationSeconds, timing.RepeatCount, timing.AutoReverse, timing.AccelerationPercent, timing.DecelerationPercent);
+    // Writes the edited timing values into a loaded effect.
+    private static void Retime(XElement ctn, EffectTiming loaded, EffectTiming timing)
+    {
+        if (timing.DelaySeconds != loaded.DelaySeconds)
+            ctn.Element(Pml + "stCondLst")?.Element(Pml + "cond")?.SetAttributeValue("delay", (int)(timing.DelaySeconds * 1000));
+        SetSpeed(ctn, timing, loaded);
+        if (timing.DurationSeconds == loaded.DurationSeconds)
+            return;
+
+        // PowerPoint states the duration on the behaviors, which can start one after another; setting the visibility
+        // takes none of it.
+        var behaviors = ctn.Descendants(PmlNames.AnimationContainer)
+            .Where(static e => e.Parent?.Name == Pml + "cBhvr" && e.Parent.Parent?.Name != Pml + "set")
+            .ToList();
+        var ratio = timing.DurationSeconds / loaded.DurationSeconds;
+        foreach (var behavior in behaviors)
+        {
+            Scale(behavior.Attribute("dur"));
+            Scale(behavior.Element(Pml + "stCondLst")?.Element(Pml + "cond")?.Attribute("delay"));
+        }
+
+        if (ctn.Attribute("dur") != null || behaviors.Count == 0)
+            ctn.SetAttributeValue("dur", Math.Max(1, (int)(timing.DurationSeconds * 1000)));
+        return;
+
+        void Scale(XAttribute? attribute)
+        {
+            if (int.TryParse(attribute?.Value, out var value))
+                attribute!.Value = ((int)Math.Round(value * ratio)).ToString(CultureInfo.InvariantCulture);
+        }
+    }
+
+    // Acceleration / deceleration (ease-in / ease-out, as 1000ths of a percent), auto-reverse and repeat count.
+    // Of a loaded effect only the edited values are written.
+    private static void SetSpeed(XElement ctn, EffectTiming timing, EffectTiming? loaded = null)
+    {
+        if (timing.AccelerationPercent != loaded?.AccelerationPercent)
+            ctn.SetAttributeValue("accel", timing.AccelerationPercent > 0 ? (int?)Math.Round(timing.AccelerationPercent * OoxmlScaling.PercentScale) : null);
+        if (timing.DecelerationPercent != loaded?.DecelerationPercent)
+            ctn.SetAttributeValue("decel", timing.DecelerationPercent > 0 ? (int?)Math.Round(timing.DecelerationPercent * OoxmlScaling.PercentScale) : null);
+        if (timing.AutoReverse != loaded?.AutoReverse)
+            ctn.SetAttributeValue("autoRev", timing.AutoReverse ? "1" : null);
+        if (timing.RepeatCount == loaded?.RepeatCount)
+            return;
+
+        ctn.SetAttributeValue(
+            "repeatCount",
+            timing.RepeatCount switch
+            {
+                0 => null,
+                < 0 => AnimationStrings.RepeatIndefinite,
+                _ => (timing.RepeatCount * 1000).ToString(CultureInfo.InvariantCulture)
+            }
+        );
+    }
 
     // ── Main sequence ─────────────────────────────────────────────────────────
 
@@ -232,13 +287,14 @@ internal static class AnimationWriter
             _ => "withEffect"
         };
 
-        if (IsUnedited(effect))
+        if (LoadedAs(effect) is { } loaded)
         {
-            var loaded = Renumbered(effect.Source!, ids);
-            var loadedCtn = loaded.Element(PmlNames.AnimationContainer)!;
+            var node = Renumbered(effect.Source!, ids);
+            var loadedCtn = node.Element(PmlNames.AnimationContainer)!;
             loadedCtn.SetAttributeValue("grpId", grpId);
             loadedCtn.SetAttributeValue("nodeType", nodeType);
-            return loaded;
+            Retime(loadedCtn, loaded.Timing, effect.Timing);
+            return node;
         }
 
         var delayMs = (int)(effect.Timing.DelaySeconds * 1000);
@@ -263,22 +319,7 @@ internal static class AnimationWriter
             new XAttribute("dur", durMs)
         );
 
-        // Acceleration / deceleration (ease-in / ease-out) as 1000ths of a percent.
-        if (effect.Timing.AccelerationPercent > 0)
-            ctn.SetAttributeValue("accel", (int)Math.Round(effect.Timing.AccelerationPercent * OoxmlScaling.PercentScale));
-        if (effect.Timing.DecelerationPercent > 0)
-            ctn.SetAttributeValue("decel", (int)Math.Round(effect.Timing.DecelerationPercent * OoxmlScaling.PercentScale));
-        if (effect.Timing.AutoReverse)
-            ctn.SetAttributeValue("autoRev", "1");
-        if (effect.Timing.RepeatCount != 0)
-        {
-            ctn.SetAttributeValue(
-                "repeatCount",
-                effect.Timing.RepeatCount < 0
-                    ? AnimationStrings.RepeatIndefinite
-                    : (effect.Timing.RepeatCount * 1000).ToString(CultureInfo.InvariantCulture)
-            );
-        }
+        SetSpeed(ctn, effect.Timing);
 
         ctn.Add(
             new XElement(

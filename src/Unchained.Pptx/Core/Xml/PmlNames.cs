@@ -246,6 +246,12 @@ internal static class PmlNames
     /// <summary>Relationship namespace: <c>http://schemas.openxmlformats.org/officeDocument/2006/relationships</c></summary>
     public static readonly XNamespace Relationships = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
+    /// <summary>PowerPoint 2010 namespace (<c>p14</c>).</summary>
+    public static readonly XNamespace PowerPoint2010 = "http://schemas.microsoft.com/office/powerpoint/2010/main";
+
+    /// <summary>PowerPoint 2015 namespace (<c>p159</c>), which has the morph transition.</summary>
+    public static readonly XNamespace PowerPoint2015 = "http://schemas.microsoft.com/office/powerpoint/2015/09/main";
+
     /// <summary>Markup compatibility namespace.</summary>
     public static readonly XNamespace MarkupCompatibility = "http://schemas.openxmlformats.org/markup-compatibility/2006";
 

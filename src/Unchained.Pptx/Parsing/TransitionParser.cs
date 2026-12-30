@@ -12,13 +12,22 @@ namespace Unchained.Pptx.Parsing;
 internal static class TransitionParser
 {
     /// <summary>
-    ///     Populates <paramref name="transition" /> from the <c>&lt;p:transition&gt;</c> element.
-    ///     Unknown transition types are silently ignored (the object stays at its defaults).
+    ///     Populates <paramref name="transition" /> from a <c>&lt;p:transition&gt;</c> element, or from alternate content
+    ///     that holds one. Unknown transition types are silently ignored (the object stays at its defaults).
     /// </summary>
-    public static void Parse(XElement transitionEl, SlideTransition transition)
+    public static void Parse(XElement element, SlideTransition transition)
     {
-        // Duration / speed
-        var durRaw = transitionEl.GetAttr(PmlNames.AttributeDuration);
+        var transitionEl = element;
+        if (element.Name == PmlNames.MarkupCompatibility + "AlternateContent")
+        {
+            if (element.Elements().Elements(PmlNames.Transition).FirstOrDefault() is not { } first)
+                return;
+            transitionEl = first; // that of the first choice, which has what the fallback leaves out
+        }
+
+        // Duration / speed. Earlier versions of this library wrote it as an unqualified dur.
+        var durRaw = (string?)transitionEl.Attribute(PmlNames.PowerPoint2010 + PmlNames.AttributeDuration)
+                     ?? transitionEl.GetAttr(PmlNames.AttributeDuration);
         if (durRaw != null && int.TryParse(durRaw, out var durMs))
             transition.DurationSeconds = durMs / 1000.0;
         else
@@ -87,7 +96,7 @@ internal static class TransitionParser
                 _ => TransitionEffect.CoverLeft
             },
 
-            "uncover" => dir switch
+            "pull" or "uncover" => dir switch
             {
                 "r" => TransitionEffect.UncoverRight,
                 "u" => TransitionEffect.UncoverUp,

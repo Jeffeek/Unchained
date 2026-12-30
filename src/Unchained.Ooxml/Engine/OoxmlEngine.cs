@@ -144,14 +144,18 @@ public sealed class OoxmlEngine : IDisposable
 
         foreach (var ct in package.GetParts().Select(static part => part.ContentType))
         {
-            if (ct.Contains("presentationml.presentation.main", StringComparison.OrdinalIgnoreCase)
-                || ct.Contains("presentationml.slideshow.main", StringComparison.OrdinalIgnoreCase))
+            if (IsMain("presentationml", "ms-powerpoint"))
                 return OoxmlFormat.Presentation;
-
-            if (ct.Contains("wordprocessingml.document.main", StringComparison.OrdinalIgnoreCase))
+            if (IsMain("wordprocessingml", "ms-word"))
                 return OoxmlFormat.Wordprocessing;
-            if (ct.Contains("spreadsheetml.sheet.main", StringComparison.OrdinalIgnoreCase))
+            if (IsMain("spreadsheetml", "ms-excel"))
                 return OoxmlFormat.Spreadsheet;
+            continue;
+
+            // Documents, shows and templates are named after the markup, macro-enabled files after the application.
+            bool IsMain(string markup, string application) =>
+                (ct.Contains($".{markup}.", StringComparison.OrdinalIgnoreCase) && ct.EndsWith(".main+xml", StringComparison.OrdinalIgnoreCase))
+                || (ct.Contains($".{application}.", StringComparison.OrdinalIgnoreCase) && ct.EndsWith(".macroEnabled.main+xml", StringComparison.OrdinalIgnoreCase));
         }
 
         throw new OoXmlException(

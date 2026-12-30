@@ -59,6 +59,9 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
     /// </summary>
     internal CommentAuthorCollection? OwnerAuthors { get; set; }
 
+    /// <summary>The owning document's sections, which added and moved slides join.</summary>
+    internal SectionCollection? OwnerSections { get; set; }
+
     // ── IReadOnlyList<Slide> ──────────────────────────────────────────────────
 
     /// <inheritdoc />
@@ -86,6 +89,7 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
         ArgumentNullException.ThrowIfNull(layout);
         var slide = CreateSlide(layout);
         _slides.Add(slide);
+        JoinSection(slide);
         RenumberSlides();
         return slide;
     }
@@ -113,6 +117,7 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
         ArgumentNullException.ThrowIfNull(layout);
         var slide = CreateSlide(layout);
         _slides.Insert(index, slide);
+        JoinSection(slide);
         RenumberSlides();
         return slide;
     }
@@ -153,6 +158,7 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
         var slide = _slides[currentIndex];
         _slides.RemoveAt(currentIndex);
         _slides.Insert(newIndex, slide);
+        JoinSection(slide);
         RenumberSlides();
     }
 
@@ -225,6 +231,32 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
         RenumberSlides();
     }
 
+    // As PowerPoint does: a slide is in the section of the slide before it, and one put first in that of the next.
+    private void JoinSection(Slide slide)
+    {
+        if (OwnerSections is not { Count: > 0 } sections)
+            return;
+
+        foreach (var section in sections)
+            _ = section.SlideIds.Remove(slide.SlideId);
+
+        var index = _slides.IndexOf(slide);
+        for (var i = index - 1; i >= 0; i--)
+        {
+            if (Listing(_slides[i]) is not { } before)
+                continue;
+
+            before.SlideIds.Insert(before.SlideIds.IndexOf(_slides[i].SlideId) + 1, slide.SlideId);
+            return;
+        }
+
+        var next = _slides.Skip(index + 1).Select(Listing).OfType<PptxSection>().FirstOrDefault() ?? sections[0];
+        next.SlideIds.Insert(0, slide.SlideId);
+        return;
+
+        PptxSection? Listing(Slide listed) => sections.FirstOrDefault(section => section.SlideIds.Contains(listed.SlideId));
+    }
+
     private Slide CreateSlide(SlideLayout layout)
     {
         var slide = new Slide
@@ -246,6 +278,7 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
 
         // The slides get their numbers first, so that the copied links have the right ones.
         _slides.Insert(index, clone);
+        JoinSection(clone);
         RenumberSlides();
         clone.Layout = ResolveLayout(source.Layout);
         var isForeign = !ReferenceEquals(clone.Layout, source.Layout);
