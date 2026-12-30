@@ -78,7 +78,6 @@ internal sealed class SlideParser(
             var shapeParser = new ShapeParser();
             shapeParser.ParseTree(spTree, slide.Shapes);
             slide.RawTree = spTree;
-            slide.RelatedParts = ReadUnknownParts(part, spTree);
         }
 
         // Parse transition and animations (M6)
@@ -91,6 +90,9 @@ internal sealed class SlideParser(
             AnimationParser.Parse(timingEl, slide.Animations);
 
         slide.ColorMapOverrideElement = root.Element(PmlNames.ColorMapOverride);
+        slide.TransitionSource = ElementOrAlternateContent(root, PmlNames.Transition);
+        slide.TimingSource = ElementOrAlternateContent(root, PmlNames.Timing);
+        slide.RelatedParts = ReadKeptParts(part, spTree, slide.TransitionSource, slide.TimingSource);
 
         // Resolve embedded images (second pass)
         new ImageResolver(package, mediaStore).Resolve(part, slide.Background, slide.Shapes);
@@ -153,9 +155,27 @@ internal sealed class SlideParser(
         return ids.Count == 0 ? [] : [.. RelatedPartReader.Read(package, part).Where(related => ids.Contains(related.RelationshipId))];
     }
 
-    private List<RelatedPart> ReadUnknownParts(OpcPart slidePart, XElement spTree)
+    private static XElement? ElementOrAlternateContent(XElement slide, XName name) =>
+        slide.Elements().FirstOrDefault(e => e.Name == name || (e.Name == PmlNames.MarkupCompatibility + "AlternateContent" && e.Descendants(name).Any()));
+
+    // What the XML that is saved as it was loaded refers to: content the model does not know, the media of pictures,
+    // and the sounds of the transition and effects.
+    private List<RelatedPart> ReadKeptParts(OpcPart slidePart, XElement? spTree, params ReadOnlySpan<XElement?> others)
     {
-        var attributes = ShapeParser.UnknownContent(spTree).DescendantsAndSelf().Attributes().ToList();
+        List<XElement> kept = [];
+        if (spTree != null)
+        {
+            kept.AddRange(ShapeParser.UnknownContent(spTree));
+            kept.AddRange(spTree.Descendants(PmlNames.Picture).Elements(PmlNames.NonVisualPictureProperties).Elements(PmlNames.ApplicationNonVisualProperties));
+        }
+
+        foreach (var other in others)
+        {
+            if (other != null)
+                kept.Add(other);
+        }
+
+        var attributes = kept.DescendantsAndSelf().Attributes().ToList();
         if (attributes.Count == 0)
             return [];
 

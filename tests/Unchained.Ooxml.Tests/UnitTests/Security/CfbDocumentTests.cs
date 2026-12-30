@@ -11,6 +11,32 @@ namespace Unchained.Ooxml.Tests.UnitTests.Security;
 /// </summary>
 public sealed class CfbDocumentTests
 {
+    // A directory sector holds four entries and a mini FAT sector 128 mini sectors.
+    [Theory]
+    [InlineData(4, 100)]
+    [InlineData(9, 100)]
+    [InlineData(3, 4000)]
+    [InlineData(40, 4000)]
+    [InlineData(6, 100_000)]
+    public void WriteRead_ManyStreams_RoundTrip(int count, int size)
+    {
+        var streams = Enumerable.Range(0, count)
+            .Select(i =>
+                {
+                    var data = new byte[size + i];
+                    new Random(i).NextBytes(data);
+                    return (Name: $"Stream{i}", Data: data);
+                }
+            )
+            .ToList();
+
+        var read = CfbDocument.Read(CfbDocument.Write(streams));
+
+        read.Count.ShouldBe(count);
+        foreach (var (name, data) in streams)
+            read[name].ShouldBe(data);
+    }
+
     [Fact]
     public void WriteRead_SmallAndLargeStreams_RoundTrip()
     {

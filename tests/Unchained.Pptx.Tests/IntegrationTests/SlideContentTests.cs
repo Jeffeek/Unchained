@@ -99,7 +99,7 @@ public sealed partial class SlideContentTests : PptxTestBase
                     // The layout of a slide, or the master of a layout.
                     root.Elements().Single().SetAttributeValue("Id", "rId2");
                     foreach (var (id, type, target, _) in parts)
-                        root.Add(new XElement(Rels + "Relationship", new XAttribute("Id", id), new XAttribute("Type", $"{R}/{type}"), new XAttribute("Target", target)));
+                        root.Add(new XElement(Rels + "Relationship", new XAttribute("Id", id), new XAttribute("Type", type.Contains("://", StringComparison.Ordinal) ? type : $"{R}/{type}"), new XAttribute("Target", target)));
                 }
             );
             Change(
@@ -107,7 +107,7 @@ public sealed partial class SlideContentTests : PptxTestBase
                 "[Content_Types].xml",
                 static root =>
                 {
-                    foreach (var (extension, type) in new[] { ("png", "image/png"), ("vml", "application/vnd.openxmlformats-officedocument.vmlDrawing"), ("bin", "application/vnd.openxmlformats-officedocument.oleObject") })
+                    foreach (var (extension, type) in new[] { ("png", "image/png"), ("vml", "application/vnd.openxmlformats-officedocument.vmlDrawing"), ("bin", "application/vnd.openxmlformats-officedocument.oleObject"), ("wav", "audio/x-wav") })
                     {
                         if (root.Elements().All(e => (string?)e.Attribute("Extension") != extension))
                             root.AddFirst(new XElement(Types + "Default", new XAttribute("Extension", extension), new XAttribute("ContentType", type)));

@@ -8,6 +8,7 @@ internal sealed class PartNames
     private readonly HashSet<string> _used = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, int> _last = new(StringComparer.Ordinal);
     private readonly List<(ReadOnlyMemory<byte> Data, string Uri)> _images = [];
+    private readonly List<(string Original, ReadOnlyMemory<byte> Data, string Uri)> _media = [];
     private int _imported;
 
     /// <summary>Marks the name of a loaded part as taken; an empty name is ignored.</summary>
@@ -54,6 +55,31 @@ internal sealed class PartNames
         while (!_used.Add(candidate));
 
         return candidate;
+    }
+
+    /// <summary>Marks the name of a stored sound or video as taken; <see cref="UniqueMedia" /> gives it to every copy of that part.</summary>
+    public void ReserveMedia(string uri, ReadOnlyMemory<byte> data)
+    {
+        _ = _used.Add(uri);
+        _media.Add((uri, data, uri));
+    }
+
+    /// <summary>
+    ///     The name for a sound or video. A loaded part that several relationships name, e.g. a video of a slide and
+    ///     of its clone, is stored once. Equal files with other names stay apart: PowerPoint does not open a
+    ///     presentation whose effect sound and played media are one part.
+    /// </summary>
+    public string UniqueMedia(string original, ReadOnlyMemory<byte> data)
+    {
+        foreach (var (knownOriginal, knownData, uri) in _media)
+        {
+            if (knownOriginal.Equals(original, StringComparison.OrdinalIgnoreCase) && knownData.Span.SequenceEqual(data.Span))
+                return uri;
+        }
+
+        var name = Unique(original);
+        _media.Add((original, data, name));
+        return name;
     }
 
     /// <summary>The name for a picture. One picture used by many slides or layouts is stored once.</summary>

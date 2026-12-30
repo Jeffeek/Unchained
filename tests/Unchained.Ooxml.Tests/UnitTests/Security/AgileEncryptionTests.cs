@@ -26,6 +26,23 @@ public sealed class AgileEncryptionTests
         AgileEncryption.Decrypt(AgileEncryption.Encrypt(data, "secret"), "secret").ShouldBe(data);
     }
 
+    // Earlier versions of this library named the verifier hash attribute without "Value".
+    [Fact]
+    public void Decrypt_ReadsTheAttributeNameOfAnEarlierVersion()
+    {
+        var streams = CfbDocument.Read(AgileEncryption.Encrypt([1, 2, 3], "secret"));
+        var info = streams["EncryptionInfo"];
+        var xml = Encoding.UTF8.GetString(info.AsSpan(8)).Replace("encryptedVerifierHashValue=", "encryptedVerifierHash=", StringComparison.Ordinal);
+        var earlier = CfbDocument.Write(
+            [
+                ("EncryptionInfo", [.. info.AsSpan(0, 8), .. Encoding.UTF8.GetBytes(xml)]),
+                ("EncryptedPackage", streams["EncryptedPackage"])
+            ]
+        );
+
+        AgileEncryption.Decrypt(earlier, "secret").ShouldBe(new byte[] { 1, 2, 3 });
+    }
+
     // The integrity check as [MS-OFFCRYPTO] §2.3.4.14 defines it. PowerPoint refuses a file that fails it.
     [Fact]
     public void Encrypt_WritesAnIntegrityValueThatMatchesThePackage()

@@ -34,6 +34,7 @@ internal static class PmlNames
 
     /// <summary>Relationship type for a notes master part.</summary>
     public const string RelTypeNotesMaster = RelBase + "notesMaster";
+    public const string RelTypeHandoutMaster = RelBase + "handoutMaster";
 
     /// <summary>Relationship type for an image.</summary>
     public const string RelTypeImage = RelBase + OoxmlNamespaces.RelImage;
@@ -43,6 +44,7 @@ internal static class PmlNames
 
     /// <summary>Relationship type for a video file.</summary>
     public const string RelTypeVideo = RelBase + "video";
+    public const string RelTypeMedia = "http://schemas.microsoft.com/office/2007/relationships/media";
 
     /// <summary>Relationship type for a chart part.</summary>
     public const string RelTypeChart = RelBase + OoxmlNamespaces.RelChart;

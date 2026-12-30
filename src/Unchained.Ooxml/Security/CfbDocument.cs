@@ -263,25 +263,18 @@ public static class CfbDocument
             totalMiniBytes += Pad(data.Length, MiniSectorSize);
         }
 
-        // Mini-stream container: how many full sectors it needs
-        var miniContainerBytes = Pad(totalMiniBytes, SectorSize);
-        var miniContainerSectors = miniContainerBytes / SectorSize;
+        // Sector layout: the first FAT sector, the mini FAT, the directory, the mini-stream container, the large
+        // streams, and the further FAT and DIFAT sectors.
+        var miniFatSectorCount = Sectors(totalMiniBytes / MiniSectorSize * sizeof(int));
+        var firstDirSector = 1 + miniFatSectorCount;
+        var firstMiniSector = firstDirSector + Sectors((streams.Count + 1) * DirEntrySize);
+        var miniContainerSectors = Sectors(totalMiniBytes);
 
         // Large stream sector allocations
         var largeSectorStarts = new List<int>();
         var largeSectorCounts = new List<int>();
 
-        // Sector layout:
-        // 0: FAT
-        // 1: MiniFAT (if any mini streams)
-        // 2: Directory
-        // 3..3+miniContainerSectors-1: mini-stream container
-        // 3+miniContainerSectors...: large streams
-
-        var hasMini = miniEntries.Count > 0;
-        var firstDataSector = 3 + (hasMini ? miniContainerSectors : 0);
-
-        var nextSector = firstDataSector;
+        var nextSector = firstMiniSector + miniContainerSectors;
         foreach (var (_, data) in largeEntries)
         {
             var n = Sectors(data.Length);
@@ -315,38 +308,34 @@ public static class CfbDocument
         var totalFileSize = SectorSize + (totalSectors * SectorSize);
         var result = new byte[totalFileSize];
 
-        WriteHeader(result, fatSectors, firstDifatSector, difatSectorCount, hasMini);
+        WriteHeader(result, fatSectors, firstDifatSector, difatSectorCount, firstDirSector, miniFatSectorCount);
         WriteDifat(result, fatSectors, firstDifatSector, difatSectorCount);
-        WriteFat(
-            result,
-            fatSectors,
-            firstDifatSector,
-            difatSectorCount,
-            miniContainerSectors,
-            largeEntries,
-            largeSectorStarts,
-            largeSectorCounts,
-            hasMini
-        );
-        if (hasMini)
-            WriteMiniFat(result, miniEntries);
+        (int Start, int Count)[] chains =
+        [
+            (1, miniFatSectorCount),
+            (firstDirSector, firstMiniSector - firstDirSector),
+            (firstMiniSector, miniContainerSectors),
+            .. largeSectorStarts.Zip(largeSectorCounts)
+        ];
+        WriteFat(result, fatSectors, firstDifatSector, difatSectorCount, chains);
+        if (miniFatSectorCount > 0)
+            WriteMiniFat(result.AsSpan(SectorOffset(1, SectorSize), miniFatSectorCount * SectorSize), miniEntries);
         WriteDirectory(
-            result,
+            result.AsSpan(SectorOffset(firstDirSector, SectorSize), (firstMiniSector - firstDirSector) * SectorSize),
             miniEntries,
             largeEntries,
             miniSectors,
             largeSectorStarts,
-            totalMiniBytes,
-            hasMini
+            totalMiniBytes > 0 ? firstMiniSector : EndOfChain,
+            totalMiniBytes
         );
-        if (hasMini)
-            WriteMiniStreamContainer(result, miniEntries);
+        WriteMiniStreamContainer(result.AsSpan(SectorOffset(firstMiniSector, SectorSize)), miniEntries);
         WriteLargeStreams(result, largeEntries, largeSectorStarts);
 
         return result;
     }
 
-    private static void WriteHeader(byte[] buf, int[] fatSectors, int firstDifatSector, int difatSectorCount, bool hasMini)
+    private static void WriteHeader(byte[] buf, int[] fatSectors, int firstDifatSector, int difatSectorCount, int firstDirSector, int miniFatSectorCount)
     {
         Magic.CopyTo(buf, 0);
         // CLSID (16 zeros already)
@@ -358,11 +347,11 @@ public static class CfbDocument
         // reserved: 6 bytes zeros
         BinaryPrimitives.WriteInt32LittleEndian(buf.AsSpan(40), 0); // num dir sectors (0 for v3)
         BinaryPrimitives.WriteInt32LittleEndian(buf.AsSpan(44), fatSectors.Length);
-        BinaryPrimitives.WriteInt32LittleEndian(buf.AsSpan(48), 2); // first dir sector = 2
+        BinaryPrimitives.WriteInt32LittleEndian(buf.AsSpan(48), firstDirSector);
         // transaction sig: 0
         BinaryPrimitives.WriteInt32LittleEndian(buf.AsSpan(56), MiniStreamCutoff);
-        BinaryPrimitives.WriteInt32LittleEndian(buf.AsSpan(60), hasMini ? 1 : EndOfChain); // first miniFAT sector
-        BinaryPrimitives.WriteInt32LittleEndian(buf.AsSpan(64), hasMini ? 1 : 0);          // num miniFAT sectors
+        BinaryPrimitives.WriteInt32LittleEndian(buf.AsSpan(60), miniFatSectorCount > 0 ? 1 : EndOfChain); // first miniFAT sector
+        BinaryPrimitives.WriteInt32LittleEndian(buf.AsSpan(64), miniFatSectorCount);
         BinaryPrimitives.WriteInt32LittleEndian(buf.AsSpan(68), difatSectorCount > 0 ? firstDifatSector : EndOfChain);
         BinaryPrimitives.WriteInt32LittleEndian(buf.AsSpan(72), difatSectorCount);
 
@@ -390,11 +379,7 @@ public static class CfbDocument
         int[] fatSectors,
         int firstDifatSector,
         int difatSectorCount,
-        int miniContainerSectors,
-        IReadOnlyCollection<(string name, byte[] data)> largeEntries,
-        IReadOnlyList<int> largeSectorStarts,
-        IReadOnlyList<int> largeSectorCounts,
-        bool hasMini
+        IEnumerable<(int Start, int Count)> chains
     )
     {
         // Fill all entries with FREESECT
@@ -406,35 +391,10 @@ public static class CfbDocument
         for (var i = 0; i < difatSectorCount; i++)
             WriteFatEntry(firstDifatSector + i, DifSect);
 
-        if (hasMini)
+        foreach (var (start, count) in chains)
         {
-            // Sector 1: MiniFAT → ENDOFCHAIN
-            WriteFatEntry(1, EndOfChain);
-        }
-
-        // Sector 2: Directory → ENDOFCHAIN
-        WriteFatEntry(2, EndOfChain);
-
-        // Mini-stream container sectors (3..3+miniContainerSectors-1)
-        if (hasMini)
-        {
-            for (var i = 0; i < miniContainerSectors; i++)
-            {
-                var s = 3 + i;
-                WriteFatEntry(s, i == miniContainerSectors - 1 ? EndOfChain : s + 1);
-            }
-        }
-
-        // Large stream sectors
-        for (var li = 0; li < largeEntries.Count; li++)
-        {
-            var start = largeSectorStarts[li];
-            var count = largeSectorCounts[li];
             for (var i = 0; i < count; i++)
-            {
-                var s = start + i;
-                WriteFatEntry(s, i == count - 1 ? EndOfChain : s + 1);
-            }
+                WriteFatEntry(start + i, i == count - 1 ? EndOfChain : start + i + 1);
         }
 
         return;
@@ -446,14 +406,9 @@ public static class CfbDocument
             );
     }
 
-    private static void WriteMiniFat(byte[] buf, IEnumerable<(string name, byte[] data)> miniEntries)
+    private static void WriteMiniFat(Span<byte> miniFat, IEnumerable<(string name, byte[] data)> miniEntries)
     {
-        const int miniFatOffset = SectorSize * 2; // sector 1
-        var miniFatBuf = buf.AsSpan(miniFatOffset, SectorSize);
-
-        // Fill with FREESECT
-        for (var i = 0; i < FatEntriesPerSector; i++)
-            BinaryPrimitives.WriteInt32LittleEndian(miniFatBuf[(i * 4)..], FreeSect);
+        miniFat.Fill(0xFF); // FREESECT
 
         var miniSectorIdx = 0;
         foreach (var (_, data) in miniEntries)
@@ -463,7 +418,7 @@ public static class CfbDocument
             {
                 var isLast = i == count - 1;
                 BinaryPrimitives.WriteInt32LittleEndian(
-                    miniFatBuf[(miniSectorIdx * 4)..],
+                    miniFat[(miniSectorIdx * 4)..],
                     isLast ? EndOfChain : miniSectorIdx + 1
                 );
                 miniSectorIdx++;
@@ -472,31 +427,30 @@ public static class CfbDocument
     }
 
     private static void WriteDirectory(
-        byte[] buf,
+        Span<byte> directory,
         IReadOnlyList<(string name, byte[] data)> miniEntries,
         IReadOnlyList<(string name, byte[] data)> largeEntries,
         IReadOnlyList<(int startMiniSector, int size)> miniSectors,
         IReadOnlyList<int> largeSectorStarts,
-        int totalMiniBytes,
-        bool hasMini
+        int miniStreamStart,
+        int totalMiniBytes
     )
     {
-        const int dirOffset = SectorSize * 3; // sector 2
+        // A free entry has no siblings or child.
+        for (var offset = 0; offset < directory.Length; offset += DirEntrySize)
+            directory.Slice(offset + 68, 12).Fill(0xFF);
 
-        // Fill entire directory sector with zeros first
-        Array.Clear(buf, dirOffset, SectorSize);
-
-        var all = new List<(string name, byte[] data, bool isMini, int start, int size)>();
+        var all = new List<(string name, int start, int size)>();
         for (var i = 0; i < miniEntries.Count; i++)
         {
             var (name, data) = miniEntries[i];
-            all.Add((name, data, isMini: true, miniSectors[i].startMiniSector, data.Length));
+            all.Add((name, miniSectors[i].startMiniSector, data.Length));
         }
 
         for (var i = 0; i < largeEntries.Count; i++)
         {
             var (name, data) = largeEntries[i];
-            all.Add((name, data, isMini: false, largeSectorStarts[i], data.Length));
+            all.Add((name, largeSectorStarts[i], data.Length));
         }
 
         // The root's subtree is a chain of right siblings, ordered as [MS-CFB] §2.6.4 orders names:
@@ -507,24 +461,15 @@ public static class CfbDocument
             .ThenBy(static x => x.entry.name.ToUpperInvariant(), StringComparer.Ordinal)
             .ToList();
 
-        var leftSibling = new int[all.Count + 1];
         var rightSibling = new int[all.Count + 1];
-        for (var i = 0; i <= all.Count; i++)
-        {
-            leftSibling[i] = NoStream;
-            rightSibling[i] = NoStream;
-        }
-
-        // Build simple chain tree: sorted[0] is root of subtree
-        // Each node's right sibling = next sorted node
+        Array.Fill(rightSibling, NoStream);
         for (var i = 0; i < sorted.Count - 1; i++)
             rightSibling[sorted[i].idx] = sorted[i + 1].idx;
 
         // Root entry (entry 0)
         var rootChild = sorted.Count > 0 ? sorted[0].idx : NoStream;
         WriteDirEntry(
-            buf,
-            dirOffset,
+            directory,
             0,
             "Root Entry",
             5, // root storage
@@ -532,36 +477,31 @@ public static class CfbDocument
             NoStream,
             NoStream,
             rootChild,
-            hasMini ? 3 : EndOfChain,
-            hasMini ? (ulong)Pad(totalMiniBytes, SectorSize) : 0UL
+            miniStreamStart,
+            (ulong)Pad(totalMiniBytes, SectorSize)
         );
 
         // Stream entries
         for (var i = 0; i < all.Count; i++)
         {
-            var (name, _, _, start, size) = all[i];
-            var entryIdx = i + 1;
+            var (name, start, size) = all[i];
             WriteDirEntry(
-                buf,
-                dirOffset,
-                entryIdx,
+                directory,
+                i + 1,
                 name,
                 2, // stream
                 1, // black
-                leftSibling[entryIdx],
-                rightSibling[entryIdx],
+                NoStream,
+                rightSibling[i + 1],
                 NoStream,
                 start,
                 (ulong)size
             );
         }
-
-        // Mark remaining entries as free (type=0 already from Array.Clear)
     }
 
     private static void WriteDirEntry(
-        byte[] buf,
-        int dirSectorOffset,
+        Span<byte> directory,
         int index,
         string name,
         byte objectType,
@@ -573,39 +513,37 @@ public static class CfbDocument
         ulong size
     )
     {
-        var offset = dirSectorOffset + (index * DirEntrySize);
+        var entry = directory.Slice(index * DirEntrySize, DirEntrySize);
 
         if (name.Length > 0)
         {
             var nameBytes = Encoding.Unicode.GetBytes(name + '\0');
             var nameLen = Math.Min(nameBytes.Length, 64);
-            nameBytes.AsSpan(0, nameLen).CopyTo(buf.AsSpan(offset));
-            BinaryPrimitives.WriteUInt16LittleEndian(buf.AsSpan(offset + 64), (ushort)nameLen);
+            nameBytes.AsSpan(0, nameLen).CopyTo(entry);
+            BinaryPrimitives.WriteUInt16LittleEndian(entry[64..], (ushort)nameLen);
         }
 
-        buf[offset + 66] = objectType;
-        buf[offset + 67] = color;
-        BinaryPrimitives.WriteInt32LittleEndian(buf.AsSpan(offset + 68), left);
-        BinaryPrimitives.WriteInt32LittleEndian(buf.AsSpan(offset + 72), right);
-        BinaryPrimitives.WriteInt32LittleEndian(buf.AsSpan(offset + 76), child);
+        entry[66] = objectType;
+        entry[67] = color;
+        BinaryPrimitives.WriteInt32LittleEndian(entry[68..], left);
+        BinaryPrimitives.WriteInt32LittleEndian(entry[72..], right);
+        BinaryPrimitives.WriteInt32LittleEndian(entry[76..], child);
         // CLSID (16 bytes, zeros)
-        BinaryPrimitives.WriteInt32LittleEndian(buf.AsSpan(offset + 116), startSector);
-        BinaryPrimitives.WriteUInt64LittleEndian(buf.AsSpan(offset + 120), size);
+        BinaryPrimitives.WriteInt32LittleEndian(entry[116..], startSector);
+        BinaryPrimitives.WriteUInt64LittleEndian(entry[120..], size);
     }
 
     private static void WriteMiniStreamContainer(
-        byte[] buf,
+        Span<byte> container,
         IEnumerable<(string name, byte[] data)> miniEntries
     )
     {
-        // Container starts at sector 3
-        const int containerOffset = SectorSize * 4; // sector 3 (header + 0,1,2 + sector3 = offset 4*512)
         var writePos = 0;
 
         foreach (var (_, data) in miniEntries)
         {
             var paddedLen = Pad(data.Length, MiniSectorSize);
-            data.CopyTo(buf, containerOffset + writePos);
+            data.CopyTo(container[writePos..]);
             writePos += paddedLen;
         }
     }

@@ -208,7 +208,9 @@ internal sealed class PresentationParser
         // Capture verbatim-preserved content (VBA project, digital signatures) for round-trip.
         var preserved = CapturePreservedContent(package, presentationPart);
         AttachTableStyles(preserved, slides);
-        CaptureNotesMaster(package, presentationPart, preserved);
+        preserved.NotesMaster = CaptureWithTheme(package, presentationPart, PmlNames.RelTypeNotesMaster);
+        preserved.HandoutMaster = CaptureWithTheme(package, presentationPart, PmlNames.RelTypeHandoutMaster);
+        preserved.PresentationProperties = CaptureWithTheme(package, presentationPart, PmlNames.RelTypePresProps);
         CaptureCustomShows(package, root, presentationPart, slides, preserved);
 
         return new ParsedPresentation(
@@ -323,12 +325,12 @@ internal sealed class PresentationParser
         return preserved;
     }
 
-    // The notes master with its theme and pictures, which the notes pages of the slides are linked to.
-    private static void CaptureNotesMaster(OpcPackage package, OpcPart presentationPart, PreservedContent preserved)
+    // A part of the presentation with what it refers to, e.g. the notes master with its theme and pictures.
+    private static RelatedPart? CaptureWithTheme(OpcPackage package, OpcPart presentationPart, string relationshipType)
     {
-        var relationship = presentationPart.FindRelationship(PmlNames.RelTypeNotesMaster);
+        var relationship = presentationPart.FindRelationship(relationshipType);
         if (relationship == null || package.TryGetPart(presentationPart.ResolveUri(relationship.TargetUri)) is not { } part)
-            return;
+            return null;
 
         var themes = part.FindRelationships(PmlNames.RelTypeTheme)
             .Select(theme => (theme.Id, Uri: part.ResolveUri(theme.TargetUri)))
@@ -348,9 +350,9 @@ internal sealed class PresentationParser
                 }
             );
 
-        preserved.NotesMaster = new RelatedPart
+        return new RelatedPart
         {
-            RelationshipType = PmlNames.RelTypeNotesMaster,
+            RelationshipType = relationshipType,
             Target = presentationPart.ResolveUri(relationship.TargetUri),
             ContentType = part.ContentType,
             Data = part.Data,

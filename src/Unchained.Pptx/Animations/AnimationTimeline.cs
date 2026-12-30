@@ -38,6 +38,22 @@ public sealed class AnimationTimeline
         return seq;
     }
 
+    internal void CopyFrom(AnimationTimeline source)
+    {
+        Source = source.Source;
+        Copy(source.MainSequence, MainSequence);
+        foreach (var sequence in source.InteractiveSequences)
+            Copy(sequence.Sequence, AddInteractiveSequence(sequence.TriggerShapeId).Sequence);
+
+        return;
+
+        static void Copy(AnimationSequence from, AnimationSequence to)
+        {
+            foreach (var effect in from.Effects)
+                to.AddParsed(effect.Copy());
+        }
+    }
+
     /// <summary>Removes the given interactive sequence.</summary>
     public void RemoveInteractiveSequence(InteractiveSequence sequence)
     {

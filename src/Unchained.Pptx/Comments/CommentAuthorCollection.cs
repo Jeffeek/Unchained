@@ -37,11 +37,7 @@ public sealed class CommentAuthorCollection : IReadOnlyList<CommentAuthor>
     public CommentAuthor Add(string name, string? initials = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        var computed = initials ?? ComputeInitials(name);
-        var id = _authors.Count == 0 ? 0u : (_authors[^1].Id + 1u);
-        var author = new CommentAuthor(id, name, computed);
-        _authors.Add(author);
-        return author;
+        return Append(name, initials ?? ComputeInitials(name));
     }
 
     /// <summary>
@@ -51,6 +47,19 @@ public sealed class CommentAuthorCollection : IReadOnlyList<CommentAuthor>
         _authors.FirstOrDefault(a => a.Id == id);
 
     // ── Internal helpers ──────────────────────────────────────────────────────
+
+    // The author of a copied comment: itself when it is of this presentation, else the one here with its name.
+    internal CommentAuthor Import(CommentAuthor author) =>
+        _authors.Find(a => a == author)
+        ?? _authors.Find(a => a.Name == author.Name && a.Initials == author.Initials)
+        ?? Append(author.Name, author.Initials);
+
+    private CommentAuthor Append(string name, string initials)
+    {
+        var author = new CommentAuthor(_authors.Count == 0 ? 0u : _authors.Max(static a => a.Id) + 1u, name, initials);
+        _authors.Add(author);
+        return author;
+    }
 
     /// <summary>Adds a pre-parsed author (used by the parser).</summary>
     internal void AddParsed(CommentAuthor author) => _authors.Add(author);

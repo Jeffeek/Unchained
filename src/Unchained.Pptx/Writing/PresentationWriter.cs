@@ -92,8 +92,10 @@ internal sealed class PresentationWriter
         foreach (var slide in slides.Where(static s => string.IsNullOrEmpty(s.PartUri)))
             slide.PartUri = names.Next("/ppt/slides/slide");
 
-        // The notes master is written before the slides, whose notes pages link to it.
-        var notesMasterUri = preserved?.NotesMaster is { } notesMaster ? WriteNotesMaster(package, contentTypes, notesMaster, slides, names) : null;
+        // The notes master is written before the slides, whose notes pages link to it, and both it and the handout
+        // master before the slide masters, whose themes are named after theirs.
+        var notesMasterUri = preserved?.NotesMaster is { } notesMaster ? WriteLoadedPart(package, contentTypes, notesMaster, slides, names) : null;
+        var handoutMasterUri = preserved?.HandoutMaster is { } handoutMaster ? WriteLoadedPart(package, contentTypes, handoutMaster, slides, names) : null;
 
         // Write masters + their themes + layouts
         WriteMasters(package, masters, slides, contentTypes, names);
@@ -112,8 +114,15 @@ internal sealed class PresentationWriter
         // Write presentation-properties part (slide-show settings) when any are set (M-G).
         var shownCustomShow = preserved?.ShownCustomShow;
         var readOnly = protection?.ReadOnlyRecommended == true;
-        var hasPresProps = slideShow?.HasAnySetting == true || shownCustomShow != null || readOnly;
-        if (hasPresProps)
+        var loadedProperties = preserved?.PresentationProperties;
+        var hasPresProps = loadedProperties != null || slideShow?.HasAnySetting == true || shownCustomShow != null || readOnly;
+        if (loadedProperties != null)
+        {
+            _ = package.AddOrReplacePart(PresPropsPartUri, PmlNames.ContentTypePresProps, loadedProperties.Data!);
+            contentTypes.Register(PresPropsPartUri, PmlNames.ContentTypePresProps);
+            WriteRelatedParts(package, contentTypes, PresPropsPartUri, loadedProperties.RelatedParts, slides, names);
+        }
+        else if (hasPresProps)
             WritePresProps(package, slideShow, contentTypes, shownCustomShow, readOnly);
 
         // Write presentation.xml (includes sections and write-protection). Use the macro-enabled
@@ -130,8 +139,13 @@ internal sealed class PresentationWriter
             hasPresProps,
             hasMacros,
             notesMasterUri,
+            handoutMasterUri,
             preserved?.CustomShows
         );
+
+        // The loaded properties keep what the model does not know; the settings it has are written into them.
+        if (loadedProperties != null)
+            _ = UpdatePresentationProperties(package, package.GetPart(PresentationPartUri), slideShow ?? new SlideShowSettings(), readOnly);
 
         // Re-emit verbatim-preserved content (VBA project, digital signatures) (M-G).
         if (preserved is { IsEmpty: false })
@@ -215,7 +229,7 @@ internal sealed class PresentationWriter
         isEdited |= UpdateCommentAuthors(package, presentation, document.CommentAuthors);
         isEdited |= WriteImportedTableStyles(package, presentation, slides);
         isEdited |= UpdateSettings(package, presentation, document);
-        isEdited |= UpdatePresentationProperties(package, presentation, document);
+        isEdited |= UpdatePresentationProperties(package, presentation, document.SlideShow, document.Protection.ReadOnlyRecommended);
         var loadedProperties = PresentationParser.ParseDocumentProperties(package);
         isEdited |= PropertiesWriter.Update(package, loadedProperties, document.Properties, ApplicationName);
         isEdited |= CustomPropertiesXml.Update(package, loadedProperties.CustomProperties, document.Properties.CustomProperties);
@@ -290,9 +304,8 @@ internal sealed class PresentationWriter
 
     // Writes the slide-show settings and the read-only recommendation when they were edited, and keeps what the model
     // does not know, e.g. a custom show.
-    private static bool UpdatePresentationProperties(OpcPackage package, OpcPart presentation, PresentationDocument document)
+    private static bool UpdatePresentationProperties(OpcPackage package, OpcPart presentation, SlideShowSettings show, bool readOnly)
     {
-        var (show, readOnly) = (document.SlideShow, document.Protection.ReadOnlyRecommended);
         var loaded = WriteShowProperties(PresentationParser.ParsePresProps(presentation, package) ?? new SlideShowSettings());
         var now = WriteShowProperties(show);
         var isShowEdited = !XNode.DeepEquals(loaded, now);
@@ -580,6 +593,8 @@ internal sealed class PresentationWriter
         {
             if (part.ContentType.StartsWith("image/", StringComparison.Ordinal))
                 names.ReserveImage(part.Uri, part.Data);
+            else if (part.ContentType.StartsWith("audio/", StringComparison.Ordinal) || part.ContentType.StartsWith("video/", StringComparison.Ordinal))
+                names.ReserveMedia(part.Uri, part.Data);
             else
                 names.Reserve(part.Uri);
         }
@@ -1167,7 +1182,12 @@ internal sealed class PresentationWriter
             var target = part.TargetSlide?.PartUri ?? part.Target;
             if (part.Data != null)
             {
-                target = part.RelationshipType == PmlNames.RelTypeImage ? names.UniqueImage(target, part.Data) : names.Unique(target);
+                target = part.RelationshipType switch
+                {
+                    PmlNames.RelTypeImage => names.UniqueImage(target, part.Data),
+                    PmlNames.RelTypeAudio or PmlNames.RelTypeVideo or PmlNames.RelTypeMedia => names.UniqueMedia(target, part.Data),
+                    _ => names.Unique(target)
+                };
                 _ = package.AddOrReplacePart(target, part.ContentType, part.Data);
                 contentTypes.Register(target, part.ContentType);
                 WriteRelatedParts(package, contentTypes, target, part.RelatedParts, slides, names);
@@ -1390,6 +1410,7 @@ internal sealed class PresentationWriter
         bool hasPresProps,
         bool hasMacros,
         string? notesMasterUri,
+        string? handoutMasterUri,
         XElement? customShows
     )
     {
@@ -1405,9 +1426,13 @@ internal sealed class PresentationWriter
         // Slide master IDs
         pres.Add(WriteMasterIds(masters));
 
-        var notesMasterId = NextRelId(masters.Select(static m => m.RelationshipId).Concat(slides.Select(static s => s.RelationshipId)).ToHashSet(StringComparer.Ordinal));
+        var usedIds = masters.Select(static m => m.RelationshipId).Concat(slides.Select(static s => s.RelationshipId)).ToHashSet(StringComparer.Ordinal);
+        var notesMasterId = NextRelId(usedIds);
+        var handoutMasterId = NextRelId(usedIds);
         if (notesMasterUri != null)
             pres.Add(new XElement(pml + "notesMasterIdLst", new XElement(pml + "notesMasterId", new XAttribute(PmlNames.RelationshipId, notesMasterId))));
+        if (handoutMasterUri != null)
+            pres.Add(new XElement(pml + "handoutMasterIdLst", new XElement(pml + "handoutMasterId", new XAttribute(PmlNames.RelationshipId, handoutMasterId))));
 
         // Slide IDs
         pres.Add(new XElement(PmlNames.SlideIdList, slides.Select(WriteSlideId)));
@@ -1455,6 +1480,16 @@ internal sealed class PresentationWriter
                 notesMasterId,
                 PmlNames.RelTypeNotesMaster,
                 OpcPackage.GetRelativeUri(PresentationPartUri, notesMasterUri)
+            );
+        }
+
+        if (handoutMasterUri != null)
+        {
+            package.AddRelationship(
+                PresentationPartUri,
+                handoutMasterId,
+                PmlNames.RelTypeHandoutMaster,
+                OpcPackage.GetRelativeUri(PresentationPartUri, handoutMasterUri)
             );
         }
 
@@ -1512,12 +1547,13 @@ internal sealed class PresentationWriter
         }
     }
 
-    private static string WriteNotesMaster(OpcPackage package, ContentTypeMap contentTypes, RelatedPart notesMaster, SlideCollection slides, PartNames names)
+    // Writes a loaded part with what it refers to and returns its name.
+    private static string WriteLoadedPart(OpcPackage package, ContentTypeMap contentTypes, RelatedPart part, SlideCollection slides, PartNames names)
     {
-        var uri = names.Unique(notesMaster.Target);
-        _ = package.AddOrReplacePart(uri, notesMaster.ContentType, notesMaster.Data!);
-        contentTypes.Register(uri, notesMaster.ContentType);
-        WriteRelatedParts(package, contentTypes, uri, notesMaster.RelatedParts, slides, names);
+        var uri = names.Unique(part.Target);
+        _ = package.AddOrReplacePart(uri, part.ContentType, part.Data!);
+        contentTypes.Register(uri, part.ContentType);
+        WriteRelatedParts(package, contentTypes, uri, part.RelatedParts, slides, names);
         return uri;
     }
 

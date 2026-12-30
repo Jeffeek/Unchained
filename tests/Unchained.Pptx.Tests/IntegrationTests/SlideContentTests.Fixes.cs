@@ -188,8 +188,8 @@ public sealed partial class SlideContentTests
             ("docProps/custom.xml", static root => root.Add(
                 XElement.Parse($"""<property xmlns="{root.Name.NamespaceName}" fmtid="{Guid.Empty:B}" pid="9" name="Vector"><vt:vector xmlns:vt="{vt}" size="1" baseType="lpstr"><vt:lpstr>x</vt:lpstr></vt:vector></property>""")
             )),
-            ("ppt/presProps.xml", static root => root.Add(
-                XElement.Parse($"""<p:extLst xmlns:p="{P}"><p:ext uri="other"><x/></p:ext></p:extLst>""")
+            ("ppt/presProps.xml", static root => root.Element(P + "extLst")!.Add(
+                XElement.Parse($"""<p:ext xmlns:p="{P}" uri="other"><x/></p:ext>""")
             ))
         );
         await using var doc = await LoadAsync(deck, true);

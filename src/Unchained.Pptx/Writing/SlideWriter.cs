@@ -1,5 +1,6 @@
 using System.Xml.Linq;
 using Unchained.Ooxml.Xml;
+using Unchained.Pptx.Animations;
 using Unchained.Pptx.Core.Xml;
 using Unchained.Pptx.Parsing;
 using Unchained.Pptx.Shapes;
@@ -39,23 +40,65 @@ internal static class SlideWriter
         else
             sld.Add(MasterColorMapping());
 
-        // Transition (M6)
-        var transitionEl = TransitionWriter.Write(slide.Transition);
-        if (transitionEl != null)
-            sld.Add(transitionEl);
-
-        // Animation timing (M6)
-        var timingEl = AnimationWriter.Write(slide.Animations, ShapeIds(sld));
-        if (timingEl != null)
-        {
-            // shortcut: sounds of loaded effects are left out, as their relationships are not kept; keep them when needed.
-            timingEl.Descendants().Where(static e => e.Name == PmlNames.Pml + "subTnLst" && e.Descendants().Attributes().Any(static a => a.Name.Namespace == PmlNames.Relationships))
-                .ToList()
-                .Remove();
-            sld.Add(timingEl);
-        }
+        sld.Add(WriteTransition(slide, kept));
+        sld.Add(WriteTiming(slide, ShapeIds(sld), kept));
 
         return sld;
+    }
+
+    // ── Transition and timing ─────────────────────────────────────────────────
+
+    // The loaded element stays while the model agrees with it, as it holds what the model does not know: sounds,
+    // newer effects, alternate content. Alternate content is not read into the model, so it stays until the model
+    // gets a transition or effects of its own.
+    private static XElement? WriteTransition(Slide slide, IReadOnlySet<string>? kept)
+    {
+        var loaded = new SlideTransition();
+        if (slide.TransitionSource is { } source && source.Name == PmlNames.Transition)
+            TransitionParser.Parse(source, loaded);
+        var now = TransitionWriter.Write(slide.Transition);
+        return XNode.DeepEquals(TransitionWriter.Write(loaded), now) ? Copy(slide.TransitionSource, kept) : now;
+    }
+
+    private static XElement? WriteTiming(Slide slide, IReadOnlySet<uint> shapeIds, IReadOnlySet<string>? kept)
+    {
+        var loaded = new AnimationTimeline();
+        if (slide.TimingSource is { } source && source.Name == PmlNames.Timing)
+            AnimationParser.Parse(source, loaded);
+        var now = AnimationWriter.Write(slide.Animations, shapeIds);
+        var isKept = XNode.DeepEquals(AnimationWriter.Write(loaded), now) && !PlaysRemovedShape(slide.TimingSource, shapeIds);
+        return Copy(isKept ? slide.TimingSource : now, kept);
+    }
+
+    /// <summary>Whether the timing names a shape that is not there; PowerPoint does not open such a file.</summary>
+    internal static bool PlaysRemovedShape(XElement? timing, IReadOnlySet<uint> shapeIds) =>
+        timing?.Descendants(PmlNames.Pml + "spTgt").Any(target => uint.TryParse((string?)target.Attribute("spid"), out var id) && !shapeIds.Contains(id)) == true;
+
+    // A copy without the sounds that this slide has no relationship for.
+    private static XElement? Copy(XElement? source, IReadOnlySet<string>? kept)
+    {
+        if (source == null)
+            return null;
+
+        var copy = new XElement(source);
+        copy.Descendants()
+            .Where(e => (e.Name == PmlNames.Pml + "subTnLst" || e.Name == PmlNames.Pml + "sndAc")
+                        && e.Descendants().Any(d => TextWriter.HasLostRelationship(d, kept))
+            )
+            .ToList()
+            .Remove();
+
+        // Alternate content names the namespaces it requires by prefix, which may be declared further up.
+        foreach (var (choice, loaded) in copy.Elements(PmlNames.MarkupCompatibility + "Choice").Zip(source.Elements(PmlNames.MarkupCompatibility + "Choice")))
+        {
+            foreach (var prefix in ((string?)choice.Attribute("Requires") ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (loaded.GetNamespaceOfPrefix(prefix) is { } required)
+                    choice.SetAttributeValue(XNamespace.Xmlns + prefix, required.NamespaceName);
+            }
+        }
+
+        return copy;
     }
 
     /// <summary>The ids of all shapes in the XML of a slide, also of those the model does not know.</summary>

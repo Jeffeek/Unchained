@@ -55,6 +55,15 @@ internal static class OpenXmlPresentationParser
                 package.AddRelationship(uri, target.Id, target.RelationshipType, target.Uri.OriginalString, true);
             foreach (var target in part.HyperlinkRelationships)
                 package.AddRelationship(uri, target.Id, target.RelationshipType, target.Uri.OriginalString, target.IsExternal);
+
+            // Sounds and videos are not among the parts of a document.
+            foreach (var target in part.DataPartReferenceRelationships)
+            {
+                var media = target.DataPart.Uri.ToString();
+                if (package.TryGetPart(media) == null)
+                    _ = package.AddOrReplacePart(media, target.DataPart.ContentType, Read(target.DataPart.GetStream()));
+                package.AddRelationship(uri, target.Id, target.RelationshipType, media);
+            }
         }
 
         return package;
@@ -66,7 +75,12 @@ internal static class OpenXmlPresentationParser
         if (isStrict && part.RootElement is { } root)
             return Encoding.UTF8.GetBytes(root.OuterXml);
 
-        using var stream = part.GetStream();
+        return Read(part.GetStream());
+    }
+
+    private static byte[] Read(Stream source)
+    {
+        using var stream = source;
         using var data = new MemoryStream();
         stream.CopyTo(data);
         return data.ToArray();

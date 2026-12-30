@@ -244,11 +244,19 @@ internal static class OpenXmlPresentationWriter
     // Writes the animations when they differ from what loading the timing of the slide gives.
     private static void PatchTiming(XElement slideXml, AnimationTimeline animations)
     {
+        var shapeIds = SlideWriter.ShapeIds(slideXml);
+
+        // Timing in alternate content is not in the model, so it goes as a whole when it plays a removed shape.
+        slideXml.Elements(PmlNames.MarkupCompatibility + "AlternateContent")
+            .Where(e => e.Descendants(PmlNames.Timing).Any() && SlideWriter.PlaysRemovedShape(e, shapeIds))
+            .ToList()
+            .Remove();
+
         var existing = slideXml.Element(PmlNames.Timing);
         var loaded = new AnimationTimeline();
         if (existing is not null)
             AnimationParser.Parse(existing, loaded);
-        var generated = AnimationWriter.Write(animations, SlideWriter.ShapeIds(slideXml));
+        var generated = AnimationWriter.Write(animations, shapeIds);
         if (XNode.DeepEquals(AnimationWriter.Write(loaded), generated))
             return;
 

@@ -27,7 +27,7 @@ internal static partial class ShapeWriter
         AutoShape { RawElement: { } raw } frame when raw.Name == PmlNames.GraphicFrame =>
             WriteLoadedFrame(frame, LoadedFill.Detach(raw, kept ?? written), written),
         AutoShape auto => WriteAutoShape(auto, written),
-        PictureShape pic => WritePicture(pic, written),
+        PictureShape pic => WritePicture(pic, written, kept ?? written),
         TableShape table => WriteTable(table, written),
         ConnectorShape connector => WriteConnector(connector, written),
         GroupShape group => WriteGroup(group, written, kept ?? written),
@@ -68,7 +68,8 @@ internal static partial class ShapeWriter
 
     // ── Picture ───────────────────────────────────────────────────────────────
 
-    private static XElement WritePicture(PictureShape shape, IReadOnlySet<string>? written)
+    // kept names the relationships of the media that a picture plays.
+    private static XElement WritePicture(PictureShape shape, IReadOnlySet<string>? written, IReadOnlySet<string>? kept)
     {
         var loaded = Loaded(shape, PmlNames.Picture);
         var picEl = new XElement(PmlNames.Picture, loaded?.Attributes());
@@ -85,7 +86,7 @@ internal static partial class ShapeWriter
                 )
             )
         );
-        nvPicPr.Add(PlaceholderWriter.WriteApplicationProperties(shape, written));
+        nvPicPr.Add(PlaceholderWriter.WriteApplicationProperties(shape, kept));
         picEl.Add(nvPicPr);
 
         // Blip fill: crop, tiling and image adjustments live only in the loaded XML.

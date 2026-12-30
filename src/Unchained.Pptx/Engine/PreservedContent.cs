@@ -54,6 +54,12 @@ internal sealed class PreservedContent
     /// <summary>The notes master, with its theme and pictures.</summary>
     public RelatedPart? NotesMaster { get; set; }
 
+    /// <summary>The handout master, with its theme and pictures.</summary>
+    public RelatedPart? HandoutMaster { get; set; }
+
+    /// <summary>The presentation properties, for the settings the model does not have.</summary>
+    public RelatedPart? PresentationProperties { get; set; }
+
     /// <summary>The <c>p:custShowLst</c>, whose <c>r:id</c> attributes hold slide ids.</summary>
     public XElement? CustomShows { get; set; }
 

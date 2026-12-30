@@ -33,4 +33,24 @@ public sealed class AnimationEffect
 
     // The p:par it was loaded from, which is saved again while the effect is not edited.
     internal System.Xml.Linq.XElement? Source { get; set; }
+
+    // Source is never modified, so both effects can have it.
+    internal AnimationEffect Copy() =>
+        new()
+        {
+            TargetShapeId = TargetShapeId,
+            Preset = Preset,
+            Category = Category,
+            Trigger = Trigger,
+            Source = Source,
+            Timing =
+            {
+                DelaySeconds = Timing.DelaySeconds,
+                DurationSeconds = Timing.DurationSeconds,
+                RepeatCount = Timing.RepeatCount,
+                AutoReverse = Timing.AutoReverse,
+                AccelerationPercent = Timing.AccelerationPercent,
+                DecelerationPercent = Timing.DecelerationPercent
+            }
+        };
 }

@@ -30,10 +30,10 @@ internal static class AnimationWriter
             .Where(static sequence => sequence.Effects.Count > 0)
             .ToList();
 
-        // Video and audio playback is not in the model.
+        // Video and audio playback is not in the model. That of a removed shape goes with it.
         var loaded = timeline.Source;
         var media = loaded?.Element(Pml + "tnLst")?.Element(Pml + "par")?.Element(PmlNames.AnimationContainer)?.Element(Pml + "childTnLst")
-            ?.Elements().Where(static e => e.Name != Pml + "seq").ToList() ?? [];
+            ?.Elements().Where(e => e.Name != Pml + "seq" && e.Descendants(Pml + "spTgt").All(IsPresent)).ToList() ?? [];
         if (main.Count == 0 && interactive.Count == 0 && media.Count == 0)
             return null;
 
@@ -64,6 +64,8 @@ internal static class AnimationWriter
             new XElement(Pml + "tnLst", new XElement(Pml + "par", rootCtn)),
             builds.HasElements ? builds : null
         );
+
+        bool IsPresent(XElement target) => shapeIds == null || (uint.TryParse((string?)target.Attribute("spid"), out var id) && shapeIds.Contains(id));
 
         List<AnimationEffect> Present(IEnumerable<AnimationEffect> effects) =>
             [.. effects.Where(effect => shapeIds?.Contains(effect.TargetShapeId) != false)];

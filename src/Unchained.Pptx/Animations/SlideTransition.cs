@@ -32,4 +32,7 @@ public sealed class SlideTransition
     ///     Default: <see langword="null" />.
     /// </summary>
     public double? AutoAdvanceSeconds { get; set; }
+
+    internal void CopyFrom(SlideTransition source) =>
+        (Effect, DurationSeconds, AdvanceOnClick, AutoAdvanceSeconds) = (source.Effect, source.DurationSeconds, source.AdvanceOnClick, source.AutoAdvanceSeconds);
 }

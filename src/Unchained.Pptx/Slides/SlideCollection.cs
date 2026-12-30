@@ -2,6 +2,7 @@ using System.Collections;
 using System.Xml.Linq;
 using Unchained.Ooxml.Media;
 using Unchained.Ooxml.Text;
+using Unchained.Pptx.Comments;
 using Unchained.Pptx.Core.Xml;
 using Unchained.Pptx.Media;
 using Unchained.Pptx.Parsing;
@@ -51,6 +52,12 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
     ///     masters/layouts here. <see langword="null" /> for a detached collection.
     /// </summary>
     internal MasterSlideCollection? OwnerMasters { get; set; }
+
+    /// <summary>
+    ///     The owning document's comment authors. Copied comments get the author here.
+    ///     <see langword="null" /> for a detached collection.
+    /// </summary>
+    internal CommentAuthorCollection? OwnerAuthors { get; set; }
 
     // ── IReadOnlyList<Slide> ──────────────────────────────────────────────────
 
@@ -248,7 +255,22 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
         CopyBackground(source.Background, clone.Background);
         if (source.HasNotes)
             CopyNotes(source.Notes, clone, isForeign);
+        clone.ColorMapOverrideElement = source.ColorMapOverrideElement;
+        clone.TransitionSource = source.TransitionSource;
+        clone.TimingSource = source.TimingSource;
+        clone.Transition.CopyFrom(source.Transition);
+        clone.Animations.CopyFrom(source.Animations);
+        CopyComments(source, clone);
         return clone;
+    }
+
+    private void CopyComments(Slide source, Slide clone)
+    {
+        foreach (var comment in source.GetComments())
+        {
+            var author = OwnerAuthors?.Import(comment.Author) ?? comment.Author;
+            _ = clone.AddComment(comment.Text, comment.Position, author, comment.CreatedAt);
+        }
     }
 
     private static void CopyNotes(NotesSlide source, Slide clone, bool isForeign)

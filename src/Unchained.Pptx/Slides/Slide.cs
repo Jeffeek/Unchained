@@ -106,6 +106,10 @@ public sealed class Slide
 
     // ── Round-trip blobs ──────────────────────────────────────────────────────
 
+    // The loaded p:transition and p:timing, or the alternate content that holds them; never modified.
+    internal XElement? TransitionSource { get; set; }
+    internal XElement? TimingSource { get; set; }
+
     /// <summary>Colour map override element, preserved verbatim.</summary>
     internal XElement? ColorMapOverrideElement { get; set; }
 
