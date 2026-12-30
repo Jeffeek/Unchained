@@ -92,7 +92,7 @@ internal sealed partial class PdfAConverter
                     continue;
 
                 var opacity = AnnotationAppearance.GetOpacity(_core, annotation);
-                var hasState = opacity < 1 || _core.ResolveAny(annotation["BM"]) is PdfName { Value: not ("Normal" or "Compatible") };
+                var hasState = opacity < 1 || _core.ResolveAny(annotation[PdfName.BM]) is PdfName { Value: not ("Normal" or "Compatible") };
                 var look = _core.ResolveStream(AnnotationAppearance.GetNormal(_core, annotation));
                 double[]? rect;
                 if (look is not null)
@@ -144,7 +144,7 @@ internal sealed partial class PdfAConverter
                     "scn" or "SCN" when op.Operands is [.., PdfName name] => Resource(PdfName.Pattern, name) switch
                     {
                         PdfStream tile => IsTransparent(tile, resources, seen),
-                        PdfDictionary shading => _core.ResolveDict(shading["ExtGState"]) is { } state && FindTransparency(state, _core) is not null,
+                        PdfDictionary shading => _core.ResolveDict(shading[PdfName.ExtGState]) is { } state && FindTransparency(state, _core) is not null,
                         _ => false
                     },
                     "Tf" when op.Operands is [PdfName name, _] => Resource(PdfName.Font, name) is PdfDictionary font && HasTransparentGlyphs(font, resources, seen),
@@ -160,7 +160,7 @@ internal sealed partial class PdfAConverter
         }
 
         private bool HasTransparentGlyphs(PdfDictionary font, PdfDictionary? resources, HashSet<PdfObject> seen) =>
-            font.IsSubtype("Type3") && (_core.ResolveDict(font["CharProcs"])?.Entries.Values.Any(g =>
+            font.IsSubtype(PdfConstants.FontType3) && (_core.ResolveDict(font[PdfName.CharProcs])?.Entries.Values.Any(g =>
                 _core.ResolveStream(g) is { } glyph && IsTransparent(glyph, _core.ResolveDict(font[PdfName.Resources]) ?? resources, seen)) ?? false);
 
         // Invisible text needs the widths of a Type 3 font only; glyphs that draw with transparency would keep it in the file.
@@ -169,16 +169,16 @@ internal sealed partial class PdfAConverter
             if (_core.ResolveDict(entry) is not { } font || !HasTransparentGlyphs(font, resources, []))
                 return entry;
 
-            var empty = _core.ResolveDict(font["CharProcs"])!.Entries.ToDictionary(static g => g.Key, PdfObject (g) => Add(Compressed(_core.ResolveStream(g.Value) is { } glyph
+            var empty = _core.ResolveDict(font[PdfName.CharProcs])!.Entries.ToDictionary(static g => g.Key, PdfObject (g) => Add(Compressed(_core.ResolveStream(g.Value) is { } glyph
                 // The first operator, d0 or d1, tells the width (§9.6.5).
                 ? ContentRedactor.Serialize(ContentStreamParser.Parse(_core.DecodeStream(glyph)).Take(1).Where(static o => o.Name is "d0" or "d1"))
                 : [])));
-            return Add((ContentRedactor.Without(font, PdfName.Resources.Value) ?? font).With("CharProcs", new PdfDictionary(empty)));
+            return Add((ContentRedactor.Without(font, PdfName.Resources.Value) ?? font).With(PdfName.CharProcs.Value, new PdfDictionary(empty)));
         }
 
         private bool IsTransparent(PdfStream drawn, PdfDictionary? resources, HashSet<PdfObject> seen)
         {
-            if (drawn.Dictionary.IsSubtype("Image"))
+            if (drawn.Dictionary.IsSubtype(PdfConstants.SubtypeImage))
                 return IsTransparentImage(drawn);
 
             return seen.Add(drawn) && IsTransparent(_core.DecodeStream(drawn), _core.ResolveDict(drawn.Dictionary[PdfName.Resources]) ?? resources, seen);
@@ -186,7 +186,7 @@ internal sealed partial class PdfAConverter
 
         // A soft mask that only hides or shows becomes an explicit mask later, see SimplifyMask.
         private bool IsTransparentImage(PdfStream image) =>
-            _core.ResolveAny(image.Dictionary["SMaskInData"]).ReadInt() != 0 ||
+            _core.ResolveAny(image.Dictionary[PdfName.SMaskInData]).ReadInt() != 0 ||
             (_core.ResolveStream(image.Dictionary[PdfName.SMask]) is { } mask && SimplifyMask(image, mask, _core, static _ => new PdfIndirectReference(0, 0)) is null);
 
         private PdfIndirectReference Add(PdfObject value)
@@ -237,7 +237,7 @@ internal sealed partial class PdfAConverter
                     var dict = look.Dictionary.With(PdfName.Type.Value, PdfName.XObject).With(PdfName.Subtype.Value, PdfName.Get(PdfConstants.XObjectForm));
                     forms[name] = Append(new PdfStream(dict, look.Data));
                     var alpha = new PdfReal(opacity);
-                    states[name] = new PdfDictionary(new Dictionary<string, PdfObject> { ["ca"] = alpha, ["CA"] = alpha });
+                    states[name] = new PdfDictionary(new Dictionary<string, PdfObject> { [PdfName.FillAlpha.Value] = alpha, [PdfName.StrokeAlpha.Value] = alpha });
                     _ = drawing.Append("q /").Append(name).Append(" gs ").Append(Matrix(placement)).Append(" /").Append(name).Append(" Do Q\n");
                 }
 
@@ -289,7 +289,7 @@ internal sealed partial class PdfAConverter
                     var place = Add(Compressed(Encoding.Latin1.GetBytes($"/Artifact BMC q {Matrix(Placement(page.Shown.VisibleBox, page.Shown.Rotate))} /{name} Do Q EMC\n")));
                     entries[PdfName.Contents.Value] = new PdfArray([place, Add(Compressed(text.Content))]);
                     entries[PdfName.Resources.Value] = new PdfDictionary(text.Resources);
-                    _ = entries.Remove("Group");
+                    _ = entries.Remove(PdfName.Group.Value);
                     _changed = true;
                 }
                 else if (resources is not null && WithoutTransparent(resources) is var clean && !ReferenceEquals(clean, resources))
@@ -342,16 +342,16 @@ internal sealed partial class PdfAConverter
                     break;
                     case "BDC" or "DP":
                         if (op.Operands is [_, PdfName properties])
-                            Use(PdfName.Get("Properties"), properties, Entry(PdfName.Get("Properties"), properties));
+                            Use(PdfName.Properties, properties, Entry(PdfName.Properties, properties));
                         output.Add(op);
                     break;
                     // A graphics state can set the font (§8.4.5, Table 58).
-                    case "gs" when op.Operands is [PdfName name] && _core.ResolveDict(Entry(PdfName.ExtGState, name)) is { } state && state["Font"] is { } font:
-                        Use(PdfName.ExtGState, name, new PdfDictionary(new Dictionary<string, PdfObject> { ["Font"] = font }));
+                    case "gs" when op.Operands is [PdfName name] && _core.ResolveDict(Entry(PdfName.ExtGState, name)) is { } state && state[PdfName.Font] is { } font:
+                        Use(PdfName.ExtGState, name, new PdfDictionary(new Dictionary<string, PdfObject> { [PdfName.Font.Value] = font }));
                         output.Add(op);
                     break;
                     case "Do" when op.Operands is [PdfName name] && depth < PdfConstants.MaxFormXObjectDepth &&
-                                   _core.ResolveStream(Entry(PdfName.XObject, name)) is { } form && !form.Dictionary.IsSubtype("Image"):
+                                   _core.ResolveStream(Entry(PdfName.XObject, name)) is { } form && !form.Dictionary.IsSubtype(PdfConstants.SubtypeImage):
                     {
                         var inner = TextOnly(_core.DecodeStream(form), _core.ResolveDict(form.Dictionary[PdfName.Resources]) ?? resources, depth + 1);
                         if (!inner.HasText)
@@ -441,7 +441,7 @@ internal sealed partial class PdfAConverter
 
                 var unused = entries.Entries.Where(e => _core.ResolveAny(e.Value) switch
                     {
-                        PdfStream image => image.Dictionary.IsSubtype("Image") && IsTransparentImage(image),
+                        PdfStream image => image.Dictionary.IsSubtype(PdfConstants.SubtypeImage) && IsTransparentImage(image),
                         PdfDictionary state => FindTransparency(state, _core) is not null,
                         _ => false
                     }
@@ -472,7 +472,7 @@ internal sealed partial class PdfAConverter
             else
             {
                 // With a CMYK output intent DeviceRGB is not allowed, so the colours bring their own profile (§6.2.3).
-                sRgb ??= new PdfArray([PdfName.Get(PdfConstants.IccBased), Add(ContentRedactor.Compress(new PdfDictionary(new Dictionary<string, PdfObject> { ["N"] = new PdfInteger(3) }), SrgbProfile.Create()))]);
+                sRgb ??= new PdfArray([PdfName.Get(PdfConstants.IccBased), Add(ContentRedactor.Compress(new PdfDictionary(new Dictionary<string, PdfObject> { [PdfName.N.Value] = new PdfInteger(3) }), SrgbProfile.Create()))]);
                 space = sRgb;
             }
 
@@ -481,7 +481,7 @@ internal sealed partial class PdfAConverter
                     new Dictionary<string, PdfObject>
                     {
                         [PdfName.Type.Value] = PdfName.XObject,
-                        [PdfName.Subtype.Value] = PdfName.Get("Image"),
+                        [PdfName.Subtype.Value] = PdfName.Get(PdfConstants.SubtypeImage),
                         [PdfName.Width.Value] = new PdfInteger(width),
                         [PdfName.Height.Value] = new PdfInteger(height),
                         [PdfName.ColorSpace.Value] = space,

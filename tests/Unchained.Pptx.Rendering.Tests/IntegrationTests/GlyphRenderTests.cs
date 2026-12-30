@@ -1,4 +1,5 @@
 using Shouldly;
+using System.Net.Mime;
 using Unchained.Drawing;
 using Unchained.Drawing.Encoders;
 using Unchained.Ooxml;
@@ -95,7 +96,7 @@ public sealed class GlyphRenderTests : PptxTestBase
         var pngBytes = PngEncoder.Encode(src);
 
         var doc = PptxFixtures.WithSlides(1);
-        var image = doc.Media.AddImage(pngBytes, "image/png");
+        var image = doc.Media.AddImage(pngBytes, MediaTypeNames.Image.Png);
         doc.Slides[0]
             .Shapes.AddPicture(
                 image,

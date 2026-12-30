@@ -55,7 +55,7 @@ internal sealed class GlyphFont
 
         var program = core.ResolveStream(descriptor?[PdfName.FontFile2]);
         _isTrueType = program is not null;
-        program ??= core.ResolveStream(descriptor?[PdfName.FontFile]) ?? core.ResolveStream(descriptor?["FontFile3"]);
+        program ??= core.ResolveStream(descriptor?[PdfName.FontFile]) ?? core.ResolveStream(descriptor?[PdfName.FontFile3]);
         var baseFont = font.BaseFont.Length > 0 ? font.BaseFont : fallbackName;
         var (substitute, similar, slant, isBold) = ChooseSubstitute(baseFont, flags);
         _isBold = isBold;
@@ -70,7 +70,7 @@ internal sealed class GlyphFont
             _face = fonts.GetFace(substitute);
         }
 
-        if (core.ResolveAny(holder?["CIDToGIDMap"]) is PdfStream map)
+        if (core.ResolveAny(holder?[PdfName.CIDToGIDMap]) is PdfStream map)
             _cidToGlyph = Decode(core, map);
         if (font.SimpleEncoding is null && !_isTrueType && !_face.IsSubstitute && data is not null && SfntFont.TryRead(data)?.CffProgram() is { } cff && CffFont.TryRead(cff) is { IsCid: true } cid)
             _glyphOfCid = Enumerable.Range(0, cid.GlyphCount).DistinctBy(cid.Cid).ToDictionary(cid.Cid);
@@ -214,7 +214,7 @@ internal sealed class GlyphFont
     // The character collection of the CIDFont names the language (§9.7.3); else the predefined CMap or the font name may.
     private static CjkFace ChooseCjkFace(PdfDocumentCore core, PdfDictionary? font, PdfDictionary? cidFont, string baseFont)
     {
-        var ordering = core.ResolveAny(core.ResolveDict(cidFont?["CIDSystemInfo"])?["Ordering"]) is PdfString text ? text.ToText() : null;
+        var ordering = core.ResolveAny(core.ResolveDict(cidFont?[PdfName.CIDSystemInfo])?[PdfName.Ordering]) is PdfString text ? text.ToText() : null;
         var cmap = (core.ResolveAny(font?[PdfName.Encoding]) as PdfName)?.Value ?? string.Empty;
         return ordering switch
         {

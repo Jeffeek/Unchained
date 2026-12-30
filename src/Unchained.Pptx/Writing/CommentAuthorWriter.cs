@@ -1,4 +1,5 @@
 using System.Xml.Linq;
+using Unchained.Ooxml.Xml;
 using Unchained.Pptx.Comments;
 using Unchained.Pptx.Core.Xml;
 
@@ -23,8 +24,8 @@ internal static class CommentAuthorWriter
         {
             root.Add(
                 new XElement(
-                    pml + "cmAuthor",
-                    new XAttribute("id", author.Id),
+                    PmlNames.CommentAuthor,
+                    new XAttribute(PmlNames.AttributeId, author.Id),
                     new XAttribute(PmlNames.AttributeName, author.Name),
                     new XAttribute("initials", author.Initials),
                     new XAttribute("lastIdx", author.LastIndex),
@@ -33,6 +34,6 @@ internal static class CommentAuthorWriter
             ); // 8 color slots in PowerPoint
         }
 
-        return new XDocument(new XDeclaration("1.0", "UTF-8", "yes"), root);
+        return new XDocument(OoXmlHelper.Declaration(), root);
     }
 }

@@ -18,7 +18,7 @@ internal sealed partial class PdfAConverter
         var replaced = new Dictionary<PdfObject, PdfObject>(ReferenceEqualityComparer.Instance);
         foreach (var (font, glyphs) in usage.Glyphs)
         {
-            if (!numbered.Contains(font) && !font.IsSubtype("Type3") && FontGlyphs.ProgramKey(FontGlyphs.Descriptor(core, font)) is null && Embed(usage.Font(font), glyphs, add) is { } embedded)
+            if (!numbered.Contains(font) && !font.IsSubtype(PdfConstants.FontType3) && FontGlyphs.ProgramKey(FontGlyphs.Descriptor(core, font)) is null && Embed(usage.Font(font), glyphs, add) is { } embedded)
                 replaced[font] = add(embedded);
         }
 
@@ -26,7 +26,7 @@ internal sealed partial class PdfAConverter
         {
             if (replaced.Count > 0 && Swap(objects[i].Value, replaced) is var swapped && !ReferenceEquals(swapped, objects[i].Value))
                 objects[i] = new PdfIndirectObject(objects[i].ObjectNumber, 0, swapped);
-            if (objects[i].Value is not PdfDictionary font || !(font.IsType(PdfName.Font.Value) || font.IsSubtype("Type0")) || font.IsSubtype("Type3") || (font.GetName(PdfName.Subtype.Value) ?? string.Empty).StartsWith("CIDFont", StringComparison.Ordinal))
+            if (objects[i].Value is not PdfDictionary font || !(font.IsType(PdfName.Font.Value) || font.IsSubtype(PdfConstants.FontType0)) || font.IsSubtype(PdfConstants.FontType3) || (font.GetName(PdfName.Subtype.Value) ?? string.Empty).StartsWith("CIDFont", StringComparison.Ordinal))
                 continue;
 
             var glyphs = usage.Glyphs.GetValueOrDefault(font) ?? [];
@@ -95,7 +95,7 @@ internal sealed partial class PdfAConverter
         var result = new Dictionary<string, PdfObject>
         {
             [PdfName.Type.Value] = PdfName.Font,
-            [PdfName.Subtype.Value] = PdfName.Get(isSimple ? "TrueType" : "Type0"),
+            [PdfName.Subtype.Value] = PdfName.Get(isSimple ? PdfConstants.FontTrueType : PdfConstants.FontType0),
             [PdfName.BaseFont.Value] = name,
             [PdfName.ToUnicode.Value] = toUnicode
         };
@@ -112,17 +112,17 @@ internal sealed partial class PdfAConverter
             return new PdfDictionary(result);
         }
 
-        var system = new PdfDictionary(new Dictionary<string, PdfObject> { ["Registry"] = PdfString.FromText("Adobe"), ["Ordering"] = PdfString.FromText("Identity"), ["Supplement"] = new PdfInteger(0) });
+        var system = new PdfDictionary(new Dictionary<string, PdfObject> { [PdfName.Registry.Value] = PdfString.FromText("Adobe"), [PdfName.Ordering.Value] = PdfString.FromText(PdfConstants.IdentityName), [PdfName.Supplement.Value] = new PdfInteger(0) });
         var map = FontCleaner.WriteCMap(
             "/CIDSystemInfo 3 dict dup begin /Registry (Adobe) def /Ordering (Identity) def /Supplement 0 def end def\n/CMapName /Codes-H def\n/CMapType 1 def\n/WMode 0 def\n",
             "cidchar",
             found.Select(static g => (g.Key.Code, g.Key.Length, g.Value.ToString(CultureInfo.InvariantCulture)))
         );
         result[PdfName.Encoding.Value] = add(
-            ContentRedactor.Compress(new PdfDictionary(new Dictionary<string, PdfObject> { [PdfName.Type.Value] = PdfName.Get("CMap"), ["CMapName"] = PdfName.Get("Codes-H"), ["CIDSystemInfo"] = system, ["WMode"] = new PdfInteger(0) }), map)
+            ContentRedactor.Compress(new PdfDictionary(new Dictionary<string, PdfObject> { [PdfName.Type.Value] = PdfName.Get("CMap"), ["CMapName"] = PdfName.Get("Codes-H"), [PdfName.CIDSystemInfo.Value] = system, [PdfName.WMode.Value] = new PdfInteger(0) }), map)
         );
         if (IsPart1)
-            descriptor = descriptor.With("CIDSet", add(CidSet(widths.Keys)));
+            descriptor = descriptor.With(PdfName.CIDSet.Value, add(CidSet(widths.Keys)));
         result[PdfName.DescendantFonts.Value] = new PdfArray(
             [
                 add(
@@ -130,10 +130,10 @@ internal sealed partial class PdfAConverter
                         new Dictionary<string, PdfObject>
                         {
                             [PdfName.Type.Value] = PdfName.Font,
-                            [PdfName.Subtype.Value] = PdfName.Get("CIDFontType2"),
+                            [PdfName.Subtype.Value] = PdfName.Get(PdfConstants.FontCidType2),
                             [PdfName.BaseFont.Value] = name,
-                            ["CIDSystemInfo"] = system,
-                            ["CIDToGIDMap"] = PdfName.Get("Identity"),
+                            [PdfName.CIDSystemInfo.Value] = system,
+                            [PdfName.CIDToGIDMap.Value] = PdfName.Get(PdfConstants.IdentityName),
                             ["W"] = new PdfArray([.. widths.OrderBy(static w => w.Key).SelectMany(static w => (PdfObject[])[new PdfInteger(w.Key), new PdfArray([Width(w.Value)])])]),
                             [PdfName.FontDescriptor.Value] = add(descriptor)
                         }
@@ -151,8 +151,8 @@ internal sealed partial class PdfAConverter
     {
         var descriptor = FontGlyphs.Descriptor(core, font)!;
         var descendant = FontGlyphs.Descendant(core, font);
-        if (descendant.IsSubtype("CIDFontType2") && descendant!["CIDToGIDMap"] is null)
-            Replace(objects, descendant, descendant.With("CIDToGIDMap", PdfName.Get("Identity"))); // the default (§9.7.4.2)
+        if (descendant.IsSubtype(PdfConstants.FontCidType2) && descendant![PdfName.CIDToGIDMap] is null)
+            Replace(objects, descendant, descendant.With(PdfName.CIDToGIDMap.Value, PdfName.Get(PdfConstants.IdentityName))); // the default (§9.7.4.2)
         if (!IsPart1 && ContentRedactor.Without(descriptor, "CIDSet", "CharSet") is { } shorter)
             Replace(objects, descriptor, shorter); // later parts do not need these lists, and forbid wrong ones (ISO 19005-2 §6.2.11.4.2)
         if (!IsPart1 || !FontGlyphs.IsSubset(core, font) || core.ResolveStream(descriptor[FontGlyphs.ProgramKey(descriptor)!]) is not { } stream)
@@ -169,18 +169,18 @@ internal sealed partial class PdfAConverter
                     present = Enumerable.Range(0, cff.GlyphCount).Select(g => cff.IsCid ? cff.Cid(g) : g);
                 else if (SfntFont.TryRead(data) is { } sfnt)
                 {
-                    present = core.ResolveAny(descendant["CIDToGIDMap"]) is PdfStream map && core.DecodeStream(map) is var ids
+                    present = core.ResolveAny(descendant[PdfName.CIDToGIDMap]) is PdfStream map && core.DecodeStream(map) is var ids
                         ? Enumerable.Range(0, ids.Length / 2).Where(c => sfnt.HasOutline((ids.Span[2 * c] << 8) | ids.Span[(2 * c) + 1]))
                         : Enumerable.Range(0, sfnt.GlyphCount).Where(sfnt.HasOutline);
                 }
 
-                Replace(objects, descriptor, descriptor.With("CIDSet", add(CidSet(present.Concat(glyphs.Select(static g => g.Cid))))));
+                Replace(objects, descriptor, descriptor.With(PdfName.CIDSet.Value, add(CidSet(present.Concat(glyphs.Select(static g => g.Cid))))));
             }
-            else if (info.SimpleEncoding is not null && !font.IsSubtype("TrueType"))
+            else if (info.SimpleEncoding is not null && !font.IsSubtype(PdfConstants.FontTrueType))
             {
-                var names = cff is { IsCid: false } ? Enumerable.Range(1, Math.Max(0, cff.GlyphCount - 1)).Select(cff.Name) : Type1Font.TryRead(data)?.GlyphNames.Where(static n => n != ".notdef");
+                var names = cff is { IsCid: false } ? Enumerable.Range(1, Math.Max(0, cff.GlyphCount - 1)).Select(cff.Name) : Type1Font.TryRead(data)?.GlyphNames.Where(static n => n != PdfConstants.GlyphNotDef);
                 if (names is not null)
-                    Replace(objects, descriptor, descriptor.With("CharSet", new PdfString(Encoding.Latin1.GetBytes(string.Concat(names.Order(StringComparer.Ordinal).Select(static n => "/" + n))))));
+                    Replace(objects, descriptor, descriptor.With(PdfName.CharSet.Value, new PdfString(Encoding.Latin1.GetBytes(string.Concat(names.Order(StringComparer.Ordinal).Select(static n => "/" + n))))));
             }
         }
         catch (Exception e) when (e is ArgumentException or IndexOutOfRangeException or InvalidDataException or OverflowException or NotSupportedException or PdfException)

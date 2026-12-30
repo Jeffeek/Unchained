@@ -20,9 +20,7 @@ internal static class CommentParser
     /// </summary>
     public static void Parse(XElement cmLstRoot, Slide slide, CommentAuthorCollection authors)
     {
-        var pml = PmlNames.Pml;
-
-        foreach (var cm in cmLstRoot.Elements(pml + "cm"))
+        foreach (var cm in cmLstRoot.Elements(PmlNames.Comment))
         {
             var authorIdRaw = cm.GetAttr("authorId");
             if (!uint.TryParse(authorIdRaw, out var authorId))
@@ -41,16 +39,16 @@ internal static class CommentParser
                 author.LastIndex = idx;
 
             // Position
-            var posEl = cm.Element(pml + "pos");
-            var posX = posEl?.GetAttrEmu("x") ?? Emu.Zero;
-            var posY = posEl?.GetAttrEmu("y") ?? Emu.Zero;
+            var posEl = cm.Element(PmlNames.CommentPosition);
+            var posX = posEl?.GetAttrEmu(DmlNames.AttributeX) ?? Emu.Zero;
+            var posY = posEl?.GetAttrEmu(DmlNames.AttributeY) ?? Emu.Zero;
 
             // Timestamp
             var dtRaw = cm.GetAttr("dt");
             var createdAt = DateTimeOffset.TryParse(dtRaw, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var dt) ? dt : DateTimeOffset.UtcNow;
 
             // Text
-            var text = cm.Element(pml + "text")?.Value ?? string.Empty;
+            var text = cm.Element(PmlNames.CommentText)?.Value ?? string.Empty;
 
             var comment = new Comment(author, text, new SlidePosition(posX, posY), createdAt, idx);
             slide.AddParsedComment(comment);

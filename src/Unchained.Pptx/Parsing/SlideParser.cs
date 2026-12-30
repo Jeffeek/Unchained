@@ -160,7 +160,7 @@ internal sealed class SlideParser(
     }
 
     internal static XElement? ElementOrAlternateContent(XElement slide, XName name) =>
-        slide.Elements().FirstOrDefault(e => e.Name == name || (e.Name == PmlNames.MarkupCompatibility + "AlternateContent" && e.Descendants(name).Any()));
+        slide.Elements().FirstOrDefault(e => e.Name == name || (e.Name == PmlNames.AlternateContent && e.Descendants(name).Any()));
 
     // What the XML that is saved as it was loaded refers to: content the model does not know, the media of pictures,
     // and the sounds of the transition and effects.

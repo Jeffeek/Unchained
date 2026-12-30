@@ -1,4 +1,5 @@
 using Shouldly;
+using System.Net.Mime;
 using System.Xml.Linq;
 using Unchained.Ooxml.Drawing;
 using Unchained.Ooxml.Media;
@@ -109,7 +110,7 @@ public sealed class FillWriterDirectTests
     [Fact]
     public void Write_Picture_WithImageAndRelId_EmitsBlipEmbed()
     {
-        var image = new EmbeddedImage("image/png", new byte[] { 1, 2, 3 }) { RelationshipId = "rId42" };
+        var image = new EmbeddedImage(MediaTypeNames.Image.Png, new byte[] { 1, 2, 3 }) { RelationshipId = "rId42" };
         var fill = new FillFormat { Type = FillType.Picture, Picture = new PictureFill { Image = image } };
 
         var blipFill = Write(fill).Element(DmlNames.BlipFill);
@@ -123,7 +124,7 @@ public sealed class FillWriterDirectTests
     [Fact]
     public void Write_Picture_ImageWithoutRelId_OmitsEmbedAttribute()
     {
-        var image = new EmbeddedImage("image/png", new byte[] { 1 });
+        var image = new EmbeddedImage(MediaTypeNames.Image.Png, new byte[] { 1 });
         var fill = new FillFormat { Type = FillType.Picture, Picture = new PictureFill { Image = image } };
 
         var blip = Write(fill).Element(DmlNames.BlipFill)!.Element(DmlNames.Blip);

@@ -13,6 +13,10 @@ namespace Unchained.Pdf.Tests.IntegrationTests;
 /// <summary>A subset font holds the letters that the document shows (ISO 32000-1 §9.6.4), so removed letters have to leave it too.</summary>
 public sealed class SubsetFontTests : PdfTestBase
 {
+    private const string Type1CMarker = "/Subtype /Type1C /Marker /P";
+    private const string TinyFont = "<< /Type /Font /Subtype /Type1 /BaseFont /Tiny /FontDescriptor 6 0 R /Encoding /WinAnsiEncoding >>";
+    private const string TinyFontDescriptor = "<< /Type /FontDescriptor /FontName /Tiny /Flags 32 /FontFile3 7 0 R >>";
+
     // Drawn for these tests: every glyph is a box of its own size. S and x take their box from a subroutine.
     // The glyphs are .notdef S E C R T x y, and secretname in the CFF font.
     internal const string Cff =
@@ -50,8 +54,8 @@ public sealed class SubsetFontTests : PdfTestBase
 
     private static byte[] Pdf(string font, params string[] more) => RawPdfBuilder.Build(
         [
-            "<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 600] /Contents 5 0 R /Resources << /Font << /F1 4 0 R >> >> >>", font,
+            PdfTestConstants.CatalogObject, PdfTestConstants.SinglePageTreeObject,
+            PdfTestConstants.Page400x600WithFontObject, font,
             Stream("BT /F1 24 Tf 100 500 Td (SExyS) Tj 0 -200 Td (xCy) Tj ET"u8.ToArray()), .. more
         ]
     );
@@ -81,7 +85,7 @@ public sealed class SubsetFontTests : PdfTestBase
                 $"<< /Type /Font /Subtype /Type1 /BaseFont /ABCDEF+Tiny /FirstChar 67 /LastChar 121 /Widths [{string.Join(' ', Enumerable.Range(67, 55))}] /FontDescriptor 6 0 R /ToUnicode 8 0 R" +
                 " /Encoding << /Type /Encoding /Differences [67 /C 69 /E 83 /S 120 /x /y] >> >>",
                 Descriptor("/FontFile3 7 0 R", "/CharSet (/S/E/C/x/y)"),
-                Stream(Convert.FromBase64String(Cff), "/Subtype /Type1C /Marker /P"),
+                Stream(Convert.FromBase64String(Cff), Type1CMarker),
                 Stream("1 begincodespacerange <00> <FF> endcodespacerange 5 beginbfchar <43> <0043> <45> <0045> <53> <0053> <78> <0078> <79> <0079> endbfchar"u8.ToArray(), "/Marker /U")
             )
         );
@@ -147,8 +151,8 @@ public sealed class SubsetFontTests : PdfTestBase
         await using var doc = await LoadAsync(
             RawPdfBuilder.Build(
                 [
-                    "<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-                    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 600] /Contents 5 0 R /Resources << /Font << /F1 4 0 R >> >> >>",
+                    PdfTestConstants.CatalogObject, PdfTestConstants.SinglePageTreeObject,
+                    PdfTestConstants.Page400x600WithFontObject,
                     "<< /Type /Font /Subtype /Type1 /BaseFont /ABCDEF+Tiny /FontDescriptor 6 0 R >>",
                     Stream([.. "BT /F1 24 Tf 100 500 Td <010203> Tj ET"u8]), Descriptor("/FontFile3 7 0 R"), Stream(Convert.FromBase64String(CffWithEncoding), "/Subtype /Type1C")
                 ]
@@ -165,9 +169,9 @@ public sealed class SubsetFontTests : PdfTestBase
     {
         var objects = await RedactAsync(
             Pdf(
-                "<< /Type /Font /Subtype /Type1 /BaseFont /Tiny /FontDescriptor 6 0 R /Encoding /WinAnsiEncoding >>",
-                "<< /Type /FontDescriptor /FontName /Tiny /Flags 32 /FontFile3 7 0 R >>",
-                Stream(Convert.FromBase64String(Cff), "/Subtype /Type1C /Marker /P")
+                TinyFont,
+                TinyFontDescriptor,
+                Stream(Convert.FromBase64String(Cff), Type1CMarker)
             )
         );
 
@@ -202,9 +206,9 @@ public sealed class SubsetFontTests : PdfTestBase
     {
         var objects = await SubsetAsync(
             Pdf(
-                "<< /Type /Font /Subtype /Type1 /BaseFont /Tiny /FontDescriptor 6 0 R /Encoding /WinAnsiEncoding >>",
+                TinyFont,
                 "<< /Type /FontDescriptor /FontName /Tiny /Flags 32 /CharSet (/S/E/C/R/T/x/y) /FontFile3 7 0 R >>",
-                Stream(Convert.FromBase64String(Cff), "/Subtype /Type1C /Marker /P")
+                Stream(Convert.FromBase64String(Cff), Type1CMarker)
             )
         );
 
@@ -242,8 +246,8 @@ public sealed class SubsetFontTests : PdfTestBase
         var objects = await SubsetAsync(
             RawPdfBuilder.Build(
                 [
-                    "<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-                    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 600] /Contents 5 0 R /Resources << /Font << /F1 4 0 R >> >> >>",
+                    PdfTestConstants.CatalogObject, PdfTestConstants.SinglePageTreeObject,
+                    PdfTestConstants.Page400x600WithFontObject,
                     "<< /Type /Font /Subtype /Type0 /BaseFont /Tiny /Encoding /Identity-H /DescendantFonts [8 0 R] >>",
                     Stream([.. "BT /F1 24 Tf 100 500 Td <0014> Tj ET"u8]),
                     "<< /Type /FontDescriptor /FontName /Tiny /Flags 4 /FontFile3 7 0 R >>",
@@ -274,12 +278,12 @@ public sealed class SubsetFontTests : PdfTestBase
         var objects = await SubsetAsync(
             RawPdfBuilder.Build(
                 [
-                    $"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [8 0 R] {resources} >> >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                    $"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [8 0 R] {resources} >> >>", PdfTestConstants.SinglePageTreeObject,
                     "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 600] /Contents 5 0 R /Annots [8 0 R] /Resources << /Font << /F1 4 0 R >> >> >>",
-                    "<< /Type /Font /Subtype /Type1 /BaseFont /Tiny /FontDescriptor 6 0 R /Encoding /WinAnsiEncoding >>",
+                    TinyFont,
                     Stream([.. "BT /F1 24 Tf 100 500 Td (S) Tj ET"u8]),
-                    "<< /Type /FontDescriptor /FontName /Tiny /Flags 32 /FontFile3 7 0 R >>",
-                    Stream(Convert.FromBase64String(Cff), "/Subtype /Type1C /Marker /P"),
+                    TinyFontDescriptor,
+                    Stream(Convert.FromBase64String(Cff), Type1CMarker),
                     $"<< /Type /Annot /Subtype /Widget /FT /Tx /T (a) /Rect [0 0 100 20] /DA ({appearance}) /AP << /N 9 0 R >> >>",
                     $"<< /Type /XObject /Subtype /Form /BBox [0 0 100 20] /Resources << /Font << {appearanceFont} >> >> /Length 0 >>\nstream\n\nendstream"
                 ]
@@ -297,11 +301,11 @@ public sealed class SubsetFontTests : PdfTestBase
         var objects = await SubsetAsync(
             RawPdfBuilder.Build(
                 [
-                    "<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                    PdfTestConstants.CatalogObject, PdfTestConstants.SinglePageTreeObject,
                     "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 600] /Annots [<< /Type /Annot /Subtype /FreeText /Rect [0 0 100 20] /Contents (S) /DA (/Helv 12 Tf 0 g) /AP << /N 7 0 R >> >>] >>",
                     "<< /Type /Font /Subtype /Type1 /BaseFont /Tiny /FontDescriptor 5 0 R /Encoding /WinAnsiEncoding >>",
                     "<< /Type /FontDescriptor /FontName /Tiny /Flags 32 /FontFile3 6 0 R >>",
-                    Stream(Convert.FromBase64String(Cff), "/Subtype /Type1C /Marker /P"),
+                    Stream(Convert.FromBase64String(Cff), Type1CMarker),
                     Stream([.. "BT /Helv 12 Tf 5 5 Td (S) Tj ET"u8], "/Type /XObject /Subtype /Form /BBox [0 0 100 20] /Resources << /Font << /Helv 4 0 R >> >>")
                 ]
             )
@@ -318,12 +322,12 @@ public sealed class SubsetFontTests : PdfTestBase
         var objects = await SubsetAsync(
             RawPdfBuilder.Build(
                 [
-                    "<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                    PdfTestConstants.CatalogObject, PdfTestConstants.SinglePageTreeObject,
                     "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 600] /Contents 5 0 R /Resources << /Font << /F1 4 0 R /T 8 0 R >> >> >>",
-                    "<< /Type /Font /Subtype /Type1 /BaseFont /Tiny /FontDescriptor 6 0 R /Encoding /WinAnsiEncoding >>",
+                    TinyFont,
                     Stream([.. "BT /F1 24 Tf 100 500 Td (S) Tj /T 24 Tf (a) Tj ET"u8]),
-                    "<< /Type /FontDescriptor /FontName /Tiny /Flags 32 /FontFile3 7 0 R >>",
-                    Stream(Convert.FromBase64String(Cff), "/Subtype /Type1C /Marker /P"),
+                    TinyFontDescriptor,
+                    Stream(Convert.FromBase64String(Cff), Type1CMarker),
                     "<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1 1] /FontMatrix [1 0 0 1 0 0] /FirstChar 97 /LastChar 97 /Widths [1] /Encoding << /Differences [97 /a] >> /CharProcs << /a 9 0 R >> >>",
                     Stream([.. "1 0 d0 BT /F1 1 Tf (R) Tj ET"u8])
                 ]
@@ -341,12 +345,12 @@ public sealed class SubsetFontTests : PdfTestBase
         var objects = await SubsetAsync(
             RawPdfBuilder.Build(
                 [
-                    "<< /Type /Catalog /Pages 2 0 R /Names << /Templates << /Names [(T) 8 0 R] >> >> >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-                    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 600] /Contents 5 0 R /Resources << /Font << /F1 4 0 R >> >> >>",
-                    "<< /Type /Font /Subtype /Type1 /BaseFont /Tiny /FontDescriptor 6 0 R /Encoding /WinAnsiEncoding >>",
+                    "<< /Type /Catalog /Pages 2 0 R /Names << /Templates << /Names [(T) 8 0 R] >> >> >>", PdfTestConstants.SinglePageTreeObject,
+                    PdfTestConstants.Page400x600WithFontObject,
+                    TinyFont,
                     Stream([.. "BT /F1 24 Tf 100 500 Td (S) Tj ET"u8]),
-                    "<< /Type /FontDescriptor /FontName /Tiny /Flags 32 /FontFile3 7 0 R >>",
-                    Stream(Convert.FromBase64String(Cff), "/Subtype /Type1C /Marker /P"),
+                    TinyFontDescriptor,
+                    Stream(Convert.FromBase64String(Cff), Type1CMarker),
                     "<< /Type /Template /MediaBox [0 0 400 600] /Contents 9 0 R /Resources << /Font << /F1 4 0 R >> >> >>",
                     Stream([.. "BT /F1 24 Tf 100 500 Td (R) Tj ET"u8])
                 ]

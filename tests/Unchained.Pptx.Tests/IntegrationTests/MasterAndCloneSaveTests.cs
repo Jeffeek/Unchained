@@ -4,6 +4,7 @@ using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Validation;
 using Shouldly;
+using System.Net.Mime;
 using Unchained.Ooxml;
 using Unchained.Pptx.Engine;
 using Unchained.Pptx.Models;
@@ -23,9 +24,9 @@ namespace Unchained.Pptx.Tests.IntegrationTests;
 /// </summary>
 public sealed class MasterAndCloneSaveTests : PptxTestBase
 {
-    private static readonly XNamespace P = "http://schemas.openxmlformats.org/presentationml/2006/main";
-    private static readonly XNamespace A = "http://schemas.openxmlformats.org/drawingml/2006/main";
-    private static readonly XNamespace R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    private static readonly XNamespace P = PptxTestConstants.PresentationMlNamespace;
+    private static readonly XNamespace A = PptxTestConstants.DrawingMlNamespace;
+    private static readonly XNamespace R = PptxTestConstants.RelationshipsNamespace;
 
     private static readonly byte[] Png = Convert.FromBase64String(
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
@@ -87,7 +88,7 @@ public sealed class MasterAndCloneSaveTests : PptxTestBase
     private static async Task<byte[]> DeckWithMasterPicturesAsync()
     {
         using var ms = new MemoryStream();
-        await ms.WriteAsync(await SampleAsync("sld-slides.pptx"), TestContext.Current.CancellationToken);
+        await ms.WriteAsync(await SampleAsync(PptxTestConstants.SlidesDeck), TestContext.Current.CancellationToken);
         using (var package = Sdk.Open(ms, true))
         {
             var master = package.PresentationPart!.SlideMasterParts.Single();
@@ -189,7 +190,7 @@ public sealed class MasterAndCloneSaveTests : PptxTestBase
     public async Task SlideClonedIntoAnotherDeck_BringsItsMasterLayoutsAndPictures()
     {
         await using var source = await LoadAsync(await DeckWithMasterPicturesAsync());
-        await using var target = await LoadAsync(await SampleAsync("shp-shapes.pptx"));
+        await using var target = await LoadAsync(await SampleAsync(PptxTestConstants.ShapesDeck));
         var masterXml = source.Masters[0].RawElement!.Element(P + "txStyles")!.ToString();
         var before = target.Slides.Count;
         foreach (var slide in source.Slides)
@@ -211,7 +212,7 @@ public sealed class MasterAndCloneSaveTests : PptxTestBase
     public async Task PictureAddedToANewMasterAndLayout_IsSaved()
     {
         await using var doc = PptxFixtures.WithSlides(1);
-        var image = doc.Media.AddImage(MasterLogo, "image/png");
+        var image = doc.Media.AddImage(MasterLogo, MediaTypeNames.Image.Png);
         var length = Emu.FromInches(1);
         _ = doc.Masters[0].Shapes.AddPicture(image, length, length, length, length);
         _ = doc.Masters[0].Layouts[0].Shapes.AddPicture(image, length, length, length, length);
@@ -228,7 +229,7 @@ public sealed class MasterAndCloneSaveTests : PptxTestBase
     public async Task LinkOnAMaster_IsKept_UntilItsSlideIsRemoved()
     {
         using var ms = new MemoryStream();
-        await ms.WriteAsync(await SampleAsync("sld-slides.pptx"), TestContext.Current.CancellationToken);
+        await ms.WriteAsync(await SampleAsync(PptxTestConstants.SlidesDeck), TestContext.Current.CancellationToken);
         using (var package = Sdk.Open(ms, true))
         {
             var presentation = package.PresentationPart!;
@@ -260,7 +261,7 @@ public sealed class MasterAndCloneSaveTests : PptxTestBase
     [Fact]
     public async Task ClonedCharts_GetTheirOwnParts()
     {
-        await using var doc = await LoadAsync(await SampleAsync("cht-charts.pptx"));
+        await using var doc = await LoadAsync(await SampleAsync(PptxTestConstants.ChartsDeck));
         var charts = doc.Slides[0].Shapes.OfType<ChartShape>().Count();
         _ = doc.Slides.AddClone(doc.Slides[0]);
 
@@ -277,7 +278,7 @@ public sealed class MasterAndCloneSaveTests : PptxTestBase
     [Fact]
     public async Task SmartArtClonedAgainAfterReload_GetsItsOwnParts()
     {
-        await using var doc = await LoadAsync(await SampleAsync("shp-shapes.pptx"));
+        await using var doc = await LoadAsync(await SampleAsync(PptxTestConstants.ShapesDeck));
         _ = doc.Slides.AddClone(doc.Slides[0]);
 
         await using var again = await LoadAsync(await SaveAsync(doc));
@@ -292,7 +293,7 @@ public sealed class MasterAndCloneSaveTests : PptxTestBase
     [Fact]
     public async Task SlideAddedAfterARemoval_DoesNotReplaceALoadedSlide()
     {
-        await using var doc = await LoadAsync(await SampleAsync("sld-slides.pptx"));
+        await using var doc = await LoadAsync(await SampleAsync(PptxTestConstants.SlidesDeck));
         var count = doc.Slides.Count;
         doc.Slides.Remove(doc.Slides.Single(static s => s.PartUri == "/ppt/slides/slide1.xml"));
         _ = doc.Slides.AddBlank(doc.Masters[0].Layouts[0]);
@@ -308,10 +309,10 @@ public sealed class MasterAndCloneSaveTests : PptxTestBase
     public async Task RunOfOnlySpaces_KeepsItsText(bool openXmlEngine)
     {
         using var ms = new MemoryStream();
-        await ms.WriteAsync(await SampleAsync("sld-slides.pptx"), TestContext.Current.CancellationToken);
+        await ms.WriteAsync(await SampleAsync(PptxTestConstants.SlidesDeck), TestContext.Current.CancellationToken);
         await using (var zip = new ZipArchive(ms, ZipArchiveMode.Update, true))
         {
-            var entry = zip.GetEntry("ppt/slides/slide1.xml")!;
+            var entry = zip.GetEntry(PptxTestConstants.Slide1Part)!;
             XDocument xml;
             await using (var stream = await entry.OpenAsync(TestContext.Current.CancellationToken))
                 xml = XDocument.Load(stream);
@@ -327,7 +328,7 @@ public sealed class MasterAndCloneSaveTests : PptxTestBase
                 )
             );
             entry.Delete();
-            await using var target = await zip.CreateEntry("ppt/slides/slide1.xml").OpenAsync(TestContext.Current.CancellationToken);
+            await using var target = await zip.CreateEntry(PptxTestConstants.Slide1Part).OpenAsync(TestContext.Current.CancellationToken);
             xml.Save(target);
         }
 

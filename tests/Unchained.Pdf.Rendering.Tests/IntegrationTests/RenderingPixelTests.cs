@@ -167,14 +167,14 @@ public sealed class RenderingPixelTests : RendererTestBase
 
         var o5 = Pos();
         ms.Write(L("5 0 obj"));
-        ms.Write(L("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 3 0 R"));
+        ms.Write(L(PdfTestConstants.PageA4WithContentsStart));
         ms.Write(L("   /Resources << /Font << /F1 4 0 R >> >> >>"));
         ms.Write(L("endobj"));
 
         var xref = Pos();
         ms.Write(L("xref"));
         ms.Write(L("0 6"));
-        ms.Write(L("0000000000 65535 f "));
+        ms.Write(L(PdfTestConstants.XrefFreeEntry));
         foreach (var o in new[] { o1, o2, o3, o4, o5 })
             ms.Write(L($"{o:D10} 00000 n "));
         ms.Write(L("trailer << /Size 6 /Root 1 0 R >>"));

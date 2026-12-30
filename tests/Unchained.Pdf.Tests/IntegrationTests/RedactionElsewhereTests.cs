@@ -27,7 +27,7 @@ public sealed class RedactionElsewhereTests : PdfTestBase
             "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 400 600] /Resources << /Font << /F1 5 0 R >> >> >>",
             "<< /Type /Page /Parent 2 0 R /Contents 6 0 R >>",
             "<< /Type /Page /Parent 2 0 R /Contents 7 0 R /Annots [15 0 R 16 0 R] >>",
-            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+            PdfTestConstants.HelveticaFontObject,
             Stream("BT /F1 20 Tf 100 500 Td (John ) Tj (Smith) Tj 0 -100 Td (Page one stays) Tj ET"),
             Stream("BT /F1 20 Tf 50 300 Td [(Dear Jo) 20 (hn) -300 (SMITH, hello)] TJ 0 -50 Td (Mr John) Tj 0 -24 Td (Smithson and Johnny stay) Tj ET"),
             "<< /Type /Outlines /First 9 0 R /Last 9 0 R /Count 1 >>",

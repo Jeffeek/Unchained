@@ -1,3 +1,4 @@
+using System.Net.Mime;
 using Unchained.Ooxml;
 using Unchained.Ooxml.Media;
 using Unchained.Pptx.Engine;
@@ -112,13 +113,13 @@ public sealed class PptxPropertyAdapterTests
     [Fact]
     public void Build_ImageNode_ReturnsImageDetails()
     {
-        var image = new EmbeddedImage("image/png", new byte[2048]);
+        var image = new EmbeddedImage(MediaTypeNames.Image.Png, new byte[2048]);
         var node = new TreeNode { NodeType = TreeNodeType.Image, Payload = image };
 
         var bag = PptxPropertyAdapter.Build(node);
 
         bag.Title.ShouldBe("Embedded Image");
-        Entry(bag, "Content type").DisplayValue.ShouldBe("image/png");
+        Entry(bag, "Content type").DisplayValue.ShouldBe(MediaTypeNames.Image.Png);
         Entry(bag, "Size").DisplayValue.ShouldContain("KB");
     }
 

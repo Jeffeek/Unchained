@@ -18,7 +18,7 @@ public sealed class FdfEditorTests : PdfTestBase
     private static byte[] Form(string text = "", string list = "", string box = "/Off", string annotations = "", params string[] more) => RawPdfBuilder.Build(
         [
             "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [5 0 R 8 0 R 9 0 R 10 0 R] /DA (/Helv 0 Tf 0 g) >> >>",
-            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+            PdfTestConstants.TwoPageTreeObject,
             $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Annots [6 0 R 7 0 R 8 0 R 9 0 R 10 0 R {annotations}] >>",
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] >>",
             "<< /T (person) /Kids [6 0 R 7 0 R] >>",
@@ -105,7 +105,7 @@ public sealed class FdfEditorTests : PdfTestBase
         await using var doc = await LoadAsync(
             RawPdfBuilder.Build(
                 [
-                    $"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [] {entry} >> >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                    $"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [] {entry} >> >>", PdfTestConstants.SinglePageTreeObject,
                     "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] >>", "<< /Length 6 >>\nstream\n<xdp/>\nendstream"
                 ]
             ),

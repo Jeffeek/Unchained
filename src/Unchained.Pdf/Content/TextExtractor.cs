@@ -135,7 +135,7 @@ internal sealed class TextExtractor
         if (op.Operands is not [_, var properties, ..])
             return null;
 
-        var dict = properties is PdfName name ? _core.ResolveDict(state.Resource(PdfName.Get("Properties"), name.Value)) : _core.ResolveDict(properties);
+        var dict = properties is PdfName name ? _core.ResolveDict(state.Resource(PdfName.Properties, name.Value)) : _core.ResolveDict(properties);
         if (_core.ResolveAny(dict?[PdfName.ActualText]) is PdfString own)
             return own.ToText();
         if (_core.ResolveAny(dict?[PdfName.MCID]) is not PdfInteger id || !actualTexts.TryGetValue(id.Value, out var element))
@@ -149,7 +149,7 @@ internal sealed class TextExtractor
     private Dictionary<long, PdfDictionary> FindActualTexts(PdfDictionary? holder)
     {
         var result = new Dictionary<long, PdfDictionary>();
-        if (_core.ResolveAny(holder?["StructParents"]) is not PdfInteger key || _core.ResolveDict(_core.ResolveDict(_core.Catalog[PdfName.StructTreeRoot])?["ParentTree"]) is not { } tree)
+        if (_core.ResolveAny(holder?["StructParents"]) is not PdfInteger key || _core.ResolveDict(_core.ResolveDict(_core.Catalog[PdfName.StructTreeRoot])?[PdfName.ParentTree]) is not { } tree)
             return result;
 
         var elements = Find(tree, 0) as PdfArray;
@@ -161,7 +161,7 @@ internal sealed class TextExtractor
             {
                 if (_core.ResolveAny(element[PdfName.ActualText]) is PdfString)
                     result[id] = element;
-                element = _core.ResolveDict(element["P"]);
+                element = _core.ResolveDict(element[PdfName.P]);
             }
         }
 

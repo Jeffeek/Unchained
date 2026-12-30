@@ -14,7 +14,7 @@ namespace Unchained.Pptx.Tests.UnitTests.Parsing;
 /// </summary>
 public sealed class AnimationParserDirectTests
 {
-    private static readonly XNamespace P = "http://schemas.openxmlformats.org/presentationml/2006/main";
+    private static readonly XNamespace P = PptxTestConstants.PresentationMlNamespace;
 
     private static XElement Cond(string delay) =>
         new(P + "stCondLst", new XElement(P + "cond", new XAttribute("delay", delay)));

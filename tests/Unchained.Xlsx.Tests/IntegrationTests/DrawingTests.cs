@@ -1,4 +1,5 @@
 using Shouldly;
+using System.Net.Mime;
 using Unchained.Ooxml.Charts;
 using Unchained.Xlsx.Drawings;
 using Unchained.Xlsx.Models.Cell;
@@ -17,12 +18,12 @@ public class DrawingTests
     public async Task AddImage_RoundTrips()
     {
         using var document = XlsxFixtures.WithSheets("Data");
-        document.Sheets[0].AddImage(TinyPng, "image/png", CellReference.FromA1("B2"));
+        document.Sheets[0].AddImage(TinyPng, MediaTypeNames.Image.Png, CellReference.FromA1("B2"));
 
         using var reloaded = await XlsxFixtures.RoundTripAsync(document);
         var pictures = reloaded.Sheets[0].Drawings.Pictures.ToList();
         pictures.Count.ShouldBe(1);
-        pictures[0].Image.ContentType.ShouldBe("image/png");
+        pictures[0].Image.ContentType.ShouldBe(MediaTypeNames.Image.Png);
         pictures[0].Image.Data.Length.ShouldBe(TinyPng.Length);
         pictures[0].Anchor.From.ShouldBe(CellReference.FromA1("B2"));
     }
@@ -32,7 +33,7 @@ public class DrawingTests
     {
         using var document = XlsxFixtures.WithSheets("Data");
         var anchor = DrawingAnchor.TwoCell(CellReference.FromA1("A1"), CellReference.FromA1("D10"));
-        document.Sheets[0].AddImage(TinyPng, "image/png", anchor);
+        document.Sheets[0].AddImage(TinyPng, MediaTypeNames.Image.Png, anchor);
 
         using var reloaded = await XlsxFixtures.RoundTripAsync(document);
         var pic = reloaded.Sheets[0].Drawings.Pictures.Single();
@@ -169,7 +170,7 @@ public class DrawingTests
         var sheet = document.Sheets[0];
         sheet.SetValue(1, 1, "X");
         sheet.SetValue(2, 1, 5.0);
-        sheet.AddImage(TinyPng, "image/png", CellReference.FromA1("C1"));
+        sheet.AddImage(TinyPng, MediaTypeNames.Image.Png, CellReference.FromA1("C1"));
         sheet.AddChart(
             ChartType.Line,
             CellRange.FromA1("A1:A2"),

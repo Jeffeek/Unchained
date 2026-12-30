@@ -1,4 +1,5 @@
 using Shouldly;
+using System.Net.Mime;
 using System.Xml.Linq;
 using Unchained.Ooxml.Drawing;
 using Unchained.Ooxml.Media;
@@ -362,7 +363,7 @@ public sealed class FillParserTests
             Type = FillType.Picture,
             Picture = new PictureFill
             {
-                Image = new EmbeddedImage("image/png", new byte[] { 1, 2, 3 }) { RelationshipId = "rId9" }
+                Image = new EmbeddedImage(MediaTypeNames.Image.Png, new byte[] { 1, 2, 3 }) { RelationshipId = "rId9" }
             }
         };
 

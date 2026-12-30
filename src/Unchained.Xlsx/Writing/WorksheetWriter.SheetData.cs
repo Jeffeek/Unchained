@@ -47,7 +47,7 @@ internal static partial class WorksheetWriter
     {
         var rowElement = new XElement(
             SmlNames.Row,
-            new XAttribute("r", row.RowNumber.ToString(CultureInfo.InvariantCulture))
+            new XAttribute(SmlNames.AttributeReference, row.RowNumber.ToString(CultureInfo.InvariantCulture))
         );
 
         if (row.Height.HasValue)
@@ -58,14 +58,14 @@ internal static partial class WorksheetWriter
         }
 
         if (row.IsHidden)
-            rowElement.SetAttributeValue("hidden", "1");
+            rowElement.SetAttributeValue(SmlNames.AttributeHidden, "1");
         if (row.IsCollapsed)
-            rowElement.SetAttributeValue("collapsed", "1");
+            rowElement.SetAttributeValue(SmlNames.AttributeCollapsed, "1");
         if (row.OutlineLevel > 0)
-            rowElement.SetAttributeValue("outlineLevel", row.OutlineLevel.ToString(CultureInfo.InvariantCulture));
+            rowElement.SetAttributeValue(SmlNames.AttributeOutlineLevel, row.OutlineLevel.ToString(CultureInfo.InvariantCulture));
         if (row.StyleIndex is { } style)
         {
-            rowElement.SetAttributeValue("s", style.ToString(CultureInfo.InvariantCulture));
+            rowElement.SetAttributeValue(SmlNames.AttributeStyleIndex, style.ToString(CultureInfo.InvariantCulture));
             rowElement.SetAttributeValue("customFormat", "1");
         }
 
@@ -77,10 +77,10 @@ internal static partial class WorksheetWriter
 
     private static XElement BuildCell(Cell.Cell cell, SharedStringsTable sharedStrings)
     {
-        var element = new XElement(SmlNames.Cell, new XAttribute("r", cell.Reference.ToA1()));
+        var element = new XElement(SmlNames.Cell, new XAttribute(SmlNames.AttributeReference, cell.Reference.ToA1()));
 
         if (cell.StyleIndex != 0)
-            element.SetAttributeValue("s", cell.StyleIndex.ToString(CultureInfo.InvariantCulture));
+            element.SetAttributeValue(SmlNames.AttributeStyleIndex, cell.StyleIndex.ToString(CultureInfo.InvariantCulture));
 
         // Formula cells: emit <f> plus optional cached <v>.
         if (cell.CellType == CellType.Formula)
@@ -97,16 +97,16 @@ internal static partial class WorksheetWriter
             case CellType.String:
             {
                 var index = sharedStrings.GetOrAdd(cell.Text ?? string.Empty);
-                element.SetAttributeValue("t", "s");
+                element.SetAttributeValue(SmlNames.AttributeType, "s");
                 element.Add(new XElement(SmlNames.CellValue, index.ToString(CultureInfo.InvariantCulture)));
                 break;
             }
             case CellType.Boolean:
-                element.SetAttributeValue("t", "b");
+                element.SetAttributeValue(SmlNames.AttributeType, "b");
                 element.Add(new XElement(SmlNames.CellValue, cell.Number != 0 ? "1" : "0"));
             break;
             case CellType.Error:
-                element.SetAttributeValue("t", "e");
+                element.SetAttributeValue(SmlNames.AttributeType, "e");
                 element.Add(new XElement(SmlNames.CellValue, (cell.Error ?? CellError.Value).ToLiteral()));
             break;
             case CellType.Empty:
@@ -123,7 +123,7 @@ internal static partial class WorksheetWriter
         var formula = new XElement(SmlNames.Formula, cell.Formula ?? string.Empty);
         if (cell is { IsArrayFormula: true, ArrayFormulaRange: { } range })
         {
-            formula.SetAttributeValue("t", "array");
+            formula.SetAttributeValue(SmlNames.AttributeType, "array");
             formula.SetAttributeValue(SmlNames.AttributeRef, range.ToA1());
         }
 
@@ -132,12 +132,12 @@ internal static partial class WorksheetWriter
         // Cached result, written so consumers see a value before recalculation.
         if (cell.Text != null)
         {
-            element.SetAttributeValue("t", "str");
+            element.SetAttributeValue(SmlNames.AttributeType, "str");
             element.Add(new XElement(SmlNames.CellValue, cell.Text));
         }
         else if (cell.Error != null)
         {
-            element.SetAttributeValue("t", "e");
+            element.SetAttributeValue(SmlNames.AttributeType, "e");
             element.Add(new XElement(SmlNames.CellValue, cell.Error.Value.ToLiteral()));
         }
         else
@@ -169,11 +169,11 @@ internal static partial class WorksheetWriter
             }
 
             if (column.IsHidden)
-                colElement.SetAttributeValue("hidden", "1");
+                colElement.SetAttributeValue(SmlNames.AttributeHidden, "1");
             if (column.IsCollapsed)
-                colElement.SetAttributeValue("collapsed", "1");
+                colElement.SetAttributeValue(SmlNames.AttributeCollapsed, "1");
             if (column.OutlineLevel > 0)
-                colElement.SetAttributeValue("outlineLevel", column.OutlineLevel.ToString(CultureInfo.InvariantCulture));
+                colElement.SetAttributeValue(SmlNames.AttributeOutlineLevel, column.OutlineLevel.ToString(CultureInfo.InvariantCulture));
             if (column.StyleIndex is { } style)
                 colElement.SetAttributeValue(SmlNames.AttrStyle, style.ToString(CultureInfo.InvariantCulture));
 

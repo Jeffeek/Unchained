@@ -67,7 +67,7 @@ public sealed class ImagingModelTests : RendererTestBase
         await using var doc = await LoadAsync(
             RawPdfBuilder.Build(
                 [
-                    $"<< /Type /Catalog /Pages 2 0 R {catalog} >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                    $"<< /Type /Catalog /Pages 2 0 R {catalog} >>", PdfTestConstants.SinglePageTreeObject,
                     $"<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << {resources} >> {page} >>", Stream(content), .. more
                 ]
             ),

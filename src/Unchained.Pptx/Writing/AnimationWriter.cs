@@ -32,8 +32,8 @@ internal static class AnimationWriter
 
         // Video and audio playback is not in the model. That of a removed shape goes with it.
         var loaded = timeline.Source;
-        var media = loaded?.Element(Pml + "tnLst")?.Element(Pml + "par")?.Element(PmlNames.AnimationContainer)?.Element(Pml + "childTnLst")
-            ?.Elements().Where(e => e.Name != Pml + "seq" && e.Descendants(Pml + "spTgt").All(IsPresent)).ToList() ?? [];
+        var media = loaded?.Element(PmlNames.TimeNodeList)?.Element(PmlNames.ParallelTimeNode)?.Element(PmlNames.AnimationContainer)?.Element(PmlNames.ChildTimingElements)
+            ?.Elements().Where(e => e.Name != PmlNames.SequenceTimeNode && e.Descendants(PmlNames.ShapeTarget).All(IsPresent)).ToList() ?? [];
         if (main.Count == 0 && interactive.Count == 0 && media.Count == 0)
             return null;
 
@@ -43,12 +43,12 @@ internal static class AnimationWriter
 
         var rootCtn = new XElement(
             PmlNames.AnimationContainer,
-            new XAttribute("id", ids.Next()),
+            new XAttribute(PmlNames.AttributeId, ids.Next()),
             new XAttribute(PmlNames.AttributeDuration, AnimationStrings.RepeatIndefinite),
             new XAttribute("restart", "whenNotActive"),
-            new XAttribute("nodeType", "tmRoot")
+            new XAttribute(PmlNames.AttributeNodeType, "tmRoot")
         );
-        var rootChildren = new XElement(Pml + "childTnLst");
+        var rootChildren = new XElement(PmlNames.ChildTimingElements);
         rootCtn.Add(rootChildren);
 
         if (main.Count > 0)
@@ -58,14 +58,14 @@ internal static class AnimationWriter
         foreach (var node in media)
             rootChildren.Add(Renumbered(node, ids));
 
-        var builds = WriteBuildList(loaded?.Element(Pml + "bldLst"), all, groupIds);
+        var builds = WriteBuildList(loaded?.Element(PmlNames.BuildList), all, groupIds);
         return new XElement(
             PmlNames.Timing,
-            new XElement(Pml + "tnLst", new XElement(Pml + "par", rootCtn)),
+            new XElement(PmlNames.TimeNodeList, new XElement(PmlNames.ParallelTimeNode, rootCtn)),
             builds.HasElements ? builds : null
         );
 
-        bool IsPresent(XElement target) => shapeIds == null || (uint.TryParse((string?)target.Attribute("spid"), out var id) && shapeIds.Contains(id));
+        bool IsPresent(XElement target) => shapeIds == null || (uint.TryParse((string?)target.Attribute(PmlNames.AttributeShapeId), out var id) && shapeIds.Contains(id));
 
         List<AnimationEffect> Present(IEnumerable<AnimationEffect> effects) =>
             [.. effects.Where(effect => shapeIds?.Contains(effect.TargetShapeId) != false)];
@@ -82,7 +82,7 @@ internal static class AnimationWriter
             if (LoadedAs(effect) == null)
                 continue;
 
-            var id = (int?)effect.Source!.Element(PmlNames.AnimationContainer)!.Attribute("grpId");
+            var id = (int?)effect.Source!.Element(PmlNames.AnimationContainer)!.Attribute(PmlNames.AttributeGroupId);
             result[effect] = id;
             if (id is { } group)
                 _ = used.Add((effect.TargetShapeId, group));
@@ -111,7 +111,7 @@ internal static class AnimationWriter
     private static void Retime(XElement ctn, EffectTiming loaded, EffectTiming timing)
     {
         if (timing.DelaySeconds != loaded.DelaySeconds)
-            ctn.Element(Pml + "stCondLst")?.Element(Pml + "cond")?.SetAttributeValue(PmlNames.AttributeDelay, (int)(timing.DelaySeconds * 1000));
+            ctn.Element(PmlNames.StartConditions)?.Element(PmlNames.Condition)?.SetAttributeValue(PmlNames.AttributeDelay, (int)(timing.DelaySeconds * 1000));
         SetSpeed(ctn, timing, loaded);
         if (timing.DurationSeconds == loaded.DurationSeconds)
             return;
@@ -119,13 +119,13 @@ internal static class AnimationWriter
         // PowerPoint states the duration on the behaviors, which can start one after another; setting the visibility
         // takes none of it.
         var behaviors = ctn.Descendants(PmlNames.AnimationContainer)
-            .Where(static e => e.Parent?.Name == Pml + "cBhvr" && e.Parent.Parent?.Name != Pml + "set")
+            .Where(static e => e.Parent?.Name == PmlNames.CommonBehavior && e.Parent.Parent?.Name != PmlNames.SetBehavior)
             .ToList();
         var ratio = timing.DurationSeconds / loaded.DurationSeconds;
         foreach (var behavior in behaviors)
         {
             Scale(behavior.Attribute(PmlNames.AttributeDuration));
-            Scale(behavior.Element(Pml + "stCondLst")?.Element(Pml + "cond")?.Attribute(PmlNames.AttributeDelay));
+            Scale(behavior.Element(PmlNames.StartConditions)?.Element(PmlNames.Condition)?.Attribute(PmlNames.AttributeDelay));
         }
 
         if (ctn.Attribute(PmlNames.AttributeDuration) != null || behaviors.Count == 0)
@@ -168,19 +168,19 @@ internal static class AnimationWriter
     private static XElement WriteMainSeq(List<AnimationEffect> effects, Dictionary<AnimationEffect, int?> groupIds, IdCounter ids)
     {
         var id = ids.Next();
-        var seqChildren = new XElement(Pml + "childTnLst");
+        var seqChildren = new XElement(PmlNames.ChildTimingElements);
         var seqCtn = new XElement(
             PmlNames.AnimationContainer,
-            new XAttribute("id", id),
+            new XAttribute(PmlNames.AttributeId, id),
             new XAttribute(PmlNames.AttributeDuration, AnimationStrings.RepeatIndefinite),
-            new XAttribute("nodeType", "mainSeq"),
+            new XAttribute(PmlNames.AttributeNodeType, "mainSeq"),
             seqChildren
         );
 
         WriteClickGroups(effects, seqChildren, groupIds, ids, id);
 
         return new XElement(
-            Pml + "seq",
+            PmlNames.SequenceTimeNode,
             new XAttribute("concurrent", "1"),
             new XAttribute("nextAc", "seek"),
             seqCtn,
@@ -192,10 +192,10 @@ internal static class AnimationWriter
             new(
                 Pml + list,
                 new XElement(
-                    Pml + "cond",
-                    new XAttribute("evt", evt),
+                    PmlNames.Condition,
+                    new XAttribute(PmlNames.AttributeEvent, evt),
                     new XAttribute(PmlNames.AttributeDelay, "0"),
-                    new XElement(Pml + "tgtEl", new XElement(Pml + "sldTgt"))
+                    new XElement(PmlNames.TargetElement, new XElement(Pml + "sldTgt"))
                 )
             );
     }
@@ -216,28 +216,28 @@ internal static class AnimationWriter
             var startsOnClick = effects[next].Trigger == EffectTrigger.OnClick;
             var condition = mainSequenceId == null && isFirstGroup
                 ? Condition(0)
-                : new XElement(Pml + "cond", new XAttribute(PmlNames.AttributeDelay, AnimationStrings.RepeatIndefinite));
-            var conditions = new XElement(Pml + "stCondLst", condition);
+                : new XElement(PmlNames.Condition, new XAttribute(PmlNames.AttributeDelay, AnimationStrings.RepeatIndefinite));
+            var conditions = new XElement(PmlNames.StartConditions, condition);
             if (!startsOnClick && isFirstGroup && mainSequenceId is { } sequenceId)
             {
                 conditions.Add(
                     new XElement(
-                        Pml + "cond",
-                        new XAttribute("evt", "onBegin"),
+                        PmlNames.Condition,
+                        new XAttribute(PmlNames.AttributeEvent, "onBegin"),
                         new XAttribute(PmlNames.AttributeDelay, "0"),
                         new XElement(Pml + "tn", new XAttribute(DmlNames.AttributeValue, sequenceId))
                     )
                 );
             }
 
-            var steps = new XElement(Pml + "childTnLst");
+            var steps = new XElement(PmlNames.ChildTimingElements);
             parent.Add(Par(ids.Next(), conditions, steps));
 
             var end = 0;
             do
             {
-                var stepChildren = new XElement(Pml + "childTnLst");
-                steps.Add(Par(ids.Next(), new XElement(Pml + "stCondLst", Condition(end)), stepChildren));
+                var stepChildren = new XElement(PmlNames.ChildTimingElements);
+                steps.Add(Par(ids.Next(), new XElement(PmlNames.StartConditions, Condition(end)), stepChildren));
 
                 var stepEnd = end;
                 do
@@ -254,15 +254,15 @@ internal static class AnimationWriter
 
         return;
 
-        static XElement Condition(int delay) => new(Pml + "cond", new XAttribute(PmlNames.AttributeDelay, delay));
+        static XElement Condition(int delay) => new(PmlNames.Condition, new XAttribute(PmlNames.AttributeDelay, delay));
 
         static XElement Par(int id, XElement conditions, XElement children) =>
             new(
-                Pml + "par",
+                PmlNames.ParallelTimeNode,
                 new XElement(
                     PmlNames.AnimationContainer,
-                    new XAttribute("id", id),
-                    new XAttribute("fill", AnimationStrings.FillHold),
+                    new XAttribute(PmlNames.AttributeId, id),
+                    new XAttribute(PmlNames.AttributeFill, AnimationStrings.FillHold),
                     conditions,
                     children
                 )
@@ -274,7 +274,7 @@ internal static class AnimationWriter
     {
         var copy = new XElement(node);
         foreach (var ctn in copy.DescendantsAndSelf(PmlNames.AnimationContainer))
-            ctn.SetAttributeValue("id", ids.Next());
+            ctn.SetAttributeValue(PmlNames.AttributeId, ids.Next());
         return copy;
     }
 
@@ -291,8 +291,8 @@ internal static class AnimationWriter
         {
             var node = Renumbered(effect.Source!, ids);
             var loadedCtn = node.Element(PmlNames.AnimationContainer)!;
-            loadedCtn.SetAttributeValue("grpId", grpId);
-            loadedCtn.SetAttributeValue("nodeType", nodeType);
+            loadedCtn.SetAttributeValue(PmlNames.AttributeGroupId, grpId);
+            loadedCtn.SetAttributeValue(PmlNames.AttributeNodeType, nodeType);
             Retime(loadedCtn, loaded.Timing, effect.Timing);
             return node;
         }
@@ -309,13 +309,13 @@ internal static class AnimationWriter
 
         var ctn = new XElement(
             PmlNames.AnimationContainer,
-            new XAttribute("id", ids.Next()),
-            new XAttribute("presetID", (int)effect.Preset),
+            new XAttribute(PmlNames.AttributeId, ids.Next()),
+            new XAttribute(PmlNames.AttributePresetId, (int)effect.Preset),
             new XAttribute("presetClass", presetClass),
             new XAttribute("presetSubtype", "0"),
-            new XAttribute("fill", AnimationStrings.FillHold),
-            new XAttribute("grpId", grpId!),
-            new XAttribute("nodeType", nodeType),
+            new XAttribute(PmlNames.AttributeFill, AnimationStrings.FillHold),
+            new XAttribute(PmlNames.AttributeGroupId, grpId!),
+            new XAttribute(PmlNames.AttributeNodeType, nodeType),
             new XAttribute(PmlNames.AttributeDuration, durMs)
         );
 
@@ -323,15 +323,15 @@ internal static class AnimationWriter
 
         ctn.Add(
             new XElement(
-                Pml + "stCondLst",
+                PmlNames.StartConditions,
                 new XElement(
-                    Pml + "cond",
+                    PmlNames.Condition,
                     new XAttribute(PmlNames.AttributeDelay, delayMs)
                 )
             )
         );
 
-        var children = new XElement(Pml + "childTnLst");
+        var children = new XElement(PmlNames.ChildTimingElements);
         ctn.Add(children);
 
         switch (effect.Category)
@@ -367,22 +367,22 @@ internal static class AnimationWriter
             );
         }
 
-        return new XElement(Pml + "par", ctn);
+        return new XElement(PmlNames.ParallelTimeNode, ctn);
     }
 
     private static XElement WriteVisibilitySet(uint spid, string visValue, IdCounter ids)
     {
         var setBhvr = new XElement(
-            Pml + "cBhvr",
+            PmlNames.CommonBehavior,
             new XElement(
                 PmlNames.AnimationContainer,
-                new XAttribute("id", ids.Next()),
+                new XAttribute(PmlNames.AttributeId, ids.Next()),
                 new XAttribute(PmlNames.AttributeDuration, "1"),
-                new XAttribute("fill", AnimationStrings.FillHold)
+                new XAttribute(PmlNames.AttributeFill, AnimationStrings.FillHold)
             ),
             new XElement(
-                Pml + "tgtEl",
-                new XElement(Pml + "spTgt", new XAttribute("spid", spid))
+                PmlNames.TargetElement,
+                new XElement(PmlNames.ShapeTarget, new XAttribute(PmlNames.AttributeShapeId, spid))
             ),
             new XElement(
                 Pml + "attrNameLst",
@@ -391,7 +391,7 @@ internal static class AnimationWriter
         );
 
         return new XElement(
-            Pml + "set",
+            PmlNames.SetBehavior,
             setBhvr,
             new XElement(
                 Pml + "to",
@@ -409,15 +409,15 @@ internal static class AnimationWriter
     )
     {
         var bhvr = new XElement(
-            Pml + "cBhvr",
+            PmlNames.CommonBehavior,
             new XElement(
                 PmlNames.AnimationContainer,
-                new XAttribute("id", ids.Next()),
+                new XAttribute(PmlNames.AttributeId, ids.Next()),
                 new XAttribute(PmlNames.AttributeDuration, durMs)
             ),
             new XElement(
-                Pml + "tgtEl",
-                new XElement(Pml + "spTgt", new XAttribute("spid", spid))
+                PmlNames.TargetElement,
+                new XElement(PmlNames.ShapeTarget, new XAttribute(PmlNames.AttributeShapeId, spid))
             )
         );
 
@@ -457,35 +457,35 @@ internal static class AnimationWriter
     {
         var seqCtn = new XElement(
             PmlNames.AnimationContainer,
-            new XAttribute("id", ids.Next()),
+            new XAttribute(PmlNames.AttributeId, ids.Next()),
             new XAttribute(PmlNames.AttributeDuration, AnimationStrings.RepeatIndefinite),
             new XAttribute("restart", "whenNotActive"),
-            new XAttribute("fill", AnimationStrings.FillHold),
+            new XAttribute(PmlNames.AttributeFill, AnimationStrings.FillHold),
             new XAttribute("evtFilter", "cancelBubble"),
-            new XAttribute("nodeType", "interactiveSeq"),
-            new XElement(Pml + "stCondLst", Trigger("onClick"))
+            new XAttribute(PmlNames.AttributeNodeType, "interactiveSeq"),
+            new XElement(PmlNames.StartConditions, Trigger("onClick"))
         );
-        var seqChildren = new XElement(Pml + "childTnLst");
+        var seqChildren = new XElement(PmlNames.ChildTimingElements);
         seqCtn.Add(seqChildren);
 
         WriteClickGroups(effects, seqChildren, groupIds, ids, null);
 
         // The trigger condition references the shape that was clicked
         return new XElement(
-            Pml + "seq",
+            PmlNames.SequenceTimeNode,
             new XAttribute("concurrent", "1"),
             new XAttribute("nextAc", "seek"),
             seqCtn,
-            new XElement(Pml + "prevCondLst", Trigger("onBegin")),
-            new XElement(Pml + "nextCondLst", Trigger("onClick"))
+            new XElement(PmlNames.PreviousConditions, Trigger("onBegin")),
+            new XElement(PmlNames.NextConditions, Trigger("onClick"))
         );
 
         XElement Trigger(string evt) =>
             new(
-                Pml + "cond",
-                new XAttribute("evt", evt),
+                PmlNames.Condition,
+                new XAttribute(PmlNames.AttributeEvent, evt),
                 new XAttribute(PmlNames.AttributeDelay, "0"),
-                new XElement(Pml + "tgtEl", new XElement(Pml + "spTgt", new XAttribute("spid", triggerShapeId)))
+                new XElement(PmlNames.TargetElement, new XElement(PmlNames.ShapeTarget, new XAttribute(PmlNames.AttributeShapeId, triggerShapeId)))
             );
     }
 
@@ -502,19 +502,19 @@ internal static class AnimationWriter
         var listed = kept.Select(Key).ToHashSet();
 
         return new XElement(
-            Pml + "bldLst",
+            PmlNames.BuildList,
             kept,
             groups.Where(group => !listed.Contains(group))
                 .Select(static group => new XElement(
                         Pml + "bldP",
-                        new XAttribute("spid", group.Shape),
-                        new XAttribute("grpId", group.Group),
+                        new XAttribute(PmlNames.AttributeShapeId, group.Shape),
+                        new XAttribute(PmlNames.AttributeGroupId, group.Group),
                         new XAttribute("build", "allAtOnce")
                     )
                 )
         );
 
-        static (string, string) Key(XElement build) => ((string?)build.Attribute("spid") ?? string.Empty, (string?)build.Attribute("grpId") ?? string.Empty);
+        static (string, string) Key(XElement build) => ((string?)build.Attribute(PmlNames.AttributeShapeId) ?? string.Empty, (string?)build.Attribute(PmlNames.AttributeGroupId) ?? string.Empty);
     }
 
     // ── Helper ────────────────────────────────────────────────────────────────

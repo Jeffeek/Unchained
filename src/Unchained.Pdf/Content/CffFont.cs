@@ -90,7 +90,7 @@ internal sealed partial class CffFont
     internal int EncodedGlyph(int code) => code < _encoding.Length ? _encoding[code] : 0;
 
     private string String(int id) => id < StandardStrings.Length ? StandardStrings[id]
-        : id - StandardStrings.Length < _strings.Count ? Encoding.Latin1.GetString(Span(_strings[id - StandardStrings.Length])) : ".notdef";
+        : id - StandardStrings.Length < _strings.Count ? Encoding.Latin1.GetString(Span(_strings[id - StandardStrings.Length])) : PdfConstants.GlyphNotDef;
 
     // ── Reading ───────────────────────────────────────────────────────────────────
 

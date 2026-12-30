@@ -67,7 +67,7 @@ internal sealed class ContentState(PdfDocumentCore core, PdfDictionary? resource
                     Current = Current with { LineJoin = join.ReadInt() };
                 if (core.ResolveAny(gs?["ML"]) is { } limit)
                     Current = Current with { MiterLimit = limit.ReadIntOrReal(10) };
-                if (core.ResolveAny(gs?["D"]) is PdfArray { Count: >= 2 } dash)
+                if (core.ResolveAny(gs?[PdfName.D]) is PdfArray { Count: >= 2 } dash)
                     Current = Current with { Dashes = ReadDashes(core.ResolveAny(dash[0])), DashPhase = dash[1].ReadIntOrReal() };
                 if (core.ResolveAny(gs?[PdfName.Font]) is PdfArray { Count: >= 2 } font)
                     SetFont(string.Empty, core.ResolveDict(font[0]), font[1].ReadIntOrReal());

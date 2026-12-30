@@ -4,6 +4,7 @@ using System.Text;
 using System.Xml.Linq;
 using Unchained.Ooxml.Media;
 using Unchained.Ooxml.Text;
+using Unchained.Ooxml.Xml;
 using Unchained.Pptx.Engine;
 using Unchained.Pptx.Shapes;
 
@@ -55,9 +56,8 @@ internal static class PptxToOdpWriter
     {
         var o = OdfNames.Office;
         var draw = OdfNames.Draw;
-        var pres = OdfNames.Presentation;
 
-        var body = new XElement(o + "presentation");
+        var body = new XElement(OdfNames.OfficePresentation);
         var slides = document.Slides;
 
         var included = Enumerable.Range(0, slides.Count)
@@ -69,13 +69,13 @@ internal static class PptxToOdpWriter
             options.Progress?.Report(0.5 * idx / Math.Max(1, included.Count));
             var slide = slides[included[idx]];
             var page = new XElement(
-                draw + "page",
-                new XAttribute(draw + "name", slide.Name.Length > 0 ? slide.Name : $"page{idx + 1}"),
+                OdfNames.Page,
+                new XAttribute(OdfNames.DrawName, slide.Name.Length > 0 ? slide.Name : $"page{idx + 1}"),
                 new XAttribute(draw + "master-page-name", "Default")
             );
 
             if (slide.IsHidden)
-                page.Add(new XAttribute(pres + "visibility", "hidden"));
+                page.Add(new XAttribute(OdfNames.Visibility, "hidden"));
 
             foreach (var shape in slide.Shapes)
                 WriteShape(page, shape, images, options);
@@ -86,9 +86,9 @@ internal static class PptxToOdpWriter
         var root = new XElement(
             o + "document-content",
             NamespaceDeclarations(),
-            new XAttribute(o + "version", "1.2"),
-            new XElement(o + "automatic-styles"),
-            new XElement(o + "body", body)
+            new XAttribute(OdfNames.OfficeVersion, OdfNames.Version),
+            new XElement(OdfNames.AutomaticStyles),
+            new XElement(OdfNames.Body, body)
         );
 
         return Serialize(root);
@@ -118,14 +118,14 @@ internal static class PptxToOdpWriter
                 images.Add((path, pic.Image.Data.ToArray(), pic.Image.ContentType));
 
                 var frame = new XElement(
-                    draw + "frame",
-                    new XAttribute(OdfNames.Svg + "x", x),
-                    new XAttribute(OdfNames.Svg + "y", y),
-                    new XAttribute(OdfNames.Svg + "width", w),
-                    new XAttribute(OdfNames.Svg + "height", h),
+                    OdfNames.Frame,
+                    new XAttribute(OdfNames.X, x),
+                    new XAttribute(OdfNames.Y, y),
+                    new XAttribute(OdfNames.Width, w),
+                    new XAttribute(OdfNames.Height, h),
                     new XElement(
-                        draw + "image",
-                        new XAttribute(OdfNames.XLink + "href", path),
+                        OdfNames.Image,
+                        new XAttribute(OdfNames.Href, path),
                         new XAttribute(OdfNames.XLink + "type", "simple")
                     )
                 );
@@ -136,14 +136,14 @@ internal static class PptxToOdpWriter
             case AutoShape auto:
             {
                 var frame = new XElement(
-                    draw + "frame",
-                    new XAttribute(OdfNames.Svg + "x", x),
-                    new XAttribute(OdfNames.Svg + "y", y),
-                    new XAttribute(OdfNames.Svg + "width", w),
-                    new XAttribute(OdfNames.Svg + "height", h)
+                    OdfNames.Frame,
+                    new XAttribute(OdfNames.X, x),
+                    new XAttribute(OdfNames.Y, y),
+                    new XAttribute(OdfNames.Width, w),
+                    new XAttribute(OdfNames.Height, h)
                 );
 
-                var textBox = new XElement(draw + "text-box");
+                var textBox = new XElement(OdfNames.TextBox);
                 WriteText(textBox, auto.TextFrame);
                 frame.Add(textBox);
                 page.Add(frame);
@@ -159,13 +159,12 @@ internal static class PptxToOdpWriter
 
     private static void WriteText(XContainer container, TextFrame frame)
     {
-        var t = OdfNames.Text;
         foreach (var para in frame.Paragraphs)
         {
-            var p = new XElement(t + "p");
+            var p = new XElement(OdfNames.Paragraph);
             foreach (var run in para.Runs.Where(static run => !string.IsNullOrEmpty(run.Text)))
                 // Plain span; ODF run formatting requires automatic styles, out of scope here.
-                p.Add(new XElement(t + "span", run.Text));
+                p.Add(new XElement(OdfNames.Span, run.Text));
 
             container.Add(p);
         }
@@ -183,12 +182,12 @@ internal static class PptxToOdpWriter
 
         // A single page-layout + master-page named "Default" so content.xml's references resolve.
         var pageLayout = new XElement(
-            style + "page-layout",
-            new XAttribute(style + "name", "PL"),
+            OdfNames.PageLayout,
+            new XAttribute(OdfNames.StyleName, "PL"),
             new XElement(
-                style + "page-layout-properties",
-                new XAttribute(OdfNames.Fo + "page-width", string.Create(CultureInfo.InvariantCulture, $"{widthCm:F3}cm")),
-                new XAttribute(OdfNames.Fo + "page-height", string.Create(CultureInfo.InvariantCulture, $"{heightCm:F3}cm")),
+                OdfNames.PageLayoutProperties,
+                new XAttribute(OdfNames.PageWidth, string.Create(CultureInfo.InvariantCulture, $"{widthCm:F3}cm")),
+                new XAttribute(OdfNames.PageHeight, string.Create(CultureInfo.InvariantCulture, $"{heightCm:F3}cm")),
                 new XAttribute(
                     style + "print-orientation",
                     widthCm >= heightCm ? "landscape" : "portrait"
@@ -198,16 +197,16 @@ internal static class PptxToOdpWriter
 
         var masterPage = new XElement(
             style + "master-page",
-            new XAttribute(style + "name", "Default"),
+            new XAttribute(OdfNames.StyleName, "Default"),
             new XAttribute(style + "page-layout-name", "PL")
         );
 
         var root = new XElement(
             o + "document-styles",
             NamespaceDeclarations(),
-            new XAttribute(o + "version", "1.2"),
+            new XAttribute(OdfNames.OfficeVersion, OdfNames.Version),
             new XElement(o + "styles"),
-            new XElement(o + "automatic-styles", pageLayout),
+            new XElement(OdfNames.AutomaticStyles, pageLayout),
             new XElement(o + "master-styles", masterPage)
         );
 
@@ -218,21 +217,21 @@ internal static class PptxToOdpWriter
     {
         var o = OdfNames.Office;
         var meta = new XElement(
-            o + "meta",
+            OdfNames.OfficeMeta,
             new XElement(OdfNames.Meta + "generator", "Unchained.Pptx")
         );
 
         var title = document.Properties.Title;
         if (!string.IsNullOrEmpty(title))
-            meta.Add(new XElement(OdfNames.Dc + "title", title));
+            meta.Add(new XElement(DocumentPropertyNames.Title, title));
         var author = document.Properties.Author;
         if (!string.IsNullOrEmpty(author))
-            meta.Add(new XElement(OdfNames.Meta + "initial-creator", author));
+            meta.Add(new XElement(OdfNames.InitialCreator, author));
 
         var root = new XElement(
             o + "document-meta",
             NamespaceDeclarations(),
-            new XAttribute(o + "version", "1.2"),
+            new XAttribute(OdfNames.OfficeVersion, OdfNames.Version),
             meta
         );
 
@@ -246,7 +245,7 @@ internal static class PptxToOdpWriter
         var root = new XElement(
             m + "manifest",
             new XAttribute(XNamespace.Xmlns + "manifest", m.NamespaceName),
-            new XAttribute(m + "version", "1.2")
+            new XAttribute(m + "version", OdfNames.Version)
         );
 
         Entry("/", OdfNames.PresentationMimeType);
@@ -287,7 +286,7 @@ internal static class PptxToOdpWriter
     private static byte[] Serialize(XElement root)
     {
         using var ms = new MemoryStream();
-        new XDocument(new XDeclaration("1.0", "UTF-8", "yes"), root).Save(ms);
+        new XDocument(OoXmlHelper.Declaration(), root).Save(ms);
         return ms.ToArray();
     }
 

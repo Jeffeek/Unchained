@@ -35,7 +35,7 @@ internal static class RawPdfBuilder
         var xrefOffset = PdfFixtures.Len(sb);
         PdfFixtures.Ln(sb, "xref");
         PdfFixtures.Ln(sb, $"0 {total}");
-        PdfFixtures.Ln(sb, "0000000000 65535 f ");
+        PdfFixtures.Ln(sb, PdfTestConstants.XrefFreeEntry);
         foreach (var o in offsets)
             PdfFixtures.Ln(sb, $"{o:D10} 00000 n ");
         PdfFixtures.Ln(sb, "trailer");
@@ -88,7 +88,7 @@ internal static class RawPdfBuilder
         var xrefOffset = PdfFixtures.Len(sb);
         PdfFixtures.Ln(sb, "xref");
         PdfFixtures.Ln(sb, $"0 {total}");
-        PdfFixtures.Ln(sb, "0000000000 65535 f ");
+        PdfFixtures.Ln(sb, PdfTestConstants.XrefFreeEntry);
         foreach (var o in offsets)
             PdfFixtures.Ln(sb, $"{o:D10} 00000 n ");
         PdfFixtures.Ln(sb, "trailer");

@@ -1,4 +1,5 @@
 using Shouldly;
+using System.Net.Mime;
 using Unchained.Ooxml.Drawing;
 using Unchained.Ooxml.Media;
 using Xunit;
@@ -18,7 +19,7 @@ public sealed class PictureFillTests
     [Fact]
     public void Properties_RoundTrip()
     {
-        var image = new EmbeddedImage("image/png", new byte[] { 1, 2, 3 });
+        var image = new EmbeddedImage(MediaTypeNames.Image.Png, new byte[] { 1, 2, 3 });
         var fill = new PictureFill
         {
             Image = image,

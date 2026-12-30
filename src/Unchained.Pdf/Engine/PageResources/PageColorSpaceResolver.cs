@@ -67,8 +67,8 @@ internal static class PageColorSpaceResolver
             space = core.ResolveAny(single[0]);
         if (space is PdfArray array)
         {
-            return (array[0] as PdfName)?.Value == "Pattern"
-                ? new ColorSpaceInfo { Kind = "Pattern", Base = Resolve(core, array[1], resources, depth + 1) }
+            return (array[0] as PdfName)?.Value == PdfConstants.NamePattern
+                ? new ColorSpaceInfo { Kind = PdfConstants.NamePattern, Base = Resolve(core, array[1], resources, depth + 1) }
                 : BuildColorSpaceInfo(core, array, depth);
         }
 
@@ -78,12 +78,12 @@ internal static class PageColorSpaceResolver
         var device = name.Value switch
         {
             PdfConstants.DeviceGray or "G" => PdfConstants.DeviceGray,
-            PdfConstants.DeviceRgb or "RGB" => PdfConstants.DeviceRgb,
-            PdfConstants.DeviceCmyk or "CMYK" => PdfConstants.DeviceCmyk,
+            PdfConstants.DeviceRgb or PdfConstants.AbbreviatedRgb => PdfConstants.DeviceRgb,
+            PdfConstants.DeviceCmyk or PdfConstants.AbbreviatedCmyk => PdfConstants.DeviceCmyk,
             _ => null
         };
-        if (name.Value == "Pattern")
-            return new ColorSpaceInfo { Kind = "Pattern" };
+        if (name.Value == PdfConstants.NamePattern)
+            return new ColorSpaceInfo { Kind = PdfConstants.NamePattern };
 
         // §8.6.5.6 — a default space of the resources replaces the device space.
         var spaces = core.ResolveDict(resources?[PdfName.ColorSpace]);
@@ -102,7 +102,7 @@ internal static class PageColorSpaceResolver
             return n.Value switch
             {
                 PdfConstants.DeviceGray or PdfConstants.DeviceRgb or PdfConstants.DeviceCmyk => null, // handled directly
-                "Pattern" => null,
+                PdfConstants.NamePattern => null,
                 _ => ColorSpaceInfo.Device(n.Value)
             };
         }

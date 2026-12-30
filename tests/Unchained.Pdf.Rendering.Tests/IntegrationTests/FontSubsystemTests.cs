@@ -423,11 +423,11 @@ public sealed class FontUtilitiesTests : PdfTestBase
         PdfFixtures.Line(ms, "%\xE2\xE3\xCF\xD3");
         offsets[1] = ms.Position;
         PdfFixtures.Line(ms, "1 0 obj");
-        PdfFixtures.Line(ms, "<< /Type /Catalog /Pages 2 0 R >>");
+        PdfFixtures.Line(ms, PdfTestConstants.CatalogObject);
         PdfFixtures.Line(ms, "endobj");
         offsets[2] = ms.Position;
         PdfFixtures.Line(ms, "2 0 obj");
-        PdfFixtures.Line(ms, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+        PdfFixtures.Line(ms, PdfTestConstants.SinglePageTreeObject);
         PdfFixtures.Line(ms, "endobj");
         offsets[3] = ms.Position;
         PdfFixtures.Line(ms, "3 0 obj");
@@ -462,7 +462,7 @@ public sealed class FontUtilitiesTests : PdfTestBase
         var xref = ms.Position;
         PdfFixtures.Line(ms, "xref");
         PdfFixtures.Line(ms, "0 8");
-        PdfFixtures.Line(ms, "0000000000 65535 f ");
+        PdfFixtures.Line(ms, PdfTestConstants.XrefFreeEntry);
         for (var i = 1; i <= 7; i++)
             PdfFixtures.Line(ms, $"{offsets[i]:D10} 00000 n ");
         PdfFixtures.Line(ms, "trailer");

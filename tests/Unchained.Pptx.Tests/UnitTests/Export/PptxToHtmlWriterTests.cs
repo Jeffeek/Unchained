@@ -1,4 +1,5 @@
 using Shouldly;
+using System.Net.Mime;
 using System.Text;
 using Unchained.Ooxml;
 using Unchained.Ooxml.Drawing;
@@ -96,7 +97,7 @@ public sealed class PptxToHtmlWriterTests
     {
         var doc = PptxFixtures.WithSlides(1);
         var slide = doc.Slides[0];
-        var image = doc.Media.AddImage(new byte[] { 1, 2, 3, 4 }, "image/png");
+        var image = doc.Media.AddImage(new byte[] { 1, 2, 3, 4 }, MediaTypeNames.Image.Png);
         slide.Shapes.AddParsed(
             new PictureShape
             {

@@ -30,7 +30,7 @@ internal static partial class TextWriter
         ["uLnTx", "uLn"], ["uFillTx", "uFill"], ["latin"], ["ea"], ["cs"], ["sym"], ["hlinkClick"], ["hlinkMouseOver"], ["rtl"], ["extLst"]
     ];
 
-    private static readonly XName HyperlinkMouseOver = DmlNames.Dml + "hlinkMouseOver";
+    private static readonly XName HyperlinkMouseOver = DmlNames.HyperlinkMouseOver;
 
     // Earlier versions of this library wrote the body insets under the names of the paragraph margins.
     private static readonly (string Legacy, string Name)[] LegacyInsets = [("marL", "lIns"), ("marR", "rIns"), ("marT", "tIns"), ("marB", "bIns")];
@@ -150,7 +150,7 @@ internal static partial class TextWriter
         {
             return new XElement(
                 DmlNames.EndParagraphRunProperties,
-                new XAttribute(DmlNames.AttributeLanguage, "en-US"),
+                new XAttribute(DmlNames.AttributeLanguage, DmlNames.DefaultLanguage),
                 new XAttribute(DmlNames.AttributeDirty, "0")
             );
         }
@@ -194,20 +194,20 @@ internal static partial class TextWriter
 
         var loaded = raw?.Element(name);
         var element = loaded is null ? new XElement(name) : new XElement(loaded);
-        element.Elements(DmlNames.Dml + "snd").Where(sound => HasLostRelationship(sound, written)).Remove();
-        element.SetAttributeValue(PmlNames.Relationships + "id", link.RelationshipId);
-        element.SetAttributeValue("tooltip", string.IsNullOrEmpty(link.Tooltip) ? null : link.Tooltip);
+        element.Elements(DmlNames.Sound).Where(sound => HasLostRelationship(sound, written)).Remove();
+        element.SetAttributeValue(PmlNames.RelationshipId, link.RelationshipId);
+        element.SetAttributeValue(DmlNames.AttributeTooltip, string.IsNullOrEmpty(link.Tooltip) ? null : link.Tooltip);
 
         // A loaded link may have been retargeted between a slide jump and a URL.
-        var action = (string?)element.Attribute("action");
+        var action = (string?)element.Attribute(DmlNames.AttributeAction);
         if (!string.IsNullOrEmpty(link.Url))
         {
-            if (action?.StartsWith("ppaction://hlinksldjump", StringComparison.Ordinal) == true
+            if (action?.StartsWith(DmlNames.SlideJumpAction, StringComparison.Ordinal) == true
                 || action?.StartsWith("ppaction://hlinkshowjump", StringComparison.Ordinal) == true)
-                element.SetAttributeValue("action", null);
+                element.SetAttributeValue(DmlNames.AttributeAction, null);
         }
         else if (link.TargetSlideNumber.HasValue) // PowerPoint follows a link to a slide only with this action
-            element.SetAttributeValue("action", "ppaction://hlinksldjump");
+            element.SetAttributeValue(DmlNames.AttributeAction, DmlNames.SlideJumpAction);
 
         Insert(rPr, element, RunSlots);
     }

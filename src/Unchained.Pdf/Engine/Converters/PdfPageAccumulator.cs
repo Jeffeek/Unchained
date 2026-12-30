@@ -38,7 +38,7 @@ internal sealed class PdfPageAccumulator
     ///     Multiple calls with the same font name each create a separate object — callers are
     ///     responsible for sharing references across pages when appropriate.
     /// </summary>
-    internal PdfIndirectReference AddFont(string baseFontName, string? encoding = "WinAnsiEncoding")
+    internal PdfIndirectReference AddFont(string baseFontName, string? encoding = PdfConstants.EncodingWinAnsi)
     {
         var entries = new Dictionary<string, PdfObject>
         {

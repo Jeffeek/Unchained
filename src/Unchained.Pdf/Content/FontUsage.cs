@@ -91,10 +91,10 @@ internal sealed class FontUsage
     {
         switch (_core.ResolveAny(space))
         {
-            case PdfName name when name.Value switch { "G" => PdfConstants.DeviceGray, "RGB" => PdfConstants.DeviceRgb, "CMYK" => PdfConstants.DeviceCmyk, var v => v } is var full && full.StartsWith("Device", StringComparison.Ordinal) && full != PdfConstants.DeviceN:
+            case PdfName name when name.Value switch { "G" => PdfConstants.DeviceGray, PdfConstants.AbbreviatedRgb => PdfConstants.DeviceRgb, PdfConstants.AbbreviatedCmyk => PdfConstants.DeviceCmyk, var v => v } is var full && full.StartsWith("Device", StringComparison.Ordinal) && full != PdfConstants.DeviceN:
                 _ = DeviceColors.Add(full);
             break;
-            case PdfArray { Count: > 1 } parts when _core.ResolveAny(parts[0]) is PdfName { Value: PdfConstants.Indexed or "I" or "Pattern" }:
+            case PdfArray { Count: > 1 } parts when _core.ResolveAny(parts[0]) is PdfName { Value: PdfConstants.Indexed or "I" or PdfConstants.NamePattern }:
                 AddColors(parts[1]);
             break;
             case PdfArray { Count: > 2 } parts when _core.ResolveAny(parts[0]) is PdfName { Value: PdfConstants.Separation or PdfConstants.DeviceN }:
@@ -137,7 +137,7 @@ internal sealed class FontUsage
                     AddDevice(space.Value, resources);
                 break;
                 case "BI" when op.Operands is [PdfStream image, ..]:
-                    AddImageColors(image.Dictionary[PdfName.ColorSpace] ?? image.Dictionary["CS"], resources);
+                    AddImageColors(image.Dictionary[PdfName.ColorSpace] ?? image.Dictionary[PdfName.CS], resources);
                 break;
                 case "Tj" or "'" or "\"" when op.Operands is [.., PdfString text]:
                     Show(text.Bytes.Span);
@@ -151,7 +151,7 @@ internal sealed class FontUsage
                         _ = XObjects.Add(reference.ObjectNumber);
                     if (_core.ResolveStream(entry) is not { } stream)
                         break;
-                    if (stream.Dictionary.IsSubtype("Image"))
+                    if (stream.Dictionary.IsSubtype(PdfConstants.SubtypeImage))
                         AddImageColors(stream.Dictionary[PdfName.ColorSpace], resources);
                     else if (!stream.Dictionary.IsSubtype("PS"))
                         VisitStreams(stream, resources, state.Current);
@@ -169,7 +169,7 @@ internal sealed class FontUsage
             if (!Glyphs.TryGetValue(font, out var glyphs))
                 Glyphs[font] = glyphs = [];
             // Without resources of its own, a Type 3 font takes those of the content that uses it (§9.6.5).
-            if (font.IsSubtype("Type3") && font[PdfName.Resources] is null)
+            if (font.IsSubtype(PdfConstants.FontType3) && font[PdfName.Resources] is null)
                 VisitStreams(font[PdfName.CharProcs], resources);
             while (!bytes.IsEmpty)
             {

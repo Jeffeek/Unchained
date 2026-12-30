@@ -105,8 +105,8 @@ internal sealed class EmbeddedFont
                 [PdfName.ItalicAngle.Value] = new PdfInteger(0),
                 [PdfName.Ascent.Value] = new PdfInteger(metrics.Ascent),
                 [PdfName.Descent.Value] = new PdfInteger(metrics.Descent),
-                ["CapHeight"] = new PdfInteger(metrics.CapHeight),
-                ["StemV"] = new PdfInteger(metrics.StemV),
+                [PdfName.CapHeight.Value] = new PdfInteger(metrics.CapHeight),
+                [PdfName.StemV.Value] = new PdfInteger(metrics.StemV),
                 [isCff ? "FontFile3" : PdfName.FontFile2.Value] = add(
                     ContentRedactor.Compress(new PdfDictionary(new Dictionary<string, PdfObject> { [isCff ? PdfName.Subtype.Value : "Length1"] = isCff ? PdfName.Get("CIDFontType0C") : new PdfInteger(program.Length) }), program)
                 )
@@ -124,23 +124,23 @@ internal sealed class EmbeddedFont
         var descendant = new Dictionary<string, PdfObject>
         {
             [PdfName.Type.Value] = PdfName.Font,
-            [PdfName.Subtype.Value] = PdfName.Get(_cff is null ? "CIDFontType2" : "CIDFontType0"),
+            [PdfName.Subtype.Value] = PdfName.Get(_cff is null ? PdfConstants.FontCidType2 : "CIDFontType0"),
             [PdfName.BaseFont.Value] = name,
-            ["CIDSystemInfo"] = new PdfDictionary(new Dictionary<string, PdfObject> { ["Registry"] = PdfString.FromText("Adobe"), ["Ordering"] = PdfString.FromText("Identity"), ["Supplement"] = new PdfInteger(0) }),
+            [PdfName.CIDSystemInfo.Value] = new PdfDictionary(new Dictionary<string, PdfObject> { [PdfName.Registry.Value] = PdfString.FromText("Adobe"), [PdfName.Ordering.Value] = PdfString.FromText(PdfConstants.IdentityName), [PdfName.Supplement.Value] = new PdfInteger(0) }),
             ["W"] = new PdfArray([.. _used.SelectMany(u => (PdfObject[])[new PdfInteger(u.Value.Cid), new PdfArray([new PdfReal(Width(u.Key))])])]),
             [PdfName.FontDescriptor.Value] = add(descriptor)
         };
         if (_cff is null)
-            descendant["CIDToGIDMap"] = PdfName.Get("Identity");
+            descendant[PdfName.CIDToGIDMap.Value] = PdfName.Get(PdfConstants.IdentityName);
 
         var toUnicode = FontCleaner.WriteToUnicode(_used.Values.Select(static u => ((uint)u.Cid, 2, u.Text)));
         return new PdfDictionary(
             new Dictionary<string, PdfObject>
             {
                 [PdfName.Type.Value] = PdfName.Font,
-                [PdfName.Subtype.Value] = PdfName.Get("Type0"),
+                [PdfName.Subtype.Value] = PdfName.Get(PdfConstants.FontType0),
                 [PdfName.BaseFont.Value] = _cff is null ? name : PdfName.Get($"{name.Value}-Identity-H"),
-                [PdfName.Encoding.Value] = PdfName.Get("Identity-H"),
+                [PdfName.Encoding.Value] = PdfName.Get(PdfConstants.EncodingIdentityH),
                 [PdfName.DescendantFonts.Value] = new PdfArray([add(new PdfDictionary(descendant))]),
                 [PdfName.ToUnicode.Value] = add(ContentRedactor.Compress(new PdfDictionary(new Dictionary<string, PdfObject>()), toUnicode))
             }

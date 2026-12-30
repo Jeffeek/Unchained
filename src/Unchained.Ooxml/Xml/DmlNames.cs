@@ -416,4 +416,94 @@ internal static class DmlNames
 
     /// <summary><c>&lt;a:graphicData&gt;</c> — typed graphic data.</summary>
     public static readonly XName GraphicData = Dml + "graphicData";
+
+    /// <summary>The <c>blur</c> XML name.</summary>
+    public static readonly XName Blur = Dml + "blur";
+
+    /// <summary>The <c>contourClr</c> XML name.</summary>
+    public static readonly XName ContourColor = Dml + "contourClr";
+
+    /// <summary>The <c>effectLst</c> XML name.</summary>
+    public static readonly XName EffectList = Dml + "effectLst";
+
+    /// <summary>The <c>effectStyle</c> XML name.</summary>
+    public static readonly XName EffectStyle = Dml + "effectStyle";
+
+    /// <summary>The <c>ext</c> XML name.</summary>
+    public static readonly XName Extension = Dml + "ext";
+
+    /// <summary>The <c>extrusionClr</c> XML name.</summary>
+    public static readonly XName ExtrusionColor = Dml + "extrusionClr";
+
+    /// <summary>The <c>glow</c> XML name.</summary>
+    public static readonly XName Glow = Dml + "glow";
+
+    /// <summary>The <c>hlinkMouseOver</c> XML name.</summary>
+    public static readonly XName HyperlinkMouseOver = Dml + "hlinkMouseOver";
+
+    /// <summary>The <c>innerShdw</c> XML name.</summary>
+    public static readonly XName InnerShadow = Dml + "innerShdw";
+
+    /// <summary>The <c>noAutofit</c> XML name.</summary>
+    public static readonly XName NoAutofit = Dml + "noAutofit";
+
+    /// <summary>The <c>normAutofit</c> XML name.</summary>
+    public static readonly XName NormalAutofit = Dml + "normAutofit";
+
+    /// <summary>The <c>outerShdw</c> XML name.</summary>
+    public static readonly XName OuterShadow = Dml + "outerShdw";
+
+    /// <summary>The <c>picLocks</c> XML name.</summary>
+    public static readonly XName PictureLocks = Dml + "picLocks";
+
+    /// <summary>The <c>prstTxWarp</c> XML name.</summary>
+    public static readonly XName PresetTextWarp = Dml + "prstTxWarp";
+
+    /// <summary>The <c>reflection</c> XML name.</summary>
+    public static readonly XName Reflection = Dml + "reflection";
+
+    /// <summary>The <c>sp3d</c> XML name.</summary>
+    public static readonly XName Shape3D = Dml + "sp3d";
+
+    /// <summary>The <c>spAutoFit</c> XML name.</summary>
+    public static readonly XName ShapeAutoFit = Dml + "spAutoFit";
+
+    /// <summary>The <c>spLocks</c> XML name.</summary>
+    public static readonly XName ShapeLocks = Dml + "spLocks";
+
+    /// <summary>The <c>softEdge</c> XML name.</summary>
+    public static readonly XName SoftEdge = Dml + "softEdge";
+
+    /// <summary>The <c>snd</c> XML name.</summary>
+    public static readonly XName Sound = Dml + "snd";
+
+    /// <summary>The <c>font</c> XML name.</summary>
+    public static readonly XName SupplementalFont = Dml + "font";
+
+    /// <summary>The <c>tblStyle</c> XML name.</summary>
+    public static readonly XName TableStyle = Dml + "tblStyle";
+
+    /// <summary>The <c>rad</c> attribute.</summary>
+    public const string AttributeRadius = "rad";
+
+    /// <summary>The <c>blurRad</c> attribute.</summary>
+    public const string AttributeBlurRadius = "blurRad";
+
+    /// <summary>The <c>dist</c> attribute.</summary>
+    public const string AttributeDistance = "dist";
+
+    /// <summary>The <c>tooltip</c> attribute.</summary>
+    public const string AttributeTooltip = "tooltip";
+
+    /// <summary>The <c>action</c> attribute.</summary>
+    public const string AttributeAction = "action";
+
+    /// <summary>The <c>modelId</c> attribute.</summary>
+    public const string AttributeModelId = "modelId";
+
+    /// <summary>The language written on runs that have none.</summary>
+    public const string DefaultLanguage = "en-US";
+
+    /// <summary>The <c>action</c> value of a jump to another slide.</summary>
+    public const string SlideJumpAction = "ppaction://hlinksldjump";
 }

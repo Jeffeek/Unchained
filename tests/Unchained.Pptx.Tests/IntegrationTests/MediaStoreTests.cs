@@ -1,4 +1,5 @@
 using Shouldly;
+using System.Net.Mime;
 using Unchained.Drawing.Constants;
 using Unchained.Ooxml;
 using Unchained.Pptx.Shapes;
@@ -18,7 +19,7 @@ public sealed class MediaStoreTests : PptxTestBase
     public void AddImage_StoresInImages()
     {
         var doc = PptxFixtures.WithSlides(1);
-        doc.Media.AddImage(FakePng(), "image/png");
+        doc.Media.AddImage(FakePng(), MediaTypeNames.Image.Png);
         doc.Media.Images.Count.ShouldBe(1);
     }
 
@@ -26,8 +27,8 @@ public sealed class MediaStoreTests : PptxTestBase
     public void AddImage_MultipleImages_AllStored()
     {
         var doc = PptxFixtures.WithSlides(1);
-        doc.Media.AddImage(FakePng(1), "image/png");
-        doc.Media.AddImage(FakePng(2), "image/jpeg");
+        doc.Media.AddImage(FakePng(1), MediaTypeNames.Image.Png);
+        doc.Media.AddImage(FakePng(2), MediaTypeNames.Image.Jpeg);
         doc.Media.Images.Count.ShouldBe(2);
     }
 
@@ -44,7 +45,7 @@ public sealed class MediaStoreTests : PptxTestBase
     public void RemoveUnused_UnreferencedImage_RemovesIt()
     {
         var doc = PptxFixtures.WithSlides(1);
-        doc.Media.AddImage(FakePng(), "image/png"); // not added to any shape
+        doc.Media.AddImage(FakePng(), MediaTypeNames.Image.Png); // not added to any shape
 
         var removed = doc.Media.RemoveUnused(doc.Slides);
 
@@ -56,7 +57,7 @@ public sealed class MediaStoreTests : PptxTestBase
     public void RemoveUnused_ReferencedImage_PreservesIt()
     {
         var doc = PptxFixtures.WithSlides(1);
-        var image = doc.Media.AddImage(FakePng(), "image/png");
+        var image = doc.Media.AddImage(FakePng(), MediaTypeNames.Image.Png);
         doc.Slides[0]
             .Shapes.AddPicture(
                 image,
@@ -79,7 +80,7 @@ public sealed class MediaStoreTests : PptxTestBase
     {
         var doc = PptxFixtures.WithSlides(1);
         var payload = FakePng(42);
-        var image = doc.Media.AddImage(payload, "image/png");
+        var image = doc.Media.AddImage(payload, MediaTypeNames.Image.Png);
         doc.Slides[0]
             .Shapes.AddPicture(
                 image,
@@ -106,7 +107,7 @@ public sealed class MediaStoreTests : PptxTestBase
         var doc = PptxFixtures.WithSlides(1);
 
         // Referenced image
-        var referenced = doc.Media.AddImage(FakePng(1), "image/png");
+        var referenced = doc.Media.AddImage(FakePng(1), MediaTypeNames.Image.Png);
         doc.Slides[0]
             .Shapes.AddPicture(
                 referenced,
@@ -117,7 +118,7 @@ public sealed class MediaStoreTests : PptxTestBase
             );
 
         // Unreferenced image
-        doc.Media.AddImage(FakePng(2), "image/png");
+        doc.Media.AddImage(FakePng(2), MediaTypeNames.Image.Png);
 
         var removed = doc.Media.RemoveUnused(doc.Slides);
 
@@ -130,9 +131,9 @@ public sealed class MediaStoreTests : PptxTestBase
     public void RemoveUnused_MultipleUnreferenced_RemovesAll()
     {
         var doc = PptxFixtures.WithSlides(1);
-        doc.Media.AddImage(FakePng(1), "image/png");
-        doc.Media.AddImage(FakePng(2), "image/png");
-        doc.Media.AddImage(FakePng(3), "image/png");
+        doc.Media.AddImage(FakePng(1), MediaTypeNames.Image.Png);
+        doc.Media.AddImage(FakePng(2), MediaTypeNames.Image.Png);
+        doc.Media.AddImage(FakePng(3), MediaTypeNames.Image.Png);
 
         var removed = doc.Media.RemoveUnused(doc.Slides);
 
@@ -146,7 +147,7 @@ public sealed class MediaStoreTests : PptxTestBase
         var doc = PptxFixtures.WithSlides(2);
 
         // Add image to slide 2 only
-        var image = doc.Media.AddImage(FakePng(), "image/png");
+        var image = doc.Media.AddImage(FakePng(), MediaTypeNames.Image.Png);
         doc.Slides[1]
             .Shapes.AddPicture(
                 image,

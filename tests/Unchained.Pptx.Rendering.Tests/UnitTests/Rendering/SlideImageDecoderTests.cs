@@ -1,4 +1,5 @@
 using Shouldly;
+using System.Net.Mime;
 using System.Text;
 using Unchained.Drawing;
 using Unchained.Drawing.Encoders;
@@ -33,7 +34,7 @@ public sealed class SlideImageDecoderTests
         buffer.Clear(10, 20, 30);
         var png = PngEncoder.Encode(buffer);
 
-        var result = SlideImageDecoder.TryDecodeImageToRgb(Image(png, "image/png"), out var w, out var h);
+        var result = SlideImageDecoder.TryDecodeImageToRgb(Image(png, MediaTypeNames.Image.Png), out var w, out var h);
 
         result.ShouldNotBeNull();
         w.ShouldBe(6);
@@ -47,7 +48,7 @@ public sealed class SlideImageDecoderTests
         buffer.Clear(200, 100, 50);
         var jpeg = JpegEncoder.Encode(buffer);
 
-        var result = SlideImageDecoder.TryDecodeImageToRgb(Image(jpeg, "image/jpeg"), out var w, out var h);
+        var result = SlideImageDecoder.TryDecodeImageToRgb(Image(jpeg, MediaTypeNames.Image.Jpeg), out var w, out var h);
 
         result.ShouldNotBeNull();
         w.ShouldBe(16);

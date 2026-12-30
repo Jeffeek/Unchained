@@ -364,8 +364,8 @@ internal sealed class PdfDocumentCore : IDisposable
         Password = password;
         _encryption = PdfEncryption.CreateReadContext(encryptDict, fileId, password ?? string.Empty)
                       ?? throw new PdfEncryptedException(
-                          $"Unsupported PDF encryption (V={encryptDict.Get<PdfInteger>("V")?.Value}, " +
-                          $"R={encryptDict.Get<PdfInteger>("R")?.Value})."
+                          $"Unsupported PDF encryption (V={encryptDict.Get<PdfInteger>(PdfName.V.Value)?.Value}, " +
+                          $"R={encryptDict.Get<PdfInteger>(PdfName.R.Value)?.Value})."
                       );
     }
 
@@ -502,9 +502,9 @@ internal sealed class PdfDocumentCore : IDisposable
         if (streamIndirect.Value is not PdfStream objStream)
             throw new PdfException($"Object {streamObjNum} is expected to be an object stream but is {streamIndirect.Value.GetType().Name}.");
 
-        var n = (int)(objStream.Dictionary.Get<PdfInteger>("N")?.Value ??
+        var n = (int)(objStream.Dictionary.Get<PdfInteger>(PdfName.N.Value)?.Value ??
                       throw new PdfException($"Object stream {streamObjNum} missing required /N entry."));
-        var first = (int)(objStream.Dictionary.Get<PdfInteger>("First")?.Value ??
+        var first = (int)(objStream.Dictionary.Get<PdfInteger>(PdfName.First.Value)?.Value ??
                           throw new PdfException($"Object stream {streamObjNum} missing required /First entry."));
 
         var decoded = StreamFilters.Decode(objStream);

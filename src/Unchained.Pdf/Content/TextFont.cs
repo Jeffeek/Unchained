@@ -39,7 +39,7 @@ internal sealed class TextFont
         if (toUnicode is PdfStream stream)
             _toUnicode = ReadToUnicode(core, stream);
         var descriptorHolder = font;
-        if (font.IsSubtype("Type0"))
+        if (font.IsSubtype(PdfConstants.FontType0))
         {
             var cidFont = core.ResolveDict(core.ResolveAny(font![PdfName.DescendantFonts]) is PdfArray { Count: > 0 } a ? a[0] : font[PdfName.DescendantFonts]);
             descriptorHolder = cidFont;
@@ -48,11 +48,11 @@ internal sealed class TextFont
             // not allowed as /ToUnicode, but common, and means the same.
             var encoding = (core.ResolveAny(font[PdfName.Encoding]) as PdfName)?.Value ?? string.Empty;
             _unicodeCodes = encoding.StartsWith("Uni", StringComparison.Ordinal) && encoding.Contains("UTF16") ? UnicodeCodes.Utf16
-                : (encoding.StartsWith("Uni", StringComparison.Ordinal) && encoding.Contains("UCS2")) || toUnicode is PdfName { Value: "Identity-H" or "Identity-V" } ? UnicodeCodes.Ucs2
+                : (encoding.StartsWith("Uni", StringComparison.Ordinal) && encoding.Contains("UCS2")) || toUnicode is PdfName { Value: PdfConstants.EncodingIdentityH or PdfConstants.EncodingIdentityV } ? UnicodeCodes.Ucs2
                 : UnicodeCodes.None;
             // The CIDs of these collections have a known meaning (§9.10.2).
-            var system = core.ResolveDict(cidFont?["CIDSystemInfo"]);
-            if (system is not null && core.ResolveAny(system["Registry"]) is PdfString registry && registry.ToText() == "Adobe" && core.ResolveAny(system["Ordering"]) is PdfString ordering)
+            var system = core.ResolveDict(cidFont?[PdfName.CIDSystemInfo]);
+            if (system is not null && core.ResolveAny(system[PdfName.Registry]) is PdfString registry && registry.ToText() == "Adobe" && core.ResolveAny(system[PdfName.Ordering]) is PdfString ordering)
                 _cidTexts = PredefinedCMaps.GetTexts(ordering.ToText());
             _defaultWidth = core.ResolveAny(cidFont?[PdfName.DW]).ReadIntOrReal(1000);
             _cidWidths = PageFontResolver.ParseCidWidths(core, cidFont?["W"]);
@@ -77,7 +77,7 @@ internal sealed class TextFont
         if (_cmap is null && _cidWidths is null)
             _defaultWidth = core.ResolveAny(descriptor?["MissingWidth"]).ReadIntOrReal();
 
-        if (font.IsSubtype("Type3"))
+        if (font.IsSubtype(PdfConstants.FontType3))
         {
             var matrix = core.ResolveAny(font![PdfName.FontMatrix]).ReadDoubleArray() is { Length: >= 6 } m ? m : FontConstants.Type3DefaultMatrix();
             _scale = matrix[0];
@@ -258,7 +258,7 @@ internal sealed class TextFont
     // The width tables follow WinAnsiEncoding, except for the two symbol fonts, which have their own codes.
     private static double[] StandardWidths(string baseFont, SimpleEncoding encoding)
     {
-        var isSymbol = baseFont is "Symbol" or "ZapfDingbats";
+        var isSymbol = baseFont is PdfConstants.FontSymbol or PdfConstants.FontZapfDingbats;
         return
         [
             .. Enumerable.Range(0, 256)

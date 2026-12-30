@@ -373,8 +373,8 @@ public sealed class PageColorSpaceResolverGapTests
         // indirect-resolution branch in both CollectColorSpaces and BuildColorSpaceInfo.
         var bodies = new[]
         {
-            "<< /Type /Catalog /Pages 2 0 R >>",
-            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            PdfTestConstants.CatalogObject,
+            PdfTestConstants.SinglePageTreeObject,
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] /Resources << /ColorSpace << /CS0 5 0 R >> >> >>",
             "<< /Foo 1 >>",
             "[/Lab << >>]"
@@ -391,8 +391,8 @@ public sealed class PageColorSpaceResolverGapTests
         // The Indexed lookup table is an indirect reference to a string object (line 146 path).
         var bodies = new[]
         {
-            "<< /Type /Catalog /Pages 2 0 R >>",
-            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            PdfTestConstants.CatalogObject,
+            PdfTestConstants.SinglePageTreeObject,
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] /Resources << /ColorSpace << /CS0 5 0 R >> >> >>",
             @"(\377\000\000)", // 3-byte RGB palette string (object 4)
             "[/Indexed /DeviceRGB 0 4 0 R]"
@@ -412,8 +412,8 @@ public sealed class PageColorSpaceResolverGapTests
     {
         var bodies = new[]
         {
-            "<< /Type /Catalog /Pages 2 0 R >>",
-            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            PdfTestConstants.CatalogObject,
+            PdfTestConstants.SinglePageTreeObject,
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] /Resources << /ColorSpace << /CS0 4 0 R >> >> >>",
             cs0Array,
             object5Body

@@ -26,7 +26,7 @@ public sealed class PresentationParserDirectTests
         var package = OpcPackage.CreateEmpty();
         package.AddOrReplacePart(PresUri, PresContentType, Encoding.UTF8.GetBytes(presentationXml));
         if (wirePresentationRel)
-            package.AddPackageRelationship("rIdPres", PmlNames.RelTypePresentation, "ppt/presentation.xml");
+            package.AddPackageRelationship("rIdPres", PmlNames.RelTypePresentation, PptxTestConstants.PresentationPart);
         return package;
     }
 

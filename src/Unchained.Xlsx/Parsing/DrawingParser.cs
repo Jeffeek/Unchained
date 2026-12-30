@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Xml.Linq;
 using Unchained.Ooxml;
+using Unchained.Ooxml.Charts;
 using Unchained.Ooxml.Media;
 using Unchained.Ooxml.Opc;
 using Unchained.Ooxml.Xml;
@@ -20,9 +21,6 @@ namespace Unchained.Xlsx.Parsing;
 internal static class DrawingParser
 {
     private static readonly XNamespace Xdr = SmlNames.XDR;
-    private static readonly XNamespace A = DmlNames.Dml;
-    private static readonly XNamespace R = SmlNames.R;
-    private static readonly XNamespace C = SmlNames.CH;
 
     public static void Parse(
         SpreadsheetDocument document,
@@ -43,7 +41,7 @@ internal static class DrawingParser
 
             var anchor = ReadAnchor(anchorEl, type);
 
-            var pic = anchorEl.Element(Xdr + "pic");
+            var pic = anchorEl.Element(SmlNames.DrawingPicture);
             if (pic != null)
             {
                 var picture = ReadPicture(document, drawingPart, pic, anchor);
@@ -52,7 +50,7 @@ internal static class DrawingParser
                 continue;
             }
 
-            var frame = anchorEl.Element(Xdr + "graphicFrame");
+            var frame = anchorEl.Element(SmlNames.DrawingGraphicFrame);
             if (frame == null)
                 continue;
 
@@ -82,14 +80,14 @@ internal static class DrawingParser
             anchor.ToOffsetY = new Emu(MarkerOffset(to, "rowOff"));
         }
 
-        var ext = anchorEl.Element(Xdr + "ext");
+        var ext = anchorEl.Element(SmlNames.DrawingExtents);
         if (ext != null)
         {
             anchor.Width = new Emu(LongAttr(ext, "cx"));
             anchor.Height = new Emu(LongAttr(ext, "cy"));
         }
 
-        var pos = anchorEl.Element(Xdr + "pos");
+        var pos = anchorEl.Element(SmlNames.DrawingPosition);
         if (pos == null)
             return anchor;
 
@@ -119,7 +117,7 @@ internal static class DrawingParser
     // ReSharper disable once BadListLineBreaks
     private static PictureDrawing? ReadPicture(SpreadsheetDocument document, OpcPart drawingPart, XContainer pic, DrawingAnchor anchor)
     {
-        var embed = (string?)pic.Element(Xdr + "blipFill")?.Element(A + "blip")?.Attribute(R + "embed");
+        var embed = (string?)pic.Element(SmlNames.DrawingBlipFill)?.Element(DmlNames.Blip)?.Attribute(RelationshipNames.Embed);
         if (embed == null)
             return null;
 
@@ -142,8 +140,8 @@ internal static class DrawingParser
     // ReSharper disable once BadListLineBreaks
     private static ChartDrawing? ReadChart(SpreadsheetDocument document, OpcPart drawingPart, XContainer frame, DrawingAnchor anchor)
     {
-        var chartEl = frame.Element(A + "graphic")?.Element(A + "graphicData")?.Element(C + "chart");
-        var relId = (string?)chartEl?.Attribute(R + "id");
+        var chartEl = frame.Element(DmlNames.Graphic)?.Element(DmlNames.GraphicData)?.Element(CmlNames.Chart);
+        var relId = (string?)chartEl?.Attribute(RelationshipNames.Id);
         if (relId == null)
             return null;
 

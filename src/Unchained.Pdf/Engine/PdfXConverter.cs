@@ -26,14 +26,14 @@ internal sealed class PdfXConverter(PdfXProfile profile, string outputConditionI
 
         XNamespace rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
         XNamespace pdfxid = "http://www.npes.org/pdfx/ns/id/";
-        var rdfRoot = xmpDoc.Descendants(rdf + "RDF").FirstOrDefault();
+        var rdfRoot = xmpDoc.Descendants(XmpNames.Rdf).FirstOrDefault();
 
         if (rdfRoot is null)
             return Encoding.UTF8.GetBytes(xmpDoc.ToString());
 
-        var desc = rdfRoot.Elements(rdf + "Description").FirstOrDefault(d => d.Attribute(rdf + "about") is not null)
-                   ?? new XElement(rdf + "Description", new XAttribute(rdf + "about", ""));
-        if (!rdfRoot.Elements(rdf + "Description").Contains(desc))
+        var desc = rdfRoot.Elements(XmpNames.Description).FirstOrDefault(d => d.Attribute(XmpNames.About) is not null)
+                   ?? new XElement(XmpNames.Description, new XAttribute(XmpNames.About, ""));
+        if (!rdfRoot.Elements(XmpNames.Description).Contains(desc))
             rdfRoot.Add(desc);
         if (desc.Attribute(XNamespace.Xmlns + "pdfxid") is null)
             desc.Add(new XAttribute(XNamespace.Xmlns + "pdfxid", pdfxid.NamespaceName));
@@ -69,13 +69,13 @@ internal sealed class PdfXConverter(PdfXProfile profile, string outputConditionI
         {
             // Intents of other standards stay; the new one replaces an older PDF/X one (§14.11.5).
             // One for the same condition stays instead, as it may bring the profile; the new one is then pruned.
-            var intents = (core.ResolveAny(cat["OutputIntents"]) as PdfArray)?.Elements ?? [];
-            var same = intents.FirstOrDefault(e => core.ResolveDict(e) is { } d && d.GetName("S") == "GTS_PDFX" &&
-                                                   (core.ResolveAny(d["OutputConditionIdentifier"]) as PdfString)?.ToText() == outputConditionIdentifier);
-            var others = intents.Where(e => core.ResolveDict(e) is { } d && d.GetName("S") != "GTS_PDFX");
+            var intents = (core.ResolveAny(cat[PdfName.OutputIntents]) as PdfArray)?.Elements ?? [];
+            var same = intents.FirstOrDefault(e => core.ResolveDict(e) is { } d && d.GetName(PdfName.S.Value) == "GTS_PDFX" &&
+                                                   (core.ResolveAny(d[PdfName.OutputConditionIdentifier]) as PdfString)?.ToText() == outputConditionIdentifier);
+            var others = intents.Where(e => core.ResolveDict(e) is { } d && d.GetName(PdfName.S.Value) != "GTS_PDFX");
             var entries = new Dictionary<string, PdfObject>(cat.Entries)
             {
-                ["OutputIntents"] = new PdfArray([.. others, same ?? new PdfIndirectReference(_intentNumber, 0)])
+                [PdfName.OutputIntents.Value] = new PdfArray([.. others, same ?? new PdfIndirectReference(_intentNumber, 0)])
             };
             objects[catalogIdx] = new PdfIndirectObject(catalogObjNum, objects[catalogIdx].Generation, new PdfDictionary(entries));
         }

@@ -78,8 +78,8 @@ internal sealed partial class PageRenderer
             return;
 
         var resources = _core.ResolveDict(dict[PdfName.Resources]);
-        var group = _core.ResolveDict(dict["Group"]);
-        var isKnockout = IsTrue(group?["K"]);
+        var group = _core.ResolveDict(dict[PdfName.Group]);
+        var isKnockout = IsTrue(group?[PdfName.K]);
         var isIsolated = IsTrue(group?["I"]);
         // In a knockout group, a form with a group of its own is one member, its objects are not.
         var isPlain = _gs is { FillAlpha: 1, SoftMask: null, BlendMode: RenderingConstants.BlendNormal } && !isKnockout && !isIsolated && !_layer.NeedsShape;
@@ -89,7 +89,7 @@ internal sealed partial class PageRenderer
             return;
         }
 
-        var keepsInks = _layer.Inks is not null && PageColorSpaceResolver.Resolve(_core, group["CS"], resources) is null or { Components: 4 };
+        var keepsInks = _layer.Inks is not null && PageColorSpaceResolver.Resolve(_core, group[PdfName.CS], resources) is null or { Components: 4 };
         var layer = DrawGroup(form, resources, matrix, new Layer(clip.Bounds(_layer.Bounds), _layer, isIsolated, isKnockout, keepsInks));
         if (layer is not null)
             Paint(clip, new PaintSource.Painted(layer), _gs.FillAlpha);
@@ -131,8 +131,8 @@ internal sealed partial class PageRenderer
         if (isLuminosity)
         {
             // The group is painted on its backdrop colour, black by default (§11.5.3).
-            var space = PageColorSpaceResolver.Resolve(_core, _core.ResolveDict(form.Dictionary["Group"])?["CS"], _scope.Resources) ?? ColorSpaceInfo.Device(PdfConstants.DeviceGray);
-            var backdrop = _core.ResolveAny(mask["BC"]).ReadDoubleArray() is { } values && values.Length >= space.Components ? space.ToRgb(values, null, CmykColor.ToRgb) : default;
+            var space = PageColorSpaceResolver.Resolve(_core, _core.ResolveDict(form.Dictionary[PdfName.Group])?[PdfName.CS], _scope.Resources) ?? ColorSpaceInfo.Device(PdfConstants.DeviceGray);
+            var backdrop = _core.ResolveAny(mask[PdfName.BC]).ReadDoubleArray() is { } values && values.Length >= space.Components ? space.ToRgb(values, null, CmykColor.ToRgb) : default;
             outside = Luminosity(backdrop);
             for (var y = bounds.Top; y < bounds.Bottom; y++)
             {
@@ -142,7 +142,7 @@ internal sealed partial class PageRenderer
             }
         }
 
-        var transfer = PdfFunction.Build(mask["TR"], _core);
+        var transfer = PdfFunction.Build(mask[PdfName.TR], _core);
         var map = Enumerable.Range(0, 256).Select(i => transfer is null ? (byte)i : (byte)Math.Clamp((transfer.Eval(i / 255.0)[0] * 255) + 0.5, 0, 255)).ToArray();
         var matrix = Matrix2D.Multiply(form.GetFormMatrix(), parentMatrix);
         var state = _gs;

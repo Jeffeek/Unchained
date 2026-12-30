@@ -13,6 +13,8 @@ namespace Unchained.Pdf.Rendering.Tests.IntegrationTests;
 /// <summary>Letters that a redaction removes also leave an embedded TrueType subset, and the others look the same.</summary>
 public sealed class SubsetTrueTypeTests : RendererTestBase
 {
+    private const string PageWithContentsAndFont = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>";
+
     [Fact]
     public async Task TrueTypeFont_KeepsOnlyTheLettersThatAreStillShown()
     {
@@ -22,8 +24,8 @@ public sealed class SubsetTrueTypeTests : RendererTestBase
         await using var doc = await LoadAsync(
             RawPdfBuilder.Build(
                 [
-                    "<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-                    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+                    PdfTestConstants.CatalogObject, PdfTestConstants.SinglePageTreeObject,
+                    PageWithContentsAndFont,
                     $"<< /Length {content.Length} >>\nstream\n{content}\nendstream",
                     $"<< /Type /Font /Subtype /TrueType /BaseFont /ABCDEF+DejaVu /Encoding /WinAnsiEncoding /FirstChar 0 /LastChar 255 /Widths [{string.Join(' ', Enumerable.Repeat("650", 256))}] /FontDescriptor 6 0 R >>",
                     "<< /Type /FontDescriptor /FontName /ABCDEF+DejaVu /Flags 32 /FontFile2 7 0 R >>",
@@ -61,7 +63,7 @@ public sealed class SubsetTrueTypeTests : RendererTestBase
         await using var doc = await LoadAsync(
             RawPdfBuilder.Build(
                 [
-                    "<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                    PdfTestConstants.CatalogObject, PdfTestConstants.SinglePageTreeObject,
                     "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 4 0 R /Annots [<< /Type /Annot /Subtype /Stamp /Rect [50 0 100 30] /AP << /N 10 0 R >> >>]" +
                     " /Resources << /Font << /F1 5 0 R >> /XObject << /X 8 0 R >> /Pattern << /P 9 0 R >> /ExtGState << /G << /SMask << /S /Luminosity /G 11 0 R >> >> >> >> >>",
                     Form("", "BT /F1 20 Tf 5 70 Td <E9> Tj ET /X Do /Pattern cs /P scn 0 30 50 30 re f q /G gs 0 g 50 30 50 30 re f Q"),
@@ -119,8 +121,8 @@ public sealed class SubsetTrueTypeTests : RendererTestBase
         await using var doc = await LoadAsync(
             RawPdfBuilder.Build(
                 [
-                    "<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-                    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+                    PdfTestConstants.CatalogObject, PdfTestConstants.SinglePageTreeObject,
+                    PageWithContentsAndFont,
                     $"<< /Length {content.Length} >>\nstream\n{content}\nendstream",
                     "<< /Type /Font /Subtype /TrueType /BaseFont /DejaVu /FontDescriptor 6 0 R >>",
                     "<< /Type /FontDescriptor /FontName /DejaVu /Flags 4 /FontFile2 7 0 R >>",
@@ -155,8 +157,8 @@ public sealed class SubsetTrueTypeTests : RendererTestBase
         await using var doc = await LoadAsync(
             RawPdfBuilder.Build(
                 [
-                    "<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-                    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+                    PdfTestConstants.CatalogObject, PdfTestConstants.SinglePageTreeObject,
+                    PageWithContentsAndFont,
                     $"<< /Length {content.Length} >>\nstream\n{content}\nendstream",
                     "<< /Type /Font /Subtype /Type0 /BaseFont /DejaVu /Encoding /Identity-H /DescendantFonts [8 0 R] >>",
                     "<< /Type /FontDescriptor /FontName /DejaVu /Flags 4 /FontFile2 7 0 R >>",

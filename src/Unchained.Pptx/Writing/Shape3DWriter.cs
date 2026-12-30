@@ -18,7 +18,7 @@ internal static class Shape3DWriter
         if (threeD.IsEmpty)
             return null;
 
-        var sp3D = new XElement(A + "sp3d");
+        var sp3D = new XElement(DmlNames.Shape3D);
         if (threeD.ExtrusionHeight.Value != 0)
             sp3D.Add(new XAttribute("extrusionH", threeD.ExtrusionHeight.Value));
         if (threeD.ContourWidth.Value != 0)
@@ -31,9 +31,9 @@ internal static class Shape3DWriter
         if (threeD.BottomBevel is { } bb)
             sp3D.Add(WriteBevel("bevelB", bb));
         if (threeD.ExtrusionColor is { } ec)
-            sp3D.Add(new XElement(A + "extrusionClr", ColorWriter.Write(ec)));
+            sp3D.Add(new XElement(DmlNames.ExtrusionColor, ColorWriter.Write(ec)));
         if (threeD.ContourColor is { } cc)
-            sp3D.Add(new XElement(A + "contourClr", ColorWriter.Write(cc)));
+            sp3D.Add(new XElement(DmlNames.ContourColor, ColorWriter.Write(cc)));
 
         return sp3D;
     }
@@ -41,8 +41,8 @@ internal static class Shape3DWriter
     private static XElement WriteBevel(string name, BevelFormat bevel) =>
         new(
             A + name,
-            new XAttribute("w", bevel.Width.Value),
-            new XAttribute("h", bevel.Height.Value),
+            new XAttribute(PmlNames.AttributeWidthPx, bevel.Width.Value),
+            new XAttribute(PmlNames.AttributeHeightPx, bevel.Height.Value),
             new XAttribute(DmlNames.AttributePreset, bevel.Preset)
         );
 }

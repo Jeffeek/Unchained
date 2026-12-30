@@ -80,7 +80,7 @@ internal static partial class PdfAValidator
                     break;
                     case "CS" or "cs" when name is not null:
                         var cmyk = false;
-                        if (name is not (PdfConstants.DeviceGray or PdfConstants.DeviceRgb or PdfConstants.DeviceCmyk or "Pattern"))
+                        if (name is not (PdfConstants.DeviceGray or PdfConstants.DeviceRgb or PdfConstants.DeviceCmyk or PdfConstants.NamePattern))
                         {
                             Need("ColorSpace", name);
                             cmyk = IsIccCmyk(Resource("ColorSpace", name));
@@ -89,7 +89,7 @@ internal static partial class PdfAValidator
                         paint = op.Name == "CS" ? paint with { StrokeCmyk = cmyk } : paint with { FillCmyk = cmyk };
                     break;
                     case "SCN" or "scn" when name is not null:
-                        Need("Pattern", name);
+                        Need(PdfConstants.NamePattern, name);
                     break;
                     case "G" or "RG" or "K":
                         paint = paint with { StrokeCmyk = false };
@@ -106,7 +106,7 @@ internal static partial class PdfAValidator
                     case "BI" when op.Operands is [.., PdfStream image]:
                         CheckImage(core, image.Dictionary, isPart1, null, found);
                         // Inline images abbreviate the filter names, so only LZW is looked for (§8.9.7, Table 94).
-                        if (core.ResolveAny(image.Dictionary[PdfName.Filter]) is var filter && (filter is PdfArray several ? several.Elements : [filter ?? PdfNull.Instance]).Any(static f => f is PdfName { Value: "LZWDecode" or "LZW" }))
+                        if (core.ResolveAny(image.Dictionary[PdfName.Filter]) is var filter && (filter is PdfArray several ? several.Elements : [filter ?? PdfNull.Instance]).Any(static f => f is PdfName { Value: PdfConstants.FilterLzw or PdfConstants.FilterLzwShort }))
                             found.Add(E("6.1.10", "LZWDecode filter is not permitted in PDF/A."));
                     break;
                 }
@@ -132,7 +132,7 @@ internal static partial class PdfAValidator
 
         private bool IsIccCmyk(PdfObject? space) =>
             space is PdfArray { Count: > 1 } a && core.ResolveAny(a[0]) is PdfName { Value: PdfConstants.IccBased } && core.ResolveStream(a[1]) is { } profile &&
-            core.ResolveAny(profile.Dictionary["N"]).ReadInt() == 4;
+            core.ResolveAny(profile.Dictionary[PdfName.N]).ReadInt() == 4;
 
         private void CheckOperand(PdfObject operand, ICollection<PdfAViolation> found)
         {
@@ -156,7 +156,7 @@ internal static partial class PdfAValidator
         // §6.2.8 (part 2: §6.2.5, §6.2.10) — entries of a graphics state that change how colors come out.
         private void CheckState(PdfDictionary state, ICollection<PdfAViolation> found)
         {
-            if (state["TR"] is not null || (state["TR2"] is { } transfer && core.ResolveAny(transfer) is not PdfName { Value: "Default" }))
+            if (state[PdfName.TR] is not null || (state["TR2"] is { } transfer && core.ResolveAny(transfer) is not PdfName { Value: "Default" }))
                 found.Add(E("6.2.8", "A graphics state must not set a transfer function (/TR, /TR2 other than /Default)."));
             CheckIntent(core.ResolveAny(state["RI"]), null, found);
             if (isPart1)
@@ -167,7 +167,7 @@ internal static partial class PdfAValidator
             var halftone = core.ResolveAny(state["HT"]) is var value && value is PdfStream s ? s.Dictionary : value as PdfDictionary;
             if (halftone is not null && (core.ResolveAny(halftone["HalftoneType"]).ReadInt() is not (1 or 5) || halftone["HalftoneName"] is not null))
                 found.Add(E("6.2.5", "A halftone has to be of type 1 or 5 and have no /HalftoneName."));
-            foreach (var mode in core.ResolveAny(state["BM"]) is PdfArray several ? several.Elements : [state["BM"] ?? PdfNull.Instance])
+            foreach (var mode in core.ResolveAny(state[PdfName.BM]) is PdfArray several ? several.Elements : [state[PdfName.BM] ?? PdfNull.Instance])
             {
                 if (core.ResolveAny(mode) is PdfName { Value: not ("Normal" or "Compatible" or "Multiply" or "Screen" or "Overlay" or "Darken" or "Lighten" or "ColorDodge" or "ColorBurn" or "HardLight" or "SoftLight" or "Difference" or "Exclusion" or "Hue" or "Saturation" or "Color" or "Luminosity") } blend)
                     found.Add(E("6.2.10", $"The blend mode /{blend.Value} is not a standard one."));
@@ -179,8 +179,8 @@ internal static partial class PdfAValidator
         {
             internal Paint With(PdfDocumentCore core, PdfDictionary state)
             {
-                var stroke = core.ResolveAny(state["OP"]) is PdfBoolean op ? op.Value : (bool?)null;
-                var fill = core.ResolveAny(state["op"]) is PdfBoolean other ? other.Value : stroke;
+                var stroke = core.ResolveAny(state[PdfName.StrokeOverprint]) is PdfBoolean op ? op.Value : (bool?)null;
+                var fill = core.ResolveAny(state[PdfName.FillOverprint]) is PdfBoolean other ? other.Value : stroke;
                 return this with { Stroke = stroke ?? Stroke, Fill = fill ?? Fill, Mode = core.ResolveAny(state["OPM"]) is PdfInteger mode ? (int)mode.Value : Mode };
             }
         }

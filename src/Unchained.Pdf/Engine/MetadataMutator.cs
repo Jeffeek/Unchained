@@ -34,17 +34,17 @@ internal static class MetadataMutator
         if (ToStr(metadata.Title) is { } title)
             infoEntries[PdfName.Title.Value] = title;
         if (ToStr(metadata.Author) is { } author)
-            infoEntries["Author"] = author;
+            infoEntries[PdfName.Author.Value] = author;
         if (ToStr(metadata.Subject) is { } subject)
             infoEntries["Subject"] = subject;
         if (ToStr(metadata.Keywords) is { } keywords)
-            infoEntries["Keywords"] = keywords;
+            infoEntries[PdfName.Keywords.Value] = keywords;
         if (ToStr(metadata.Creator) is { } creator)
             infoEntries["Creator"] = creator;
         if (ToStr(metadata.Producer) is { } producer)
-            infoEntries["Producer"] = producer;
+            infoEntries[PdfName.Producer.Value] = producer;
         if (metadata.CreationDate is { } created)
-            infoEntries["CreationDate"] = PdfString.FromLatin1(PdfDate.Format(created));
+            infoEntries[PdfName.CreationDate.Value] = PdfString.FromLatin1(PdfDate.Format(created));
         if (metadata.ModificationDate is { } modified)
             infoEntries[PdfName.ModDate.Value] = PdfString.FromLatin1(PdfDate.Format(modified));
 
@@ -90,7 +90,7 @@ internal static class MetadataMutator
         _ = entries.Remove(catalogKeyToRemove);
 
         // Strip the compliance namespace's properties from XMP if present.
-        if (entries.TryGetValue("Metadata", out var metaObj))
+        if (entries.TryGetValue(PdfName.Metadata.Value, out var metaObj))
         {
             var metaStream = adapter.Core.ResolveStream(metaObj);
             if (metaStream is not null)

@@ -2,6 +2,7 @@ using System.Xml.Linq;
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Validation;
 using Shouldly;
+using System.Net.Mime;
 using Unchained.Drawing;
 using Unchained.Drawing.Encoders;
 using Unchained.Ooxml;
@@ -18,9 +19,9 @@ namespace Unchained.Pptx.Tests.IntegrationTests;
 /// <summary>Load and re-save of shapes, pictures and groups keeps what the model does not carry.</summary>
 public sealed class ShapeResaveTests : PptxTestBase
 {
-    private static readonly XNamespace A = "http://schemas.openxmlformats.org/drawingml/2006/main";
-    private static readonly XNamespace P = "http://schemas.openxmlformats.org/presentationml/2006/main";
-    private static readonly XNamespace R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    private static readonly XNamespace A = PptxTestConstants.DrawingMlNamespace;
+    private static readonly XNamespace P = PptxTestConstants.PresentationMlNamespace;
+    private static readonly XNamespace R = PptxTestConstants.RelationshipsNamespace;
 
     private const string Style =
         "<p:style><a:lnRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:lnRef><a:fillRef idx=\"3\"><a:schemeClr val=\"accent1\"/></a:fillRef>" +
@@ -49,7 +50,7 @@ public sealed class ShapeResaveTests : PptxTestBase
     private async Task<PresentationDocument> LoadAsync(string shapes)
     {
         var doc = PptxFixtures.WithSlides(1);
-        var image = doc.Media.AddImage(Png(2), "image/png");
+        var image = doc.Media.AddImage(Png(2), MediaTypeNames.Image.Png);
         doc.Slides[0].Shapes.AddPicture(image, new Emu(0), new Emu(0), new Emu(1), new Emu(1));
         var package = OpcPackage.Open(await SaveAsync(doc));
         var part = package.TryGetPart("/ppt/slides/slide1.xml")!;
@@ -117,7 +118,7 @@ public sealed class ShapeResaveTests : PptxTestBase
 
     [Theory]
     [InlineData("shp-groupshape.pptx")]
-    [InlineData("shp-shapes.pptx")]
+    [InlineData(PptxTestConstants.ShapesDeck)]
     public async Task Sample_StyledShapes_KeepStyleAndGainNoFillOrLine(string sample)
     {
         var doc = await LoadSampleAsync(sample);
@@ -194,7 +195,7 @@ public sealed class ShapeResaveTests : PptxTestBase
     [Fact]
     public async Task Placeholder_WithoutTransform_StaysWithoutOne_UntilMoved()
     {
-        var doc = await LoadSampleAsync("shp-shapes.pptx");
+        var doc = await LoadSampleAsync(PptxTestConstants.ShapesDeck);
         var title = doc.Slides[0].Shapes.First(static s => s.IsPlaceholder);
         title.Width.Value.ShouldBeGreaterThan(0); // inherited from the layout
 
@@ -227,7 +228,7 @@ public sealed class ShapeResaveTests : PptxTestBase
     {
         var doc = await LoadAsync(Picture);
         var replacement = Png(5);
-        ((PictureShape)doc.Slides[0].Shapes[0]).Image = doc.Media.AddImage(replacement, "image/png");
+        ((PictureShape)doc.Slides[0].Shapes[0]).Image = doc.Media.AddImage(replacement, MediaTypeNames.Image.Png);
 
         var slide = await ResaveAsync(doc);
 

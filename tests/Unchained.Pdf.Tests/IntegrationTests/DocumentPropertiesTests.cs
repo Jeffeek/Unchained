@@ -355,8 +355,8 @@ public sealed class DocumentPropertiesTests : PdfTestBase
         // DeduplicateContentStreams must collapse them and the doc must round-trip to 2 pages.
         var bodies = new[]
         {
-            "<< /Type /Catalog /Pages 2 0 R >>",
-            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+            PdfTestConstants.CatalogObject,
+            PdfTestConstants.TwoPageTreeObject,
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 5 0 R >>",
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 6 0 R >>",
             "<< /Length 15 >>\nstream\n0 0 50 50 re f\nendstream",
@@ -396,9 +396,9 @@ public sealed class DocumentPropertiesTests : PdfTestBase
     {
         var bodies = new[]
         {
-            "<< /Type /Catalog /Pages 2 0 R >>",
-            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>",
+            PdfTestConstants.CatalogObject,
+            PdfTestConstants.SinglePageTreeObject,
+            PdfTestConstants.Page10Object,
             "<< /Broken >>" // a key without a value
         };
         var ct = TestContext.Current.CancellationToken;

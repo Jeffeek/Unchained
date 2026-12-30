@@ -16,6 +16,7 @@ internal static class CustomPropertiesXml
 
     private static readonly XNamespace Properties = "http://schemas.openxmlformats.org/officeDocument/2006/custom-properties";
     private static readonly XNamespace Types = "http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes";
+    private static readonly XName PropertyElement = Properties + "property";
 
     /// <summary>Adds the properties of the package to <paramref name="values" />. One of another kind, e.g. a vector, is left out.</summary>
     public static void Read(OpcPackage package, IDictionary<string, object?> values)
@@ -33,7 +34,7 @@ internal static class CustomPropertiesXml
             return; // as for the other properties: not critical
         }
 
-        foreach (var property in root.Elements(Properties + "property"))
+        foreach (var property in root.Elements(PropertyElement))
         {
             if ((string?)property.Attribute("name") is { } name && property.Elements().FirstOrDefault() is { } value && TryRead(value, out var read))
                 values[name] = read;
@@ -60,7 +61,7 @@ internal static class CustomPropertiesXml
 
         foreach (var name in names)
         {
-            var old = root.Elements(Properties + "property").FirstOrDefault(p => (string?)p.Attribute("name") == name);
+            var old = root.Elements(PropertyElement).FirstOrDefault(p => (string?)p.Attribute("name") == name);
             if (!values.TryGetValue(name, out var value))
             {
                 old?.Remove();
@@ -68,7 +69,7 @@ internal static class CustomPropertiesXml
             }
 
             var property = new XElement(
-                Properties + "property",
+                PropertyElement,
                 new XAttribute("fmtid", FormatId),
                 new XAttribute("pid", (int?)old?.Attribute("pid") ?? nextId++),
                 new XAttribute("name", name),

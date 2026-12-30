@@ -18,10 +18,10 @@ public sealed class OoxmlEngineRoundTripTests
 
     [
         Theory,
-        InlineData("shp-shapes.pptx"),
-        InlineData("cht-charts.pptx"),
-        InlineData("prs-notes.pptx"),
-        InlineData("dml-fill.pptx")
+        InlineData(PptxTestConstants.ShapesDeck),
+        InlineData(PptxTestConstants.ChartsDeck),
+        InlineData(PptxTestConstants.NotesDeck),
+        InlineData(PptxTestConstants.FillDeck)
     ]
     public void OpenSaveRoundTrip_PreservesPartCount(string fileName)
     {
@@ -38,7 +38,7 @@ public sealed class OoxmlEngineRoundTripTests
         CountParts(saved).ShouldBe(before, $"{fileName}: part count preserved on SDK round-trip");
     }
 
-    [Theory, InlineData("cht-charts.pptx")]
+    [Theory, InlineData(PptxTestConstants.ChartsDeck)]
     public void OpenSaveRoundTrip_PreservesContent(string fileName)
     {
         var path = SamplePath(fileName);

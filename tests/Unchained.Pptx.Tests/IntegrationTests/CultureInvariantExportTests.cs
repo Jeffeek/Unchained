@@ -1,6 +1,7 @@
 using Shouldly;
 using System.Globalization;
 using System.IO.Compression;
+using System.Net.Mime;
 using System.Text;
 using Unchained.Ooxml;
 using Unchained.Ooxml.Drawing;
@@ -64,7 +65,7 @@ public sealed class CultureInvariantExportTests : PptxTestBase
         table.Grid[0, 0].Fill.SetSolid(ColorSpec.FromRgb(0xEE, 0xEE, 0xEE));
         table.Grid[0, 0].TextFrame.Paragraphs.Add("Cell");
 
-        var image = new EmbeddedImage("image/jpeg", new byte[] { 0xFF, 0xD8, 0xFF, 0xE0 })
+        var image = new EmbeddedImage(MediaTypeNames.Image.Jpeg, new byte[] { 0xFF, 0xD8, 0xFF, 0xE0 })
         {
             PartUri = "/ppt/media/image1.jpg",
             PixelWidth = 4,

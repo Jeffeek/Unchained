@@ -110,17 +110,16 @@ internal static class SlideWriter
     internal static void RemoveTimingOfRemovedShapes(XElement root)
     {
         var shapeIds = ShapeIds(root);
-        var pml = PmlNames.Pml;
-        var target = pml + "spTgt";
-        var children = pml + "childTnLst";
-        var alternatives = root.Elements(PmlNames.MarkupCompatibility + "AlternateContent").Where(static e => e.Descendants(PmlNames.Timing).Any()).ToList();
+        var target = PmlNames.ShapeTarget;
+        var children = PmlNames.ChildTimingElements;
+        var alternatives = root.Elements(PmlNames.AlternateContent).Where(static e => e.Descendants(PmlNames.Timing).Any()).ToList();
         foreach (var timing in root.Descendants(PmlNames.Timing).ToList())
         {
             // A sequence that clicking a removed shape starts.
-            timing.Descendants(pml + "seq")
-                .Where(seq => seq.Elements(PmlNames.AnimationContainer).Elements(pml + "stCondLst")
-                    .Concat(seq.Elements(pml + "prevCondLst"))
-                    .Concat(seq.Elements(pml + "nextCondLst"))
+            timing.Descendants(PmlNames.SequenceTimeNode)
+                .Where(seq => seq.Elements(PmlNames.AnimationContainer).Elements(PmlNames.StartConditions)
+                    .Concat(seq.Elements(PmlNames.PreviousConditions))
+                    .Concat(seq.Elements(PmlNames.NextConditions))
                     .Descendants(target)
                     .Any(IsRemoved)
                 )
@@ -128,30 +127,30 @@ internal static class SlideWriter
                 .ForEach(Delete);
 
             // The effects and media that play one.
-            while (timing.Parent != null && timing.Element(pml + "tnLst")?.Descendants(target).FirstOrDefault(IsRemoved) is { } removed)
+            while (timing.Parent != null && timing.Element(PmlNames.TimeNodeList)?.Descendants(target).FirstOrDefault(IsRemoved) is { } removed)
             {
                 Delete(
-                    removed.Ancestors(pml + "par").FirstOrDefault(static par => par.Element(PmlNames.AnimationContainer)?.Attribute("presetID") != null)
+                    removed.Ancestors(PmlNames.ParallelTimeNode).FirstOrDefault(static par => par.Element(PmlNames.AnimationContainer)?.Attribute(PmlNames.AttributePresetId) != null)
                     ?? removed.Ancestors().FirstOrDefault(e => e.Parent?.Name == children)
                     ?? timing
                 );
             }
 
-            timing.Elements(pml + "bldLst").Elements().Where(IsRemoved).ToList().Remove();
-            timing.Elements(pml + "bldLst").Where(static list => !list.HasElements).Remove();
+            timing.Elements(PmlNames.BuildList).Elements().Where(IsRemoved).ToList().Remove();
+            timing.Elements(PmlNames.BuildList).Where(static list => !list.HasElements).Remove();
         }
 
         alternatives.Where(static e => !e.Elements().Elements().Any()).ToList().ForEach(static e => e.Remove());
         return;
 
-        bool IsRemoved(XElement element) => uint.TryParse((string?)element.Attribute("spid"), out var id) && !shapeIds.Contains(id);
+        bool IsRemoved(XElement element) => uint.TryParse((string?)element.Attribute(PmlNames.AttributeShapeId), out var id) && !shapeIds.Contains(id);
 
         void Delete(XElement node)
         {
             // A list of time nodes cannot be empty, so the node that has it goes with its last one.
             while (node.Parent is { } list && list.Name == children && list.Elements().Count() == 1)
                 node = list.Parent!.Parent!;
-            if (node.Parent?.Name == pml + "tnLst")
+            if (node.Parent?.Name == PmlNames.TimeNodeList)
                 node.Parent.Parent!.Remove(); // the root node, so the whole timing
             else
                 node.Remove();
@@ -173,7 +172,7 @@ internal static class SlideWriter
             .Remove();
 
         // Alternate content names the namespaces it requires by prefix, which may be declared further up.
-        foreach (var (choice, loaded) in copy.Elements(PmlNames.MarkupCompatibility + "Choice").Zip(source.Elements(PmlNames.MarkupCompatibility + "Choice")))
+        foreach (var (choice, loaded) in copy.Elements(PmlNames.AlternateContentChoice).Zip(source.Elements(PmlNames.AlternateContentChoice)))
         {
             foreach (var prefix in ((string?)choice.Attribute("Requires") ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries))
             {
@@ -327,7 +326,7 @@ internal static class SlideWriter
         );
 
         if (withChildTransform)
-            xfrm.Add(Point(DmlNames.Dml + "chOff"), Size(DmlNames.Dml + "chExt"));
+            xfrm.Add(Point(DmlNames.ChildOffset), Size(DmlNames.ChildExtent));
 
         return new XElement(
             PmlNames.ShapeTree,
@@ -338,7 +337,7 @@ internal static class SlideWriter
                     new XAttribute(PmlNames.AttributeId, 1),
                     new XAttribute(PmlNames.AttributeName, string.Empty)
                 ),
-                new XElement(PmlNames.Pml + "cNvGrpSpPr"),
+                new XElement(PmlNames.NonVisualGroupShapeDrawingProperties),
                 new XElement(PmlNames.ApplicationNonVisualProperties)
             ),
             new XElement(PmlNames.GroupShapeProperties, xfrm)

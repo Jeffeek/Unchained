@@ -46,7 +46,7 @@ internal static partial class TextWriter
             txBody.Add(
                 new XElement(
                     DmlNames.Paragraph,
-                    new XElement(DmlNames.EndParagraphRunProperties, new XAttribute(DmlNames.AttributeLanguage, "en-US"))
+                    new XElement(DmlNames.EndParagraphRunProperties, new XAttribute(DmlNames.AttributeLanguage, DmlNames.DefaultLanguage))
                 )
             );
         }
@@ -92,9 +92,9 @@ internal static partial class TextWriter
         {
             bodyPr.Add(
                 new XElement(
-                    DmlNames.Dml + "prstTxWarp",
+                    DmlNames.PresetTextWarp,
                     new XAttribute(DmlNames.AttributePreset, warp.Preset),
-                    new XElement(DmlNames.Dml + "avLst")
+                    new XElement(DmlNames.AdjustValueList)
                 )
             );
         }
@@ -103,15 +103,15 @@ internal static partial class TextWriter
         switch (format.Autofit)
         {
             case TextAutofit.ShrinkText:
-                bodyPr.Add(new XElement(DmlNames.Dml + "normAutofit"));
+                bodyPr.Add(new XElement(DmlNames.NormalAutofit));
             break;
             case TextAutofit.ResizeShape:
-                bodyPr.Add(new XElement(DmlNames.Dml + "spAutoFit"));
+                bodyPr.Add(new XElement(DmlNames.ShapeAutoFit));
             break;
             case TextAutofit.None:
             default:
                 if (withDefaults || format.Specified.HasFlag(TextFrameParts.Autofit))
-                    bodyPr.Add(new XElement(DmlNames.Dml + "noAutofit"));
+                    bodyPr.Add(new XElement(DmlNames.NoAutofit));
             break;
         }
 
@@ -238,7 +238,7 @@ internal static partial class TextWriter
     {
         var fEl = new XElement(
             DmlNames.Field,
-            new XAttribute("id", Guid.NewGuid().ToString("B").ToUpperInvariant()),
+            new XAttribute(PmlNames.AttributeId, Guid.NewGuid().ToString("B").ToUpperInvariant()),
             new XAttribute(PmlNames.AttributeType, FieldTypeToString(run.Field!.Value))
         );
         fEl.Add(RunProperties(run, written));
@@ -250,7 +250,7 @@ internal static partial class TextWriter
     {
         var rPr = new XElement(
             DmlNames.RunProperties,
-            new XAttribute(DmlNames.AttributeLanguage, format.LanguageTag ?? "en-US"),
+            new XAttribute(DmlNames.AttributeLanguage, format.LanguageTag ?? DmlNames.DefaultLanguage),
             new XAttribute(DmlNames.AttributeDirty, "0")
         );
 

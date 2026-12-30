@@ -1,4 +1,5 @@
 using Shouldly;
+using System.Net.Mime;
 using Unchained.Drawing;
 using Unchained.Drawing.Encoders;
 using Unchained.Ooxml;
@@ -137,7 +138,7 @@ public sealed class OpenXmlPresentationParserCoverageTests : PptxTestBase
         var buffer = new RasterBuffer(6, 6);
         buffer.Clear(20, 90, 160);
         var png = PngEncoder.Encode(buffer);
-        var image = doc.Media.AddImage(png, "image/png");
+        var image = doc.Media.AddImage(png, MediaTypeNames.Image.Png);
         var shape = doc.Slides[0]
             .Shapes.AddShape(AutoShapeType.Rectangle, Emu.FromInches(1), Emu.FromInches(1), Emu.FromInches(3), Emu.FromInches(2));
         shape.Fill.Type = FillType.Picture;
@@ -282,7 +283,7 @@ public sealed class OpenXmlPresentationParserCoverageTests : PptxTestBase
         var buffer = new RasterBuffer(5, 5);
         buffer.Clear(200, 10, 10);
         var png = PngEncoder.Encode(buffer);
-        var image = doc.Media.AddImage(png, "image/png");
+        var image = doc.Media.AddImage(png, MediaTypeNames.Image.Png);
         doc.Slides[0].Shapes.AddPicture(image, Emu.FromInches(1), Emu.FromInches(1), Emu.FromInches(2), Emu.FromInches(2));
         doc.Slides[1].Shapes.AddPicture(image, Emu.FromInches(4), Emu.FromInches(1), Emu.FromInches(2), Emu.FromInches(2));
 
@@ -295,13 +296,13 @@ public sealed class OpenXmlPresentationParserCoverageTests : PptxTestBase
 
     [
         Theory,
-        InlineData("shp-shapes.pptx"),
-        InlineData("mst-slide-layouts.pptx"),
-        InlineData("tbl-cell.pptx"),
+        InlineData(PptxTestConstants.ShapesDeck),
+        InlineData(PptxTestConstants.SlideLayoutsDeck),
+        InlineData(PptxTestConstants.TableCellsDeck),
         InlineData("shp-groupshape.pptx"),
-        InlineData("shp-picture.pptx"),
-        InlineData("cht-charts.pptx"),
-        InlineData("dml-fill.pptx"),
+        InlineData(PptxTestConstants.PictureDeck),
+        InlineData(PptxTestConstants.ChartsDeck),
+        InlineData(PptxTestConstants.FillDeck),
         InlineData("dml-line.pptx")
     ]
     public async Task RealSample_MapsMastersLayoutsAndShapes(string fileName)

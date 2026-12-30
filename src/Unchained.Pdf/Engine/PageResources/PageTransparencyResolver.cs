@@ -31,8 +31,8 @@ internal static class PageTransparencyResolver
             if (gs is null)
                 continue;
 
-            var ca = ReadAlpha(gs["ca"]);
-            var cA = ReadAlpha(gs["CA"]);
+            var ca = ReadAlpha(gs[PdfName.FillAlpha]);
+            var cA = ReadAlpha(gs[PdfName.StrokeAlpha]);
             var bm = (gs[PdfName.BM] as PdfName)?.Value ?? "Normal";
             // /SMask: if it's a dict (not /None name), note its presence using the ExtGState name.
             string? smaskName = null;

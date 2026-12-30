@@ -1,4 +1,5 @@
 using Shouldly;
+using System.Net.Mime;
 using System.Text;
 using Unchained.Drawing;
 using Unchained.Drawing.Encoders;
@@ -90,7 +91,7 @@ public sealed class SvgExportRichTests : PptxTestBase
     public async Task EmbeddedPicture_EmitsImageElementWithDataUri()
     {
         var doc = PptxFixtures.WithSlides(1);
-        var image = doc.Media.AddImage(SmallPng(), "image/png");
+        var image = doc.Media.AddImage(SmallPng(), MediaTypeNames.Image.Png);
         doc.Slides[0]
             .Shapes.AddPicture(image, Emu.FromInches(1), Emu.FromInches(1), Emu.FromInches(2), Emu.FromInches(2));
 
@@ -103,7 +104,7 @@ public sealed class SvgExportRichTests : PptxTestBase
     public async Task Picture_NotEmbedded_OmitsImageElement()
     {
         var doc = PptxFixtures.WithSlides(1);
-        var image = doc.Media.AddImage(SmallPng(), "image/png");
+        var image = doc.Media.AddImage(SmallPng(), MediaTypeNames.Image.Png);
         doc.Slides[0]
             .Shapes.AddPicture(image, Emu.FromInches(1), Emu.FromInches(1), Emu.FromInches(2), Emu.FromInches(2));
 

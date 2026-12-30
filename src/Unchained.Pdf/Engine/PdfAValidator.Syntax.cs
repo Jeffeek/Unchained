@@ -174,7 +174,7 @@ internal static partial class PdfAValidator
                 case PdfDictionary dict:
                     if (isPart1 && dict.Entries.Count > 4095)
                         v.Add(E("6.1.12", "A dictionary has more than 4095 entries.", number));
-                    if (!isPart1 && dict[PdfName.Get("EF")] is not null && (dict["F"] is null || dict["UF"] is null))
+                    if (!isPart1 && dict[PdfName.EF] is not null && (dict[PdfName.F] is null || dict[PdfName.UF] is null))
                         v.Add(E("6.8", "The specification of an embedded file has to have both /F and /UF.", number));
                     foreach (var (key, entry) in dict.Entries)
                     {
@@ -226,8 +226,8 @@ internal static partial class PdfAValidator
                 if (data[8] > 2)
                     v.Add(E("6.2.3.2", $"An ICC profile has version {data[8]}, but PDF/A-1 permits version 2 only.", number));
                 // Byte 16 starts the name of the colour space, which tells the number of components.
-                var components = Encoding.ASCII.GetString(data, 16, 4) switch { "GRAY" => 1, "RGB " or "Lab " => 3, "CMYK" => 4, _ => 0 };
-                if (components != core.ResolveAny(source.Dictionary["N"]).ReadInt())
+                var components = Encoding.ASCII.GetString(data, 16, 4) switch { "GRAY" => 1, "RGB " or "Lab " => 3, PdfConstants.AbbreviatedCmyk => 4, _ => 0 };
+                if (components != core.ResolveAny(source.Dictionary[PdfName.N]).ReadInt())
                     v.Add(E("6.2.3.2", "The number of components (/N) of an ICC profile is wrong.", number));
             }
             catch (PdfException)
@@ -251,7 +251,7 @@ internal static partial class PdfAValidator
     private static void CheckStream(PdfDocumentCore core, PdfStream stream, bool isPart1, int number, ICollection<PdfAViolation> v)
     {
         var dict = stream.Dictionary;
-        if (dict["F"] is not null || dict["FFilter"] is not null || dict["FDecodeParms"] is not null)
+        if (dict[PdfName.F] is not null || dict["FFilter"] is not null || dict["FDecodeParms"] is not null)
             v.Add(E("6.1.7", "A stream must not take its data from another file (/F, /FFilter, /FDecodeParms).", number));
 
         CheckFilters(core, dict[PdfName.Filter], isPart1, number, v);
@@ -265,10 +265,10 @@ internal static partial class PdfAValidator
             if (core.ResolveIndirect(number).Value is not PdfStream { Dictionary: var dict })
                 continue;
 
-            if (dict.IsSubtype("Image"))
+            if (dict.IsSubtype(PdfConstants.SubtypeImage))
             {
                 CheckImage(core, dict, isPart1, number, v);
-                foreach (var key in (ReadOnlySpan<PdfName>)[PdfName.SMask, PdfName.Get("Mask")])
+                foreach (var key in (ReadOnlySpan<PdfName>)[PdfName.SMask, PdfName.Mask])
                 {
                     if (core.ResolveStream(dict[key]) is { } mask)
                         CheckImage(core, mask.Dictionary, isPart1, number, v);
@@ -280,7 +280,7 @@ internal static partial class PdfAValidator
                     v.Add(E("6.2.5", "A form XObject must not have PostScript (/PS, /Subtype2 /PS).", number));
                 if (dict["Ref"] is not null)
                     v.Add(E("6.2.6", "A reference XObject (/Ref) is not permitted.", number));
-                if (dict["OPI"] is not null)
+                if (dict[PdfName.OPI] is not null)
                     v.Add(E("6.2.4", "An XObject must not have /OPI.", number));
             }
             else if (dict.IsSubtype("PS"))
@@ -296,9 +296,9 @@ internal static partial class PdfAValidator
             if (core.ResolveAny(value is PdfArray all ? all[i] : value) is not PdfName name)
                 continue;
 
-            if (name.Value is "LZWDecode" or "LZW")
+            if (name.Value is PdfConstants.FilterLzw or PdfConstants.FilterLzwShort)
                 v.Add(E("6.1.10", "LZWDecode filter is not permitted in PDF/A.", number));
-            else if (!isPart1 && name.Value is not ("ASCIIHexDecode" or "ASCII85Decode" or "FlateDecode" or "RunLengthDecode" or "CCITTFaxDecode" or "JBIG2Decode" or "DCTDecode" or "JPXDecode" or "Crypt"))
+            else if (!isPart1 && name.Value is not (PdfConstants.FilterAsciiHex or PdfConstants.FilterAscii85 or PdfConstants.FilterFlate or PdfConstants.FilterRunLength or PdfConstants.FilterCcittFax or PdfConstants.FilterJbig2 or PdfConstants.FilterDct or PdfConstants.FilterJpx or PdfConstants.FilterCrypt))
                 v.Add(E("6.1.7.2", $"The filter /{name.Value} is not a standard stream filter.", number));
         }
     }
@@ -306,13 +306,13 @@ internal static partial class PdfAValidator
     // §6.2.4 (part 2: §6.2.8) — the entries of an image dictionary.
     private static void CheckImage(PdfDocumentCore core, PdfDictionary image, bool isPart1, int? number, ICollection<PdfAViolation> v)
     {
-        if (image["Alternates"] is not null || image["OPI"] is not null)
+        if (image["Alternates"] is not null || image[PdfName.OPI] is not null)
             v.Add(E("6.2.4", "An image must not have /Alternates or /OPI.", number));
         if (core.ResolveAny(image["Interpolate"]) is PdfBoolean { Value: true })
             v.Add(E("6.2.4", "An image must not ask for interpolation (/Interpolate true).", number));
 
-        var isMask = core.ResolveAny(image["ImageMask"]) is PdfBoolean { Value: true };
-        if (core.ResolveAny(image["BitsPerComponent"]) is PdfInteger bits && !(bits.Value == 1 || (!isMask && (bits.Value is 2 or 4 or 8 || (!isPart1 && bits.Value == 16)))))
+        var isMask = core.ResolveAny(image[PdfName.ImageMask]) is PdfBoolean { Value: true };
+        if (core.ResolveAny(image[PdfName.BitsPerComponent]) is PdfInteger bits && !(bits.Value == 1 || (!isMask && (bits.Value is 2 or 4 or 8 || (!isPart1 && bits.Value == 16)))))
             v.Add(E("6.2.4", $"An image has {bits.Value} bits per component, which is not permitted.", number));
         CheckIntent(core.ResolveAny(image["Intent"]), number, v);
     }

@@ -54,7 +54,7 @@ internal static partial class WorksheetWriter
             root,
             new XElement(
                 SmlNames.Drawing,
-                new XAttribute(SmlNames.R + "id", sheet.DrawingRelationshipId)
+                new XAttribute(RelationshipNames.Id, sheet.DrawingRelationshipId)
             )
         );
     }
@@ -75,7 +75,7 @@ internal static partial class WorksheetWriter
             new XAttribute(SmlNames.AttributeCount, tables.Count.ToString(CultureInfo.InvariantCulture))
         );
         foreach (var table in tables)
-            tableParts.Add(new XElement(SmlNames.TablePart, new XAttribute(SmlNames.R + "id", table.RelationshipId)));
+            tableParts.Add(new XElement(SmlNames.TablePart, new XAttribute(RelationshipNames.Id, table.RelationshipId)));
 
         InsertOrdered(root, tableParts);
     }
@@ -106,7 +106,7 @@ internal static partial class WorksheetWriter
             var topLeft = new CellReference(frozen.FrozenRows + 1, frozen.FrozenColumns + 1).ToA1();
             var pane = new XElement(
                 SmlNames.Pane,
-                new XAttribute("state", "frozen"),
+                new XAttribute(SmlNames.AttributeState, "frozen"),
                 new XAttribute("topLeftCell", topLeft)
             );
             if (frozen.FrozenColumns > 0)

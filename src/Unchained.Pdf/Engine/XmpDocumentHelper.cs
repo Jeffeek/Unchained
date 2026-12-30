@@ -17,7 +17,7 @@ internal static class XmpDocumentHelper
 {
     internal static string? ReadExistingXmp(IReadOnlyDictionary<string, PdfObject> catalogEntries, PdfDocumentCore core)
     {
-        var metaObj = catalogEntries.GetValueOrDefault("Metadata");
+        var metaObj = catalogEntries.GetValueOrDefault(PdfName.Metadata.Value);
         var stream = core.ResolveStream(metaObj);
 
         if (stream is null)
@@ -56,7 +56,7 @@ internal static class XmpDocumentHelper
             new XElement(
                 x + "xmpmeta",
                 new XAttribute(XNamespace.Xmlns + "x", x.NamespaceName),
-                new XElement(rdf + "RDF", new XAttribute(XNamespace.Xmlns + "rdf", rdf.NamespaceName))
+                new XElement(XmpNames.Rdf, new XAttribute(XNamespace.Xmlns + "rdf", rdf.NamespaceName))
             ),
             new XProcessingInstruction("xpacket", "end=\"w\"")
         );

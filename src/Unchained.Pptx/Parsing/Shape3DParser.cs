@@ -14,7 +14,7 @@ internal static class Shape3DParser
 
     public static void Parse(XElement? spPr, Shape3DFormat threeD)
     {
-        var sp3D = spPr?.Element(A + "sp3d");
+        var sp3D = spPr?.Element(DmlNames.Shape3D);
         if (sp3D is null)
             return;
 
@@ -26,16 +26,16 @@ internal static class Shape3DParser
             threeD.TopBevel = ParseBevel(bt);
         if (sp3D.Element(A + "bevelB") is { } bb)
             threeD.BottomBevel = ParseBevel(bb);
-        if (sp3D.Element(A + "extrusionClr") is { } ec)
+        if (sp3D.Element(DmlNames.ExtrusionColor) is { } ec)
             threeD.ExtrusionColor = ColorParser.Parse(ec);
-        if (sp3D.Element(A + "contourClr") is { } cc)
+        if (sp3D.Element(DmlNames.ContourColor) is { } cc)
             threeD.ContourColor = ColorParser.Parse(cc);
     }
 
     private static BevelFormat ParseBevel(XElement el) => new()
     {
-        Width = el.GetAttrEmu("w"),
-        Height = el.GetAttrEmu("h"),
+        Width = el.GetAttrEmu(PmlNames.AttributeWidthPx),
+        Height = el.GetAttrEmu(PmlNames.AttributeHeightPx),
         Preset = el.GetAttr(DmlNames.AttributePreset, "circle")
     };
 }

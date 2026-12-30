@@ -5,6 +5,7 @@ using System.Text;
 using System.Xml.Linq;
 using DocumentFormat.OpenXml.Packaging;
 using Shouldly;
+using System.Net.Mime;
 using Unchained.Ooxml;
 using Unchained.Ooxml.Text;
 using Unchained.Pptx.Animations;
@@ -48,7 +49,7 @@ public sealed partial class SlideContentTests
         await using var doc = await LoadAsync(await SampleAsync(), openXmlEngine);
         var picture = new byte[200_000];
         new Random(1).NextBytes(picture);
-        _ = doc.Slides[0].Shapes.AddPicture(doc.Media.AddImage(picture, "image/png"), Inch, Inch, Inch, Inch);
+        _ = doc.Slides[0].Shapes.AddPicture(doc.Media.AddImage(picture, MediaTypeNames.Image.Png), Inch, Inch, Inch, Inch);
 
         var bytes = await SaveWithPasswordAsync(doc, openXmlEngine);
 
@@ -83,7 +84,7 @@ public sealed partial class SlideContentTests
     {
         var deck = Edit(
             await SampleAsync(),
-            ("ppt/presentation.xml", static root => root.Add(XElement.Parse(PowerPointVerifier.Replace("<p:modifyVerifier", $"<p:modifyVerifier xmlns:p=\"{P}\""))))
+            (PptxTestConstants.PresentationPart, static root => root.Add(XElement.Parse(PowerPointVerifier.Replace("<p:modifyVerifier", $"<p:modifyVerifier xmlns:p=\"{P}\""))))
         );
         await using var doc = await LoadAsync(deck, openXmlEngine);
         doc.Protection.IsWriteProtected.ShouldBeTrue();
@@ -225,7 +226,7 @@ public sealed partial class SlideContentTests
     {
         var deck = Edit(
             await NestedDeckAsync(),
-            ("ppt/slides/slide1.xml", static root => root.Descendants(P + "cNvPr").Single(static e => (string?)e.Attribute("name") == "DeepBox")
+            (PptxTestConstants.Slide1Part, static root => root.Descendants(P + "cNvPr").Single(static e => (string?)e.Attribute("name") == "DeepBox")
                 .Add(new XElement(A + "hlinkHover", new XAttribute(R + "id", "rId7"))))
         );
         await using var doc = await LoadAsync(deck, openXmlEngine);
@@ -254,11 +255,11 @@ public sealed partial class SlideContentTests
     {
         var deck = Edit(
             await NestedDeckAsync(),
-            ("ppt/slides/slide1.xml", static root => root.Descendants(P + "cNvPr").Single(static e => (string?)e.Attribute("name") == "DeepBox")
+            (PptxTestConstants.Slide1Part, static root => root.Descendants(P + "cNvPr").Single(static e => (string?)e.Attribute("name") == "DeepBox")
                 .Add(new XElement(A + "hlinkHover", new XAttribute(R + "id", "rId7"))))
         );
         await using var source = await LoadAsync(deck);
-        await using var target = await LoadAsync(await NamedAsync(await SampleAsync("shp-shapes.pptx")), openXmlEngine);
+        await using var target = await LoadAsync(await NamedAsync(await SampleAsync(PptxTestConstants.ShapesDeck)), openXmlEngine);
         var count = target.Slides.Count;
 
         _ = target.Slides.AddClone(source.Slides[0]);
@@ -280,7 +281,7 @@ public sealed partial class SlideContentTests
         source.SlideShow.Loop = true;
         var deck = Edit(
             await SaveAsync(source),
-            ("ppt/presentation.xml", static root =>
+            (PptxTestConstants.PresentationPart, static root =>
             {
                 var ids = root.Element(P + "sldIdLst")!.Elements().Select(static e => (string)e.Attribute(R + "id")!).ToList();
                 root.Element(P + "notesSz")!.AddAfterSelf(
@@ -316,7 +317,7 @@ public sealed partial class SlideContentTests
     [InlineData(true)]
     public async Task NotesMaster_IsKept(bool openXmlEngine)
     {
-        await using var doc = await LoadAsync(await SampleAsync("prs-notes.pptx"), openXmlEngine);
+        await using var doc = await LoadAsync(await SampleAsync(PptxTestConstants.NotesDeck), openXmlEngine);
         _ = doc.Slides.AddBlank(doc.Slides[0].Layout);
         doc.Slides[1].Notes.NotesText = "new";
 
@@ -346,7 +347,7 @@ public sealed partial class SlideContentTests
     [InlineData(true)]
     public async Task EditedAnimations_AreSaved(bool openXmlEngine)
     {
-        await using var source = await LoadAsync(await SampleAsync("shp-shapes.pptx"));
+        await using var source = await LoadAsync(await SampleAsync(PptxTestConstants.ShapesDeck));
         var shapeId = source.Slides[0].Shapes.First().ShapeId;
         _ = source.Slides[0].Animations.MainSequence.AddEffect(shapeId, AnimationPreset.Appear);
 
@@ -379,7 +380,7 @@ public sealed partial class SlideContentTests
     [InlineData(true)]
     public async Task EditedSmartArtText_IsSaved_AndOtherNodesStayAsLoaded(bool openXmlEngine)
     {
-        var original = await SampleAsync("shp-shapes.pptx");
+        var original = await SampleAsync(PptxTestConstants.ShapesDeck);
         var (doc, slide, art) = SmartArt(await LoadAsync(original, openXmlEngine));
         await using var _ = doc;
         art.Nodes.ShouldNotBeEmpty();
@@ -404,7 +405,7 @@ public sealed partial class SlideContentTests
     [InlineData(false)]
     public async Task SlidesAddedToADeckWithoutASlideList_AreSaved(bool keepSlides)
     {
-        var deck = Edit(await SampleAsync(), ("ppt/presentation.xml", static root => root.Element(P + "sldIdLst")!.Remove()));
+        var deck = Edit(await SampleAsync(), (PptxTestConstants.PresentationPart, static root => root.Element(P + "sldIdLst")!.Remove()));
         if (!keepSlides)
         {
             using var ms = new MemoryStream();
@@ -435,7 +436,7 @@ public sealed partial class SlideContentTests
     [Fact]
     public async Task SlidesRemovedFromADeckWithoutASlideList_StayRemoved()
     {
-        var deck = Edit(await SampleAsync(), ("ppt/presentation.xml", static root => root.Element(P + "sldIdLst")!.Remove()));
+        var deck = Edit(await SampleAsync(), (PptxTestConstants.PresentationPart, static root => root.Element(P + "sldIdLst")!.Remove()));
         await using var doc = await LoadAsync(deck, true);
         while (doc.Slides.Count > 0)
             doc.Slides.RemoveAt(0);
@@ -452,7 +453,7 @@ public sealed partial class SlideContentTests
     [InlineData(true)]
     public async Task CopiedSlides_HaveTheNotes(bool openXmlEngine)
     {
-        await using var source = await LoadAsync(await SampleAsync("prs-notes.pptx"));
+        await using var source = await LoadAsync(await SampleAsync(PptxTestConstants.NotesDeck));
         source.Slides[0].Notes.NotesText = "loaded";
         _ = source.Slides.AddBlank(source.Slides[0].Layout);
         source.Slides[1].Notes.NotesText = "linked";
@@ -596,7 +597,7 @@ public sealed partial class SlideContentTests
     public async Task MergedJumpsOfUnknownContent_LeadToTheMergedCopies(bool openXmlEngine)
     {
         await using var source = await LoadAsync(await UnknownJumpDeckAsync());
-        await using var target = await LoadAsync(await SampleAsync("shp-shapes.pptx"), openXmlEngine);
+        await using var target = await LoadAsync(await SampleAsync(PptxTestConstants.ShapesDeck), openXmlEngine);
         var count = target.Slides.Count;
 
         _ = target.MergeSlidesFrom(source);
@@ -643,7 +644,7 @@ public sealed partial class SlideContentTests
     public async Task ClonedJumpsOfUnknownContent_AreRemoved_UnlessTheyLeadToTheirOwnSlide(bool openXmlEngine)
     {
         await using var source = await LoadAsync(await UnknownJumpDeckAsync());
-        await using var target = await LoadAsync(await SampleAsync("shp-shapes.pptx"), openXmlEngine);
+        await using var target = await LoadAsync(await SampleAsync(PptxTestConstants.ShapesDeck), openXmlEngine);
         var count = target.Slides.Count;
 
         var clone = target.Slides.AddClone(source.Slides[0]);
@@ -668,7 +669,7 @@ public sealed partial class SlideContentTests
             deck = AddRelationships(
                 Edit(
                     deck,
-                    ("ppt/slideMasters/slideMaster1.xml", static root => root.Descendants(P + "spTree").Single().Add(
+                    (PptxTestConstants.SlideMaster1Part, static root => root.Descendants(P + "spTree").Single().Add(
                         XElement.Parse($"""<x xmlns:p="{P}" xmlns:a="{A}" xmlns:r="{R}">{Linked(100, "Home", """r:id="rId80" action="ppaction://hlinksldjump" """)}</x>""").Elements()
                     ))
                 ),
@@ -708,7 +709,7 @@ public sealed partial class SlideContentTests
     public async Task JumpsOfMergedMasters_LeadToTheMergedCopies(bool openXmlEngine, bool isLoaded, bool cloneFirst)
     {
         await using var source = await MasterJumpDeckAsync(isLoaded);
-        await using var target = await LoadAsync(await SampleAsync("shp-shapes.pptx"), openXmlEngine);
+        await using var target = await LoadAsync(await SampleAsync(PptxTestConstants.ShapesDeck), openXmlEngine);
         if (cloneFirst)
             _ = target.Slides.AddClone(source.Slides[0]);
 
@@ -731,7 +732,7 @@ public sealed partial class SlideContentTests
     public async Task JumpsOfAClonedMaster_AreRemoved(bool openXmlEngine, bool isLoaded)
     {
         await using var source = await MasterJumpDeckAsync(isLoaded);
-        await using var target = await LoadAsync(await SampleAsync("shp-shapes.pptx"), openXmlEngine);
+        await using var target = await LoadAsync(await SampleAsync(PptxTestConstants.ShapesDeck), openXmlEngine);
 
         _ = target.Slides.AddClone(source.Slides[0]);
 
@@ -748,7 +749,7 @@ public sealed partial class SlideContentTests
     public async Task JumpsOfAMasterImportedWithItsTarget_LeadToThatCopy_AndThenToTheMergedOne(bool openXmlEngine, bool isLoaded)
     {
         await using var source = await MasterJumpDeckAsync(isLoaded);
-        await using var target = await LoadAsync(await SampleAsync("shp-shapes.pptx"), openXmlEngine);
+        await using var target = await LoadAsync(await SampleAsync(PptxTestConstants.ShapesDeck), openXmlEngine);
         var clone = target.Slides.AddClone(source.Slides[1]);
 
         _ = await SaveAsync(target, openXmlEngine);
@@ -778,7 +779,7 @@ public sealed partial class SlideContentTests
         var removed = source.Slides[1];
         removed.Shapes.AddTextBox(Inch, Inch, Inch, Inch, "Go").ClickAction = HyperlinkAction.ToSlide(3);
         source.Slides.Remove(removed);
-        await using var target = await LoadAsync(await SampleAsync("shp-shapes.pptx"), openXmlEngine);
+        await using var target = await LoadAsync(await SampleAsync(PptxTestConstants.ShapesDeck), openXmlEngine);
 
         var clone = target.Slides.AddClone(removed);
 
@@ -811,7 +812,7 @@ public sealed partial class SlideContentTests
 
     private async Task<byte[]> AnimatedDeckAsync() => Edit(
         await DeckAsync($"""<x xmlns:p="{P}" xmlns:a="{A}">{Box(100, "One")}{Box(101, "Two")}</x>"""),
-        ("ppt/slides/slide1.xml", static root => root.Add(XElement.Parse(PowerPointTiming.Replace("<p:timing>", $"<p:timing xmlns:p=\"{P}\">"))))
+        (PptxTestConstants.Slide1Part, static root => root.Add(XElement.Parse(PowerPointTiming.Replace("<p:timing>", $"<p:timing xmlns:p=\"{P}\">"))))
     );
 
     private static (uint, AnimationPreset, EffectCategory, EffectTrigger, double)[] Effects(PresentationDocument doc) =>

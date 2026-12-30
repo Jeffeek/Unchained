@@ -160,7 +160,7 @@ public sealed partial class Worksheet
             return;
 
         var part = Document.Package.TryGetPart(PartUri);
-        var drawingRelId = (string?)RawElement.Child(SmlNames.Drawing)?.Attribute(SmlNames.R + "id");
+        var drawingRelId = (string?)RawElement.Child(SmlNames.Drawing)?.Attribute(RelationshipNames.Id);
         if (part == null || drawingRelId == null)
             return;
 

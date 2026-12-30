@@ -167,7 +167,7 @@ internal sealed class UnchainedPdfRenderer : IPdfRenderer
         var matrix = Matrix2D.Multiply(Matrix2D.Multiply(Matrix2D.Translate(-x, -y), turn), [scaleX, 0, 0, scaleY, 0, 0]);
 
         var resources = source?.Core.ResolveDict(source.Core.GetInherited(source.Dictionary, PdfName.Resources));
-        var renderer = new PageRenderer(buffer, FontsForDiagnostics, matrix, source?.Core, resources, source?.Core.ResolveDict(source.Dictionary["Group"]));
+        var renderer = new PageRenderer(buffer, FontsForDiagnostics, matrix, source?.Core, resources, source?.Core.ResolveDict(source.Dictionary[PdfName.Group]));
         renderer.Render(
             source is null ? page.GetContentOperators() : PageContentReader.GetPageOperators(source.Dictionary, source.Core),
             page.GetFontNameMap(),

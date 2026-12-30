@@ -141,7 +141,7 @@ public sealed class HarfBuzzShapingTests : RendererTestBase
         PdfFixtures.Line(ms, "%\xE2\xE3\xCF\xD3");
         var o1 = PdfFixtures.Pos(ms);
         PdfFixtures.Line(ms, "1 0 obj");
-        PdfFixtures.Line(ms, "<< /Type /Catalog /Pages 2 0 R >>");
+        PdfFixtures.Line(ms, PdfTestConstants.CatalogObject);
         PdfFixtures.Line(ms, "endobj");
         var o2 = PdfFixtures.Pos(ms);
         PdfFixtures.Line(ms, "2 0 obj");
@@ -157,17 +157,17 @@ public sealed class HarfBuzzShapingTests : RendererTestBase
         PdfFixtures.Line(ms, "endobj");
         var o4 = PdfFixtures.Pos(ms);
         PdfFixtures.Line(ms, "4 0 obj");
-        PdfFixtures.Line(ms, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 3 0 R");
+        PdfFixtures.Line(ms, PdfTestConstants.PageA4WithContentsStart);
         PdfFixtures.Line(ms, "   /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /UnknownFontXYZ >> >> >> >>");
         PdfFixtures.Line(ms, "endobj");
         var xref = PdfFixtures.Pos(ms);
         PdfFixtures.Line(ms, "xref");
         PdfFixtures.Line(ms, "0 5");
-        PdfFixtures.Line(ms, "0000000000 65535 f ");
+        PdfFixtures.Line(ms, PdfTestConstants.XrefFreeEntry);
         foreach (var o in new[] { o1, o2, o3, o4 })
             PdfFixtures.Line(ms, $"{o:D10} 00000 n ");
         PdfFixtures.Line(ms, "trailer");
-        PdfFixtures.Line(ms, "<< /Size 5 /Root 1 0 R >>");
+        PdfFixtures.Line(ms, PdfTestConstants.Trailer5Objects);
         PdfFixtures.Line(ms, "startxref");
         PdfFixtures.Line(ms, xref.ToString());
         ms.Write(Encoding.Latin1.GetBytes("%%EOF"));

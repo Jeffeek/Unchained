@@ -1,4 +1,5 @@
 using Shouldly;
+using System.Net.Mime;
 using System.Xml.Linq;
 using Unchained.Ooxml.Charts;
 using Unchained.Ooxml.Opc;
@@ -125,7 +126,7 @@ public sealed class DrawingParserTests
 
         drawings.Count.ShouldBe(1);
         var picture = drawings.Pictures.ShouldHaveSingleItem();
-        picture.Image.ContentType.ShouldBe("image/png");
+        picture.Image.ContentType.ShouldBe(MediaTypeNames.Image.Png);
         picture.Anchor.From.ShouldBe(CellReference.FromA1("B2"));
     }
 
@@ -135,7 +136,7 @@ public sealed class DrawingParserTests
         using (var writer = new SpreadsheetProcessor())
         {
             using var built = writer.CreateBlank("Sheet1");
-            built.Sheets[0].AddImage(TinyPng, "image/png", CellReference.FromA1("B2"));
+            built.Sheets[0].AddImage(TinyPng, MediaTypeNames.Image.Png, CellReference.FromA1("B2"));
             using var ms = new MemoryStream();
             await writer.SaveAsync(built, ms, cancellationToken: TestContext.Current.CancellationToken);
             bytes = ms.ToArray();

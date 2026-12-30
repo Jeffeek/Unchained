@@ -166,7 +166,7 @@ public sealed class AnnotationEditor : IAnnotationEditor
         if (annotation.Contents is not null)
             annotEntries[PdfName.Contents.Value] = PdfString.FromText(annotation.Contents);
         if (annotation.Color is { Length: 3 } c)
-            annotEntries["C"] = new PdfArray([new PdfReal(c[0]), new PdfReal(c[1]), new PdfReal(c[2])]);
+            annotEntries[PdfName.C.Value] = new PdfArray([new PdfReal(c[0]), new PdfReal(c[1]), new PdfReal(c[2])]);
 
         // The shape that these types must have (§12.5.6.7, .9, .10, .13), taken from the rectangle.
         var (left, bottom, right, top) = (annotation.X, annotation.Y, annotation.X + annotation.Width, annotation.Y + annotation.Height);

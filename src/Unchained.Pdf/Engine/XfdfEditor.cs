@@ -15,7 +15,14 @@ namespace Unchained.Pdf.Engine;
 // ReSharper disable once MemberCanBeInternal
 public sealed class XfdfEditor : IXfdfEditor
 {
+    private const string RectAttribute = "rect";
+
     private static readonly XNamespace XfdfNs = "http://ns.adobe.com/xfdf/";
+    private static readonly XName AnnotsElement = XfdfNs + "annots";
+    private static readonly XName GestureElement = XfdfNs + "gesture";
+    private static readonly XName InkListElement = XfdfNs + "inklist";
+    private static readonly XName PopupElement = XfdfNs + "popup";
+    private static readonly XName UriElement = XfdfNs + "URI";
 
     // The types that have an element of their own. A popup is a part of its annotation; movies, screens, widgets, printer's marks and trap networks have none.
     private static readonly AnnotationSubtype[] Types =
@@ -38,7 +45,7 @@ public sealed class XfdfEditor : IXfdfEditor
     public string ExportAnnotationsToXfdf(IPdfDocument document)
     {
         var core = MutationHelper.Cast(nameof(document), document).Core;
-        var annots = new XElement(XfdfNs + "annots");
+        var annots = new XElement(AnnotsElement);
         for (var page = 1; page <= core.PageCount; page++)
         {
             foreach (var dict in core.ResolveAnnots(core.GetPage(page))?.Elements.Select(core.ResolveDict) ?? [])
@@ -70,7 +77,7 @@ public sealed class XfdfEditor : IXfdfEditor
         var element = new XElement(
             XfdfNs + dict.GetName(PdfName.Subtype.Value)!.ToLowerInvariant(),
             new XAttribute("page", page),
-            new XAttribute("rect", Join(AnnotationAppearance.GetRect(core, dict) ?? [0, 0, 0, 0])!)
+            new XAttribute(RectAttribute, Join(AnnotationAppearance.GetRect(core, dict) ?? [0, 0, 0, 0])!)
         );
         Attribute("color", ToHex(Get("C")));
         Attribute("interior-color", ToHex(Get("IC")));
@@ -102,15 +109,15 @@ public sealed class XfdfEditor : IXfdfEditor
         Child("defaultappearance", (Get("DA") as PdfString)?.ToText());
         Child("vertices", JoinPoints(Get("Vertices").ReadDoubleArray()));
         if (Get("InkList") is PdfArray strokes)
-            element.Add(new XElement(XfdfNs + "inklist", strokes.Elements.Select(s => new XElement(XfdfNs + "gesture", JoinPoints(core.ResolveAny(s).ReadDoubleArray())))));
-        if (core.ResolveDict(dict["A"]) is { } action && (core.ResolveAny(action["URI"]) as PdfString)?.ToText() is { } uri)
-            element.Add(new XElement(XfdfNs + "OnActivation", new XElement(XfdfNs + "Action", new XAttribute("Trigger", "U"), new XElement(XfdfNs + "URI", new XAttribute("Name", uri)))));
+            element.Add(new XElement(InkListElement, strokes.Elements.Select(s => new XElement(GestureElement, JoinPoints(core.ResolveAny(s).ReadDoubleArray())))));
+        if (core.ResolveDict(dict[PdfName.A]) is { } action && (core.ResolveAny(action[PdfName.URI]) as PdfString)?.ToText() is { } uri)
+            element.Add(new XElement(XfdfNs + "OnActivation", new XElement(XfdfNs + "Action", new XAttribute("Trigger", "U"), new XElement(UriElement, new XAttribute("Name", uri)))));
         if (dict.IsSubtype("Stamp") && core.ResolveDict(dict[PdfName.AP]) is { } appearance)
             Child("appearance", XfdfContent.WriteAppearance(core, appearance));
         if (core.ResolveDict(dict["Popup"]) is { } popup && AnnotationAppearance.GetRect(core, popup) is { } place)
         {
             var popupFlags = core.ResolveAny(popup[PdfName.F]).ReadInt();
-            var child = new XElement(XfdfNs + "popup", new XAttribute("page", page), new XAttribute("rect", Join(place)!), new XAttribute("open", core.ResolveAny(popup["Open"]) is PdfBoolean { Value: true } ? "yes" : "no"));
+            var child = new XElement(PopupElement, new XAttribute("page", page), new XAttribute(RectAttribute, Join(place)!), new XAttribute("open", core.ResolveAny(popup["Open"]) is PdfBoolean { Value: true } ? "yes" : "no"));
             if (popupFlags != 0)
                 child.Add(new XAttribute("flags", WriteFlags(popupFlags)));
             element.Add(child);
@@ -138,8 +145,8 @@ public sealed class XfdfEditor : IXfdfEditor
     {
         if (core.ResolveStream(dict["Sound"]) is { } sound)
         {
-            element.Add(new XAttribute("rate", Number(core.ResolveAny(sound.Dictionary["R"])) ?? "0"));
-            element.Add(new XAttribute("channels", core.ResolveAny(sound.Dictionary["C"]) is PdfInteger channels ? channels.Value : 1));
+            element.Add(new XAttribute("rate", Number(core.ResolveAny(sound.Dictionary[PdfName.R])) ?? "0"));
+            element.Add(new XAttribute("channels", core.ResolveAny(sound.Dictionary[PdfName.C]) is PdfInteger channels ? channels.Value : 1));
             element.Add(new XAttribute("bits", core.ResolveAny(sound.Dictionary["B"]) is PdfInteger bits ? bits.Value : 8));
             element.Add(new XAttribute("encoding", Array.Find(SoundEncodings, e => e.Name == (core.ResolveAny(sound.Dictionary["E"]) as PdfName)?.Value).Text ?? "raw"));
             element.Add(XfdfContent.WriteData(XfdfNs, core, sound));
@@ -148,15 +155,15 @@ public sealed class XfdfEditor : IXfdfEditor
 
         var specification = core.ResolveAny(dict["FS"]);
         var file = specification as PdfDictionary;
-        if ((core.ResolveAny(file?["UF"]) ?? core.ResolveAny(file?["F"]) ?? specification) is not PdfString name)
+        if ((core.ResolveAny(file?[PdfName.UF]) ?? core.ResolveAny(file?[PdfName.F]) ?? specification) is not PdfString name)
             return false;
 
         element.Add(new XAttribute("file", name.ToText()));
-        var embedded = core.ResolveDict(file?["EF"]);
-        if (core.ResolveStream(embedded?["UF"] ?? embedded?["F"]) is not { } data)
+        var embedded = core.ResolveDict(file?[PdfName.EF]);
+        if (core.ResolveStream(embedded?[PdfName.UF] ?? embedded?[PdfName.F]) is not { } data)
             return true;
 
-        var parameters = core.ResolveDict(data.Dictionary["Params"]);
+        var parameters = core.ResolveDict(data.Dictionary[PdfName.Params]);
         element.Add(new XAttribute("size", core.DecodeStream(data).Length));
         foreach (var (attribute, key) in FileDates)
         {
@@ -199,7 +206,7 @@ public sealed class XfdfEditor : IXfdfEditor
 
     private static void Import(IPdfDocument document, string xfdfXml)
     {
-        var elements = XDocument.Parse(xfdfXml).Root?.Element(XfdfNs + "annots")?.Elements() ?? [];
+        var elements = XDocument.Parse(xfdfXml).Root?.Element(AnnotsElement)?.Elements() ?? [];
         var adapter = MutationHelper.Cast(nameof(document), document);
         var core = adapter.Core;
         var changes = new DocumentChanges(adapter);
@@ -214,16 +221,16 @@ public sealed class XfdfEditor : IXfdfEditor
                     continue;
 
                 // §12.5.6.14 — a popup and its annotation name each other.
-                if (Numbers(element.Element(XfdfNs + "popup")?.Attribute("rect")?.Value) is { Length: 4 } rect)
+                if (Numbers(element.Element(PopupElement)?.Attribute(RectAttribute)?.Value) is { Length: 4 } rect)
                 {
-                    var popup = element.Element(XfdfNs + "popup")!;
+                    var popup = element.Element(PopupElement)!;
                     var parent = changes.Reserve();
                     var child = changes.Add(
                         new PdfDictionary(
                             new Dictionary<string, PdfObject>
                             {
                                 [PdfName.Type.Value] = PdfName.Annot,
-                                [PdfName.Subtype.Value] = PdfName.Get("Popup"),
+                                [PdfName.Subtype.Value] = PdfName.Get(PdfConstants.SubtypePopup),
                                 [PdfName.Rect.Value] = ToArray(rect)!,
                                 [PdfName.Parent.Value] = parent,
                                 ["Open"] = popup.Attribute("open")?.Value == "yes" ? PdfBoolean.True : PdfBoolean.False,
@@ -249,7 +256,7 @@ public sealed class XfdfEditor : IXfdfEditor
     private static PdfDictionary? ToDictionary(XElement element, Func<PdfObject, PdfIndirectReference> add)
     {
         var type = Array.FindIndex(Types, t => t.ToString().Equals(element.Name.LocalName, StringComparison.OrdinalIgnoreCase));
-        if (type < 0 || Numbers(element.Attribute("rect")?.Value) is not [var x, var y, var x2, var y2])
+        if (type < 0 || Numbers(element.Attribute(RectAttribute)?.Value) is not [var x, var y, var x2, var y2])
             return null;
 
         var isData = Types[type] is AnnotationSubtype.FileAttachment or AnnotationSubtype.Sound;
@@ -280,10 +287,10 @@ public sealed class XfdfEditor : IXfdfEditor
             Set("LE", new PdfArray([PdfName.Get(Text("head") ?? "None"), PdfName.Get(Text("tail") ?? "None")]));
         Set("DA", element.Element(XfdfNs + "defaultappearance")?.Value is { } style ? PdfString.FromText(style) : null);
         Set("Vertices", ToArray(Numbers(element.Element(XfdfNs + "vertices")?.Value), 2));
-        var strokes = element.Element(XfdfNs + "inklist")?.Elements(XfdfNs + "gesture").Select(static g => ToArray(Numbers(g.Value), 2)).OfType<PdfObject>().ToList();
+        var strokes = element.Element(InkListElement)?.Elements(GestureElement).Select(static g => ToArray(Numbers(g.Value), 2)).OfType<PdfObject>().ToList();
         Set("InkList", strokes is { Count: > 0 } ? new PdfArray(strokes) : null);
-        if (element.Descendants(XfdfNs + "URI").FirstOrDefault()?.Attribute("Name")?.Value is { } uri)
-            Set("A", new PdfDictionary(new Dictionary<string, PdfObject> { ["S"] = PdfName.Get("URI"), ["URI"] = PdfString.FromText(uri) }));
+        if (element.Descendants(UriElement).FirstOrDefault()?.Attribute("Name")?.Value is { } uri)
+            Set("A", new PdfDictionary(new Dictionary<string, PdfObject> { [PdfName.S.Value] = PdfName.URI, [PdfName.URI.Value] = PdfString.FromText(uri) }));
         if (data is var (key2, content))
         {
             Set(PdfName.Subtype.Value, PdfName.Get(Types[type].ToString()));
@@ -314,7 +321,7 @@ public sealed class XfdfEditor : IXfdfEditor
                 return null;
 
             entries[PdfName.Type.Value] = PdfName.Get("Sound");
-            entries["R"] = new PdfReal(rate);
+            entries[PdfName.R.Value] = new PdfReal(rate);
             foreach (var (attribute, key) in (ReadOnlySpan<(string, string)>)[("channels", "C"), ("bits", "B")])
             {
                 if (int.TryParse(element.Attribute(attribute)?.Value, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number > 0)
@@ -329,7 +336,7 @@ public sealed class XfdfEditor : IXfdfEditor
         if (element.Attribute("file")?.Value is not { Length: > 0 } name)
             return null;
 
-        var file = new Dictionary<string, PdfObject> { [PdfName.Type.Value] = PdfName.Filespec, ["F"] = PdfString.FromText(name), ["UF"] = PdfString.FromText(name) };
+        var file = new Dictionary<string, PdfObject> { [PdfName.Type.Value] = PdfName.Filespec, [PdfName.F.Value] = PdfString.FromText(name), [PdfName.UF.Value] = PdfString.FromText(name) };
         entries[PdfName.Type.Value] = PdfName.EmbeddedFile;
         if (element.Attribute("mimetype")?.Value is { Length: > 0 } mime)
             entries[PdfName.Subtype.Value] = PdfName.Get(mime);
@@ -341,13 +348,13 @@ public sealed class XfdfEditor : IXfdfEditor
         }
 
         if (int.TryParse(element.Attribute("size")?.Value, NumberStyles.None, CultureInfo.InvariantCulture, out var size))
-            parameters["Size"] = new PdfInteger(size);
+            parameters[PdfName.Size.Value] = new PdfInteger(size);
         if (parameters.Count > 0)
-            entries["Params"] = new PdfDictionary(parameters);
+            entries[PdfName.Params.Value] = new PdfDictionary(parameters);
         if (XfdfContent.ReadData(data, entries) is { } stream)
         {
             var reference = add(stream);
-            file["EF"] = new PdfDictionary(new Dictionary<string, PdfObject> { ["F"] = reference, ["UF"] = reference });
+            file[PdfName.EF.Value] = new PdfDictionary(new Dictionary<string, PdfObject> { [PdfName.F.Value] = reference, [PdfName.UF.Value] = reference });
         }
         else if (data is not null)
             return null;

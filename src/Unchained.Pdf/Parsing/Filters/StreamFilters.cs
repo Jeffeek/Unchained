@@ -67,35 +67,35 @@ internal static class StreamFilters
     private static ReadOnlyMemory<byte> ApplyFilter(string name, ReadOnlyMemory<byte> data, PdfDictionary? parms) =>
         name switch
         {
-            "FlateDecode" or "Fl" => ReversePredictor(FlateDecoder.Decode(data), parms),
-            "ASCIIHexDecode" or "AHx" => AsciiHexDecoder.Decode(data),
-            "ASCII85Decode" or "A85" => Ascii85Decoder.Decode(data),
-            "RunLengthDecode" or "RL" => RunLengthDecoder.Decode(data),
-            "LZWDecode" or "LZW" => ReversePredictor(
+            PdfConstants.FilterFlate or "Fl" => ReversePredictor(FlateDecoder.Decode(data), parms),
+            PdfConstants.FilterAsciiHex or "AHx" => AsciiHexDecoder.Decode(data),
+            PdfConstants.FilterAscii85 or "A85" => Ascii85Decoder.Decode(data),
+            PdfConstants.FilterRunLength or "RL" => RunLengthDecoder.Decode(data),
+            PdfConstants.FilterLzw or PdfConstants.FilterLzwShort => ReversePredictor(
                 LzwDecoder.Decode(
                     data,
                     (int)(parms?.Get<PdfInteger>("EarlyChange")?.Value ?? 1L)
                 ),
                 parms
             ),
-            "CCITTFaxDecode" or "CCF" => CcittFaxDecoder.Decode(
+            PdfConstants.FilterCcittFax or PdfConstants.FilterCcittFaxShort => CcittFaxDecoder.Decode(
                 data,
-                (int)(parms?.Get<PdfInteger>("K")?.Value ?? 0L),
+                (int)(parms?.Get<PdfInteger>(PdfName.K.Value)?.Value ?? 0L),
                 (int)(parms?.Get<PdfInteger>("Columns")?.Value ?? 1728L),
                 (int)(parms?.Get<PdfInteger>("Rows")?.Value ?? 0L),
                 parms?.Get<PdfBoolean>("BlackIs1")?.Value ?? false,
                 parms?.Get<PdfBoolean>("EndOfBlock")?.Value ?? true,
                 parms?.Get<PdfBoolean>("EncodedByteAlign")?.Value ?? false
             ),
-            "JBIG2Decode" => Jbig2Decoder.Decode(
+            PdfConstants.FilterJbig2 => Jbig2Decoder.Decode(
                 data,
                 parms?[PdfName.JBIG2Globals] is PdfStream gs
                     ? Decode(gs)
                     : (ReadOnlyMemory<byte>?)null
             ),
-            "DCTDecode" or "DCT" => DctDecoder.Decode(data, (int?)parms?.Get<PdfInteger>("ColorTransform")?.Value),
-            "JPXDecode" => JpxDecoder.Decode(data),
-            "Crypt" => data, // identity pass-through
+            PdfConstants.FilterDct or PdfConstants.FilterDctShort => DctDecoder.Decode(data, (int?)parms?.Get<PdfInteger>("ColorTransform")?.Value),
+            PdfConstants.FilterJpx => JpxDecoder.Decode(data),
+            PdfConstants.FilterCrypt => data, // identity pass-through
             _ => throw new PdfException($"Unknown stream filter: /{name}.")
         };
 

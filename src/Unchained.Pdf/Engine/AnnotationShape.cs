@@ -37,8 +37,8 @@ internal static class AnnotationShape
             "Highlight" or "Underline" or "StrikeOut" or "Squiggly" => DrawMarkup(w, core, annotation, type),
             "Square" or "Circle" => DrawFrame(w, core, annotation, rect, type == "Circle"),
             "Line" => DrawLines(w, core, annotation, [core.ResolveAny(annotation["L"])], false),
-            "PolyLine" or "Polygon" => DrawLines(w, core, annotation, [core.ResolveAny(annotation["Vertices"])], type == "Polygon"),
-            "Ink" => DrawLines(w, core, annotation, (core.ResolveAny(annotation["InkList"]) as PdfArray)?.Elements.Select(core.ResolveAny) ?? [], false),
+            "PolyLine" or "Polygon" => DrawLines(w, core, annotation, [core.ResolveAny(annotation[PdfName.Vertices])], type == "Polygon"),
+            "Ink" => DrawLines(w, core, annotation, (core.ResolveAny(annotation[PdfName.InkList]) as PdfArray)?.Elements.Select(core.ResolveAny) ?? [], false),
             _ => false
         };
         if (!isDrawn)
@@ -73,7 +73,7 @@ internal static class AnnotationShape
         if (right <= left || top <= bottom)
             return null;
 
-        if (FieldAppearance.WriteColor(w, core, annotation["C"], false))
+        if (FieldAppearance.WriteColor(w, core, annotation[PdfName.C], false))
         {
             FieldAppearance.WriteRect(w, left, bottom, right - left, top - bottom);
             w.Op("f"u8);
@@ -92,7 +92,7 @@ internal static class AnnotationShape
         }
 
         var text = (core.ResolveAny(annotation[PdfName.Contents]) as PdfString)?.ToText() ?? string.Empty;
-        var style = (core.ResolveAny(annotation["DA"]) as PdfString)?.ToText() ?? string.Empty;
+        var style = (core.ResolveAny(annotation[PdfName.DA]) as PdfString)?.ToText() ?? string.Empty;
         return FieldAppearance.WriteText(core, content, [left + width, bottom + width, right - width, top - width], text, style, core.ResolveAny(annotation["Q"]).ReadInt(), true);
     }
 
@@ -182,7 +182,7 @@ internal static class AnnotationShape
 
     private static bool DrawMarkup(ContentStreamWriter w, PdfDocumentCore core, PdfDictionary annotation, string type)
     {
-        var points = core.ResolveAny(annotation["QuadPoints"]).ReadDoubleArray() ?? [];
+        var points = core.ResolveAny(annotation[PdfName.QuadPoints]).ReadDoubleArray() ?? [];
         var isHighlight = type == "Highlight";
         if (points.Length < 8 || !SetColor(w, core, annotation, !isHighlight, isHighlight ? [1, 1, 0] : [0]))
             return false;
@@ -267,7 +267,7 @@ internal static class AnnotationShape
     // Colours and line width. Returns the operator that paints the shape, or null when nothing would show.
     private static byte[]? Begin(ContentStreamWriter w, PdfDocumentCore core, PdfDictionary annotation, double width, bool canFill)
     {
-        var isFilled = canFill && FieldAppearance.WriteColor(w, core, annotation["IC"], false);
+        var isFilled = canFill && FieldAppearance.WriteColor(w, core, annotation[PdfName.IC], false);
         var isStroked = width > 0 && SetColor(w, core, annotation, true, [0]);
         w.Float((float)width);
         w.Op("w"u8);
@@ -276,7 +276,7 @@ internal static class AnnotationShape
 
     // An empty /C means transparent; without /C there is a usual colour.
     private static bool SetColor(ContentStreamWriter w, PdfDocumentCore core, PdfDictionary annotation, bool isStroke, double[] usual) =>
-        FieldAppearance.WriteColor(w, core, core.ResolveAny(annotation["C"]) ?? new PdfArray([.. usual.Select(static v => new PdfReal(v))]), isStroke);
+        FieldAppearance.WriteColor(w, core, core.ResolveAny(annotation[PdfName.C]) ?? new PdfArray([.. usual.Select(static v => new PdfReal(v))]), isStroke);
 
     private static void Point(ContentStreamWriter w, double x, double y, ReadOnlySpan<byte> op)
     {

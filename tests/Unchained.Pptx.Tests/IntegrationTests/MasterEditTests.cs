@@ -4,6 +4,7 @@ using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Validation;
 using Shouldly;
+using System.Net.Mime;
 using Unchained.Ooxml;
 using Unchained.Ooxml.Drawing;
 using Unchained.Ooxml.Text;
@@ -26,12 +27,14 @@ namespace Unchained.Pptx.Tests.IntegrationTests;
 /// </summary>
 public sealed class MasterEditTests : PptxTestBase
 {
+    private const string ThemePart = "ppt/theme/theme1.xml";
+
     private const string MasterPath = "ppt/slideMasters/slideMaster1.xml";
     private const string LayoutPath = "ppt/slideLayouts/slideLayout1.xml";
 
-    private static readonly XNamespace P = "http://schemas.openxmlformats.org/presentationml/2006/main";
-    private static readonly XNamespace A = "http://schemas.openxmlformats.org/drawingml/2006/main";
-    private static readonly XNamespace R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    private static readonly XNamespace P = PptxTestConstants.PresentationMlNamespace;
+    private static readonly XNamespace A = PptxTestConstants.DrawingMlNamespace;
+    private static readonly XNamespace R = PptxTestConstants.RelationshipsNamespace;
     private static readonly XNamespace Rels = "http://schemas.openxmlformats.org/package/2006/relationships";
 
     private static readonly byte[] Png = Convert.FromBase64String(
@@ -74,18 +77,18 @@ public sealed class MasterEditTests : PptxTestBase
     private static async Task<byte[]> DecoratedDeckAsync()
     {
         using var ms = new MemoryStream();
-        await ms.WriteAsync(await SampleAsync("sld-slides.pptx"), TestContext.Current.CancellationToken);
+        await ms.WriteAsync(await SampleAsync(PptxTestConstants.SlidesDeck), TestContext.Current.CancellationToken);
         using (var zip = new ZipArchive(ms, ZipArchiveMode.Update, true))
         {
             await using (var image = await zip.CreateEntry("ppt/media/logo.png").OpenAsync(TestContext.Current.CancellationToken))
                 await image.WriteAsync(Logo, TestContext.Current.CancellationToken);
             Change(
                 zip,
-                "[Content_Types].xml",
+                PptxTestConstants.ContentTypesPart,
                 static root =>
                 {
                     if (root.Elements().All(static e => (string?)e.Attribute("Extension") != "png"))
-                        root.AddFirst(new XElement(root.Name.Namespace + "Default", new XAttribute("Extension", "png"), new XAttribute("ContentType", "image/png")));
+                        root.AddFirst(new XElement(root.Name.Namespace + "Default", new XAttribute("Extension", "png"), new XAttribute("ContentType", MediaTypeNames.Image.Png)));
                 }
             );
             foreach (var path in (string[])[MasterPath, LayoutPath])
@@ -180,7 +183,7 @@ public sealed class MasterEditTests : PptxTestBase
         shapes.OfType<AutoShape>().Single(static s => s.Name == "Box").TextFrame.Paragraphs[0].Runs[0].Text = "new text";
 
         _ = (layout ? master.Layouts[0].Background : master.Background).Fill.SetSolid(ColorSpec.FromRgb(0x12, 0x34, 0x56));
-        shapes.AddPicture(doc.Media.AddImage(NewPicture, "image/png"), Inch, Inch, Inch, Inch).Name = "Added";
+        shapes.AddPicture(doc.Media.AddImage(NewPicture, MediaTypeNames.Image.Png), Inch, Inch, Inch, Inch).Name = "Added";
         var linked = shapes.AddTextBox(Inch, Inch, Inch, Inch, "link");
         linked.Name = "AddedLink";
         linked.ClickAction = new HyperlinkAction { Url = "https://example.com/added" };
@@ -276,7 +279,7 @@ public sealed class MasterEditTests : PptxTestBase
     public async Task SdkSave_WritesNewLayoutsChartsAndMasters()
     {
         await using var other = await LoadAsync(await DecoratedDeckAsync());
-        await using var doc = await LoadAsync(await SampleAsync("cht-charts.pptx"), true);
+        await using var doc = await LoadAsync(await SampleAsync(PptxTestConstants.ChartsDeck), true);
         var layout = doc.Masters[0].Layouts.AddLayout("Added layout");
         _ = layout.Shapes.AddChart(Unchained.Ooxml.Charts.ChartType.ColumnClustered, Inch, Inch, Inch, Inch);
         _ = doc.Slides.AddBlank(layout);
@@ -310,10 +313,10 @@ public sealed class MasterEditTests : PptxTestBase
     public async Task Layouts_KeepTheOrderOfTheMaster(bool openXmlEngine)
     {
         using var ms = new MemoryStream();
-        await ms.WriteAsync(await SampleAsync("mst-slide-layouts.pptx"), TestContext.Current.CancellationToken);
+        await ms.WriteAsync(await SampleAsync(PptxTestConstants.SlideLayoutsDeck), TestContext.Current.CancellationToken);
         using (var zip = new ZipArchive(ms, ZipArchiveMode.Update, true))
             Change(zip, "ppt/slideMasters/_rels/slideMaster1.xml.rels", static root => root.ReplaceNodes(root.Elements().Reverse().ToList()));
-        await using var expected = await LoadAsync(await SampleAsync("mst-slide-layouts.pptx"));
+        await using var expected = await LoadAsync(await SampleAsync(PptxTestConstants.SlideLayoutsDeck));
         await using var doc = await LoadAsync(ms.ToArray(), openXmlEngine);
 
         doc.Masters[0].Layouts.Select(static l => l.Name).ShouldBe(expected.Masters[0].Layouts.Select(static l => l.Name));
@@ -353,7 +356,7 @@ public sealed class MasterEditTests : PptxTestBase
     public async Task ReplacedPictureOfAMaster_IsSaved_AndTheOldOneIsNot(bool openXmlEngine)
     {
         await using var doc = await LoadAsync(await DecoratedDeckAsync(), openXmlEngine);
-        var image = doc.Media.AddImage(NewPicture, "image/png");
+        var image = doc.Media.AddImage(NewPicture, MediaTypeNames.Image.Png);
         foreach (var shapes in (ShapeCollection[])[doc.Masters[0].Shapes, doc.Masters[0].Layouts[0].Shapes])
         {
             shapes.OfType<PictureShape>().Single(static s => s.Name == "Logo").Image = image;
@@ -424,7 +427,7 @@ public sealed class MasterEditTests : PptxTestBase
         if (saveFirst)
             _ = await SaveAsync(source); // gives the new pictures ids that mean nothing in the other deck
 
-        await using var target = await LoadAsync(await SampleAsync("shp-shapes.pptx"));
+        await using var target = await LoadAsync(await SampleAsync(PptxTestConstants.ShapesDeck));
         _ = target.Slides.AddClone(source.Slides[0]);
         await using var again = await LoadAsync(await SaveAsync(target));
         var bytes = await SaveAsync(again);
@@ -453,7 +456,7 @@ public sealed class MasterEditTests : PptxTestBase
     [Fact]
     public async Task ChartAddedToALoadedLayout_IsSavedWithItsPart()
     {
-        await using var doc = await LoadAsync(await SampleAsync("cht-charts.pptx"));
+        await using var doc = await LoadAsync(await SampleAsync(PptxTestConstants.ChartsDeck));
         _ = doc.Masters[0].Layouts[0].Shapes.AddChart(Unchained.Ooxml.Charts.ChartType.ColumnClustered, Inch, Inch, Inch, Inch);
         _ = await SaveAsync(doc);
 
@@ -470,7 +473,7 @@ public sealed class MasterEditTests : PptxTestBase
     [Fact]
     public async Task MovedChartOnASlide_IsSaved()
     {
-        await using var doc = await LoadAsync(await SampleAsync("cht-charts.pptx"));
+        await using var doc = await LoadAsync(await SampleAsync(PptxTestConstants.ChartsDeck));
         var chart = doc.Slides[0].Shapes.OfType<ChartShape>().First();
         chart.X = Inch;
         chart.Name = "Moved";
@@ -488,12 +491,12 @@ public sealed class MasterEditTests : PptxTestBase
     private static async Task<byte[]> DeckWithFontDetailsAsync()
     {
         using var ms = new MemoryStream();
-        await ms.WriteAsync(await SampleAsync("sld-slides.pptx"), TestContext.Current.CancellationToken);
+        await ms.WriteAsync(await SampleAsync(PptxTestConstants.SlidesDeck), TestContext.Current.CancellationToken);
         using (var zip = new ZipArchive(ms, ZipArchiveMode.Update, true))
         {
             Change(
                 zip,
-                "ppt/theme/theme1.xml",
+                ThemePart,
                 static root => root.Descendants(A + "fontScheme").Single().ReplaceWith(
                     XElement.Parse(
                         $"""
@@ -530,7 +533,7 @@ public sealed class MasterEditTests : PptxTestBase
         ((string?)minor.Attribute("typeface")).ShouldBe("Georgia");
         minor.Attribute("panose").ShouldBeNull(); // it described the old font
 
-        static XElement Fonts(byte[] bytes) => Xml(bytes, "ppt/theme/theme1.xml").Descendants(A + "fontScheme").Single();
+        static XElement Fonts(byte[] bytes) => Xml(bytes, ThemePart).Descendants(A + "fontScheme").Single();
     }
 
     [Theory]
@@ -539,12 +542,12 @@ public sealed class MasterEditTests : PptxTestBase
     public async Task Theme_StaysAsLoaded_ExceptTheChangedColor(bool openXmlEngine)
     {
         using var ms = new MemoryStream();
-        await ms.WriteAsync(await SampleAsync("sld-slides.pptx"), TestContext.Current.CancellationToken);
+        await ms.WriteAsync(await SampleAsync(PptxTestConstants.SlidesDeck), TestContext.Current.CancellationToken);
         using (var zip = new ZipArchive(ms, ZipArchiveMode.Update, true))
         {
             Change(
                 zip,
-                "ppt/theme/theme1.xml",
+                ThemePart,
                 static root =>
                 {
                     root.Descendants(A + "clrScheme").Single().SetAttributeValue("name", "Company");
@@ -579,20 +582,20 @@ public sealed class MasterEditTests : PptxTestBase
         if (openXmlEngine)
             Theme(await SaveAsync(doc, true)).ToString().ShouldBe(expected.ToString());
 
-        static XElement Theme(byte[] bytes) => Xml(bytes, "ppt/theme/theme1.xml");
+        static XElement Theme(byte[] bytes) => Xml(bytes, ThemePart);
     }
 
     // ── SDK engine ────────────────────────────────────────────────────────────
 
     [Theory]
-    [InlineData("shp-shapes.pptx")]
-    [InlineData("shp-picture.pptx")]
+    [InlineData(PptxTestConstants.ShapesDeck)]
+    [InlineData(PptxTestConstants.PictureDeck)]
     [InlineData("sld-background.pptx")]
-    [InlineData("tbl-cell.pptx")]
-    [InlineData("cht-charts.pptx")]
-    [InlineData("dml-fill.pptx")]
+    [InlineData(PptxTestConstants.TableCellsDeck)]
+    [InlineData(PptxTestConstants.ChartsDeck)]
+    [InlineData(PptxTestConstants.FillDeck)]
     [InlineData("txt-font-props.pptx")]
-    [InlineData("prs-notes.pptx")]
+    [InlineData(PptxTestConstants.NotesDeck)]
     public async Task DefaultSave_AfterSdkLoad_GivesTheSameSlidesAsAfterDefaultLoad(string name)
     {
         var deck = await SampleAsync(name);
@@ -612,7 +615,7 @@ public sealed class MasterEditTests : PptxTestBase
     public async Task IsoStrictFile_LoadsThroughTheSdk()
     {
         using var ms = new MemoryStream();
-        await ms.WriteAsync(await SampleAsync("shp-shapes.pptx"), TestContext.Current.CancellationToken);
+        await ms.WriteAsync(await SampleAsync(PptxTestConstants.ShapesDeck), TestContext.Current.CancellationToken);
         using (var zip = new ZipArchive(ms, ZipArchiveMode.Update, true))
         {
             foreach (var path in zip.Entries.Select(static e => e.FullName).Where(static n => n.EndsWith(".xml", StringComparison.Ordinal) || n.EndsWith(".rels", StringComparison.Ordinal)).ToList())
@@ -639,8 +642,8 @@ public sealed class MasterEditTests : PptxTestBase
     [Fact]
     public async Task SdkSave_OfAPlaceholderWithoutPosition_LeavesItInherited()
     {
-        await using var doc = await LoadAsync(await SampleAsync("shp-shapes.pptx"), true);
-        var before = Transforms(await SampleAsync("shp-shapes.pptx"));
+        await using var doc = await LoadAsync(await SampleAsync(PptxTestConstants.ShapesDeck), true);
+        var before = Transforms(await SampleAsync(PptxTestConstants.ShapesDeck));
 
         Transforms(await SaveAsync(doc, true)).ShouldBe(before);
 
@@ -655,12 +658,12 @@ public sealed class MasterEditTests : PptxTestBase
     public async Task SdkSave_LeavesUneditedTransitionAndBackgroundAsLoaded()
     {
         using var ms = new MemoryStream();
-        await ms.WriteAsync(await SampleAsync("shp-picture.pptx"), TestContext.Current.CancellationToken);
+        await ms.WriteAsync(await SampleAsync(PptxTestConstants.PictureDeck), TestContext.Current.CancellationToken);
         using (var zip = new ZipArchive(ms, ZipArchiveMode.Update, true))
         {
             Change(
                 zip,
-                "ppt/slides/slide1.xml",
+                PptxTestConstants.Slide1Part,
                 static root =>
                 {
                     var id = (string)root.Descendants(A + "blip").First().Attribute(R + "embed")!;
@@ -680,7 +683,7 @@ public sealed class MasterEditTests : PptxTestBase
 
         static (string, string) Parts(byte[] bytes)
         {
-            var slide = Xml(bytes, "ppt/slides/slide1.xml");
+            var slide = Xml(bytes, PptxTestConstants.Slide1Part);
             return (slide.Descendants(P + "bg").Single().ToString(), slide.Element(P + "transition")!.ToString());
         }
     }
@@ -688,7 +691,7 @@ public sealed class MasterEditTests : PptxTestBase
     [Fact]
     public async Task SdkSave_OfAClonedPicture_ShowsTheSamePicture()
     {
-        await using var doc = await LoadAsync(await SampleAsync("shp-picture.pptx"), true);
+        await using var doc = await LoadAsync(await SampleAsync(PptxTestConstants.PictureDeck), true);
         var source = doc.Slides[0].Shapes.OfType<PictureShape>().First().Image!.Data.ToArray();
         _ = doc.Slides.AddClone(doc.Slides[0]);
 

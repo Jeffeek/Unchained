@@ -164,4 +164,52 @@ public static class CmlNames
 
     /// <summary>Print settings element (<c>c:printSettings</c>).</summary>
     public static readonly XName PrintSettings = Cml + "printSettings";
+
+    /// <summary>The <c>dLblPos</c> XML name.</summary>
+    internal static readonly XName DataLabelPosition = Cml + "dLblPos";
+
+    /// <summary>The <c>dLbls</c> XML name.</summary>
+    internal static readonly XName DataLabels = Cml + "dLbls";
+
+    /// <summary>The <c>dispEq</c> XML name.</summary>
+    internal static readonly XName DisplayEquation = Cml + "dispEq";
+
+    /// <summary>The <c>dispRSqr</c> XML name.</summary>
+    internal static readonly XName DisplayRSquared = Cml + "dispRSqr";
+
+    /// <summary>The <c>majorGridlines</c> XML name.</summary>
+    internal static readonly XName MajorGridlines = Cml + "majorGridlines";
+
+    /// <summary>The <c>majorUnit</c> XML name.</summary>
+    internal static readonly XName MajorUnit = Cml + "majorUnit";
+
+    /// <summary>The <c>minorGridlines</c> XML name.</summary>
+    internal static readonly XName MinorGridlines = Cml + "minorGridlines";
+
+    /// <summary>The <c>minorUnit</c> XML name.</summary>
+    internal static readonly XName MinorUnit = Cml + "minorUnit";
+
+    /// <summary>The <c>numFmt</c> XML name.</summary>
+    internal static readonly XName NumberFormat = Cml + "numFmt";
+
+    /// <summary>The <c>max</c> XML name.</summary>
+    internal static readonly XName ScaleMaximum = Cml + "max";
+
+    /// <summary>The <c>min</c> XML name.</summary>
+    internal static readonly XName ScaleMinimum = Cml + "min";
+
+    /// <summary>The <c>trendline</c> XML name.</summary>
+    internal static readonly XName Trendline = Cml + "trendline";
+
+    /// <summary>The <c>backward</c> XML name.</summary>
+    internal static readonly XName TrendlineBackward = Cml + "backward";
+
+    /// <summary>The <c>forward</c> XML name.</summary>
+    internal static readonly XName TrendlineForward = Cml + "forward";
+
+    /// <summary>The <c>trendlineType</c> XML name.</summary>
+    internal static readonly XName TrendlineType = Cml + "trendlineType";
+
+    /// <summary>The <c>formatCode</c> attribute.</summary>
+    internal const string AttributeFormatCode = "formatCode";
 }

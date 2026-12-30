@@ -39,9 +39,9 @@ internal static partial class FormulaFunctions
                 return BoolAggregate(args, evaluator, BoolMode.Or);
             case "XOR":
                 return BoolAggregate(args, evaluator, BoolMode.Xor);
-            case "TRUE":
+            case CellLiterals.True:
                 return FormulaValue.FromBoolean(true);
-            case "FALSE":
+            case CellLiterals.False:
                 return FormulaValue.FromBoolean(false);
             case "SUMIF":
                 return SumIf(args, evaluator);

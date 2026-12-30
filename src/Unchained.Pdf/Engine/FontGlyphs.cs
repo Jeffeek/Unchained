@@ -111,7 +111,7 @@ internal static class FontGlyphs
         if (program.CffProgram() is { } bare && CffFont.TryRead(bare) is { } cff)
             return FindInCff(cff, font, glyphs);
 
-        var map = core.ResolveStream(Descendant(core, font.Dictionary!)?["CIDToGIDMap"]) is { } stream ? core.DecodeStream(stream) : default;
+        var map = core.ResolveStream(Descendant(core, font.Dictionary!)?[PdfName.CIDToGIDMap]) is { } stream ? core.DecodeStream(stream) : default;
         return glyphs.Select(g => map.IsEmpty ? g.Cid : (2 * g.Cid) + 1 < map.Length ? (map.Span[2 * g.Cid] << 8) | map.Span[(2 * g.Cid) + 1] : 0);
     }
 }

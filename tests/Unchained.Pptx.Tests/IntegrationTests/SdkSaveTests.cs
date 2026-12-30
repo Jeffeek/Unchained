@@ -48,11 +48,11 @@ public sealed class SdkSaveTests
 
     [
         Theory,
-        InlineData("shp-shapes.pptx"),
-        InlineData("cht-charts.pptx"),
-        InlineData("prs-notes.pptx"),
-        InlineData("tbl-cell.pptx"),
-        InlineData("mst-slide-layouts.pptx")
+        InlineData(PptxTestConstants.ShapesDeck),
+        InlineData(PptxTestConstants.ChartsDeck),
+        InlineData(PptxTestConstants.NotesDeck),
+        InlineData(PptxTestConstants.TableCellsDeck),
+        InlineData(PptxTestConstants.SlideLayoutsDeck)
     ]
     public async Task SdkSave_PreservesAllParts(string fileName)
     {
@@ -77,7 +77,7 @@ public sealed class SdkSaveTests
     [Fact]
     public async Task SdkSave_ThenReload_PreservesSlideStructure()
     {
-        var path = SamplePath("shp-shapes.pptx");
+        var path = SamplePath(PptxTestConstants.ShapesDeck);
         File.Exists(path).ShouldBeTrue("sample missing");
         var original = await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken);
 
@@ -103,7 +103,7 @@ public sealed class SdkSaveTests
     {
         // Regression: editing a shape's geometry then SDK-saving must keep the picture's image and
         // all parts (the writer used to regenerate the whole slide, breaking blip relationships).
-        var path = SamplePath("shp-picture.pptx");
+        var path = SamplePath(PptxTestConstants.PictureDeck);
         File.Exists(path).ShouldBeTrue("sample missing");
         var original = await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken);
         var beforeParts = CountParts(original);
@@ -136,7 +136,7 @@ public sealed class SdkSaveTests
     {
         // Regression: changing a paragraph's text then SDK-saving must persist the new text and
         // keep all parts (the writer used to regenerate the slide and disturb text/relationships).
-        var path = SamplePath("shp-shapes.pptx");
+        var path = SamplePath(PptxTestConstants.ShapesDeck);
         File.Exists(path).ShouldBeTrue("sample missing");
         var original = await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken);
         var beforeParts = CountParts(original);
@@ -173,7 +173,7 @@ public sealed class SdkSaveTests
     [Fact]
     public async Task SdkSave_EditedNameAltAndHidden_Persist()
     {
-        var path = SamplePath("shp-shapes.pptx");
+        var path = SamplePath(PptxTestConstants.ShapesDeck);
         File.Exists(path).ShouldBeTrue("sample missing");
         var original = await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken);
 
@@ -200,7 +200,7 @@ public sealed class SdkSaveTests
     [Fact]
     public async Task SdkSave_AddedShadow_Persists()
     {
-        var path = SamplePath("shp-shapes.pptx");
+        var path = SamplePath(PptxTestConstants.ShapesDeck);
         File.Exists(path).ShouldBeTrue("sample missing");
         var original = await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken);
 
@@ -225,7 +225,7 @@ public sealed class SdkSaveTests
     [Fact]
     public async Task SdkSave_DeletedShape_IsRemoved()
     {
-        var path = SamplePath("shp-shapes.pptx");
+        var path = SamplePath(PptxTestConstants.ShapesDeck);
         File.Exists(path).ShouldBeTrue("sample missing");
         var original = await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken);
 
@@ -254,7 +254,7 @@ public sealed class SdkSaveTests
     [Fact]
     public async Task SdkSave_AddedTextBox_Persists()
     {
-        var path = SamplePath("shp-shapes.pptx");
+        var path = SamplePath(PptxTestConstants.ShapesDeck);
         File.Exists(path).ShouldBeTrue("sample missing");
         var original = await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken);
 
@@ -290,7 +290,7 @@ public sealed class SdkSaveTests
     [Fact]
     public async Task SdkSave_Hyperlink_Persists()
     {
-        var path = SamplePath("shp-shapes.pptx");
+        var path = SamplePath(PptxTestConstants.ShapesDeck);
         File.Exists(path).ShouldBeTrue("sample missing");
         var original = await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken);
 
@@ -316,7 +316,7 @@ public sealed class SdkSaveTests
     [Fact]
     public async Task SdkSave_Decorative_Persists()
     {
-        var path = SamplePath("shp-shapes.pptx");
+        var path = SamplePath(PptxTestConstants.ShapesDeck);
         File.Exists(path).ShouldBeTrue("sample missing");
         var original = await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken);
 
@@ -342,7 +342,7 @@ public sealed class SdkSaveTests
     [Fact]
     public async Task SdkSave_AddedPicture_KeepsImage()
     {
-        var path = SamplePath("shp-picture.pptx");
+        var path = SamplePath(PptxTestConstants.PictureDeck);
         File.Exists(path).ShouldBeTrue("sample missing");
         var original = await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken);
 
@@ -377,7 +377,7 @@ public sealed class SdkSaveTests
     [Fact]
     public async Task SdkSave_SolidFillOnInheritingShape_Persists()
     {
-        var path = SamplePath("shp-shapes.pptx");
+        var path = SamplePath(PptxTestConstants.ShapesDeck);
         File.Exists(path).ShouldBeTrue("sample missing");
         var original = await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken);
 
@@ -410,7 +410,7 @@ public sealed class SdkSaveTests
     [Fact]
     public async Task SdkSave_OutlineOnInheritingShape_Persists()
     {
-        var path = SamplePath("shp-shapes.pptx");
+        var path = SamplePath(PptxTestConstants.ShapesDeck);
         File.Exists(path).ShouldBeTrue("sample missing");
         var original = await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken);
 
@@ -440,7 +440,7 @@ public sealed class SdkSaveTests
     [Fact]
     public async Task SdkSave_Transition_IsWritten()
     {
-        var path = SamplePath("shp-shapes.pptx");
+        var path = SamplePath(PptxTestConstants.ShapesDeck);
         File.Exists(path).ShouldBeTrue("sample missing");
         var original = await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken);
 
@@ -458,7 +458,7 @@ public sealed class SdkSaveTests
     [Fact]
     public async Task SdkSave_Background_IsWritten()
     {
-        var path = SamplePath("shp-shapes.pptx");
+        var path = SamplePath(PptxTestConstants.ShapesDeck);
         File.Exists(path).ShouldBeTrue("sample missing");
         var original = await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken);
 
@@ -480,7 +480,7 @@ public sealed class SdkSaveTests
     [Fact]
     public async Task SdkSave_SlideReorder_Persists()
     {
-        var path = SamplePath("shp-shapes.pptx");
+        var path = SamplePath(PptxTestConstants.ShapesDeck);
         File.Exists(path).ShouldBeTrue("sample missing");
         var original = await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken);
 
@@ -504,7 +504,7 @@ public sealed class SdkSaveTests
     [Fact]
     public async Task SdkSave_SlideDelete_Persists()
     {
-        var path = SamplePath("shp-shapes.pptx");
+        var path = SamplePath(PptxTestConstants.ShapesDeck);
         File.Exists(path).ShouldBeTrue("sample missing");
         var original = await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken);
 
@@ -530,7 +530,7 @@ public sealed class SdkSaveTests
     [Fact]
     public async Task SdkSave_SlideAdd_Persists()
     {
-        var path = SamplePath("shp-shapes.pptx");
+        var path = SamplePath(PptxTestConstants.ShapesDeck);
         File.Exists(path).ShouldBeTrue("sample missing");
         var original = await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken);
 

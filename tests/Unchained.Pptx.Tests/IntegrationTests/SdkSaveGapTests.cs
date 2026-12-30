@@ -24,7 +24,7 @@ public sealed class SdkSaveGapTests
 
     private static Task<byte[]> SampleBytesAsync()
     {
-        var path = SamplePath("shp-shapes.pptx");
+        var path = SamplePath(PptxTestConstants.ShapesDeck);
         File.Exists(path).ShouldBeTrue("sample missing");
         return File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken);
     }

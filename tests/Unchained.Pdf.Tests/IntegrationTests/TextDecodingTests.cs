@@ -18,7 +18,7 @@ public sealed class TextDecodingTests : PdfTestBase
     {
         var pdf = RawPdfBuilder.Build(
             [
-                "<< /Type /Catalog /Pages 2 0 R >>", $"<< /Type /Pages /Kids [3 0 R] /Count 1 /Resources << /Font << /F1 4 0 R >> {resources} >> >>",
+                PdfTestConstants.CatalogObject, $"<< /Type /Pages /Kids [3 0 R] /Count 1 /Resources << /Font << /F1 4 0 R >> {resources} >> >>",
                 "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 600] /Contents 5 0 R >>", $"<< {font} >>", Stream(content), Stream(toUnicode),
                 $"<< /Type /Font /Subtype /CIDFontType2 /BaseFont /X /DW 500 {descendant} >>"
             ]

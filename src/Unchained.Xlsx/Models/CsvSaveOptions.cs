@@ -34,10 +34,10 @@ public sealed class CsvSaveOptions
     public string NumberFormat { get; init; } = "G";
 
     /// <summary>The literal written for boolean true.</summary>
-    public string TrueValue { get; init; } = "TRUE";
+    public string TrueValue { get; init; } = CellLiterals.True;
 
     /// <summary>The literal written for boolean false.</summary>
-    public string FalseValue { get; init; } = "FALSE";
+    public string FalseValue { get; init; } = CellLiterals.False;
 
     /// <summary>The range to export, or <see langword="null" /> to export the used range.</summary>
     public CellRange? Range { get; init; }

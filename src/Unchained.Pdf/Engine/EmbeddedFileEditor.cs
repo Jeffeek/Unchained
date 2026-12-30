@@ -154,10 +154,10 @@ public sealed class EmbeddedFileEditor : IEmbeddedFileEditor
             [PdfName.Type.Value] = PdfName.EmbeddedFile,
             [PdfName.Filter.Value] = PdfName.FlateDecode,
             [PdfName.Length.Value] = new PdfInteger(compressed.Length),
-            ["Params"] = new PdfDictionary(
+            [PdfName.Params.Value] = new PdfDictionary(
                 new Dictionary<string, PdfObject>
                 {
-                    ["Size"] = new PdfInteger(file.Data.Length)
+                    [PdfName.Size.Value] = new PdfInteger(file.Data.Length)
                 }
             )
         };
@@ -174,8 +174,8 @@ public sealed class EmbeddedFileEditor : IEmbeddedFileEditor
         {
             [PdfName.Type.Value] = PdfName.Filespec,
             [PdfName.F.Value] = PdfString.FromText(file.FileName),
-            ["UF"] = PdfString.FromText(file.FileName),
-            ["EF"] = new PdfDictionary(
+            [PdfName.UF.Value] = PdfString.FromText(file.FileName),
+            [PdfName.EF.Value] = new PdfDictionary(
                 new Dictionary<string, PdfObject>
                 {
                     [PdfName.F.Value] = efStreamRef
@@ -183,7 +183,7 @@ public sealed class EmbeddedFileEditor : IEmbeddedFileEditor
             )
         };
         if (file.Description is not null)
-            fileSpecEntries["Desc"] = PdfString.FromText(file.Description);
+            fileSpecEntries[PdfName.Desc.Value] = PdfString.FromText(file.Description);
 
         var fileSpecRef = builder.Add(new PdfDictionary(fileSpecEntries)).ToReference();
 
@@ -196,7 +196,7 @@ public sealed class EmbeddedFileEditor : IEmbeddedFileEditor
         var namesDict = adapter.Core.ResolveDict(namesRef) is { } nd ? new Dictionary<string, PdfObject>(nd.Entries) : [];
 
         // Build a flat /EmbeddedFiles name tree — collect existing + new.
-        var efTree = namesDict.GetValueOrDefault("EmbeddedFiles");
+        var efTree = namesDict.GetValueOrDefault(PdfName.EmbeddedFiles.Value);
         var efDict = adapter.Core.ResolveDict(efTree);
 
         // replaces any entry with the same name
@@ -253,7 +253,7 @@ public sealed class EmbeddedFileEditor : IEmbeddedFileEditor
     {
         var treeRef = builder.Add(MutationHelper.BuildNameTree(files)).ToReference();
 
-        namesEntries["EmbeddedFiles"] = treeRef;
+        namesEntries[PdfName.EmbeddedFiles.Value] = treeRef;
         catalogEntries[PdfName.Names.Value] = builder.Add(new PdfDictionary(namesEntries)).ToReference();
 
         existing[catalogIdx] = new PdfIndirectObject(existing[catalogIdx].ObjectNumber, 0, new PdfDictionary(catalogEntries));
@@ -267,13 +267,13 @@ public sealed class EmbeddedFileEditor : IEmbeddedFileEditor
             adapter,
             static entries =>
             {
-                if (entries.ContainsKey("Collection"))
+                if (entries.ContainsKey(PdfName.Collection.Value))
                     return; // already enabled
 
                 entries[PdfName.Collection.Value] = new PdfDictionary(
                     new Dictionary<string, PdfObject>
                     {
-                        ["Type"] = PdfName.Collection,
+                        [PdfName.Type.Value] = PdfName.Collection,
                         ["Sort"] = new PdfDictionary(
                             new Dictionary<string, PdfObject>
                             {
@@ -289,7 +289,7 @@ public sealed class EmbeddedFileEditor : IEmbeddedFileEditor
             adapter,
             static entries =>
             {
-                _ = entries.Remove("Collection");
+                _ = entries.Remove(PdfName.Collection.Value);
             }
         );
 }

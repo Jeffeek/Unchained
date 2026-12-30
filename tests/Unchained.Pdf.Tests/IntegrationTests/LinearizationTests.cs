@@ -304,7 +304,7 @@ public sealed class LinearizationTests : PdfTestBase
                 $"<< /Type /Pages /Kids {pages} /Count 3 /MediaBox [0 0 300 300] /Resources << /Font << /F 9 0 R >> /XObject << /X 10 0 R >> >> >>",
                 "<< /Type /Page /Parent 2 0 R /Contents 6 0 R /Resources << /Font << /F 9 0 R >> >> >>", "<< /Type /Page /Parent 2 0 R /Contents 7 0 R >>", "<< /Type /Page /Parent 2 0 R /Contents 8 0 R >>",
                 Text("BT /F 12 Tf 20 200 Td (First page) Tj ET"), Text("BT /F 12 Tf 20 200 Td (Second page) Tj ET /X Do"), Text("BT /F 12 Tf 20 200 Td (Third page) Tj ET /X Do"),
-                "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>", "<< /Type /XObject /Subtype /Form /BBox [0 0 9 9] /Length 0 >>\nstream\n\nendstream",
+                PdfTestConstants.HelveticaFontObject, "<< /Type /XObject /Subtype /Form /BBox [0 0 9 9] /Length 0 >>\nstream\n\nendstream",
                 "<< /Type /Outlines /First 12 0 R /Last 12 0 R /Count 1 >>", "<< /Title (Mark) /Parent 11 0 R /Dest [4 0 R /Fit] >>"
             ]
         );

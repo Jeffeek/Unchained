@@ -12,7 +12,7 @@ public sealed class AgileEncryptionTests
     [Fact]
     public void Encrypt_NamesTheAttributesAsMsOffCryptoDoes()
     {
-        var info = CfbDocument.Read(AgileEncryption.Encrypt([1, 2, 3], "secret"))["EncryptionInfo"];
+        var info = CfbDocument.Read(AgileEncryption.Encrypt([1, 2, 3], "secret"))[OoxmlTestConstants.EncryptionInfoStream];
 
         Encoding.UTF8.GetString(info).ShouldContain("encryptedVerifierHashValue=");
     }
@@ -31,12 +31,12 @@ public sealed class AgileEncryptionTests
     public void Decrypt_ReadsTheAttributeNameOfAnEarlierVersion()
     {
         var streams = CfbDocument.Read(AgileEncryption.Encrypt([1, 2, 3], "secret"));
-        var info = streams["EncryptionInfo"];
+        var info = streams[OoxmlTestConstants.EncryptionInfoStream];
         var xml = Encoding.UTF8.GetString(info.AsSpan(8)).Replace("encryptedVerifierHashValue=", "encryptedVerifierHash=", StringComparison.Ordinal);
         var earlier = CfbDocument.Write(
             [
-                ("EncryptionInfo", [.. info.AsSpan(0, 8), .. Encoding.UTF8.GetBytes(xml)]),
-                ("EncryptedPackage", streams["EncryptedPackage"])
+                (OoxmlTestConstants.EncryptionInfoStream, [.. info.AsSpan(0, 8), .. Encoding.UTF8.GetBytes(xml)]),
+                (OoxmlTestConstants.EncryptedPackageStream, streams[OoxmlTestConstants.EncryptedPackageStream])
             ]
         );
 
@@ -48,7 +48,7 @@ public sealed class AgileEncryptionTests
     public void Encrypt_WritesAnIntegrityValueThatMatchesThePackage()
     {
         var streams = CfbDocument.Read(AgileEncryption.Encrypt([1, 2, 3], "secret"));
-        var xml = XDocument.Parse(Encoding.UTF8.GetString(streams["EncryptionInfo"].AsSpan(8))).Root!;
+        var xml = XDocument.Parse(Encoding.UTF8.GetString(streams[OoxmlTestConstants.EncryptionInfoStream].AsSpan(8))).Root!;
         XNamespace e = "http://schemas.microsoft.com/office/2006/encryption", p = "http://schemas.microsoft.com/office/2006/keyEncryptor/password";
         var (data, key, integrity) = (xml.Element(e + "keyData")!, xml.Descendants(p + "encryptedKey").Single(), xml.Element(e + "dataIntegrity")!);
 
@@ -59,7 +59,7 @@ public sealed class AgileEncryptionTests
         var hmacKey = Decrypt(Value(integrity, "encryptedHmacKey"), documentKey, Hash(Value(data, "saltValue"), [0x5f, 0xb2, 0xad, 0x01, 0x0c, 0xb9, 0xe1, 0xf6])[..16]);
         var expected = Decrypt(Value(integrity, "encryptedHmacValue"), documentKey, Hash(Value(data, "saltValue"), [0xa0, 0x67, 0x7f, 0x02, 0xb2, 0x2c, 0x84, 0x33])[..16]);
 
-        HMACSHA512.HashData(hmacKey[..64], streams["EncryptedPackage"]).ShouldBe(expected[..64]);
+        HMACSHA512.HashData(hmacKey[..64], streams[OoxmlTestConstants.EncryptedPackageStream]).ShouldBe(expected[..64]);
 
         static byte[] Value(XElement element, string name) => Convert.FromBase64String((string)element.Attribute(name)!);
 

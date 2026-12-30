@@ -19,7 +19,7 @@ public sealed class ReadingTests : PdfTestBase
         await using var doc = await LoadAsync(
             RawPdfBuilder.Build(
                 [
-                    $"<< /Type /Catalog /Pages 2 0 R {catalog} >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                    $"<< /Type /Catalog /Pages 2 0 R {catalog} >>", PdfTestConstants.SinglePageTreeObject,
                     $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Contents 5 0 R /Resources << /Font << /F1 4 0 R >> >> {page} >>",
                     $"<< {font} >>", Stream(content), .. more
                 ]

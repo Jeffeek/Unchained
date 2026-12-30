@@ -61,7 +61,7 @@ internal sealed class PdfEncryptionContext
     internal PdfPermissions Permissions { get; }
 
     // §7.6.5: a crypt filter that is not named means Identity, and /CF cannot redefine Identity.
-    private Method FindMethod(string? name) => name is null or "Identity"
+    private Method FindMethod(string? name) => name is null or PdfConstants.IdentityName
         ? Method.Identity
         : _cryptFilters?.Get<PdfDictionary>(name)?.GetName("CFM") switch
         {
@@ -148,10 +148,10 @@ internal sealed class PdfEncryptionContext
 
         // The stream can name its own crypt filter (§7.4.10). It is undone here, so it is not part of the filters any more.
         var filter = entries.GetValueOrDefault(PdfName.Filter.Value);
-        if (((filter as PdfArray)?.Elements.FirstOrDefault() ?? filter) is PdfName { Value: "Crypt" })
+        if (((filter as PdfArray)?.Elements.FirstOrDefault() ?? filter) is PdfName { Value: PdfConstants.FilterCrypt })
         {
             var parameters = entries.GetValueOrDefault(PdfName.DecodeParms.Value);
-            method = FindMethod((((parameters as PdfArray)?.Elements.FirstOrDefault() ?? parameters) as PdfDictionary)?.GetName("Name"));
+            method = FindMethod((((parameters as PdfArray)?.Elements.FirstOrDefault() ?? parameters) as PdfDictionary)?.GetName(PdfName.Name.Value));
             _ = entries.Remove(PdfName.DecodeParms.Value);
             entries[PdfName.Filter.Value] = new PdfArray([.. (filter as PdfArray)?.Elements.Skip(1) ?? []]);
             if (parameters is PdfArray { Count: > 1 } a)

@@ -84,7 +84,7 @@ internal sealed class PdfDocumentAdapter : IPdfDocument
     public bool HasSignatures => PdfSignatureVerifier.HasSignature(Core);
 
     /// <inheritdoc />
-    public bool HasXfaForm => Core.ResolveAny(Core.ResolveDict(Core.Catalog[PdfName.AcroForm])?["XFA"]) is PdfStream or PdfArray { Count: > 0 };
+    public bool HasXfaForm => Core.ResolveAny(Core.ResolveDict(Core.Catalog[PdfName.AcroForm])?[PdfName.XFA]) is PdfStream or PdfArray { Count: > 0 };
 
     /// <inheritdoc />
     public bool IsLinearized => Core.IsLinearized;
@@ -483,8 +483,8 @@ internal sealed class PdfDocumentAdapter : IPdfDocument
                 entries[key] = key == "SE" ? value : Core.ResolveAny(value)!;
         }
 
-        if (entries.GetValueOrDefault("A") is PdfDictionary action && action.GetName("S") == "GoTo" && action["D"] is { } target)
-            entries["A"] = new PdfDictionary(new Dictionary<string, PdfObject>(action.Entries) { ["D"] = Core.ResolveAny(target)! });
+        if (entries.GetValueOrDefault(PdfName.A.Value) is PdfDictionary action && action.GetName(PdfName.S.Value) == "GoTo" && action[PdfName.D] is { } target)
+            entries[PdfName.A.Value] = new PdfDictionary(new Dictionary<string, PdfObject>(action.Entries) { [PdfName.D.Value] = Core.ResolveAny(target)! });
 
         return new BookmarkOrigin(Core.Identity, pageNumber, Core.ResolveAny(item[PdfName.Count]) is PdfInteger { Value: < 0 }, entries);
     }
@@ -494,7 +494,7 @@ internal sealed class PdfDocumentAdapter : IPdfDocument
     {
         var target = Core.ResolveAny(Core.Catalog[PdfName.OpenAction]);
         if (target is PdfDictionary action)
-            target = action.GetName("S") == "GoTo" ? action["D"] : null;
+            target = action.GetName(PdfName.S.Value) == "GoTo" ? action[PdfName.D] : null;
         return Math.Max(0, PageOfDestination(target, NamedPages()) - 1);
     }
 
@@ -518,7 +518,7 @@ internal sealed class PdfDocumentAdapter : IPdfDocument
         var arr = dest switch
         {
             PdfArray a => a,
-            PdfDictionary d => Core.ResolveAny(d["D"] ?? d[PdfName.Dest]) as PdfArray,
+            PdfDictionary d => Core.ResolveAny(d[PdfName.D] ?? d[PdfName.Dest]) as PdfArray,
             _ => null
         };
         if (arr is null || arr.Count == 0)
@@ -540,8 +540,8 @@ internal sealed class PdfDocumentAdapter : IPdfDocument
     private int ResolveDestPage(PdfDictionary item, Lazy<Dictionary<string, int>> names)
     {
         var target = item[PdfName.Dest];
-        if (target is null && Core.ResolveDict(item[PdfName.A]) is { } action && action.GetName("S") == "GoTo")
-            target = action["D"];
+        if (target is null && Core.ResolveDict(item[PdfName.A]) is { } action && action.GetName(PdfName.S.Value) == "GoTo")
+            target = action[PdfName.D];
         return PageOfDestination(target, names);
     }
 

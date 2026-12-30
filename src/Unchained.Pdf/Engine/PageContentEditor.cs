@@ -208,7 +208,7 @@ public sealed class PageContentEditor : IPageContentEditor
         var entries = new Dictionary<string, PdfObject>
         {
             [PdfName.Type.Value] = PdfName.XObject,
-            [PdfName.Subtype.Value] = PdfName.Get("Image"),
+            [PdfName.Subtype.Value] = PdfName.Get(PdfConstants.SubtypeImage),
             [PdfName.Width.Value] = new PdfInteger(width),
             [PdfName.Height.Value] = new PdfInteger(height),
             [PdfName.ColorSpace.Value] = PdfName.Get(isMask ? PdfConstants.DeviceGray : PdfConstants.DeviceRgb),

@@ -25,7 +25,7 @@ internal static class PageImageExtractor
 
             if (stream is null)
                 continue;
-            if (stream.Dictionary.GetName(PdfName.Subtype.Value) != "Image")
+            if (stream.Dictionary.GetName(PdfName.Subtype.Value) != PdfConstants.SubtypeImage)
                 continue;
 
             var w = (int)(stream.Dictionary.Get<PdfInteger>(PdfName.Width)?.Value ?? 0);

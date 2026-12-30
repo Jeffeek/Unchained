@@ -41,14 +41,14 @@ internal static partial class PdfAValidator
                     v.Add(E("6.5.3", $"Annotation type /{subtype} is not permitted in PDF/A.", pageNumber: page));
 
                 // It prints, and nothing hides it (part 2 allows a popup without flags).
-                var flags = core.ResolveAny(dict["F"]).ReadInt();
+                var flags = core.ResolveAny(dict[PdfName.F]).ReadInt();
                 var hidden = isPart1 ? 1 | 2 | 32 : 1 | 2 | 32 | 256;
-                if ((flags & 4) == 0 && !(!isPart1 && subtype == "Popup" && dict["F"] is null))
+                if ((flags & 4) == 0 && !(!isPart1 && subtype == PdfConstants.SubtypePopup && dict[PdfName.F] is null))
                     v.Add(E("6.5.3", $"/{subtype} annotation on page {page} does not have the Print flag (bit 3) set.", pageNumber: page));
                 else if ((flags & hidden) != 0)
                     v.Add(E("6.5.3", $"/{subtype} annotation on page {page} is hidden or not viewable.", pageNumber: page));
 
-                if (isPart1 && !rgb && (dict["C"] is not null || dict["IC"] is not null))
+                if (isPart1 && !rgb && (dict[PdfName.C] is not null || dict[PdfName.IC] is not null))
                     v.Add(E("6.5.3", $"/{subtype} annotation on page {page} has a color (/C, /IC), which needs an RGB output intent.", pageNumber: page));
 
                 CheckAppearance(core, dict, subtype, isPart1, page, v);
@@ -65,13 +65,13 @@ internal static partial class PdfAValidator
             // Widget annotations must have an appearance stream
             if (subtype == PdfName.Widget.Value && (isPart1 || sized))
                 v.Add(E("6.5.4", $"Widget annotation on page {page} is missing an appearance stream (/AP).", pageNumber: page));
-            else if (!isPart1 && subtype is not ("Popup" or "Link" or "Widget") && sized)
+            else if (!isPart1 && subtype is not (PdfConstants.SubtypePopup or PdfConstants.SubtypeLink or PdfConstants.SubtypeWidget) && sized)
                 v.Add(E("6.3.3", $"/{subtype} annotation on page {page} is missing an appearance stream (/AP).", pageNumber: page));
             return;
         }
 
         // A button has a look for each state; every other annotation has one.
-        var button = subtype == PdfName.Widget.Value && FieldType(core, annotation) == "Btn";
+        var button = subtype == PdfName.Widget.Value && FieldType(core, annotation) == PdfConstants.FieldTypeButton;
         var normal = core.ResolveAny(looks[PdfName.N]);
         if (looks.Entries.Count != 1 || normal is null || (button ? normal is not PdfDictionary : normal is not PdfStream))
             v.Add(E("6.5.3", $"The /AP of the /{subtype} annotation on page {page} has to hold /N only, {(button ? "with a stream for each state" : "as one stream")}.", pageNumber: page));
@@ -80,9 +80,9 @@ internal static partial class PdfAValidator
     private static string? FieldType(PdfDocumentCore core, PdfDictionary field)
     {
         var seen = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
-        for (var node = field; node is not null && seen.Add(node); node = core.ResolveDict(node["Parent"]))
+        for (var node = field; node is not null && seen.Add(node); node = core.ResolveDict(node[PdfName.Parent]))
         {
-            if (node.GetName("FT") is { } type)
+            if (node.GetName(PdfName.FT.Value) is { } type)
                 return type;
         }
 
@@ -90,8 +90,8 @@ internal static partial class PdfAValidator
     }
 
     private static bool HasRgbOutput(PdfDocumentCore core) =>
-        (core.ResolveAny(core.Catalog["OutputIntents"]) as PdfArray)?.Elements.Select(core.ResolveDict)
-        .Where(static i => i?.GetName("S") == "GTS_PDFA1").Select(i => core.ResolveStream(i!["DestOutputProfile"])).FirstOrDefault(static p => p is not null) is { } profile &&
+        (core.ResolveAny(core.Catalog[PdfName.OutputIntents]) as PdfArray)?.Elements.Select(core.ResolveDict)
+        .Where(static i => i?.GetName(PdfName.S.Value) == PdfConstants.OutputIntentPdfA).Select(i => core.ResolveStream(i![PdfName.DestOutputProfile])).FirstOrDefault(static p => p is not null) is { } profile &&
         IccProfile.TryRead(profile, () => core.DecodeStream(profile)) is { Components: 3 };
 
     private static void CheckActions(PdfDocumentCore core, bool isPart1, ICollection<PdfAViolation> v)
@@ -112,12 +112,12 @@ internal static partial class PdfAValidator
             // Check /A entry (action on annotations, links, etc.)
             CheckActionDict(dict[PdfName.A], $"object {obj.ObjectNumber}", obj.ObjectNumber);
 
-            var widget = dict.IsSubtype("Widget");
+            var widget = dict.IsSubtype(PdfConstants.SubtypeWidget);
             if (widget && dict[PdfName.A] is not null)
                 v.Add(E(isPart1 ? "6.6.1" : "6.4.1", "A widget annotation must not have an action (/A).", obj.ObjectNumber));
             if (!isPart1 && dict.IsPage() && dict[PdfName.AA] is not null)
                 v.Add(E("6.5.2", "A page must not have additional actions (/AA).", obj.ObjectNumber));
-            if ((widget || dict["FT"] is not null) && dict[PdfName.AA] is not null)
+            if ((widget || dict[PdfName.FT] is not null) && dict[PdfName.AA] is not null)
                 v.Add(E("6.6.2", "A form field or widget must not have additional actions (/AA).", obj.ObjectNumber));
 
             // Check /AA entry (additional actions on fields/pages)
@@ -133,15 +133,15 @@ internal static partial class PdfAValidator
         // §6.6.1 — the actions that only move around or submit are permitted.
         void CheckActionDict(PdfObject? action, string location, int? number)
         {
-            if (core.ResolveDict(action) is not { } dict || !seen.Add(dict) || dict.GetName("S") is not { } type)
+            if (core.ResolveDict(action) is not { } dict || !seen.Add(dict) || dict.GetName(PdfName.S.Value) is not { } type)
                 return;
 
             if (type is not ("GoTo" or "GoToR" or "Thread" or "URI" or "Named" or "SubmitForm") && !(type == "GoToE" && !isPart1))
                 v.Add(E("6.6.2", $"Action type /{type} in {location} is not permitted in PDF/A.", number));
-            if (type == "Named" && dict.GetName("N") is not ("NextPage" or "PrevPage" or "FirstPage" or "LastPage"))
-                v.Add(E("6.6.2", $"The named action /{dict.GetName("N")} in {location} is not permitted in PDF/A.", number));
+            if (type == "Named" && dict.GetName(PdfName.N.Value) is not ("NextPage" or "PrevPage" or "FirstPage" or "LastPage"))
+                v.Add(E("6.6.2", $"The named action /{dict.GetName(PdfName.N.Value)} in {location} is not permitted in PDF/A.", number));
 
-            foreach (var next in core.ResolveAny(dict["Next"]) is PdfArray several ? several.Elements : [dict["Next"] ?? PdfNull.Instance])
+            foreach (var next in core.ResolveAny(dict[PdfName.Next]) is PdfArray several ? several.Elements : [dict[PdfName.Next] ?? PdfNull.Instance])
                 CheckActionDict(next, location, number);
         }
     }
@@ -150,12 +150,12 @@ internal static partial class PdfAValidator
     private static void CheckInteractiveEntries(PdfDocumentCore core, bool isPart1, ICollection<PdfAViolation> v)
     {
         var form = core.ResolveDict(core.Catalog[PdfName.AcroForm]);
-        if (core.ResolveAny(form?["NeedAppearances"]) is PdfBoolean { Value: true })
+        if (core.ResolveAny(form?[PdfName.NeedAppearances]) is PdfBoolean { Value: true })
             v.Add(E("6.9", "The form tells the viewer to draw the fields itself (/NeedAppearances true)."));
         if (isPart1)
             return;
 
-        if (form?["XFA"] is not null)
+        if (form?[PdfName.XFA] is not null)
             v.Add(E("6.4.2", "An XFA form is not permitted in PDF/A-2."));
         if (core.ResolveAny(core.Catalog["NeedsRendering"]) is PdfBoolean { Value: true })
             v.Add(E("6.4.2", "/NeedsRendering true is not permitted."));

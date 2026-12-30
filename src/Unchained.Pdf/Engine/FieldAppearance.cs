@@ -52,27 +52,27 @@ internal sealed partial class FieldAppearance
     {
         var text = values.Count > 0 ? values[0] : string.Empty;
         var form = core.ResolveDict(core.Catalog[PdfName.AcroForm]);
-        var flags = core.GetInherited(field.Dict, PdfName.Get("Ff")).ReadInt();
-        var isChoice = (core.GetInherited(field.Dict, PdfName.FT) as PdfName)?.Value == "Ch";
+        var flags = core.GetInherited(field.Dict, PdfName.Ff).ReadInt();
+        var isChoice = (core.GetInherited(field.Dict, PdfName.FT) as PdfName)?.Value == PdfConstants.FieldTypeChoice;
         var old = core.ResolveStream(AnnotationAppearance.GetNormal(core, widget));
         var oldResources = core.ResolveDict(old?.Dictionary[PdfName.Resources]);
 
         // "/Helv 12 Tf 0 g": the font, its size, and whatever else the text needs.
-        var (key, size, style) = ReadStyle((core.GetInherited(widget, PdfName.Get("DA")) as PdfString ?? core.ResolveAny(form?[PdfName.Get("DA")]) as PdfString)?.ToText() ?? string.Empty);
+        var (key, size, style) = ReadStyle((core.GetInherited(widget, PdfName.DA) as PdfString ?? core.ResolveAny(form?[PdfName.DA]) as PdfString)?.ToText() ?? string.Empty);
 
         IReadOnlyList<string> lines = isChoice && (flags & Combo) == 0 ? [.. field.GetOptions(core).Select(static o => o.Display)]
             : (flags & Password) != 0 && !isChoice ? [new string('*', text.Length)]
             : (flags & Multiline) != 0 && !isChoice ? text.ReplaceLineEndings("\n").Split('\n')
             : [text];
 
-        var formFont = core.ResolveDict(core.ResolveDict(form?["DR"])?[PdfName.Font])?[key] ?? core.ResolveDict(oldResources?[PdfName.Font])?[key];
+        var formFont = core.ResolveDict(core.ResolveDict(form?[PdfName.DR])?[PdfName.Font])?[key] ?? core.ResolveDict(oldResources?[PdfName.Font])?[key];
         if (Select(core, key, formFont, lines, spare) is not { } writer)
             return null;
 
         var rect = AnnotationAppearance.GetRect(core, widget) ?? [0, 0, 0, 0];
         var (width, height) = (rect[2] - rect[0], rect[3] - rect[1]);
         var decoration = core.ResolveDict(widget["MK"]);
-        var rotation = (((core.ResolveAny(decoration?["R"]).ReadInt() % 360) + 360) % 360) / 90;
+        var rotation = (((core.ResolveAny(decoration?[PdfName.R]).ReadInt() % 360) + 360) % 360) / 90;
         if (rotation % 2 == 1)
             (width, height) = (height, width);
         double[] matrix = rotation switch { 1 => [0, 1, -1, 0, height, 0], 2 => [-1, 0, 0, -1, width, height], 3 => [0, -1, 1, 0, 0, width], _ => Matrix2D.Identity() };
@@ -122,7 +122,7 @@ internal sealed partial class FieldAppearance
         var (key, size, style) = ReadStyle(appearance);
         IReadOnlyList<string> lines = wraps ? text.ReplaceLineEndings("\n").Split('\n') : [text];
         var form = core.ResolveDict(core.Catalog[PdfName.AcroForm]);
-        if (Select(core, key, core.ResolveDict(core.ResolveDict(form?["DR"])?[PdfName.Font])?[key], lines) is not { } writer)
+        if (Select(core, key, core.ResolveDict(core.ResolveDict(form?[PdfName.DR])?[PdfName.Font])?[key], lines) is not { } writer)
             return null;
 
         writer.Write(content, box, lines, style, size, align, 0, wraps, null);
@@ -178,7 +178,7 @@ internal sealed partial class FieldAppearance
         var encoding = new Dictionary<string, PdfObject>
         {
             [PdfName.Type.Value] = PdfName.Encoding,
-            ["BaseEncoding"] = PdfName.Get("WinAnsiEncoding"),
+            ["BaseEncoding"] = PdfName.Get(PdfConstants.EncodingWinAnsi),
             [PdfName.Differences.Value] = new PdfArray([.. differences])
         };
         fallback = new FieldAppearance(core, fallbackKey, new PdfDictionary(new Dictionary<string, PdfObject>(helvetica.Entries) { [PdfName.Encoding.Value] = new PdfDictionary(encoding) }));
@@ -218,7 +218,7 @@ internal sealed partial class FieldAppearance
         }
 
         var line = ReadBorderWidth(core, widget);
-        if (line <= 0 || !WriteColor(w, core, decoration?["BC"], true))
+        if (line <= 0 || !WriteColor(w, core, decoration?[PdfName.BC], true))
             return;
 
         w.Float((float)line);

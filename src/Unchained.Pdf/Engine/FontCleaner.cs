@@ -54,7 +54,7 @@ internal sealed partial class FontCleaner
     }
 
     private static List<(int Number, PdfDictionary Dict)> FontObjects(PdfDocumentCore core) =>
-        [.. core.CollectObjects().Where(static o => o.Value is PdfDictionary d && (d.IsType(PdfName.Font.Value) || d.IsSubtype("Type0") || d.IsSubtype("Type3"))).Select(static o => (o.ObjectNumber, (PdfDictionary)o.Value))];
+        [.. core.CollectObjects().Where(static o => o.Value is PdfDictionary d && (d.IsType(PdfName.Font.Value) || d.IsSubtype(PdfConstants.FontType0) || d.IsSubtype(PdfConstants.FontType3))).Select(static o => (o.ObjectNumber, (PdfDictionary)o.Value))];
 
     private HashSet<TextFont.Glyph> Shown(PdfDictionary font) => _usage.Glyphs.GetValueOrDefault(font) ?? [];
 
@@ -76,7 +76,7 @@ internal sealed partial class FontCleaner
             Put(toUnicode, cleaned);
         }
 
-        if (font.IsSubtype("Type3"))
+        if (font.IsSubtype(PdfConstants.FontType3))
             CleanType3(font, info, glyphs, entries);
         if (_core.ResolveDict(font[PdfName.Encoding]) is { } encoding && encoding[PdfName.Differences] is not null)
             entries[PdfName.Encoding.Value] = new PdfDictionary(new Dictionary<string, PdfObject>(encoding.Entries) { [PdfName.Differences.Value] = WriteDifferences(info, glyphs) });
@@ -192,9 +192,9 @@ internal sealed partial class FontCleaner
                 ]
             );
 
-        if (_core.ResolveAny(descendant["CIDToGIDMap"]) is PdfStream map)
+        if (_core.ResolveAny(descendant[PdfName.CIDToGIDMap]) is PdfStream map)
         {
-            var all = Sharing(descendant["CIDToGIDMap"], f => FontGlyphs.Descendant(_core, f)?["CIDToGIDMap"]).SelectMany(static f => f.Glyphs).Select(static g => g.Cid).ToHashSet();
+            var all = Sharing(descendant[PdfName.CIDToGIDMap], f => FontGlyphs.Descendant(_core, f)?[PdfName.CIDToGIDMap]).SelectMany(static f => f.Glyphs).Select(static g => g.Cid).ToHashSet();
             var data = _core.DecodeStream(map).ToArray();
             for (var cid = 0; (2 * cid) + 1 < data.Length; cid++)
             {
@@ -202,7 +202,7 @@ internal sealed partial class FontCleaner
                     data.AsSpan(2 * cid, 2).Clear();
             }
 
-            Put(descendant["CIDToGIDMap"], WithData(map, data));
+            Put(descendant[PdfName.CIDToGIDMap], WithData(map, data));
         }
 
         if (holder is PdfIndirectReference reference)
@@ -260,18 +260,18 @@ internal sealed partial class FontCleaner
         );
 
         // The lists of glyphs in the descriptor (§9.8, Tables 122 and 124).
-        if (descriptor["CharSet"] is not null)
+        if (descriptor[PdfName.CharSet] is not null)
         {
-            var charSet = new PdfString(Encoding.Latin1.GetBytes(string.Concat(names.Where(static n => n != ".notdef").Order(StringComparer.Ordinal).Select(static n => "/" + n))));
-            Put((FontGlyphs.Descendant(_core, font) ?? font)[PdfName.FontDescriptor], new PdfDictionary(new Dictionary<string, PdfObject>(descriptor.Entries) { ["CharSet"] = charSet }));
+            var charSet = new PdfString(Encoding.Latin1.GetBytes(string.Concat(names.Where(static n => n != PdfConstants.GlyphNotDef).Order(StringComparer.Ordinal).Select(static n => "/" + n))));
+            Put((FontGlyphs.Descendant(_core, font) ?? font)[PdfName.FontDescriptor], new PdfDictionary(new Dictionary<string, PdfObject>(descriptor.Entries) { [PdfName.CharSet.Value] = charSet }));
         }
 
-        if (_core.ResolveStream(descriptor["CIDSet"]) is { } cidSet)
+        if (_core.ResolveStream(descriptor[PdfName.CIDSet]) is { } cidSet)
         {
             var bits = new byte[_core.DecodeStream(cidSet).Length];
             foreach (var cid in users.SelectMany(static u => u.Glyphs).Select(static g => g.Cid).Append(0).Where(c => c / 8 < bits.Length))
                 bits[cid / 8] |= (byte)(0x80 >> (cid % 8));
-            Put(descriptor["CIDSet"], WithData(cidSet, bits));
+            Put(descriptor[PdfName.CIDSet], WithData(cidSet, bits));
         }
     }
 

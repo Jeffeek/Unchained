@@ -26,7 +26,7 @@ internal sealed class IccProfile
 
     private IccProfile(byte[] data)
     {
-        Components = Name(data, 16) switch { "GRAY" => 1, "RGB " => 3, "CMYK" => 4, _ => throw new InvalidDataException("unknown colour space") };
+        Components = Name(data, 16) switch { "GRAY" => 1, "RGB " => 3, PdfConstants.AbbreviatedCmyk => 4, _ => throw new InvalidDataException("unknown colour space") };
         _isLab = Name(data, 20) == "Lab ";
         var tags = new Dictionary<string, (int Start, int Length)>();
         for (var i = 0; i < Int(data, TagTable); i++)

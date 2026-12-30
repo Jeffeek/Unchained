@@ -9,6 +9,12 @@ namespace Unchained.Ooxml.Opc;
 /// </summary>
 internal sealed class ContentTypeMap
 {
+    private const string ContentTypeAttribute = "ContentType";
+
+    private static readonly XNamespace ContentTypesNamespace = "http://schemas.openxmlformats.org/package/2006/content-types";
+    private static readonly XName DefaultElement = ContentTypesNamespace + "Default";
+    private static readonly XName OverrideElement = ContentTypesNamespace + "Override";
+
     private readonly Dictionary<string, string> _extensionDefaults =
         new(StringComparer.OrdinalIgnoreCase);
 
@@ -38,21 +44,20 @@ internal sealed class ContentTypeMap
     {
         var map = new ContentTypeMap();
         var doc = XDocument.Load(new MemoryStream(bytes));
-        var ns = XNamespace.Get("http://schemas.openxmlformats.org/package/2006/content-types");
 
         foreach (var el in doc.Root?.Elements() ?? [])
         {
-            if (el.Name == ns + "Default")
+            if (el.Name == DefaultElement)
             {
                 var extension = (string?)el.Attribute("Extension");
-                var contentType = (string?)el.Attribute("ContentType");
+                var contentType = (string?)el.Attribute(ContentTypeAttribute);
                 if (extension != null && contentType != null)
                     map._extensionDefaults[extension] = contentType;
             }
-            else if (el.Name == ns + "Override")
+            else if (el.Name == OverrideElement)
             {
                 var partName = (string?)el.Attribute("PartName");
-                var contentType = (string?)el.Attribute("ContentType");
+                var contentType = (string?)el.Attribute(ContentTypeAttribute);
                 if (partName != null && contentType != null)
                     map._partOverrides[partName] = contentType;
             }
@@ -92,9 +97,9 @@ internal sealed class ContentTypeMap
         {
             root.Add(
                 new XElement(
-                    ns + "Default",
+                    DefaultElement,
                     new XAttribute("Extension", extension),
-                    new XAttribute("ContentType", contentType)
+                    new XAttribute(ContentTypeAttribute, contentType)
                 )
             );
         }
@@ -103,15 +108,15 @@ internal sealed class ContentTypeMap
         {
             root.Add(
                 new XElement(
-                    ns + "Override",
+                    OverrideElement,
                     new XAttribute("PartName", partName),
-                    new XAttribute("ContentType", contentType)
+                    new XAttribute(ContentTypeAttribute, contentType)
                 )
             );
         }
 
         using var ms = new MemoryStream();
-        new XDocument(new XDeclaration("1.0", "UTF-8", "yes"), root).Save(ms);
+        new XDocument(OoXmlHelper.Declaration(), root).Save(ms);
         return ms.ToArray();
     }
 }

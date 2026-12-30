@@ -210,8 +210,8 @@ internal static partial class WorkbookWriter
         // <pivotCaches> registers each pivot cache + adds workbook → cacheDefinition relationships, whose
         // IDs must not repeat those of WriteWorkbookRelationships, which ran before. Per CT_Workbook, pivotCaches
         // comes AFTER calcPr (…definedNames → calcPr → oleSize → customWorkbookViews → pivotCaches…).
-        var existingCaches = root.Child(SmlNames.X + "pivotCaches");
-        var pivotCaches = existingCaches ?? new XElement(SmlNames.X + "pivotCaches");
+        var existingCaches = root.Child(SmlNames.PivotCaches);
+        var pivotCaches = existingCaches ?? new XElement(SmlNames.PivotCaches);
         UpdatePivotCaches(pivotCaches, package, document);
         if (!pivotCaches.HasElements)
             existingCaches?.Remove();
@@ -267,11 +267,11 @@ internal static partial class WorkbookWriter
                 SmlNames.Sheet,
                 new XAttribute(SmlNames.AttributeName, sheet.Name),
                 new XAttribute("sheetId", sheet.SheetId.ToString(CultureInfo.InvariantCulture)),
-                new XAttribute(SmlNames.R + "id", sheet.RelationshipId)
+                new XAttribute(RelationshipNames.Id, sheet.RelationshipId)
             );
 
             if (sheet.State != SheetState.Visible)
-                element.SetAttributeValue("state", sheet.State == SheetState.Hidden ? "hidden" : "veryHidden");
+                element.SetAttributeValue(SmlNames.AttributeState, sheet.State == SheetState.Hidden ? "hidden" : "veryHidden");
 
             sheets.Add(element);
         }
@@ -309,7 +309,7 @@ internal static partial class WorkbookWriter
             if (!string.IsNullOrEmpty(name.Comment))
                 element.SetAttributeValue("comment", name.Comment);
             if (name.IsHidden)
-                element.SetAttributeValue("hidden", "1");
+                element.SetAttributeValue(SmlNames.AttributeHidden, "1");
 
             definedNames.Add(element);
         }
@@ -401,7 +401,7 @@ internal static partial class WorkbookWriter
         if (workbookPart.FindRelationship(relType) != null)
             return;
 
-        package.AddRelationship(WorkbookUri, package.NextFreeRelId(WorkbookUri, "rId"), relType, target);
+        package.AddRelationship(WorkbookUri, package.NextFreeRelId(WorkbookUri, RelationshipNames.IdPrefix), relType, target);
     }
 
     private static string RelativeToWorkbook(string sheetUri) => OpcPackage.GetRelativeUri(WorkbookUri, sheetUri);

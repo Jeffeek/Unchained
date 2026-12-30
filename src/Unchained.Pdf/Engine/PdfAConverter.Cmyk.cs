@@ -100,7 +100,7 @@ internal sealed class CmykConversion
 
     private bool IsCmyk(PdfObject? space) => _core.ResolveAny(space) switch
     {
-        PdfName name => name.Value is PdfConstants.DeviceCmyk or "CMYK",
+        PdfName name => name.Value is PdfConstants.DeviceCmyk or PdfConstants.AbbreviatedCmyk,
         PdfArray { Count: 1 } single => IsCmyk(single[0]),
         _ => false
     };
@@ -138,7 +138,7 @@ internal sealed class CmykConversion
 
             if (value is PdfStream && (dict.IsSubtype(PdfConstants.XObjectForm) || dict[PdfName.PatternType] is not null))
                 Form(new PdfIndirectReference(number, 0), null, default, 0);
-            if (dict.IsSubtype("Type3"))
+            if (dict.IsSubtype(PdfConstants.FontType3))
                 Glyphs(dict, null);
             // An appearance need not say that it is a form.
             if (_core.ResolveDict(dict[PdfName.AP]) is { } looks)
@@ -161,7 +161,7 @@ internal sealed class CmykConversion
     private void Form(PdfObject? reference, PdfDictionary? inherited, Spaces spaces, int depth)
     {
         if (reference is not PdfIndirectReference r || depth > PdfConstants.MaxFormXObjectDepth || !_index.TryGetValue(r.ObjectNumber, out var at) ||
-            _objects[at].Value is not PdfStream stream || stream.Dictionary.IsSubtype("Image") || !_visited.Add(r.ObjectNumber))
+            _objects[at].Value is not PdfStream stream || stream.Dictionary.IsSubtype(PdfConstants.SubtypeImage) || !_visited.Add(r.ObjectNumber))
             return;
 
         var own = _core.ResolveDict(stream.Dictionary[PdfName.Resources]);
@@ -179,7 +179,7 @@ internal sealed class CmykConversion
 
     private void Glyphs(PdfDictionary font, PdfDictionary? resources)
     {
-        foreach (var glyph in _core.ResolveDict(font["CharProcs"])?.Entries.Values ?? [])
+        foreach (var glyph in _core.ResolveDict(font[PdfName.CharProcs])?.Entries.Values ?? [])
             Form(glyph, _core.ResolveDict(font[PdfName.Resources]) ?? resources, default, 1);
     }
 
@@ -223,7 +223,7 @@ internal sealed class CmykConversion
                 case "cs" or "CS" when operands is [PdfName name, ..]:
                 {
                     var space = name.Value == PdfConstants.DeviceCmyk ? name : _core.ResolveAny(_core.ResolveDict(resources?[PdfName.ColorSpace])?[name.Value]);
-                    var isCmyk = isDevice && (IsCmyk(space) || (space is PdfArray { Count: 2 } pattern && _core.ResolveAny(pattern[0]) is PdfName { Value: "Pattern" } && IsCmyk(pattern[1])));
+                    var isCmyk = isDevice && (IsCmyk(space) || (space is PdfArray { Count: 2 } pattern && _core.ResolveAny(pattern[0]) is PdfName { Value: PdfConstants.NamePattern } && IsCmyk(pattern[1])));
                     if (op.Name == "cs")
                         spaces.Fill = isCmyk;
                     else
@@ -247,7 +247,7 @@ internal sealed class CmykConversion
                     Form(_core.ResolveDict(state?[PdfName.SMask])?[PdfName.G], resources, default, depth);
                 break;
                 case "Tf" when operands is [PdfName name, ..]:
-                    if (_core.ResolveDict(_core.ResolveDict(resources?[PdfName.Font])?[name.Value]) is { } font && font.IsSubtype("Type3"))
+                    if (_core.ResolveDict(_core.ResolveDict(resources?[PdfName.Font])?[name.Value]) is { } font && font.IsSubtype(PdfConstants.FontType3))
                         Glyphs(font, resources);
                 break;
                 case "BI" when isDevice && operands is [.., PdfStream image]:
@@ -260,7 +260,7 @@ internal sealed class CmykConversion
                         var entries = new Dictionary<string, PdfObject>(image.Dictionary.Entries)
                         {
                             [PdfName.Type.Value] = PdfName.XObject,
-                            [PdfName.Subtype.Value] = PdfName.Get("Image"),
+                            [PdfName.Subtype.Value] = PdfName.Get(PdfConstants.SubtypeImage),
                             [PdfName.ColorSpace.Value] = PdfName.Get(PdfConstants.DeviceCmyk)
                         };
                         if (ConvertImage(new PdfStream(new PdfDictionary(entries), image.Data)) is not { } converted)
@@ -332,7 +332,7 @@ internal sealed class CmykConversion
         var dict = WalkDictionary(stream.Dictionary);
         var result = ReferenceEquals(dict, stream.Dictionary) ? stream : new PdfStream(dict, stream.Data);
         // A thumbnail is an image without /Subtype.
-        var isImage = dict.IsSubtype("Image") || (dict[PdfName.Subtype] is null && dict[PdfName.Width] is not null);
+        var isImage = dict.IsSubtype(PdfConstants.SubtypeImage) || (dict[PdfName.Subtype] is null && dict[PdfName.Width] is not null);
         return isImage && IsCmyk(dict[PdfName.ColorSpace]) ? ConvertImage(result) ?? result : result;
     }
 
@@ -356,10 +356,10 @@ internal sealed class CmykConversion
 
         var result = entries is null ? dict : new PdfDictionary(entries);
         // A transparency group, and the backdrop colour of a soft mask with such a group (§11.6.5).
-        if (result.GetName("S") == "Transparency" && IsCmyk(result["CS"]))
-            return result.With("CS", PdfName.Get(PdfConstants.DeviceRgb));
-        if (result["G"] is { } group && result["BC"] is { } backdrop && IsCmyk(_core.ResolveDict(_core.ResolveStream(group)?.Dictionary["Group"])?["CS"]))
-            return result.With("BC", Color(backdrop));
+        if (result.GetName(PdfName.S.Value) == "Transparency" && IsCmyk(result[PdfName.CS]))
+            return result.With(PdfName.CS.Value, PdfName.Get(PdfConstants.DeviceRgb));
+        if (result[PdfName.G] is { } group && result[PdfName.BC] is { } backdrop && IsCmyk(_core.ResolveDict(_core.ResolveStream(group)?.Dictionary[PdfName.Group])?[PdfName.CS]))
+            return result.With(PdfName.BC.Value, Color(backdrop));
 
         return result;
     }
@@ -447,7 +447,7 @@ internal sealed class CmykConversion
                 return new PdfArray(result);
             }
 
-            case "Pattern" when space.Count == 2 && IsCmyk(space[1]):
+            case PdfConstants.NamePattern when space.Count == 2 && IsCmyk(space[1]):
                 return new PdfArray([space[0], rgb]);
             default:
                 return space;
@@ -491,9 +491,9 @@ internal sealed class CmykConversion
                     new Dictionary<string, PdfObject>
                     {
                         [PdfName.FunctionType.Value] = new PdfInteger(0),
-                        ["Domain"] = Reals(domain),
+                        [PdfName.Domain.Value] = Reals(domain),
                         ["Range"] = Reals([0, 1, 0, 1, 0, 1]),
-                        ["Size"] = new PdfArray([.. Enumerable.Repeat(new PdfInteger(size), inputs)]),
+                        [PdfName.Size.Value] = new PdfArray([.. Enumerable.Repeat(new PdfInteger(size), inputs)]),
                         ["BitsPerSample"] = new PdfInteger(8)
                     }
                 ),
@@ -517,18 +517,18 @@ internal sealed class CmykConversion
 
         var decode = _core.ResolveAny(dict[PdfName.Decode]).ReadDoubleArray();
         ReadOnlyMemory<byte>? data = mesh?.Data;
-        if (dict["Function"] is { } function)
+        if (dict[PdfName.Function] is { } function)
         {
             var domain = type switch
             {
-                1 => _core.ResolveAny(dict["Domain"]).ReadDoubleArray() is { Length: >= 4 } d ? d[..4] : [0, 1, 0, 1],
-                2 or 3 => _core.ResolveAny(dict["Domain"]).ReadDoubleArray() is { Length: >= 2 } d ? d[..2] : [0, 1],
+                1 => _core.ResolveAny(dict[PdfName.Domain]).ReadDoubleArray() is { Length: >= 4 } d ? d[..4] : [0, 1, 0, 1],
+                2 or 3 => _core.ResolveAny(dict[PdfName.Domain]).ReadDoubleArray() is { Length: >= 2 } d ? d[..2] : [0, 1],
                 _ => decode is { Length: >= 6 } ? decode[4..6] : null
             };
             if (domain is null || SampledFunction(function, domain) is not { } sampled)
                 return null;
 
-            entries["Function"] = sampled;
+            entries[PdfName.Function.Value] = sampled;
         }
         else if (type is >= 4 and <= 7 && mesh is not null && decode is { Length: >= 12 })
         {
@@ -606,11 +606,11 @@ internal sealed class CmykConversion
     private PdfStream? ConvertImage(PdfStream image)
     {
         // The opacity inside JPEG 2000 data would be lost.
-        if (_core.ResolveAny(image.Dictionary["SMaskInData"]).ReadInt() != 0 || ImageDecoder.Decode(_core, image, null, Rgb) is not { Rgb: { } pixels } decoded)
+        if (_core.ResolveAny(image.Dictionary[PdfName.SMaskInData]).ReadInt() != 0 || ImageDecoder.Decode(_core, image, null, Rgb) is not { Rgb: { } pixels } decoded)
             return null;
 
         // Rows that the data does not contain are not painted; a new image could not say that.
-        if (decoded.Alpha is not null && image.Dictionary[PdfName.SMask] is null && image.Dictionary["Mask"] is null)
+        if (decoded.Alpha is not null && image.Dictionary[PdfName.SMask] is null && image.Dictionary[PdfName.Mask] is null)
             return null;
 
         var entries = new Dictionary<string, PdfObject>(image.Dictionary.Entries)
@@ -623,12 +623,12 @@ internal sealed class CmykConversion
         foreach (var key in (ReadOnlySpan<string>)[PdfName.Filter.Value, PdfName.DecodeParms.Value, PdfName.Decode.Value, PdfName.Length.Value, "Alternates", "OPI"])
             _ = entries.Remove(key);
         // The ranges of a colour key are CMYK samples, so the key becomes a stencil (§8.9.6.4).
-        if (_core.ResolveAny(image.Dictionary["Mask"]) is PdfArray)
+        if (_core.ResolveAny(image.Dictionary[PdfName.Mask]) is PdfArray)
         {
-            _ = entries.Remove("Mask");
+            _ = entries.Remove(PdfName.Mask.Value);
             // A soft mask wins over the key.
             if (image.Dictionary[PdfName.SMask] is null && decoded.Alpha is { } alpha)
-                entries["Mask"] = Add(PdfAConverter.Stencil(alpha, decoded.Width, decoded.Height));
+                entries[PdfName.Mask.Value] = Add(PdfAConverter.Stencil(alpha, decoded.Width, decoded.Height));
         }
 
         // The decoder has taken the matte colour out of the samples already.

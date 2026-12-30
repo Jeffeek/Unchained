@@ -87,9 +87,9 @@ public sealed class PdfDocumentCoreHardeningTests
         // Pages node with an intermediate Pages subtree forces the subtree-count branch.
         var bodies = new[]
         {
-            "<< /Type /Catalog /Pages 2 0 R >>",                             // 1 catalog
+            PdfTestConstants.CatalogObject,                             // 1 catalog
             "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 3 >>",               // 2 root pages
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>",         // 3 page 1
+            PdfTestConstants.Page10Object,         // 3 page 1
             "<< /Type /Pages /Parent 2 0 R /Kids [5 0 R 6 0 R] /Count 2 >>", // 4 subtree
             "<< /Type /Page /Parent 4 0 R /MediaBox [0 0 10 10] >>",         // 5 page 2
             "<< /Type /Page /Parent 4 0 R /MediaBox [0 0 10 10] >>"          // 6 page 3
@@ -132,7 +132,7 @@ public sealed class PdfDocumentCoreHardeningTests
         // A /Kids entry that is a direct dictionary (not an indirect ref) is rejected.
         var bodies = new[]
         {
-            "<< /Type /Catalog /Pages 2 0 R >>",
+            PdfTestConstants.CatalogObject,
             "<< /Type /Pages /Kids [<< /Type /Page >>] /Count 1 >>"
         };
         using var core = PdfDocumentCore.Parse(RawPdfBuilder.Build(bodies));
@@ -144,7 +144,7 @@ public sealed class PdfDocumentCoreHardeningTests
     {
         var bodies = new[]
         {
-            "<< /Type /Catalog /Pages 2 0 R >>",
+            PdfTestConstants.CatalogObject,
             "<< /Type /Pages /Count 1 >>" // no /Kids
         };
         using var core = PdfDocumentCore.Parse(RawPdfBuilder.Build(bodies));
@@ -157,9 +157,9 @@ public sealed class PdfDocumentCoreHardeningTests
         // /Count claims 2 but the subtree holds only 1 reachable page → traversal fails.
         var bodies = new[]
         {
-            "<< /Type /Catalog /Pages 2 0 R >>",
+            PdfTestConstants.CatalogObject,
             "<< /Type /Pages /Kids [3 0 R] /Count 2 >>",
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>"
+            PdfTestConstants.Page10Object
         };
         using var core = PdfDocumentCore.Parse(RawPdfBuilder.Build(bodies));
         // Page 2 does not exist; PageCount says 2, so requesting it walks off the end.
@@ -181,9 +181,9 @@ public sealed class PdfDocumentCoreHardeningTests
         // With the flag set, ResolveIndirect swallows the parse error and yields PdfNull.
         var bodies = new[]
         {
-            "<< /Type /Catalog /Pages 2 0 R >>",
-            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>",
+            PdfTestConstants.CatalogObject,
+            PdfTestConstants.SinglePageTreeObject,
+            PdfTestConstants.Page10Object,
             "]" // malformed: ReadValue throws on an unexpected ArrayEnd token
         };
         using var core = PdfDocumentCore.Parse(RawPdfBuilder.Build(bodies));
@@ -201,7 +201,7 @@ public sealed class PdfDocumentCoreHardeningTests
         // The root-node "type == Page" branch of FindPageInTree returns it directly.
         var bodies = new[]
         {
-            "<< /Type /Catalog /Pages 2 0 R >>",
+            PdfTestConstants.CatalogObject,
             "<< /Type /Page /Count 1 /MediaBox [0 0 10 10] >>"
         };
         using var core = PdfDocumentCore.Parse(RawPdfBuilder.Build(bodies));
@@ -216,7 +216,7 @@ public sealed class PdfDocumentCoreHardeningTests
         // root-Page branch with remaining != 0 after the decrement → traversal error.
         var bodies = new[]
         {
-            "<< /Type /Catalog /Pages 2 0 R >>",
+            PdfTestConstants.CatalogObject,
             "<< /Type /Page /Count 2 /MediaBox [0 0 10 10] >>"
         };
         using var core = PdfDocumentCore.Parse(RawPdfBuilder.Build(bodies));
@@ -288,23 +288,23 @@ public sealed class PdfDocumentCoreHardeningTests
 
         offsets.Add(PdfFixtures.Len(sb));
         PdfFixtures.Ln(sb, "1 0 obj");
-        PdfFixtures.Ln(sb, "<< /Type /Catalog /Pages 2 0 R >>");
+        PdfFixtures.Ln(sb, PdfTestConstants.CatalogObject);
         PdfFixtures.Ln(sb, "endobj");
 
         offsets.Add(PdfFixtures.Len(sb));
         PdfFixtures.Ln(sb, "2 0 obj");
-        PdfFixtures.Ln(sb, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+        PdfFixtures.Ln(sb, PdfTestConstants.SinglePageTreeObject);
         PdfFixtures.Ln(sb, "endobj");
 
         offsets.Add(PdfFixtures.Len(sb));
         PdfFixtures.Ln(sb, "3 0 obj");
-        PdfFixtures.Ln(sb, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>");
+        PdfFixtures.Ln(sb, PdfTestConstants.Page10Object);
         PdfFixtures.Ln(sb, "endobj");
 
         var xrefOffset = PdfFixtures.Len(sb);
         PdfFixtures.Ln(sb, "xref");
         PdfFixtures.Ln(sb, "0 4");
-        PdfFixtures.Ln(sb, "0000000000 65535 f ");
+        PdfFixtures.Ln(sb, PdfTestConstants.XrefFreeEntry);
         foreach (var o in offsets)
             PdfFixtures.Ln(sb, $"{o:D10} 00000 n ");
         PdfFixtures.Ln(sb, "trailer");
@@ -324,23 +324,23 @@ public sealed class PdfDocumentCoreHardeningTests
 
         offsets.Add(PdfFixtures.Len(sb));
         PdfFixtures.Ln(sb, "1 0 obj");
-        PdfFixtures.Ln(sb, includeCatalog ? "<< /Type /Catalog /Pages 2 0 R >>" : "<< /Type /NotACatalog >>");
+        PdfFixtures.Ln(sb, includeCatalog ? PdfTestConstants.CatalogObject : "<< /Type /NotACatalog >>");
         PdfFixtures.Ln(sb, "endobj");
 
         offsets.Add(PdfFixtures.Len(sb));
         PdfFixtures.Ln(sb, "2 0 obj");
-        PdfFixtures.Ln(sb, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+        PdfFixtures.Ln(sb, PdfTestConstants.SinglePageTreeObject);
         PdfFixtures.Ln(sb, "endobj");
 
         offsets.Add(PdfFixtures.Len(sb));
         PdfFixtures.Ln(sb, "3 0 obj");
-        PdfFixtures.Ln(sb, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>");
+        PdfFixtures.Ln(sb, PdfTestConstants.Page10Object);
         PdfFixtures.Ln(sb, "endobj");
 
         var xrefOffset = PdfFixtures.Len(sb);
         PdfFixtures.Ln(sb, "xref");
         PdfFixtures.Ln(sb, "0 4");
-        PdfFixtures.Ln(sb, "0000000000 65535 f ");
+        PdfFixtures.Ln(sb, PdfTestConstants.XrefFreeEntry);
         foreach (var o in offsets)
             PdfFixtures.Ln(sb, $"{o:D10} 00000 n ");
         PdfFixtures.Ln(sb, "trailer");

@@ -12,7 +12,7 @@ internal sealed partial class PageRenderer
     {
         var content = _scope.Content;
         var font = content.Current.Font;
-        var isType3 = font.Dictionary.IsSubtype("Type3");
+        var isType3 = font.Dictionary.IsSubtype(PdfConstants.FontType3);
         var path = new VectorPath(ScaleOf(content.Current.Ctm));
         var toUser = Matrix2D.Invert(content.Current.Ctm);
         var mode = _gs.TextMode & 3;

@@ -5,6 +5,22 @@ namespace Unchained.Pdf.Tests.Shared;
 /// <summary>Constants shared across all test classes.</summary>
 internal static class PdfTestConstants
 {
+    // PDF object bodies and trailer lines that many hand-built documents repeat.
+    internal const string CatalogObject = "<< /Type /Catalog /Pages 2 0 R >>";
+    internal const string SinglePageTreeObject = "<< /Type /Pages /Kids [3 0 R] /Count 1 >>";
+    internal const string TwoPageTreeObject = "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>";
+    internal const string Page10Object = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>";
+    internal const string Page100Object = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>";
+    internal const string PageA4Object = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] >>";
+    internal const string Page100WithContentsStart = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 4 0 R";
+    internal const string PageA4WithContentsStart = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 3 0 R";
+    internal const string Page400x600WithFontObject = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 600] /Contents 5 0 R /Resources << /Font << /F1 4 0 R >> >> >>";
+    internal const string HelveticaFontObject = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>";
+    internal const string Trailer5Objects = "<< /Size 5 /Root 1 0 R >>";
+    internal const string Trailer6Objects = "<< /Size 6 /Root 1 0 R >>";
+    internal const string Trailer7Objects = "<< /Size 7 /Root 1 0 R >>";
+    internal const string XrefFreeEntry = "0000000000 65535 f ";
+
     /// <summary>The 8-byte PNG file signature (magic bytes).</summary>
     internal static readonly byte[] PngSignature = [137, 80, 78, 71, 13, 10, 26, 10];
 

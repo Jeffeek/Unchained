@@ -94,9 +94,9 @@ internal sealed partial class PageRenderer
         PaintSource? source;
         if (_core.ResolveAny(dict[PdfName.ShadingType]).ReadInt() == 1)
         {
-            var domain = _core.ResolveAny(dict["Domain"]).ReadDoubleArray() is { Length: >= 4 } d ? d : [0, 1, 0, 1];
+            var domain = _core.ResolveAny(dict[PdfName.Domain]).ReadDoubleArray() is { Length: >= 4 } d ? d : [0, 1, 0, 1];
             var toShading = Matrix2D.Multiply(_core.ResolveAny(dict[PdfName.Matrix]).ReadDoubleArray() is { Length: >= 6 } m ? m : Matrix2D.Identity(), matrix);
-            source = PdfFunction.Build(dict["Function"], _core) is { } function && Matrix2D.Invert(toShading) is { } toDomain ? new PaintSource.Function(function, space, toDomain, domain) : null;
+            source = PdfFunction.Build(dict[PdfName.Function], _core) is { } function && Matrix2D.Invert(toShading) is { } toDomain ? new PaintSource.Function(function, space, toDomain, domain) : null;
         }
         else
         {

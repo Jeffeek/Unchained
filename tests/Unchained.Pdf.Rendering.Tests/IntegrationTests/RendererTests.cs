@@ -172,8 +172,8 @@ public sealed class RendererTests : RendererTestBase
     {
         var bodies = new[]
         {
-            "<< /Type /Catalog /Pages 2 0 R >>",
-            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            PdfTestConstants.CatalogObject,
+            PdfTestConstants.SinglePageTreeObject,
             $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Rotate {rotate} /Contents 4 0 R >>",
             "<< /Length 15 >>\nstream\n0 0 50 50 re f\nendstream"
         };

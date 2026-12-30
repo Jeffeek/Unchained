@@ -40,8 +40,8 @@ internal static class StylesWriter
             numFmts.Add(
                 new XElement(
                     SmlNames.NumFmt,
-                    new XAttribute("numFmtId", format.FormatId.ToString(CultureInfo.InvariantCulture)),
-                    new XAttribute("formatCode", format.FormatCode)
+                    new XAttribute(SmlNames.AttributeNumberFormatId, format.FormatId.ToString(CultureInfo.InvariantCulture)),
+                    new XAttribute(SmlNames.AttributeFormatCode, format.FormatCode)
                 )
             );
         }
@@ -155,11 +155,11 @@ internal static class StylesWriter
     {
         var element = new XElement(
             SmlNames.Xf,
-            new XAttribute("numFmtId", xf.NumberFormatId.ToString(CultureInfo.InvariantCulture)),
+            new XAttribute(SmlNames.AttributeNumberFormatId, xf.NumberFormatId.ToString(CultureInfo.InvariantCulture)),
             new XAttribute("fontId", xf.FontId.ToString(CultureInfo.InvariantCulture)),
             new XAttribute("fillId", xf.FillId.ToString(CultureInfo.InvariantCulture)),
             new XAttribute("borderId", xf.BorderId.ToString(CultureInfo.InvariantCulture)),
-            new XAttribute("xfId", xf.XfId.ToString(CultureInfo.InvariantCulture))
+            new XAttribute(SmlNames.AttributeCellFormatId, xf.XfId.ToString(CultureInfo.InvariantCulture))
         );
 
         if (xf.ApplyNumberFormat)
@@ -218,7 +218,7 @@ internal static class StylesWriter
             var element = new XElement(
                 SmlNames.CellStyle,
                 new XAttribute(SmlNames.AttributeName, style.Name),
-                new XAttribute("xfId", style.XfId.ToString(CultureInfo.InvariantCulture))
+                new XAttribute(SmlNames.AttributeCellFormatId, style.XfId.ToString(CultureInfo.InvariantCulture))
             );
             if (style.IsBuiltIn)
                 element.SetAttributeValue("builtinId", style.BuiltInId.ToString(CultureInfo.InvariantCulture));

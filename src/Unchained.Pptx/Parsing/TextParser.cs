@@ -82,15 +82,15 @@ internal static class TextParser
             format.Direction = ParseTextDirection(vert);
 
         // Autofit
-        if (bodyPr.Element(DmlNames.Dml + "normAutofit") != null)
+        if (bodyPr.Element(DmlNames.NormalAutofit) != null)
             format.Autofit = TextAutofit.ShrinkText;
-        else if (bodyPr.Element(DmlNames.Dml + "spAutoFit") != null)
+        else if (bodyPr.Element(DmlNames.ShapeAutoFit) != null)
             format.Autofit = TextAutofit.ResizeShape;
-        else if (bodyPr.Element(DmlNames.Dml + "noAutofit") != null)
+        else if (bodyPr.Element(DmlNames.NoAutofit) != null)
             format.Autofit = TextAutofit.None;
 
         // WordArt text warp (<a:prstTxWarp prst="...">).
-        var warp = bodyPr.Element(DmlNames.Dml + "prstTxWarp");
+        var warp = bodyPr.Element(DmlNames.PresetTextWarp);
         var warpPreset = warp?.GetAttr(DmlNames.AttributePreset);
         if (!string.IsNullOrEmpty(warpPreset))
             format.Warp = new TextWarpFormat { Preset = warpPreset };
@@ -250,7 +250,7 @@ internal static class TextParser
         // Click and hover hyperlinks — capture relationship id + tooltip; the URL/slide
         // target is resolved against the slide's relationships in a second pass (SlideParser).
         format.Hyperlink = ParseHyperlink(rPr.Element(DmlNames.HyperlinkClick));
-        format.HoverHyperlink = ParseHyperlink(rPr.Element(DmlNames.Dml + "hlinkMouseOver"));
+        format.HoverHyperlink = ParseHyperlink(rPr.Element(DmlNames.HyperlinkMouseOver));
     }
 
     private static RunHyperlink? ParseHyperlink(XElement? hlink) =>
@@ -258,8 +258,8 @@ internal static class TextParser
             ? null
             : new RunHyperlink
             {
-                RelationshipId = (string?)hlink.Attribute(PmlNames.Relationships + "id") ?? string.Empty,
-                Tooltip = (string?)hlink.Attribute("tooltip")
+                RelationshipId = (string?)hlink.Attribute(PmlNames.RelationshipId) ?? string.Empty,
+                Tooltip = (string?)hlink.Attribute(DmlNames.AttributeTooltip)
             };
 
     private static void ParseBullet(XContainer pPr, BulletFormat bullet)

@@ -325,7 +325,7 @@ internal sealed class PresentationWriter
             WritePresProps(package, show, new ContentTypeMap(), null, readOnly);
             package.AddRelationship(
                 presentation.Uri,
-                package.NextFreeRelId(presentation.Uri, "rId"),
+                package.NextFreeRelId(presentation.Uri, RelationshipNames.IdPrefix),
                 PmlNames.RelTypePresProps,
                 OpcPackage.GetRelativeUri(presentation.Uri, PresPropsPartUri)
             );
@@ -357,7 +357,7 @@ internal sealed class PresentationWriter
             ? package.TryGetPart(slidePart.ResolveUri(relationship.TargetUri))
             : null;
         if (part == null)
-            return !string.IsNullOrEmpty(slide.Notes.NotesText) && AddNotes(package, slide, slides, new ContentTypeMap(), names, package.NextFreeRelId(slide.PartUri, "rId"));
+            return !string.IsNullOrEmpty(slide.Notes.NotesText) && AddNotes(package, slide, slides, new ContentTypeMap(), names, package.NextFreeRelId(slide.PartUri, RelationshipNames.IdPrefix));
 
         var usedIds = part.Relationships.Select(static r => r.Id).ToHashSet(StringComparer.Ordinal);
         var written = new HashSet<string>(usedIds, StringComparer.Ordinal);
@@ -426,7 +426,7 @@ internal sealed class PresentationWriter
             _ = package.AddOrReplacePart(uri, PmlNames.ContentTypeComments, written.ToPartBytes());
             package.AddRelationship(
                 slide.PartUri,
-                package.NextFreeRelId(slide.PartUri, "rId"),
+                package.NextFreeRelId(slide.PartUri, RelationshipNames.IdPrefix),
                 PmlNames.RelTypeComments,
                 OpcPackage.GetRelativeUri(slide.PartUri, uri)
             );
@@ -471,7 +471,7 @@ internal sealed class PresentationWriter
             _ = package.AddOrReplacePart(CommentAuthorsPartUri, PmlNames.ContentTypeCommentAuthors, written.ToPartBytes());
             package.AddRelationship(
                 presentation.Uri,
-                package.NextFreeRelId(presentation.Uri, "rId"),
+                package.NextFreeRelId(presentation.Uri, RelationshipNames.IdPrefix),
                 PmlNames.RelTypeCommentAuthors,
                 OpcPackage.GetRelativeUri(presentation.Uri, CommentAuthorsPartUri)
             );
@@ -482,7 +482,7 @@ internal sealed class PresentationWriter
         var before = new XElement(root);
         foreach (var now in written.Elements())
         {
-            if (root.Elements().FirstOrDefault(e => (string?)e.Attribute("id") == (string?)now.Attribute("id")) is not { } author)
+            if (root.Elements().FirstOrDefault(e => (string?)e.Attribute(PmlNames.AttributeId) == (string?)now.Attribute(PmlNames.AttributeId)) is not { } author)
             {
                 root.Add(now);
                 continue;
@@ -1368,15 +1368,14 @@ internal sealed class PresentationWriter
         if (shape.RawElement is null)
             return;
 
-        var r = PmlNames.Relationships;
         var relIds = shape.RawElement.Descendants(DmlNames.DiagramRelIds).FirstOrDefault()
                      ?? shape.RawElement.Descendants().FirstOrDefault(static e => e.Name.LocalName == "relIds");
         if (relIds is not null)
         {
-            SetAttributeIfPresent(relIds, r + "dm", shape.DataRelationshipId);
-            SetAttributeIfPresent(relIds, r + "lo", shape.LayoutRelationshipId);
-            SetAttributeIfPresent(relIds, r + "qs", shape.QuickStyleRelationshipId);
-            SetAttributeIfPresent(relIds, r + "cs", shape.ColorsRelationshipId);
+            SetAttributeIfPresent(relIds, RelationshipNames.DiagramData, shape.DataRelationshipId);
+            SetAttributeIfPresent(relIds, RelationshipNames.DiagramLayout, shape.LayoutRelationshipId);
+            SetAttributeIfPresent(relIds, RelationshipNames.DiagramQuickStyle, shape.QuickStyleRelationshipId);
+            SetAttributeIfPresent(relIds, RelationshipNames.DiagramColors, shape.ColorsRelationshipId);
         }
 
         if (string.IsNullOrEmpty(shape.DrawingRelationshipId))
@@ -1550,7 +1549,7 @@ internal sealed class PresentationWriter
         {
             package.AddRelationship(
                 PresentationPartUri,
-                package.NextFreeRelId(PresentationPartUri, "rId"),
+                package.NextFreeRelId(PresentationPartUri, RelationshipNames.IdPrefix),
                 PmlNames.RelTypeCommentAuthors,
                 OpcPackage.GetRelativeUri(PresentationPartUri, CommentAuthorsPartUri)
             );
@@ -1561,7 +1560,7 @@ internal sealed class PresentationWriter
         {
             package.AddRelationship(
                 PresentationPartUri,
-                package.NextFreeRelId(PresentationPartUri, "rId"),
+                package.NextFreeRelId(PresentationPartUri, RelationshipNames.IdPrefix),
                 PmlNames.RelTypePresProps,
                 OpcPackage.GetRelativeUri(PresentationPartUri, PresPropsPartUri)
             );
@@ -1642,7 +1641,7 @@ internal sealed class PresentationWriter
     {
         var ids = slides.DistinctBy(static slide => slide.SlideId).ToDictionary(static slide => $"{slide.SlideId}", static slide => slide.RelationshipId, StringComparer.Ordinal);
         var copy = new XElement(customShows);
-        foreach (var entry in copy.Descendants(PmlNames.Pml + "sld").ToList())
+        foreach (var entry in copy.Descendants(PmlNames.Slide).ToList())
         {
             if (ids.TryGetValue((string)entry.Attribute(PmlNames.RelationshipId)!, out var relationshipId))
                 entry.SetAttributeValue(PmlNames.RelationshipId, relationshipId);
@@ -1688,7 +1687,7 @@ internal sealed class PresentationWriter
                 // presentation.xml → VBA project (or similar).
                 package.AddRelationship(
                     PresentationPartUri,
-                    package.NextFreeRelId(PresentationPartUri, "rId"),
+                    package.NextFreeRelId(PresentationPartUri, RelationshipNames.IdPrefix),
                     anchor.Type,
                     OpcPackage.GetRelativeUri(PresentationPartUri, anchor.Target),
                     anchor.IsExternal
@@ -1725,7 +1724,7 @@ internal sealed class PresentationWriter
                 new XAttribute("def", "{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}")
             );
 
-        var known = root.Elements(DmlNames.Dml + "tblStyle").Select(static s => (string?)s.Attribute("styleId")).ToHashSet();
+        var known = root.Elements(DmlNames.TableStyle).Select(static s => (string?)s.Attribute("styleId")).ToHashSet();
         var missing = definitions.Where(d => known.Add((string?)d.Attribute("styleId"))).ToList();
         if (missing.Count == 0)
             return false;
@@ -1741,7 +1740,7 @@ internal sealed class PresentationWriter
         _ = package.AddOrReplacePart(uri, PmlNames.ContentTypeTableStyles, root.ToPartBytes());
         package.AddRelationship(
             presentation.Uri,
-            package.NextFreeRelId(presentation.Uri, "rId"),
+            package.NextFreeRelId(presentation.Uri, RelationshipNames.IdPrefix),
             PmlNames.RelTypeTableStyles,
             OpcPackage.GetRelativeUri(presentation.Uri, uri)
         );
@@ -1761,7 +1760,7 @@ internal sealed class PresentationWriter
         {
             showPr = WriteShowProperties(show ?? new SlideShowSettings());
             // A range of slides replaces the custom show.
-            if (shownCustomShow != null && showPr.Element(PmlNames.Pml + "sldRg") == null)
+            if (shownCustomShow != null && showPr.Element(PmlNames.SlideRange) == null)
                 TextWriter.Insert(showPr, new XElement(shownCustomShow), ShowSlots);
         }
 
@@ -1783,14 +1782,14 @@ internal sealed class PresentationWriter
     {
         var pml = PmlNames.Pml;
 
-        var showPr = new XElement(pml + "showPr");
+        var showPr = new XElement(PmlNames.ShowProperties);
 
         // Show type is a child element choice: present / browse / kiosk.
         showPr.Add(
             show.ShowType switch
             {
-                SlideShowType.Browsed => new XElement(pml + "browse"),
-                SlideShowType.Kiosk => new XElement(pml + "kiosk"),
+                SlideShowType.Browsed => new XElement(PmlNames.BrowseShow),
+                SlideShowType.Kiosk => new XElement(PmlNames.KioskShow),
                 _ => new XElement(pml + "present")
             }
         );
@@ -1802,7 +1801,7 @@ internal sealed class PresentationWriter
             var end = show.RangeEnd ?? start;
             showPr.Add(
                 new XElement(
-                    pml + "sldRg",
+                    PmlNames.SlideRange,
                     new XAttribute("st", start),
                     new XAttribute("end", end)
                 )
@@ -1813,7 +1812,7 @@ internal sealed class PresentationWriter
         {
             showPr.Add(
                 new XElement(
-                    pml + "penClr",
+                    PmlNames.PenColor,
                     new XElement(DmlNames.SrgbColor, new XAttribute(DmlNames.AttributeValue, show.PenColorHex))
                 )
             );
@@ -1849,7 +1848,7 @@ internal sealed class PresentationWriter
         {
             extensions.Add(
                 new XElement(
-                    PmlNames.Pml + "ext",
+                    PmlNames.Extension,
                     new XAttribute(DmlNames.AttributeUri, PresentationParser.ReadOnlyExtensionUri),
                     new XElement(p1710 + "readonlyRecommended", new XAttribute(DmlNames.AttributeValue, "1"))
                 )
@@ -1864,26 +1863,25 @@ internal sealed class PresentationWriter
     private static XElement WriteSections(SectionCollection sections, SlideCollection? slides)
     {
         var ids = slides?.Select(static slide => slide.SlideId).ToHashSet();
-        var p14 = XNamespace.Get("http://schemas.microsoft.com/office/powerpoint/2010/main");
 
-        var sectionLst = new XElement(p14 + "sectionLst");
+        var sectionLst = new XElement(PmlNames.SectionList);
 
         foreach (var section in sections)
         {
             var sec = new XElement(
-                p14 + "section",
+                PmlNames.Section,
                 new XAttribute(PmlNames.AttributeName, section.Name),
-                new XAttribute("id", section.Id)
+                new XAttribute(PmlNames.AttributeId, section.Id)
             );
 
-            var sldIdLst = new XElement(p14 + "sldIdLst");
+            var sldIdLst = new XElement(PmlNames.SectionSlideIdList);
             foreach (var id in section.SlideIds.Where(id => ids?.Contains(id) != false))
-                sldIdLst.Add(new XElement(p14 + "sldId", new XAttribute("id", id)));
+                sldIdLst.Add(new XElement(PmlNames.SectionSlideId, new XAttribute(PmlNames.AttributeId, id)));
             sec.Add(sldIdLst);
             sectionLst.Add(sec);
         }
 
-        return new XElement(PmlNames.Pml + "ext", new XAttribute(DmlNames.AttributeUri, SectionParser.SectionExtUri), sectionLst);
+        return new XElement(PmlNames.Extension, new XAttribute(DmlNames.AttributeUri, SectionParser.SectionExtUri), sectionLst);
     }
 
     // ── Properties helpers ────────────────────────────────────────────────────

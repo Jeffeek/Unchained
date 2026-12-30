@@ -17,7 +17,7 @@ public sealed class RealPptxDocumentTests : PptxTestBase
     [Fact]
     public async Task Simple_LoadsWithoutException()
     {
-        await using var stream = File.OpenRead(FilePath("sld-slides.pptx"));
+        await using var stream = File.OpenRead(FilePath(PptxTestConstants.SlidesDeck));
         var doc = await Processor.LoadAsync(stream, cancellationToken: TestContext.Current.CancellationToken);
         doc.ShouldNotBeNull();
         doc.Slides.Count.ShouldBeGreaterThan(0);
@@ -26,7 +26,7 @@ public sealed class RealPptxDocumentTests : PptxTestBase
     [Fact]
     public async Task Simple_RoundTrip_PreservesSlideCount()
     {
-        await using var stream = File.OpenRead(FilePath("sld-slides.pptx"));
+        await using var stream = File.OpenRead(FilePath(PptxTestConstants.SlidesDeck));
         var doc = await Processor.LoadAsync(stream, cancellationToken: TestContext.Current.CancellationToken);
         var count = doc.Slides.Count;
 
@@ -37,7 +37,7 @@ public sealed class RealPptxDocumentTests : PptxTestBase
     [Fact]
     public async Task Multipage_HasExpectedSlideCount()
     {
-        await using var stream = File.OpenRead(FilePath("sld-slides.pptx"));
+        await using var stream = File.OpenRead(FilePath(PptxTestConstants.SlidesDeck));
         var doc = await Processor.LoadAsync(stream, cancellationToken: TestContext.Current.CancellationToken);
         doc.Slides.Count.ShouldBeGreaterThanOrEqualTo(2);
     }
@@ -45,7 +45,7 @@ public sealed class RealPptxDocumentTests : PptxTestBase
     [Fact]
     public async Task WithTables_ContainsTableShape()
     {
-        await using var stream = File.OpenRead(FilePath("tbl-cell.pptx"));
+        await using var stream = File.OpenRead(FilePath(PptxTestConstants.TableCellsDeck));
         var doc = await Processor.LoadAsync(stream, cancellationToken: TestContext.Current.CancellationToken);
 
         var hasTable = doc.Slides
@@ -56,7 +56,7 @@ public sealed class RealPptxDocumentTests : PptxTestBase
     [Fact]
     public async Task WithImages_ContainsPictureShape()
     {
-        await using var stream = File.OpenRead(FilePath("shp-picture.pptx"));
+        await using var stream = File.OpenRead(FilePath(PptxTestConstants.PictureDeck));
         var doc = await Processor.LoadAsync(stream, cancellationToken: TestContext.Current.CancellationToken);
 
         var hasPicture = doc.Slides
@@ -67,7 +67,7 @@ public sealed class RealPptxDocumentTests : PptxTestBase
     [Fact]
     public async Task AnyPptx_GetAllText_DoesNotThrow()
     {
-        await using var stream = File.OpenRead(FilePath("sld-slides.pptx"));
+        await using var stream = File.OpenRead(FilePath(PptxTestConstants.SlidesDeck));
         var doc = await Processor.LoadAsync(stream, cancellationToken: TestContext.Current.CancellationToken);
 
         foreach (var text in doc.Slides.Select(static slide => slide.GetAllText()))

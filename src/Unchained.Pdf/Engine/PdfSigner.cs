@@ -204,7 +204,7 @@ internal static class PdfSigner
     private static string? ReadName(PdfDocumentCore core, PdfDictionary field) => (core.ResolveAny(field[PdfName.T]) as PdfString)?.ToText();
 
     private static IReadOnlyList<PdfObject> RootFields(PdfDocumentCore core) =>
-        (core.ResolveAny(core.ResolveDict(core.Catalog[PdfName.AcroForm])?["Fields"]) as PdfArray)?.Elements ?? [];
+        (core.ResolveAny(core.ResolveDict(core.Catalog[PdfName.AcroForm])?[PdfName.Fields]) as PdfArray)?.Elements ?? [];
 
     private static void UpdateForm(List<PdfIndirectObject> objects, PdfDocumentCore core, PdfObject sigFieldRef)
     {
@@ -213,9 +213,9 @@ internal static class PdfSigner
         var formDict = core.ResolveDict(form);
         var entries = new Dictionary<string, PdfObject>(formDict?.Entries ?? new Dictionary<string, PdfObject>())
         {
-            ["Fields"] = new PdfArray([.. RootFields(core), sigFieldRef]),
+            [PdfName.Fields.Value] = new PdfArray([.. RootFields(core), sigFieldRef]),
             // Bit 1 = signatures exist, bit 2 = append only (Table 219).
-            ["SigFlags"] = new PdfInteger(core.ResolveAny(formDict?["SigFlags"]).ReadInt() | 3)
+            [PdfName.SigFlags.Value] = new PdfInteger(core.ResolveAny(formDict?[PdfName.SigFlags]).ReadInt() | 3)
         };
 
         if (form is PdfIndirectReference reference && formDict is not null)

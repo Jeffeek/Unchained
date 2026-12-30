@@ -40,9 +40,9 @@ public class WorksheetParserCoverageTests
 #else
         using (var archive = new ZipArchive(ms, ZipArchiveMode.Update, true))
         {
-            var entry = archive.GetEntry("xl/worksheets/sheet1.xml");
+            var entry = archive.GetEntry(XlsxTestConstants.Sheet1Part);
             entry!.Delete();
-            var fresh = archive.CreateEntry("xl/worksheets/sheet1.xml");
+            var fresh = archive.CreateEntry(XlsxTestConstants.Sheet1Part);
             await using var writer = new StreamWriter(fresh.Open(), new UTF8Encoding(false));
             await writer.WriteAsync(sheetXml);
         }

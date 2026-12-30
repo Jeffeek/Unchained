@@ -1,3 +1,5 @@
+using Unchained.Ooxml.Xml;
+
 namespace Unchained.Ooxml.Opc;
 
 /// <summary>
@@ -41,7 +43,7 @@ internal static class OpcPackageExtensions
             if (exists)
                 return;
 
-            package.AddPackageRelationship(FirstFreeId(package.PackageRelationships, "rId"), relType, target);
+            package.AddPackageRelationship(FirstFreeId(package.PackageRelationships, RelationshipNames.IdPrefix), relType, target);
         }
 
         /// <summary>

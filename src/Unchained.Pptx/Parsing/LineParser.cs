@@ -28,7 +28,7 @@ internal static class LineParser
         if (head != null)
         {
             line.HeadArrow.HeadType = LineStyles.ParseArrowType(head.GetAttr(PmlNames.AttributeType, "none"));
-            line.HeadArrow.Width = LineStyles.ParseArrowSize(head.GetAttr("w", "med"));
+            line.HeadArrow.Width = LineStyles.ParseArrowSize(head.GetAttr(PmlNames.AttributeWidthPx, "med"));
             line.HeadArrow.Length = LineStyles.ParseArrowSize(head.GetAttr(PmlNames.AttributeLength, "med"));
         }
 
@@ -38,7 +38,7 @@ internal static class LineParser
             return;
 
         line.TailArrow.HeadType = LineStyles.ParseArrowType(tail.GetAttr(PmlNames.AttributeType, "none"));
-        line.TailArrow.Width = LineStyles.ParseArrowSize(tail.GetAttr("w", "med"));
+        line.TailArrow.Width = LineStyles.ParseArrowSize(tail.GetAttr(PmlNames.AttributeWidthPx, "med"));
         line.TailArrow.Length = LineStyles.ParseArrowSize(tail.GetAttr(PmlNames.AttributeLength, "med"));
     }
 

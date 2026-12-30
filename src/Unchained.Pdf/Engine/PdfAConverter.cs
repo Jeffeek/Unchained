@@ -59,7 +59,7 @@ internal sealed partial class PdfAConverter(PdfAConversionOptions options) : Pdf
 
     // The first profile of the output intents of the document that fits.
     private static IccProfile? IntentProfile(PdfDocumentCore core, Func<IccProfile, bool> fits) =>
-        (core.ResolveAny(core.Catalog["OutputIntents"]) as PdfArray)?.Elements.Select(e => core.ResolveStream(core.ResolveDict(e)?["DestOutputProfile"]))
+        (core.ResolveAny(core.Catalog[PdfName.OutputIntents]) as PdfArray)?.Elements.Select(e => core.ResolveStream(core.ResolveDict(e)?[PdfName.DestOutputProfile]))
         .OfType<PdfStream>().Select(s => IccProfile.TryRead(s, () => core.DecodeStream(s))).FirstOrDefault(p => p is not null && fits(p));
 
     // PDF/A-1 is based on PDF 1.4.
@@ -108,9 +108,9 @@ internal sealed partial class PdfAConverter(PdfAConversionOptions options) : Pdf
             return;
 
         var entries = new Dictionary<string, PdfObject>(catalog.Entries);
-        _ = entries.Remove("AA");
-        _ = entries.Remove("Collection");
-        entries["OutputIntents"] = WithOutputIntent(core.ResolveAny(catalog["OutputIntents"]) as PdfArray, core, add);
+        _ = entries.Remove(PdfName.AA.Value);
+        _ = entries.Remove(PdfName.Collection.Value);
+        entries[PdfName.OutputIntents.Value] = WithOutputIntent(core.ResolveAny(catalog[PdfName.OutputIntents]) as PdfArray, core, add);
         // The viewer must not redraw the fields (ISO 19005-1 §6.9).
         if (core.ResolveDict(catalog[PdfName.AcroForm]) is { } form && ContentRedactor.Without(form, "NeedAppearances") is { } changed)
         {
@@ -126,31 +126,31 @@ internal sealed partial class PdfAConverter(PdfAConversionOptions options) : Pdf
     private PdfArray WithOutputIntent(PdfArray? existing, PdfDocumentCore core, Func<PdfObject, PdfIndirectReference> add)
     {
         var intents = existing?.Elements.Select(core.ResolveDict).OfType<PdfDictionary>().ToList() ?? [];
-        var known = intents.Find(static i => i["DestOutputProfile"] is not null);
-        if (options.OutputProfile.IsEmpty && known?.GetName("S") == "GTS_PDFA1")
+        var known = intents.Find(static i => i[PdfName.DestOutputProfile] is not null);
+        if (options.OutputProfile.IsEmpty && known?.GetName(PdfName.S.Value) == PdfConstants.OutputIntentPdfA)
             return existing!;
 
-        PdfObject? profile = options.OutputProfile.IsEmpty ? known?["DestOutputProfile"] : null;
+        PdfObject? profile = options.OutputProfile.IsEmpty ? known?[PdfName.DestOutputProfile] : null;
         if (profile is null)
         {
             var data = options.OutputProfile.IsEmpty ? SrgbProfile.Create() : options.OutputProfile.ToArray();
             var stream = new PdfStream(new PdfDictionary(), data);
             var components = IccProfile.TryRead(stream, () => data)?.Components ?? throw new ArgumentException("The output profile is no ICC profile that can be read.");
-            profile = add(ContentRedactor.Compress(new PdfDictionary(new Dictionary<string, PdfObject> { ["N"] = new PdfInteger(components) }), data));
+            profile = add(ContentRedactor.Compress(new PdfDictionary(new Dictionary<string, PdfObject> { [PdfName.N.Value] = new PdfInteger(components) }), data));
         }
 
         var intent = new PdfDictionary(
             new Dictionary<string, PdfObject>
             {
                 [PdfName.Type.Value] = PdfName.OutputIntent,
-                [PdfName.S.Value] = PdfName.Get("GTS_PDFA1"),
+                [PdfName.S.Value] = PdfName.Get(PdfConstants.OutputIntentPdfA),
                 [PdfName.OutputConditionIdentifier.Value] = known?[PdfName.OutputConditionIdentifier] is { } name && options.OutputProfile.IsEmpty ? name : PdfString.FromText(options.OutputCondition),
                 [PdfName.Info.Value] = known?[PdfName.Info] is { } info && options.OutputProfile.IsEmpty ? info : PdfString.FromText(options.OutputCondition),
-                ["DestOutputProfile"] = profile
+                [PdfName.DestOutputProfile.Value] = profile
             }
         );
         // All intents have to use the same profile.
-        return new PdfArray([intent, .. intents.Where(static i => i.GetName("S") != "GTS_PDFA1").Select(i => i["DestOutputProfile"] is null ? i : i.With("DestOutputProfile", profile))]);
+        return new PdfArray([intent, .. intents.Where(static i => i.GetName(PdfName.S.Value) != PdfConstants.OutputIntentPdfA).Select(i => i[PdfName.DestOutputProfile] is null ? i : i.With(PdfName.DestOutputProfile.Value, profile))]);
     }
 
     // LZW is not allowed (ISO 19005-1 §6.1.10).
@@ -163,7 +163,7 @@ internal sealed partial class PdfAConverter(PdfAConversionOptions options) : Pdf
 
             var filter = core.ResolveAny(stream.Dictionary[PdfName.Filter]);
             var names = (filter as PdfArray)?.Elements.Select(core.ResolveAny).OfType<PdfName>().Select(static n => n.Value).ToList() ?? [(filter as PdfName)?.Value ?? string.Empty];
-            if (!names.Contains("LZWDecode") || names.Exists(static n => n is "DCTDecode" or "CCITTFaxDecode" or "JBIG2Decode" or "JPXDecode" or "Crypt"))
+            if (!names.Contains(PdfConstants.FilterLzw) || names.Exists(static n => n is PdfConstants.FilterDct or PdfConstants.FilterCcittFax or PdfConstants.FilterJbig2 or PdfConstants.FilterJpx or PdfConstants.FilterCrypt))
                 continue;
 
             var dict = ContentRedactor.Without(stream.Dictionary, PdfName.Filter.Value, PdfName.DecodeParms.Value, PdfName.Length.Value)!;
@@ -173,12 +173,12 @@ internal sealed partial class PdfAConverter(PdfAConversionOptions options) : Pdf
 
     private void SetProperties(XContainer xmpDoc, PdfDocumentCore core)
     {
-        var root = xmpDoc.Descendants(Rdf + "RDF").FirstOrDefault();
+        var root = xmpDoc.Descendants(XmpNames.Rdf).FirstOrDefault();
         if (root is null)
             return;
 
-        var description = root.Elements(Rdf + "Description").FirstOrDefault(d => d.Attribute(Rdf + "about") is not null)
-                          ?? new XElement(Rdf + "Description", new XAttribute(Rdf + "about", ""));
+        var description = root.Elements(XmpNames.Description).FirstOrDefault(d => d.Attribute(XmpNames.About) is not null)
+                          ?? new XElement(XmpNames.Description, new XAttribute(XmpNames.About, ""));
         if (description.Parent is null)
             root.Add(description);
         foreach (var (prefix, name) in (ReadOnlySpan<(string, XNamespace)>)[("pdfaid", Conformance), ("dc", DublinCore), ("xmp", Xmp), ("pdf", Pdf)])
@@ -195,8 +195,8 @@ internal sealed partial class PdfAConverter(PdfAConversionOptions options) : Pdf
             PdfAProfile.PdfA3B => ("3", "B"),
             _ => ("1", "B")
         };
-        Set(Conformance + "part", part);
-        Set(Conformance + "conformance", conformance);
+        Set(XmpNames.PdfAPart, part);
+        Set(XmpNames.PdfAConformance, conformance);
 
         // What /Info says must be here too, with the same value (ISO 19005-1 §6.7.3).
         if (core.Info is not { } info)
@@ -211,9 +211,9 @@ internal sealed partial class PdfAConverter(PdfAConversionOptions options) : Pdf
             if (PdfDate.Parse(text) is { } date && key.EndsWith("Date", StringComparison.Ordinal))
                 Set(name, date.ToString("yyyy-MM-ddTHH:mm:sszzz", CultureInfo.InvariantCulture));
             else if (key == "Author")
-                Set(name, new XElement(Rdf + "Seq", new XElement(Rdf + "li", text)));
+                Set(name, new XElement(XmpNames.Sequence, new XElement(XmpNames.ListItem, text)));
             else if (name.Namespace == DublinCore)
-                Set(name, new XElement(Rdf + "Alt", new XElement(Rdf + "li", new XAttribute(XNamespace.Xml + "lang", "x-default"), text)));
+                Set(name, new XElement(Rdf + "Alt", new XElement(XmpNames.ListItem, new XAttribute(XNamespace.Xml + "lang", "x-default"), text)));
             else
                 Set(name, text);
         }
@@ -223,7 +223,7 @@ internal sealed partial class PdfAConverter(PdfAConversionOptions options) : Pdf
         // A property can be an element or an attribute of any description.
         void Set(XName name, object value)
         {
-            foreach (var d in root.Elements(Rdf + "Description"))
+            foreach (var d in root.Elements(XmpNames.Description))
             {
                 d.Attribute(name)?.Remove();
                 d.Elements(name).Remove();
@@ -242,7 +242,7 @@ internal sealed partial class PdfAConverter(PdfAConversionOptions options) : Pdf
         var box = AnnotationAppearance.GetRect(core, annotation)!.ToArray();
         var width = Math.Max(1, FieldAppearance.ReadBorderWidth(core, annotation));
         var lists = new[] { "QuadPoints", "L", "Vertices" }.Select(k => core.ResolveAny(annotation[k]))
-            .Concat((core.ResolveAny(annotation["InkList"]) as PdfArray)?.Elements.Select(core.ResolveAny) ?? []);
+            .Concat((core.ResolveAny(annotation[PdfName.InkList]) as PdfArray)?.Elements.Select(core.ResolveAny) ?? []);
         foreach (var points in lists.Select(static l => l.ReadDoubleArray()).OfType<double[]>())
         {
             for (var i = 0; i < points.Length; i++)
@@ -294,7 +294,7 @@ internal sealed partial class PdfAConverter(PdfAConversionOptions options) : Pdf
         PdfDictionary Fix(PdfDictionary annotation)
         {
             // It must print, and have one look only (ISO 19005-1 §6.5.3).
-            var entries = new Dictionary<string, PdfObject>(annotation.Entries) { ["F"] = new PdfInteger(core.ResolveAny(annotation[PdfName.F]).ReadInt() | 4) };
+            var entries = new Dictionary<string, PdfObject>(annotation.Entries) { [PdfName.F.Value] = new PdfInteger(core.ResolveAny(annotation[PdfName.F]).ReadInt() | 4) };
             if (core.ResolveDict(annotation[PdfName.AP]) is { } looks && ContentRedactor.Without(looks, "D", "R") is { } normal)
                 entries[PdfName.AP.Value] = normal;
 

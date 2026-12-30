@@ -1,4 +1,5 @@
 using Shouldly;
+using System.Net.Mime;
 using Unchained.Ooxml.Media;
 using Xunit;
 
@@ -12,8 +13,8 @@ public sealed class ImageExtensionsTests
 {
     [
         Theory,
-        InlineData("image/png", ".png"),
-        InlineData("image/jpeg", ".jpeg"),
+        InlineData(MediaTypeNames.Image.Png, ".png"),
+        InlineData(MediaTypeNames.Image.Jpeg, ".jpeg"),
         InlineData("image/jpg", ".jpeg"),
         InlineData("image/gif", ".gif"),
         InlineData("image/bmp", ".bmp"),

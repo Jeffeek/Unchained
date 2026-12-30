@@ -97,7 +97,7 @@ internal sealed partial class SimpleEncoding
     /// <summary>The code of a character in the Mac OS Roman character set, or null.</summary>
     internal static int? MacRomanCode(string? text) => text is not null && Array.IndexOf(MacRoman, text) is >= 0 and var code ? code : null;
 
-    internal static SimpleEncoding ForStandardFont(string baseFont) => baseFont switch { "Symbol" => SymbolFont, "ZapfDingbats" => DingbatsFont, _ => WinAnsiFont };
+    internal static SimpleEncoding ForStandardFont(string baseFont) => baseFont switch { PdfConstants.FontSymbol => SymbolFont, PdfConstants.FontZapfDingbats => DingbatsFont, _ => WinAnsiFont };
 
     /// <summary>
     ///     The codes of <paramref name="text" />, or null and the first character without one. Control characters
@@ -143,10 +143,10 @@ internal sealed partial class SimpleEncoding
             (string?[])(name switch
             {
                 // A Latin encoding names no glyph of these two fonts; viewers then use their own.
-                _ when baseFont is "Symbol" or "ZapfDingbats" => ForStandardFont(baseFont)._text,
-                "WinAnsiEncoding" => WinAnsi,
+                _ when baseFont is PdfConstants.FontSymbol or PdfConstants.FontZapfDingbats => ForStandardFont(baseFont)._text,
+                PdfConstants.EncodingWinAnsi => WinAnsi,
                 "MacRomanEncoding" => MacRoman,
-                _ => font is null || font.IsSubtype("TrueType") ? WinAnsi : Standard
+                _ => font is null || font.IsSubtype(PdfConstants.FontTrueType) ? WinAnsi : Standard
             }).Clone()
         );
 
@@ -157,7 +157,7 @@ internal sealed partial class SimpleEncoding
         var descriptor = hasBase ? null : core.ResolveDict(font?[PdfName.FontDescriptor]);
         if (core.ResolveStream(descriptor?[PdfName.FontFile]) is { } program)
             result.ReadProgram(core.DecodeStream(program).Span);
-        else if (core.ResolveStream(descriptor?["FontFile3"]) is { } compact)
+        else if (core.ResolveStream(descriptor?[PdfName.FontFile3]) is { } compact)
             result.ReadCompactProgram(core.DecodeStream(compact).ToArray());
 
         var code = 0;
@@ -181,7 +181,7 @@ internal sealed partial class SimpleEncoding
     private void Set(int code, string glyph)
     {
         _names[code] = glyph;
-        _text[code] = glyph == ".notdef" ? null : GlyphNames.ToText(glyph) ?? (code < 32 ? null : ((char)code).ToString());
+        _text[code] = glyph == PdfConstants.GlyphNotDef ? null : GlyphNames.ToText(glyph) ?? (code < 32 ? null : ((char)code).ToString());
     }
 
     // The first part of a Type 1 program is plain text, with one "dup 65 /A put" for every code.

@@ -34,7 +34,7 @@ public sealed partial class SlideContentTests
 
     private async Task<byte[]> AnimatedMasterAndLayoutAsync() => Edit(
         await SampleAsync(),
-        ("ppt/slideMasters/slideMaster1.xml", static root =>
+        (PptxTestConstants.SlideMaster1Part, static root =>
         {
             root.Descendants(P + "spTree").Single().Add(XElement.Parse($"""<x xmlns:p="{P}" xmlns:a="{A}">{Box(100, "One")}{Box(101, "Two")}</x>""").Elements());
             root.Element(P + "sldLayoutIdLst")!.AddAfterSelf(TimingWithMedia());
@@ -201,7 +201,7 @@ public sealed partial class SlideContentTests
     [InlineData(true)]
     public async Task EditedTiming_KeepsWhatTheEffectDoes(bool openXmlEngine)
     {
-        var deck = Edit(await CopyDeckAsync(XElement.Parse(NewerTransition)), ("ppt/slides/slide1.xml", static root => SetAfterColorMap(root, PlaybackAndPathTiming())));
+        var deck = Edit(await CopyDeckAsync(XElement.Parse(NewerTransition)), (PptxTestConstants.Slide1Part, static root => SetAfterColorMap(root, PlaybackAndPathTiming())));
         await using var doc = await LoadAsync(deck, openXmlEngine);
         var effects = doc.Slides[0].Animations.MainSequence.Effects;
         foreach (var effect in effects.Skip(effects.Count - 2))
@@ -268,7 +268,7 @@ public sealed partial class SlideContentTests
     [InlineData(true)]
     public async Task EditedSmartArtText_IsAlsoInTheDrawing(bool openXmlEngine)
     {
-        await using var doc = await LoadAsync(await SampleAsync("shp-shapes.pptx"), openXmlEngine);
+        await using var doc = await LoadAsync(await SampleAsync(PptxTestConstants.ShapesDeck), openXmlEngine);
         var node = doc.Slides.SelectMany(static s => s.Shapes).OfType<SmartArtShape>().First().Nodes.Single(static n => n.Text == " Smart Art");
         node.Text = "Edited\nTwice";
 
@@ -293,16 +293,16 @@ public sealed partial class SlideContentTests
         const string custom = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXml";
         var deck = Edit(
             await SampleAsync(),
-            ("ppt/presentation.xml", static root =>
+            (PptxTestConstants.PresentationPart, static root =>
             {
                 root.SetAttributeValue("firstSlideNum", 5);
                 root.Element(P + "notesSz")!.SetAttributeValue("cx", 7000000);
                 root.Add(XElement.Parse($"""<p:extLst xmlns:p="{P}"><p:ext uri="urn:test"><x xmlns="urn:test"/></p:ext></p:extLst>"""));
             }),
-            ("ppt/_rels/presentation.xml.rels", static root => root.Add(
+            (PptxTestConstants.PresentationRelationshipsPart, static root => root.Add(
                 new XElement(Rels + "Relationship", new XAttribute("Id", "rId20"), new XAttribute("Type", custom), new XAttribute("Target", "../customXml/item1.xml"))
             )),
-            ("ppt/slides/slide1.xml", static root => root.SetAttributeValue("showMasterSp", 0))
+            (PptxTestConstants.Slide1Part, static root => root.SetAttributeValue("showMasterSp", 0))
         );
         using (var ms = new MemoryStream())
         {
@@ -347,7 +347,7 @@ public sealed partial class SlideContentTests
     {
         var deck = Edit(
             await SampleAsync(),
-            ("[Content_Types].xml", root => root.Elements().Single(static e => (string?)e.Attribute("PartName") == "/ppt/presentation.xml").SetAttributeValue("ContentType", contentType))
+            (PptxTestConstants.ContentTypesPart, root => root.Elements().Single(static e => (string?)e.Attribute("PartName") == "/ppt/presentation.xml").SetAttributeValue("ContentType", contentType))
         );
 
         await using var doc = await LoadAsync(deck, true);

@@ -16,9 +16,7 @@ internal static class CommentAuthorParser
     /// </summary>
     public static void Parse(XElement rootEl, CommentAuthorCollection authors)
     {
-        var pml = PmlNames.Pml;
-
-        foreach (var el in rootEl.Elements(pml + "cmAuthor"))
+        foreach (var el in rootEl.Elements(PmlNames.CommentAuthor))
         {
             var idRaw = el.GetAttr(PmlNames.AttributeId);
             if (!uint.TryParse(idRaw, out var id))

@@ -33,9 +33,9 @@ public sealed class NamedDestinationTests : PdfTestBase
         var bodies = new[]
         {
             "<< /Type /Catalog /Pages 2 0 R /Names << /Dests << /Kids [5 0 R] >> >> >>",
-            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>",
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>",
+            PdfTestConstants.TwoPageTreeObject,
+            PdfTestConstants.Page10Object,
+            PdfTestConstants.Page10Object,
             "<< /Names [(viaArray) [3 0 R /Fit] (viaAction) 6 0 R] >>",
             "<< /Type /Action /S /GoTo /Dest [4 0 R /Fit] >>"
         };
@@ -54,8 +54,8 @@ public sealed class NamedDestinationTests : PdfTestBase
         var bodies = new[]
         {
             "<< /Type /Catalog /Pages 2 0 R /Names << /Dests << /Names [(bare) 5 0 R (noDest) 6 0 R (notRef) [99 /Fit]] >> >> >>",
-            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>",
+            PdfTestConstants.SinglePageTreeObject,
+            PdfTestConstants.Page10Object,
             "<< /Foo 1 >>",
             "<< /Type /Annot >>",          // bare: dict that is not a GoTo action
             "<< /Type /Action /S /GoTo >>" // noDest: GoTo action with no /Dest
@@ -200,8 +200,8 @@ public sealed class NamedDestinationTests : PdfTestBase
         var bodies = new[]
         {
             "<< /Type /Catalog /Pages 2 0 R /Names << /Dests << /Kids [4 0 R 5 0 R] >> >> >>",
-            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>",
+            PdfTestConstants.SinglePageTreeObject,
+            PdfTestConstants.Page10Object,
             "<< /Limits [(a) (a)] /Names [(a) [3 0 R /Fit]] >>",
             "<< /Limits [(z) (z)] /Names 6 0 R >>",
             "[(z) [3 0 R /Fit]]"

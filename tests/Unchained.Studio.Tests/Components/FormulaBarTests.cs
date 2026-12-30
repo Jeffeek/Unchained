@@ -10,6 +10,9 @@ namespace Unchained.Studio.Tests.Components;
 
 public sealed class FormulaBarTests : MudTestContext
 {
+    private const string FormulaBarInput = ".formula-bar-input";
+    private const string FormulaBarPreview = ".formula-bar-preview";
+
     private SpreadsheetProcessor? _processor;
 
     [Fact]
@@ -17,7 +20,7 @@ public sealed class FormulaBarTests : MudTestContext
     {
         var cut = Render<FormulaBar>();
 
-        cut.FindAll(".formula-bar-preview").ShouldBeEmpty();
+        cut.FindAll(FormulaBarPreview).ShouldBeEmpty();
     }
 
     [Fact]
@@ -25,7 +28,7 @@ public sealed class FormulaBarTests : MudTestContext
     {
         var cut = Render<FormulaBar>(static pb => pb.Add(static c => c.CellText, "42"));
 
-        cut.Find(".formula-bar-input").GetAttribute("value").ShouldBe("42");
+        cut.Find(FormulaBarInput).GetAttribute("value").ShouldBe("42");
     }
 
     [Fact]
@@ -33,7 +36,7 @@ public sealed class FormulaBarTests : MudTestContext
     {
         var cut = Render<FormulaBar>(static pb => pb.Add(static c => c.CellText, string.Empty));
 
-        cut.Find(".formula-bar-input").GetAttribute("value").ShouldBe(string.Empty);
+        cut.Find(FormulaBarInput).GetAttribute("value").ShouldBe(string.Empty);
     }
 
     [Fact]
@@ -44,7 +47,7 @@ public sealed class FormulaBarTests : MudTestContext
                 .Add(static c => c.CellText, "=10+5")
         );
 
-        cut.Find(".formula-bar-preview").TextContent.ShouldContain("15");
+        cut.Find(FormulaBarPreview).TextContent.ShouldContain("15");
     }
 
     [Fact]
@@ -55,7 +58,7 @@ public sealed class FormulaBarTests : MudTestContext
                 .Add(static c => c.CellText, "=1/0")
         );
 
-        cut.Find(".formula-bar-preview").ClassList.ShouldContain("formula-bar-preview--error");
+        cut.Find(FormulaBarPreview).ClassList.ShouldContain("formula-bar-preview--error");
     }
 
     [Fact]
@@ -67,7 +70,7 @@ public sealed class FormulaBarTests : MudTestContext
                 .Add(static c => c.Committed, EventCallback.Factory.Create<string>(this, _ => committed = true))
         );
 
-        var input = cut.Find(".formula-bar-input");
+        var input = cut.Find(FormulaBarInput);
         input.Input("world");
         input.KeyDown("Enter");
 
@@ -82,11 +85,11 @@ public sealed class FormulaBarTests : MudTestContext
                 .Add(static c => c.Committed, EventCallback.Factory.Create<string>(this, static _ => { }))
         );
 
-        var input = cut.Find(".formula-bar-input");
+        var input = cut.Find(FormulaBarInput);
         input.Input("changed");
         input.KeyDown("Escape");
 
-        cut.Find(".formula-bar-input").GetAttribute("value").ShouldBe("original");
+        cut.Find(FormulaBarInput).GetAttribute("value").ShouldBe("original");
     }
 
     [Fact]

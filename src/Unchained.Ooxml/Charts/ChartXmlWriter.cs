@@ -42,7 +42,7 @@ public static class ChartXmlWriter
             new XAttribute(XNamespace.Xmlns + "r", r.NamespaceName)
         );
 
-        chartSpace.Add(new XElement(CmlNames.Language, new XAttribute(DmlNames.AttributeValue, "en-US")));
+        chartSpace.Add(new XElement(CmlNames.Language, new XAttribute(DmlNames.AttributeValue, DmlNames.DefaultLanguage)));
 
         var chartEl = new XElement(CmlNames.Chart);
 
@@ -65,17 +65,16 @@ public static class ChartXmlWriter
     // The chart title carries run properties (lang/dirty); axis titles do not.
     private static XElement WriteTitle(string titleText, bool withRunProperties)
     {
-        var a = DmlNames.Dml;
-        var run = new XElement(a + "r");
+        var run = new XElement(DmlNames.Run);
         if (withRunProperties)
-            run.Add(new XElement(a + "rPr", new XAttribute(DmlNames.AttributeLanguage, "en-US"), new XAttribute(DmlNames.AttributeDirty, "0")));
-        run.Add(new XElement(a + "t", titleText));
+            run.Add(new XElement(DmlNames.RunProperties, new XAttribute(DmlNames.AttributeLanguage, DmlNames.DefaultLanguage), new XAttribute(DmlNames.AttributeDirty, "0")));
+        run.Add(new XElement(DmlNames.Text, titleText));
 
         return new XElement(
             CmlNames.Title,
             new XElement(
                 CmlNames.Text,
-                new XElement(CmlNames.Rich, new XElement(a + "bodyPr"), new XElement(a + "lstStyle"), new XElement(a + "p", run))
+                new XElement(CmlNames.Rich, new XElement(DmlNames.BodyProperties), new XElement(DmlNames.ListStyle), new XElement(DmlNames.Paragraph, run))
             ),
             new XElement(
                 CmlNames.Overlay,
@@ -289,7 +288,7 @@ public static class ChartXmlWriter
 
         if (series.Fill is { } fill && fillWriter != null)
         {
-            var spPr = new XElement(DmlNames.Dml + "spPr");
+            var spPr = new XElement(DmlNames.ShapeProperties);
             fillWriter(spPr, fill);
             ser.Add(spPr);
         }
@@ -324,12 +323,12 @@ public static class ChartXmlWriter
     private static XElement WriteDataLabels(ChartDataLabels labels)
     {
         var c = CmlNames.Cml;
-        var dLbls = new XElement(c + "dLbls");
+        var dLbls = new XElement(CmlNames.DataLabels);
         if (!string.IsNullOrEmpty(labels.NumberFormat))
-            dLbls.Add(new XElement(c + "numFmt", new XAttribute("formatCode", labels.NumberFormat), new XAttribute("sourceLinked", "0")));
+            dLbls.Add(new XElement(CmlNames.NumberFormat, new XAttribute(CmlNames.AttributeFormatCode, labels.NumberFormat), new XAttribute("sourceLinked", "0")));
 
         if (!string.IsNullOrEmpty(labels.Position))
-            dLbls.Add(new XElement(c + "dLblPos", new XAttribute(DmlNames.AttributeValue, labels.Position)));
+            dLbls.Add(new XElement(CmlNames.DataLabelPosition, new XAttribute(DmlNames.AttributeValue, labels.Position)));
         dLbls.Add(new XElement(c + "showLegendKey", new XAttribute(DmlNames.AttributeValue, labels.ShowLegendKey ? "1" : "0")));
         dLbls.Add(new XElement(c + "showVal", new XAttribute(DmlNames.AttributeValue, labels.ShowValue ? "1" : "0")));
         dLbls.Add(new XElement(c + "showCatName", new XAttribute(DmlNames.AttributeValue, labels.ShowCategoryName ? "1" : "0")));
@@ -340,17 +339,16 @@ public static class ChartXmlWriter
 
     private static XElement WriteTrendline(ChartTrendline trend)
     {
-        var c = CmlNames.Cml;
-        var tl = new XElement(c + "trendline");
-        tl.Add(new XElement(c + "trendlineType", new XAttribute(DmlNames.AttributeValue, trend.Type)));
+        var tl = new XElement(CmlNames.Trendline);
+        tl.Add(new XElement(CmlNames.TrendlineType, new XAttribute(DmlNames.AttributeValue, trend.Type)));
         if (trend.Order is { } order)
-            tl.Add(new XElement(c + "order", new XAttribute(DmlNames.AttributeValue, order)));
+            tl.Add(new XElement(CmlNames.Order, new XAttribute(DmlNames.AttributeValue, order)));
         if (trend.Forward is { } fwd)
-            tl.Add(new XElement(c + "forward", new XAttribute(DmlNames.AttributeValue, Num(fwd))));
+            tl.Add(new XElement(CmlNames.TrendlineForward, new XAttribute(DmlNames.AttributeValue, Num(fwd))));
         if (trend.Backward is { } bwd)
-            tl.Add(new XElement(c + "backward", new XAttribute(DmlNames.AttributeValue, Num(bwd))));
-        tl.Add(new XElement(c + "dispRSqr", new XAttribute(DmlNames.AttributeValue, trend.DisplayRSquared ? "1" : "0")));
-        tl.Add(new XElement(c + "dispEq", new XAttribute(DmlNames.AttributeValue, trend.DisplayEquation ? "1" : "0")));
+            tl.Add(new XElement(CmlNames.TrendlineBackward, new XAttribute(DmlNames.AttributeValue, Num(bwd))));
+        tl.Add(new XElement(CmlNames.DisplayRSquared, new XAttribute(DmlNames.AttributeValue, trend.DisplayRSquared ? "1" : "0")));
+        tl.Add(new XElement(CmlNames.DisplayEquation, new XAttribute(DmlNames.AttributeValue, trend.DisplayEquation ? "1" : "0")));
         return tl;
     }
 
@@ -415,13 +413,13 @@ public static class ChartXmlWriter
         ax.Add(new XElement(CmlNames.Delete, new XAttribute(DmlNames.AttributeValue, axis.IsVisible ? "0" : "1")));
         ax.Add(new XElement(CmlNames.AxisPosition, new XAttribute(DmlNames.AttributeValue, axis.Position ?? defaultPosition)));
         if (axis.HasMajorGridlines)
-            ax.Add(new XElement(CmlNames.Cml + "majorGridlines"));
+            ax.Add(new XElement(CmlNames.MajorGridlines));
         if (axis.HasMinorGridlines)
-            ax.Add(new XElement(CmlNames.Cml + "minorGridlines"));
+            ax.Add(new XElement(CmlNames.MinorGridlines));
         if (!string.IsNullOrEmpty(axis.Title))
             ax.Add(WriteTitle(axis.Title, false));
         if (!string.IsNullOrEmpty(axis.NumberFormat))
-            ax.Add(new XElement(CmlNames.Cml + "numFmt", new XAttribute("formatCode", axis.NumberFormat), new XAttribute("sourceLinked", "0")));
+            ax.Add(new XElement(CmlNames.NumberFormat, new XAttribute(CmlNames.AttributeFormatCode, axis.NumberFormat), new XAttribute("sourceLinked", "0")));
         return ax;
     }
 
@@ -439,9 +437,9 @@ public static class ChartXmlWriter
         var ax = WriteAxisStart(CmlNames.ValueAxis, ValueAxisId, axis, valPos);
         ax.Add(new XElement(CmlNames.CrossAxis, new XAttribute(DmlNames.AttributeValue, CategoryAxisId)));
         if (axis.MajorUnit is { } mu)
-            ax.Add(new XElement(CmlNames.Cml + "majorUnit", new XAttribute(DmlNames.AttributeValue, Num(mu))));
+            ax.Add(new XElement(CmlNames.MajorUnit, new XAttribute(DmlNames.AttributeValue, Num(mu))));
         if (axis.MinorUnit is { } nu)
-            ax.Add(new XElement(CmlNames.Cml + "minorUnit", new XAttribute(DmlNames.AttributeValue, Num(nu))));
+            ax.Add(new XElement(CmlNames.MinorUnit, new XAttribute(DmlNames.AttributeValue, Num(nu))));
         return ax;
     }
 
@@ -455,9 +453,9 @@ public static class ChartXmlWriter
             )
         );
         if (axis.Maximum is { } max)
-            scaling.Add(new XElement(CmlNames.Cml + "max", new XAttribute(DmlNames.AttributeValue, Num(max))));
+            scaling.Add(new XElement(CmlNames.ScaleMaximum, new XAttribute(DmlNames.AttributeValue, Num(max))));
         if (axis.Minimum is { } min)
-            scaling.Add(new XElement(CmlNames.Cml + "min", new XAttribute(DmlNames.AttributeValue, Num(min))));
+            scaling.Add(new XElement(CmlNames.ScaleMinimum, new XAttribute(DmlNames.AttributeValue, Num(min))));
         return scaling;
     }
 

@@ -10,6 +10,11 @@ namespace Unchained.Pdf.Tests.Shared;
 /// </summary>
 internal static class PdfFixtures
 {
+    private const string AcroFormCatalog = "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>";
+    private const string PageWithAnnotation = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Annots [4 0 R] >>";
+    private const string EmptyForm = "<< /Type /XObject /Subtype /Form /BBox [0 0 20 20] /Length 0 >>";
+    private const string LayerObject = "<< /Type /OCG /Name (Layer One) >>";
+
     public static byte[] SinglePage() => Build(1);
 
     public static byte[] MultiPage(int count) => Build(count);
@@ -109,17 +114,17 @@ internal static class PdfFixtures
 
         offsets.Add(ByteLength(sb));
         Ln(sb, "1 0 obj");
-        Ln(sb, "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>");
+        Ln(sb, AcroFormCatalog);
         Ln(sb, "endobj");
 
         offsets.Add(ByteLength(sb));
         Ln(sb, "2 0 obj");
-        Ln(sb, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+        Ln(sb, PdfTestConstants.SinglePageTreeObject);
         Ln(sb, "endobj");
 
         offsets.Add(ByteLength(sb));
         Ln(sb, "3 0 obj");
-        Ln(sb, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Annots [4 0 R] >>");
+        Ln(sb, PageWithAnnotation);
         Ln(sb, "endobj");
 
         offsets.Add(ByteLength(sb));
@@ -133,11 +138,11 @@ internal static class PdfFixtures
         var xrefOffset = ByteLength(sb);
         Ln(sb, "xref");
         Ln(sb, "0 5");
-        Ln(sb, "0000000000 65535 f ");
+        Ln(sb, PdfTestConstants.XrefFreeEntry);
         foreach (var o in offsets)
             Ln(sb, $"{o:D10} 00000 n ");
         Ln(sb, "trailer");
-        Ln(sb, "<< /Size 5 /Root 1 0 R >>");
+        Ln(sb, PdfTestConstants.Trailer5Objects);
         Ln(sb, "startxref");
         Ln(sb, xrefOffset.ToString());
         sb.Append("%%EOF");
@@ -156,17 +161,17 @@ internal static class PdfFixtures
 
         offsets.Add(ByteLength(sb));
         Ln(sb, "1 0 obj");
-        Ln(sb, "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>");
+        Ln(sb, AcroFormCatalog);
         Ln(sb, "endobj");
 
         offsets.Add(ByteLength(sb));
         Ln(sb, "2 0 obj");
-        Ln(sb, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+        Ln(sb, PdfTestConstants.SinglePageTreeObject);
         Ln(sb, "endobj");
 
         offsets.Add(ByteLength(sb));
         Ln(sb, "3 0 obj");
-        Ln(sb, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Annots [4 0 R] >>");
+        Ln(sb, PageWithAnnotation);
         Ln(sb, "endobj");
 
         offsets.Add(ByteLength(sb));
@@ -180,14 +185,14 @@ internal static class PdfFixtures
 
         offsets.Add(ByteLength(sb));
         Ln(sb, "5 0 obj");
-        Ln(sb, "<< /Type /XObject /Subtype /Form /BBox [0 0 20 20] /Length 0 >>");
+        Ln(sb, EmptyForm);
         sb.Append("stream\n");
         Ln(sb, "\nendstream");
         Ln(sb, "endobj");
 
         offsets.Add(ByteLength(sb));
         Ln(sb, "6 0 obj");
-        Ln(sb, "<< /Type /XObject /Subtype /Form /BBox [0 0 20 20] /Length 0 >>");
+        Ln(sb, EmptyForm);
         sb.Append("stream\n");
         Ln(sb, "\nendstream");
         Ln(sb, "endobj");
@@ -195,11 +200,11 @@ internal static class PdfFixtures
         var xrefOffset = ByteLength(sb);
         Ln(sb, "xref");
         Ln(sb, "0 7");
-        Ln(sb, "0000000000 65535 f ");
+        Ln(sb, PdfTestConstants.XrefFreeEntry);
         foreach (var o in offsets)
             Ln(sb, $"{o:D10} 00000 n ");
         Ln(sb, "trailer");
-        Ln(sb, "<< /Size 7 /Root 1 0 R >>");
+        Ln(sb, PdfTestConstants.Trailer7Objects);
         Ln(sb, "startxref");
         Ln(sb, xrefOffset.ToString());
         sb.Append("%%EOF");
@@ -229,7 +234,7 @@ internal static class PdfFixtures
 
         offsets.Add(ByteLength(sb));
         Ln(sb, "2 0 obj");
-        Ln(sb, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+        Ln(sb, PdfTestConstants.SinglePageTreeObject);
         Ln(sb, "endobj");
 
         offsets.Add(ByteLength(sb));
@@ -264,11 +269,11 @@ internal static class PdfFixtures
         var xrefOffset = ByteLength(sb);
         Ln(sb, "xref");
         Ln(sb, "0 7");
-        Ln(sb, "0000000000 65535 f ");
+        Ln(sb, PdfTestConstants.XrefFreeEntry);
         foreach (var o in offsets)
             Ln(sb, $"{o:D10} 00000 n ");
         Ln(sb, "trailer");
-        Ln(sb, "<< /Size 7 /Root 1 0 R >>");
+        Ln(sb, PdfTestConstants.Trailer7Objects);
         Ln(sb, "startxref");
         Ln(sb, xrefOffset.ToString());
         sb.Append("%%EOF");
@@ -292,12 +297,12 @@ internal static class PdfFixtures
 
         offsets.Add(ByteLength(sb));
         Ln(sb, "1 0 obj");
-        Ln(sb, "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>");
+        Ln(sb, AcroFormCatalog);
         Ln(sb, "endobj");
 
         offsets.Add(ByteLength(sb));
         Ln(sb, "2 0 obj");
-        Ln(sb, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+        Ln(sb, PdfTestConstants.SinglePageTreeObject);
         Ln(sb, "endobj");
 
         offsets.Add(ByteLength(sb));
@@ -323,14 +328,14 @@ internal static class PdfFixtures
 
         offsets.Add(ByteLength(sb));
         Ln(sb, "6 0 obj");
-        Ln(sb, "<< /Type /XObject /Subtype /Form /BBox [0 0 20 20] /Length 0 >>");
+        Ln(sb, EmptyForm);
         sb.Append("stream\n");
         Ln(sb, "\nendstream");
         Ln(sb, "endobj");
 
         offsets.Add(ByteLength(sb));
         Ln(sb, "7 0 obj");
-        Ln(sb, "<< /Type /XObject /Subtype /Form /BBox [0 0 20 20] /Length 0 >>");
+        Ln(sb, EmptyForm);
         sb.Append("stream\n");
         Ln(sb, "\nendstream");
         Ln(sb, "endobj");
@@ -338,7 +343,7 @@ internal static class PdfFixtures
         var xrefOffset = ByteLength(sb);
         Ln(sb, "xref");
         Ln(sb, "0 8");
-        Ln(sb, "0000000000 65535 f ");
+        Ln(sb, PdfTestConstants.XrefFreeEntry);
         foreach (var o in offsets)
             Ln(sb, $"{o:D10} 00000 n ");
         Ln(sb, "trailer");
@@ -368,7 +373,7 @@ internal static class PdfFixtures
 
         offsets.Add(ByteLength(sb));
         Ln(sb, "2 0 obj");
-        Ln(sb, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+        Ln(sb, PdfTestConstants.SinglePageTreeObject);
         Ln(sb, "endobj");
 
         offsets.Add(ByteLength(sb));
@@ -380,7 +385,7 @@ internal static class PdfFixtures
         // Non-embedded Type1 font: no /FontDescriptor → 6.3.3 violation.
         offsets.Add(ByteLength(sb));
         Ln(sb, "4 0 obj");
-        Ln(sb, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
+        Ln(sb, PdfTestConstants.HelveticaFontObject);
         Ln(sb, "endobj");
 
         // FileAttachment annotation, no Print flag → 6.5.3 violations.
@@ -409,7 +414,7 @@ internal static class PdfFixtures
         var xrefOffset = ByteLength(sb);
         Ln(sb, "xref");
         Ln(sb, "0 9");
-        Ln(sb, "0000000000 65535 f ");
+        Ln(sb, PdfTestConstants.XrefFreeEntry);
         foreach (var o in offsets)
             Ln(sb, $"{o:D10} 00000 n ");
         Ln(sb, "trailer");
@@ -449,22 +454,22 @@ internal static class PdfFixtures
 
         offsets.Add(ByteLength(sb));
         Ln(sb, "4 0 obj");
-        Ln(sb, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>");
+        Ln(sb, PdfTestConstants.Page100Object);
         Ln(sb, "endobj");
 
         offsets.Add(ByteLength(sb));
         Ln(sb, "5 0 obj");
-        Ln(sb, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>");
+        Ln(sb, PdfTestConstants.Page100Object);
         Ln(sb, "endobj");
 
         var xrefOffset = ByteLength(sb);
         Ln(sb, "xref");
         Ln(sb, "0 6");
-        Ln(sb, "0000000000 65535 f ");
+        Ln(sb, PdfTestConstants.XrefFreeEntry);
         foreach (var o in offsets)
             Ln(sb, $"{o:D10} 00000 n ");
         Ln(sb, "trailer");
-        Ln(sb, "<< /Size 6 /Root 1 0 R >>");
+        Ln(sb, PdfTestConstants.Trailer6Objects);
         Ln(sb, "startxref");
         Ln(sb, xrefOffset.ToString());
         sb.Append("%%EOF");
@@ -535,18 +540,18 @@ internal static class PdfFixtures
 
         offsets.Add(ByteLength(sb));
         Ln(sb, "1 0 obj");
-        Ln(sb, "<< /Type /Catalog /Pages 2 0 R >>");
+        Ln(sb, PdfTestConstants.CatalogObject);
         Ln(sb, "endobj");
 
         offsets.Add(ByteLength(sb));
         Ln(sb, "2 0 obj");
-        Ln(sb, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+        Ln(sb, PdfTestConstants.SinglePageTreeObject);
         Ln(sb, "endobj");
 
         // Page with a /Shading resource named Sh1.
         offsets.Add(ByteLength(sb));
         Ln(sb, "3 0 obj");
-        Ln(sb, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 4 0 R");
+        Ln(sb, PdfTestConstants.Page100WithContentsStart);
         Ln(sb, "   /Resources << /Shading << /Sh1 5 0 R >> >> >>");
         Ln(sb, "endobj");
 
@@ -572,11 +577,11 @@ internal static class PdfFixtures
         var xrefOffset = ByteLength(sb);
         Ln(sb, "xref");
         Ln(sb, "0 6");
-        Ln(sb, "0000000000 65535 f ");
+        Ln(sb, PdfTestConstants.XrefFreeEntry);
         foreach (var o in offsets)
             Ln(sb, $"{o:D10} 00000 n ");
         Ln(sb, "trailer");
-        Ln(sb, "<< /Size 6 /Root 1 0 R >>");
+        Ln(sb, PdfTestConstants.Trailer6Objects);
         Ln(sb, "startxref");
         Ln(sb, xrefOffset.ToString());
         sb.Append("%%EOF");
@@ -596,17 +601,17 @@ internal static class PdfFixtures
 
         offsets.Add(ByteLength(sb));
         Ln(sb, "1 0 obj");
-        Ln(sb, "<< /Type /Catalog /Pages 2 0 R >>");
+        Ln(sb, PdfTestConstants.CatalogObject);
         Ln(sb, "endobj");
 
         offsets.Add(ByteLength(sb));
         Ln(sb, "2 0 obj");
-        Ln(sb, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+        Ln(sb, PdfTestConstants.SinglePageTreeObject);
         Ln(sb, "endobj");
 
         offsets.Add(ByteLength(sb));
         Ln(sb, "3 0 obj");
-        Ln(sb, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 4 0 R");
+        Ln(sb, PdfTestConstants.Page100WithContentsStart);
         Ln(sb, "   /Resources << /Shading << /Sh1 5 0 R >> /ExtGState << /GS1 6 0 R >> >> >>");
         Ln(sb, "endobj");
 
@@ -635,11 +640,11 @@ internal static class PdfFixtures
         var xrefOffset2 = ByteLength(sb);
         Ln(sb, "xref");
         Ln(sb, "0 7");
-        Ln(sb, "0000000000 65535 f ");
+        Ln(sb, PdfTestConstants.XrefFreeEntry);
         foreach (var o in offsets)
             Ln(sb, $"{o:D10} 00000 n ");
         Ln(sb, "trailer");
-        Ln(sb, "<< /Size 7 /Root 1 0 R >>");
+        Ln(sb, PdfTestConstants.Trailer7Objects);
         Ln(sb, "startxref");
         Ln(sb, xrefOffset2.ToString());
         sb.Append("%%EOF");
@@ -660,17 +665,17 @@ internal static class PdfFixtures
 
         offsets.Add(ByteLength(sb));
         Ln(sb, "1 0 obj");
-        Ln(sb, "<< /Type /Catalog /Pages 2 0 R >>");
+        Ln(sb, PdfTestConstants.CatalogObject);
         Ln(sb, "endobj");
         offsets.Add(ByteLength(sb));
         Ln(sb, "2 0 obj");
-        Ln(sb, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+        Ln(sb, PdfTestConstants.SinglePageTreeObject);
         Ln(sb, "endobj");
 
         // Page with a /Pattern resource and a /Pattern colour space.
         offsets.Add(ByteLength(sb));
         Ln(sb, "3 0 obj");
-        Ln(sb, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 4 0 R");
+        Ln(sb, PdfTestConstants.Page100WithContentsStart);
         Ln(sb, "   /Resources << /Pattern << /P1 5 0 R >> >> >>");
         Ln(sb, "endobj");
 
@@ -701,11 +706,11 @@ internal static class PdfFixtures
         var xrefOffset = ByteLength(sb);
         Ln(sb, "xref");
         Ln(sb, "0 6");
-        Ln(sb, "0000000000 65535 f ");
+        Ln(sb, PdfTestConstants.XrefFreeEntry);
         foreach (var o in offsets)
             Ln(sb, $"{o:D10} 00000 n ");
         Ln(sb, "trailer");
-        Ln(sb, "<< /Size 6 /Root 1 0 R >>");
+        Ln(sb, PdfTestConstants.Trailer6Objects);
         Ln(sb, "startxref");
         Ln(sb, xrefOffset.ToString());
         sb.Append("%%EOF");
@@ -733,12 +738,12 @@ internal static class PdfFixtures
 
         offsets.Add(ByteLength(sb));
         Ln(sb, "2 0 obj");
-        Ln(sb, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+        Ln(sb, PdfTestConstants.SinglePageTreeObject);
         Ln(sb, "endobj");
 
         offsets.Add(ByteLength(sb));
         Ln(sb, "3 0 obj");
-        Ln(sb, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 4 0 R");
+        Ln(sb, PdfTestConstants.Page100WithContentsStart);
         Ln(sb, "   /Resources << /Properties << /MC0 5 0 R /MC1 6 0 R >> >> >>");
         Ln(sb, "endobj");
 
@@ -754,7 +759,7 @@ internal static class PdfFixtures
 
         offsets.Add(ByteLength(sb));
         Ln(sb, "5 0 obj");
-        Ln(sb, "<< /Type /OCG /Name (Layer One) >>");
+        Ln(sb, LayerObject);
         Ln(sb, "endobj");
         offsets.Add(ByteLength(sb));
         Ln(sb, "6 0 obj");
@@ -764,11 +769,11 @@ internal static class PdfFixtures
         var xrefOffset = ByteLength(sb);
         Ln(sb, "xref");
         Ln(sb, "0 7");
-        Ln(sb, "0000000000 65535 f ");
+        Ln(sb, PdfTestConstants.XrefFreeEntry);
         foreach (var o in offsets)
             Ln(sb, $"{o:D10} 00000 n ");
         Ln(sb, "trailer");
-        Ln(sb, "<< /Size 7 /Root 1 0 R >>");
+        Ln(sb, PdfTestConstants.Trailer7Objects);
         Ln(sb, "startxref");
         Ln(sb, xrefOffset.ToString());
         sb.Append("%%EOF");
@@ -792,12 +797,12 @@ internal static class PdfFixtures
 
         offsets.Add(ByteLength(sb));
         Ln(sb, "2 0 obj");
-        Ln(sb, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+        Ln(sb, PdfTestConstants.SinglePageTreeObject);
         Ln(sb, "endobj");
 
         offsets.Add(ByteLength(sb));
         Ln(sb, "3 0 obj");
-        Ln(sb, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 4 0 R");
+        Ln(sb, PdfTestConstants.Page100WithContentsStart);
         Ln(sb, "   /Resources << /Properties << /MC0 5 0 R /MC1 6 0 R >> >> >>");
         Ln(sb, "endobj");
 
@@ -813,7 +818,7 @@ internal static class PdfFixtures
 
         offsets.Add(ByteLength(sb));
         Ln(sb, "5 0 obj");
-        Ln(sb, "<< /Type /OCG /Name (Layer One) >>");
+        Ln(sb, LayerObject);
         Ln(sb, "endobj");
         offsets.Add(ByteLength(sb));
         Ln(sb, "6 0 obj");
@@ -828,7 +833,7 @@ internal static class PdfFixtures
         var xrefOffset = ByteLength(sb);
         Ln(sb, "xref");
         Ln(sb, "0 8");
-        Ln(sb, "0000000000 65535 f ");
+        Ln(sb, PdfTestConstants.XrefFreeEntry);
         foreach (var o in offsets)
             Ln(sb, $"{o:D10} 00000 n ");
         Ln(sb, "trailer");
@@ -856,30 +861,30 @@ internal static class PdfFixtures
 
         offsets.Add(ByteLength(sb));
         Ln(sb, "2 0 obj");
-        Ln(sb, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+        Ln(sb, PdfTestConstants.SinglePageTreeObject);
         Ln(sb, "endobj");
 
         offsets.Add(ByteLength(sb));
         Ln(sb, "3 0 obj");
-        Ln(sb, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>");
+        Ln(sb, PdfTestConstants.Page100Object);
         Ln(sb, "endobj");
 
         offsets.Add(ByteLength(sb));
         Ln(sb, "5 0 obj");
-        Ln(sb, "<< /Type /OCG /Name (Layer One) >>");
+        Ln(sb, LayerObject);
         Ln(sb, "endobj");
 
         var xrefOffset = ByteLength(sb);
         Ln(sb, "xref");
         Ln(sb, "0 6");
-        Ln(sb, "0000000000 65535 f ");
+        Ln(sb, PdfTestConstants.XrefFreeEntry);
         Ln(sb, $"{offsets[0]:D10} 00000 n ");
         Ln(sb, $"{offsets[1]:D10} 00000 n ");
         Ln(sb, $"{offsets[2]:D10} 00000 n ");
-        Ln(sb, "0000000000 65535 f ");
+        Ln(sb, PdfTestConstants.XrefFreeEntry);
         Ln(sb, $"{offsets[3]:D10} 00000 n ");
         Ln(sb, "trailer");
-        Ln(sb, "<< /Size 6 /Root 1 0 R >>");
+        Ln(sb, PdfTestConstants.Trailer6Objects);
         Ln(sb, "startxref");
         Ln(sb, xrefOffset.ToString());
         sb.Append("%%EOF");
@@ -899,17 +904,17 @@ internal static class PdfFixtures
 
         offsets.Add(ByteLength(sb));
         Ln(sb, "1 0 obj");
-        Ln(sb, "<< /Type /Catalog /Pages 2 0 R >>");
+        Ln(sb, PdfTestConstants.CatalogObject);
         Ln(sb, "endobj");
 
         offsets.Add(ByteLength(sb));
         Ln(sb, "2 0 obj");
-        Ln(sb, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+        Ln(sb, PdfTestConstants.SinglePageTreeObject);
         Ln(sb, "endobj");
 
         offsets.Add(ByteLength(sb));
         Ln(sb, "3 0 obj");
-        Ln(sb, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 4 0 R");
+        Ln(sb, PdfTestConstants.Page100WithContentsStart);
         Ln(sb, "   /Resources << /XObject << /Fm0 5 0 R >> >> >>");
         Ln(sb, "endobj");
 
@@ -936,11 +941,11 @@ internal static class PdfFixtures
         var xrefOffset = ByteLength(sb);
         Ln(sb, "xref");
         Ln(sb, "0 6");
-        Ln(sb, "0000000000 65535 f ");
+        Ln(sb, PdfTestConstants.XrefFreeEntry);
         foreach (var o in offsets)
             Ln(sb, $"{o:D10} 00000 n ");
         Ln(sb, "trailer");
-        Ln(sb, "<< /Size 6 /Root 1 0 R >>");
+        Ln(sb, PdfTestConstants.Trailer6Objects);
         Ln(sb, "startxref");
         Ln(sb, xrefOffset.ToString());
         sb.Append("%%EOF");
@@ -959,12 +964,12 @@ internal static class PdfFixtures
 
         offsets.Add(ByteLength(sb));
         Ln(sb, "1 0 obj");
-        Ln(sb, "<< /Type /Catalog /Pages 2 0 R >>");
+        Ln(sb, PdfTestConstants.CatalogObject);
         Ln(sb, "endobj");
 
         offsets.Add(ByteLength(sb));
         Ln(sb, "2 0 obj");
-        Ln(sb, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+        Ln(sb, PdfTestConstants.SinglePageTreeObject);
         Ln(sb, "endobj");
 
         offsets.Add(ByteLength(sb));
@@ -995,11 +1000,11 @@ internal static class PdfFixtures
         var xrefOffset = ByteLength(sb);
         Ln(sb, "xref");
         Ln(sb, "0 6");
-        Ln(sb, "0000000000 65535 f ");
+        Ln(sb, PdfTestConstants.XrefFreeEntry);
         foreach (var o in offsets)
             Ln(sb, $"{o:D10} 00000 n ");
         Ln(sb, "trailer");
-        Ln(sb, "<< /Size 6 /Root 1 0 R >>");
+        Ln(sb, PdfTestConstants.Trailer6Objects);
         Ln(sb, "startxref");
         Ln(sb, xrefOffset.ToString());
         sb.Append("%%EOF");
@@ -1017,7 +1022,7 @@ internal static class PdfFixtures
         // Object 1 — Catalog
         offsets.Add(Len(sb));
         Ln(sb, "1 0 obj");
-        Ln(sb, "<< /Type /Catalog /Pages 2 0 R >>");
+        Ln(sb, PdfTestConstants.CatalogObject);
         Ln(sb, "endobj");
 
         // Object 2 — Pages
@@ -1047,12 +1052,12 @@ internal static class PdfFixtures
         var xrefOffset = Len(sb);
         Ln(sb, "xref");
         Ln(sb, "0 5");
-        Ln(sb, "0000000000 65535 f ");
+        Ln(sb, PdfTestConstants.XrefFreeEntry);
         foreach (var o in offsets)
             Ln(sb, $"{o:D10} 00000 n ");
 
         Ln(sb, "trailer");
-        Ln(sb, "<< /Size 5 /Root 1 0 R >>");
+        Ln(sb, PdfTestConstants.Trailer5Objects);
         Ln(sb, "startxref");
         Ln(sb, xrefOffset.ToString());
         sb.Append("%%EOF");
@@ -1071,7 +1076,7 @@ internal static class PdfFixtures
         // Object 1 — Catalog
         offsets.Add(ByteLength(sb));
         Ln(sb, "1 0 obj");
-        Ln(sb, "<< /Type /Catalog /Pages 2 0 R >>");
+        Ln(sb, PdfTestConstants.CatalogObject);
         Ln(sb, "endobj");
 
         // Object 2 — Pages
@@ -1086,7 +1091,7 @@ internal static class PdfFixtures
         {
             offsets.Add(ByteLength(sb));
             Ln(sb, $"{3 + i} 0 obj");
-            Ln(sb, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] >>");
+            Ln(sb, PdfTestConstants.PageA4Object);
             Ln(sb, "endobj");
         }
 
@@ -1110,7 +1115,7 @@ internal static class PdfFixtures
         var xrefOffset = ByteLength(sb);
         Ln(sb, "xref");
         Ln(sb, $"0 {totalObjects}");
-        Ln(sb, "0000000000 65535 f ");
+        Ln(sb, PdfTestConstants.XrefFreeEntry);
         foreach (var offset in offsets)
             Ln(sb, $"{offset:D10} 00000 n ");
 
@@ -1140,7 +1145,7 @@ internal static class PdfFixtures
         // Object 1 — Catalog
         offsets.Add(Len(sb));
         Ln(sb, "1 0 obj");
-        Ln(sb, "<< /Type /Catalog /Pages 2 0 R >>");
+        Ln(sb, PdfTestConstants.CatalogObject);
         Ln(sb, "endobj");
 
         // Object 2 — Pages
@@ -1155,7 +1160,7 @@ internal static class PdfFixtures
         {
             offsets.Add(Len(sb));
             Ln(sb, $"{3 + i} 0 obj");
-            Ln(sb, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] >>");
+            Ln(sb, PdfTestConstants.PageA4Object);
             Ln(sb, "endobj");
         }
 
@@ -1232,19 +1237,19 @@ internal static class PdfFixtures
         // Object 1 — Catalog
         offsets.Add(ByteLength(sb));
         Ln(sb, "1 0 obj");
-        Ln(sb, "<< /Type /Catalog /Pages 2 0 R >>");
+        Ln(sb, PdfTestConstants.CatalogObject);
         Ln(sb, "endobj");
 
         // Object 2 — Pages
         offsets.Add(ByteLength(sb));
         Ln(sb, "2 0 obj");
-        Ln(sb, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+        Ln(sb, PdfTestConstants.SinglePageTreeObject);
         Ln(sb, "endobj");
 
         // Object 3 — Page (with /Annots)
         offsets.Add(ByteLength(sb));
         Ln(sb, "3 0 obj");
-        Ln(sb, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Annots [4 0 R] >>");
+        Ln(sb, PageWithAnnotation);
         Ln(sb, "endobj");
 
         // Object 4 — Annotation
@@ -1257,11 +1262,11 @@ internal static class PdfFixtures
         var xrefOffset = ByteLength(sb);
         Ln(sb, "xref");
         Ln(sb, "0 5");
-        Ln(sb, "0000000000 65535 f ");
+        Ln(sb, PdfTestConstants.XrefFreeEntry);
         foreach (var o in offsets)
             Ln(sb, $"{o:D10} 00000 n ");
         Ln(sb, "trailer");
-        Ln(sb, "<< /Size 5 /Root 1 0 R >>");
+        Ln(sb, PdfTestConstants.Trailer5Objects);
         Ln(sb, "startxref");
         Ln(sb, xrefOffset.ToString());
         sb.Append("%%EOF");
@@ -1317,18 +1322,18 @@ internal static class PdfFixtures
 
         offsets.Add(ByteLength(sb));
         Ln(sb, $"{page1Obj} 0 obj");
-        Ln(sb, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] >>");
+        Ln(sb, PdfTestConstants.PageA4Object);
         Ln(sb, "endobj");
 
         offsets.Add(ByteLength(sb));
         Ln(sb, $"{page2Obj} 0 obj");
-        Ln(sb, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] >>");
+        Ln(sb, PdfTestConstants.PageA4Object);
         Ln(sb, "endobj");
 
         var xrefOffset = ByteLength(sb);
         Ln(sb, "xref");
         Ln(sb, $"0 {totalObjects}");
-        Ln(sb, "0000000000 65535 f ");
+        Ln(sb, PdfTestConstants.XrefFreeEntry);
         foreach (var o in offsets)
             Ln(sb, $"{o:D10} 00000 n ");
         Ln(sb, "trailer");
@@ -1351,19 +1356,19 @@ internal static class PdfFixtures
         // Object 1 — Catalog (with /AcroForm)
         offsets.Add(ByteLength(sb));
         Ln(sb, "1 0 obj");
-        Ln(sb, "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>");
+        Ln(sb, AcroFormCatalog);
         Ln(sb, "endobj");
 
         // Object 2 — Pages
         offsets.Add(ByteLength(sb));
         Ln(sb, "2 0 obj");
-        Ln(sb, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+        Ln(sb, PdfTestConstants.SinglePageTreeObject);
         Ln(sb, "endobj");
 
         // Object 3 — Page
         offsets.Add(ByteLength(sb));
         Ln(sb, "3 0 obj");
-        Ln(sb, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Annots [4 0 R] >>");
+        Ln(sb, PageWithAnnotation);
         Ln(sb, "endobj");
 
         // Object 4 — Text field (also the widget annotation for it)
@@ -1380,11 +1385,11 @@ internal static class PdfFixtures
         var xrefOffset = ByteLength(sb);
         Ln(sb, "xref");
         Ln(sb, "0 5");
-        Ln(sb, "0000000000 65535 f ");
+        Ln(sb, PdfTestConstants.XrefFreeEntry);
         foreach (var o in offsets)
             Ln(sb, $"{o:D10} 00000 n ");
         Ln(sb, "trailer");
-        Ln(sb, "<< /Size 5 /Root 1 0 R >>");
+        Ln(sb, PdfTestConstants.Trailer5Objects);
         Ln(sb, "startxref");
         Ln(sb, xrefOffset.ToString());
         sb.Append("%%EOF");
@@ -1409,7 +1414,7 @@ internal static class PdfFixtures
 
         var o1 = Len(sb);
         Ln(sb, "1 0 obj");
-        Ln(sb, "<< /Type /Catalog /Pages 2 0 R >>");
+        Ln(sb, PdfTestConstants.CatalogObject);
         Ln(sb, "endobj");
         var o2 = Len(sb);
         Ln(sb, "2 0 obj");
@@ -1445,14 +1450,14 @@ internal static class PdfFixtures
         // Object 7 — Page
         var o7 = Len(sb);
         Ln(sb, "7 0 obj");
-        Ln(sb, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 3 0 R");
+        Ln(sb, PdfTestConstants.PageA4WithContentsStart);
         Ln(sb, "   /Resources << /Font << /F1 6 0 R >> >> >>");
         Ln(sb, "endobj");
 
         var xref = Len(sb);
         Ln(sb, "xref");
         Ln(sb, "0 8");
-        Ln(sb, "0000000000 65535 f ");
+        Ln(sb, PdfTestConstants.XrefFreeEntry);
         foreach (var o in new[] { o1, o2, o3, o4, o5, o6, o7 })
             Ln(sb, $"{o:D10} 00000 n ");
         Ln(sb, "trailer");
@@ -1479,7 +1484,7 @@ internal static class PdfFixtures
 
         var o1 = Pos(ms);
         Line(ms, "1 0 obj");
-        Line(ms, "<< /Type /Catalog /Pages 2 0 R >>");
+        Line(ms, PdfTestConstants.CatalogObject);
         Line(ms, "endobj");
         var o2 = Pos(ms);
         Line(ms, "2 0 obj");
@@ -1510,18 +1515,18 @@ internal static class PdfFixtures
         // Object 5 — Page
         var o5 = Pos(ms);
         Line(ms, "5 0 obj");
-        Line(ms, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 3 0 R");
+        Line(ms, PdfTestConstants.PageA4WithContentsStart);
         Line(ms, "   /Resources << /XObject << /Im1 4 0 R >> >> >>");
         Line(ms, "endobj");
 
         var xref = Pos(ms);
         Line(ms, "xref");
         Line(ms, "0 6");
-        Line(ms, "0000000000 65535 f ");
+        Line(ms, PdfTestConstants.XrefFreeEntry);
         foreach (var o in new[] { o1, o2, o3, o4, o5 })
             Line(ms, $"{o:D10} 00000 n ");
         Line(ms, "trailer");
-        Line(ms, "<< /Size 6 /Root 1 0 R >>");
+        Line(ms, PdfTestConstants.Trailer6Objects);
         Line(ms, "startxref");
         Line(ms, xref.ToString());
         Text(ms, "%%EOF");
@@ -1547,7 +1552,7 @@ internal static class PdfFixtures
 
         offsets.Add(ByteLength(sb));
         Ln(sb, "2 0 obj");
-        Ln(sb, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+        Ln(sb, PdfTestConstants.SinglePageTreeObject);
         Ln(sb, "endobj");
 
         offsets.Add(ByteLength(sb));
@@ -1571,7 +1576,7 @@ internal static class PdfFixtures
         var xrefOffset = ByteLength(sb);
         Ln(sb, "xref");
         Ln(sb, $"0 {totalObjects}");
-        Ln(sb, "0000000000 65535 f ");
+        Ln(sb, PdfTestConstants.XrefFreeEntry);
         foreach (var o in offsets)
             Ln(sb, $"{o:D10} 00000 n ");
         Ln(sb, "trailer");
@@ -1603,13 +1608,13 @@ internal static class PdfFixtures
         // 1 — Catalog
         offsets.Add(ByteLength(sb));
         Ln(sb, "1 0 obj");
-        Ln(sb, "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>");
+        Ln(sb, AcroFormCatalog);
         Ln(sb, "endobj");
 
         // 2 — Pages
         offsets.Add(ByteLength(sb));
         Ln(sb, "2 0 obj");
-        Ln(sb, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+        Ln(sb, PdfTestConstants.SinglePageTreeObject);
         Ln(sb, "endobj");
 
         // 3 — Page
@@ -1639,11 +1644,11 @@ internal static class PdfFixtures
         var xrefOffset = ByteLength(sb);
         Ln(sb, "xref");
         Ln(sb, "0 7");
-        Ln(sb, "0000000000 65535 f ");
+        Ln(sb, PdfTestConstants.XrefFreeEntry);
         foreach (var o in offsets)
             Ln(sb, $"{o:D10} 00000 n ");
         Ln(sb, "trailer");
-        Ln(sb, "<< /Size 7 /Root 1 0 R >>");
+        Ln(sb, PdfTestConstants.Trailer7Objects);
         Ln(sb, "startxref");
         Ln(sb, xrefOffset.ToString());
         sb.Append("%%EOF");
@@ -1661,17 +1666,17 @@ internal static class PdfFixtures
 
         offsets.Add(ByteLength(sb));
         Ln(sb, "1 0 obj");
-        Ln(sb, "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>");
+        Ln(sb, AcroFormCatalog);
         Ln(sb, "endobj");
 
         offsets.Add(ByteLength(sb));
         Ln(sb, "2 0 obj");
-        Ln(sb, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+        Ln(sb, PdfTestConstants.SinglePageTreeObject);
         Ln(sb, "endobj");
 
         offsets.Add(ByteLength(sb));
         Ln(sb, "3 0 obj");
-        Ln(sb, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Annots [4 0 R] >>");
+        Ln(sb, PageWithAnnotation);
         Ln(sb, "endobj");
 
         offsets.Add(ByteLength(sb));
@@ -1685,11 +1690,11 @@ internal static class PdfFixtures
         var xrefOffset = ByteLength(sb);
         Ln(sb, "xref");
         Ln(sb, "0 5");
-        Ln(sb, "0000000000 65535 f ");
+        Ln(sb, PdfTestConstants.XrefFreeEntry);
         foreach (var o in offsets)
             Ln(sb, $"{o:D10} 00000 n ");
         Ln(sb, "trailer");
-        Ln(sb, "<< /Size 5 /Root 1 0 R >>");
+        Ln(sb, PdfTestConstants.Trailer5Objects);
         Ln(sb, "startxref");
         Ln(sb, xrefOffset.ToString());
         sb.Append("%%EOF");
@@ -1723,7 +1728,7 @@ internal static class PdfFixtures
 
         offsets.Add(ByteLength(sb));
         Ln(sb, "2 0 obj");
-        Ln(sb, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+        Ln(sb, PdfTestConstants.SinglePageTreeObject);
         Ln(sb, "endobj");
 
         offsets.Add(ByteLength(sb));
@@ -1752,11 +1757,11 @@ internal static class PdfFixtures
         var xrefOffset = ByteLength(sb);
         Ln(sb, "xref");
         Ln(sb, "0 6");
-        Ln(sb, "0000000000 65535 f ");
+        Ln(sb, PdfTestConstants.XrefFreeEntry);
         foreach (var o in offsets)
             Ln(sb, $"{o:D10} 00000 n ");
         Ln(sb, "trailer");
-        Ln(sb, "<< /Size 6 /Root 1 0 R >>");
+        Ln(sb, PdfTestConstants.Trailer6Objects);
         Ln(sb, "startxref");
         Ln(sb, xrefOffset.ToString());
         sb.Append("%%EOF");
@@ -1782,7 +1787,7 @@ internal static class PdfFixtures
         // Object 1 — Catalog
         var o1 = Pos(ms);
         Line(ms, "1 0 obj");
-        Line(ms, "<< /Type /Catalog /Pages 2 0 R >>");
+        Line(ms, PdfTestConstants.CatalogObject);
         Line(ms, "endobj");
 
         // Object 2 — Pages
@@ -1817,7 +1822,7 @@ internal static class PdfFixtures
         // Object 5 — Page (references both Im1 and Im2 in Resources)
         var o5 = Pos(ms);
         Line(ms, "5 0 obj");
-        Line(ms, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 3 0 R");
+        Line(ms, PdfTestConstants.PageA4WithContentsStart);
         Line(ms, "   /Resources << /XObject << /Im1 4 0 R /Im2 6 0 R >> >> >>");
         Line(ms, "endobj");
 
@@ -1835,11 +1840,11 @@ internal static class PdfFixtures
         var xref = Pos(ms);
         Line(ms, "xref");
         Line(ms, "0 7");
-        Line(ms, "0000000000 65535 f ");
+        Line(ms, PdfTestConstants.XrefFreeEntry);
         foreach (var o in new[] { o1, o2, o3, o4, o5, o6 })
             Line(ms, $"{o:D10} 00000 n ");
         Line(ms, "trailer");
-        Line(ms, "<< /Size 7 /Root 1 0 R >>");
+        Line(ms, PdfTestConstants.Trailer7Objects);
         Line(ms, "startxref");
         Line(ms, xref.ToString());
         Text(ms, "%%EOF");
@@ -1864,13 +1869,13 @@ internal static class PdfFixtures
         // Object 1 — Catalog
         offsets.Add(ByteLength(sb));
         Ln(sb, "1 0 obj");
-        Ln(sb, "<< /Type /Catalog /Pages 2 0 R >>");
+        Ln(sb, PdfTestConstants.CatalogObject);
         Ln(sb, "endobj");
 
         // Object 2 — Pages
         offsets.Add(ByteLength(sb));
         Ln(sb, "2 0 obj");
-        Ln(sb, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+        Ln(sb, PdfTestConstants.SinglePageTreeObject);
         Ln(sb, "endobj");
 
         // Object 3 — Page (uses font F1)
@@ -1921,7 +1926,7 @@ internal static class PdfFixtures
         var xrefOffset = ByteLength(sb);
         Ln(sb, "xref");
         Ln(sb, "0 10");
-        Ln(sb, "0000000000 65535 f ");
+        Ln(sb, PdfTestConstants.XrefFreeEntry);
         foreach (var o in offsets)
             Ln(sb, $"{o:D10} 00000 n ");
         Ln(sb, "trailer");
@@ -1949,12 +1954,12 @@ internal static class PdfFixtures
 
         offsets.Add(ByteLength(sb));
         Ln(sb, "1 0 obj");
-        Ln(sb, "<< /Type /Catalog /Pages 2 0 R >>");
+        Ln(sb, PdfTestConstants.CatalogObject);
         Ln(sb, "endobj");
 
         offsets.Add(ByteLength(sb));
         Ln(sb, "2 0 obj");
-        Ln(sb, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+        Ln(sb, PdfTestConstants.SinglePageTreeObject);
         Ln(sb, "endobj");
 
         offsets.Add(ByteLength(sb));
@@ -1988,11 +1993,11 @@ internal static class PdfFixtures
         var xrefOffset = ByteLength(sb);
         Ln(sb, "xref");
         Ln(sb, "0 5");
-        Ln(sb, "0000000000 65535 f ");
+        Ln(sb, PdfTestConstants.XrefFreeEntry);
         foreach (var o in offsets)
             Ln(sb, $"{o:D10} 00000 n ");
         Ln(sb, "trailer");
-        Ln(sb, "<< /Size 5 /Root 1 0 R >>");
+        Ln(sb, PdfTestConstants.Trailer5Objects);
         Ln(sb, "startxref");
         Ln(sb, xrefOffset.ToString());
         sb.Append("%%EOF");
@@ -2018,17 +2023,17 @@ internal static class PdfFixtures
 
         offsets.Add(ByteLength(sb));
         Ln(sb, "1 0 obj");
-        Ln(sb, "<< /Type /Catalog /Pages 2 0 R >>");
+        Ln(sb, PdfTestConstants.CatalogObject);
         Ln(sb, "endobj");
 
         offsets.Add(ByteLength(sb));
         Ln(sb, "2 0 obj");
-        Ln(sb, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+        Ln(sb, PdfTestConstants.SinglePageTreeObject);
         Ln(sb, "endobj");
 
         offsets.Add(ByteLength(sb));
         Ln(sb, "3 0 obj");
-        Ln(sb, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 4 0 R");
+        Ln(sb, PdfTestConstants.Page100WithContentsStart);
         Ln(sb, "   /Resources << /ExtGState << /GS1 5 0 R >> >> >>");
         Ln(sb, "endobj");
 
@@ -2057,11 +2062,11 @@ internal static class PdfFixtures
         var xrefOffset = ByteLength(sb);
         Ln(sb, "xref");
         Ln(sb, "0 6");
-        Ln(sb, "0000000000 65535 f ");
+        Ln(sb, PdfTestConstants.XrefFreeEntry);
         foreach (var o in offsets)
             Ln(sb, $"{o:D10} 00000 n ");
         Ln(sb, "trailer");
-        Ln(sb, "<< /Size 6 /Root 1 0 R >>");
+        Ln(sb, PdfTestConstants.Trailer6Objects);
         Ln(sb, "startxref");
         Ln(sb, xrefOffset.ToString());
         sb.Append("%%EOF");
@@ -2083,18 +2088,18 @@ internal static class PdfFixtures
 
         offsets.Add(ByteLength(sb));
         Ln(sb, "1 0 obj");
-        Ln(sb, "<< /Type /Catalog /Pages 2 0 R >>");
+        Ln(sb, PdfTestConstants.CatalogObject);
         Ln(sb, "endobj");
 
         offsets.Add(ByteLength(sb));
         Ln(sb, "2 0 obj");
-        Ln(sb, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+        Ln(sb, PdfTestConstants.SinglePageTreeObject);
         Ln(sb, "endobj");
 
         // Page with ExtGState resource GS1 that has /SMask referencing form object 6.
         offsets.Add(ByteLength(sb));
         Ln(sb, "3 0 obj");
-        Ln(sb, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 4 0 R");
+        Ln(sb, PdfTestConstants.Page100WithContentsStart);
         Ln(sb, "   /Resources << /ExtGState << /GS1 5 0 R >> >> >>");
         Ln(sb, "endobj");
 
@@ -2133,11 +2138,11 @@ internal static class PdfFixtures
         var xrefOffset = ByteLength(sb);
         Ln(sb, "xref");
         Ln(sb, "0 7");
-        Ln(sb, "0000000000 65535 f ");
+        Ln(sb, PdfTestConstants.XrefFreeEntry);
         foreach (var o in offsets)
             Ln(sb, $"{o:D10} 00000 n ");
         Ln(sb, "trailer");
-        Ln(sb, "<< /Size 7 /Root 1 0 R >>");
+        Ln(sb, PdfTestConstants.Trailer7Objects);
         Ln(sb, "startxref");
         Ln(sb, xrefOffset.ToString());
         sb.Append("%%EOF");
@@ -2159,18 +2164,18 @@ internal static class PdfFixtures
 
         offsets.Add(ByteLength(sb));
         Ln(sb, "1 0 obj");
-        Ln(sb, "<< /Type /Catalog /Pages 2 0 R >>");
+        Ln(sb, PdfTestConstants.CatalogObject);
         Ln(sb, "endobj");
 
         offsets.Add(ByteLength(sb));
         Ln(sb, "2 0 obj");
-        Ln(sb, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+        Ln(sb, PdfTestConstants.SinglePageTreeObject);
         Ln(sb, "endobj");
 
         // Page with a /ColorSpace resource named /MyCyan (Separation).
         offsets.Add(ByteLength(sb));
         Ln(sb, "3 0 obj");
-        Ln(sb, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 4 0 R");
+        Ln(sb, PdfTestConstants.Page100WithContentsStart);
         Ln(sb, "   /Resources << /ColorSpace << /MyCyan 5 0 R >> >> >>");
         Ln(sb, "endobj");
 
@@ -2200,11 +2205,11 @@ internal static class PdfFixtures
         var xrefOffset = ByteLength(sb);
         Ln(sb, "xref");
         Ln(sb, "0 6");
-        Ln(sb, "0000000000 65535 f ");
+        Ln(sb, PdfTestConstants.XrefFreeEntry);
         foreach (var o in offsets)
             Ln(sb, $"{o:D10} 00000 n ");
         Ln(sb, "trailer");
-        Ln(sb, "<< /Size 6 /Root 1 0 R >>");
+        Ln(sb, PdfTestConstants.Trailer6Objects);
         Ln(sb, "startxref");
         Ln(sb, xrefOffset.ToString());
         sb.Append("%%EOF");
@@ -2231,7 +2236,7 @@ internal static class PdfFixtures
 
         var o1 = Pos(ms);
         Line(ms, "1 0 obj");
-        Line(ms, "<< /Type /Catalog /Pages 2 0 R >>");
+        Line(ms, PdfTestConstants.CatalogObject);
         Line(ms, "endobj");
 
         var o2 = Pos(ms);
@@ -2276,11 +2281,11 @@ internal static class PdfFixtures
         var xref = Pos(ms);
         Line(ms, "xref");
         Line(ms, "0 7");
-        Line(ms, "0000000000 65535 f ");
+        Line(ms, PdfTestConstants.XrefFreeEntry);
         foreach (var o in new[] { o1, o2, o3, o4, o5, o6 })
             Line(ms, $"{o:D10} 00000 n ");
         Line(ms, "trailer");
-        Line(ms, "<< /Size 7 /Root 1 0 R >>");
+        Line(ms, PdfTestConstants.Trailer7Objects);
         Line(ms, "startxref");
         Line(ms, xref.ToString());
         Text(ms, "%%EOF");

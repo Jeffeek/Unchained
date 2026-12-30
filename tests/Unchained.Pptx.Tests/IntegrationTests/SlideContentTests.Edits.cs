@@ -1,6 +1,7 @@
 using System.Xml.Linq;
 using DocumentFormat.OpenXml.Packaging;
 using Shouldly;
+using System.Net.Mime;
 using Unchained.Ooxml;
 using Unchained.Ooxml.Charts;
 using Unchained.Ooxml.Drawing;
@@ -68,7 +69,7 @@ public sealed partial class SlideContentTests
         var deck = await DeckAsync(Nested, ("rId8", "slide", "slide3.xml", null));
         return Edit(
             deck,
-            ("ppt/slides/_rels/slide1.xml.rels", static root => root.Add(
+            (PptxTestConstants.Slide1RelationshipsPart, static root => root.Add(
                 new XElement(
                     Rels + "Relationship",
                     new XAttribute("Id", "rId7"),
@@ -77,8 +78,8 @@ public sealed partial class SlideContentTests
                     new XAttribute("TargetMode", "External")
                 )
             )),
-            ("ppt/slides/slide1.xml", static root => root.Element(P + "cSld")!.SetAttributeValue("name", "S1")),
-            ("ppt/slides/slide2.xml", static root => root.Element(P + "cSld")!.SetAttributeValue("name", "S2")),
+            (PptxTestConstants.Slide1Part, static root => root.Element(P + "cSld")!.SetAttributeValue("name", "S1")),
+            (PptxTestConstants.Slide2Part, static root => root.Element(P + "cSld")!.SetAttributeValue("name", "S2")),
             ("ppt/slides/slide3.xml", static root => root.Element(P + "cSld")!.SetAttributeValue("name", "S3"))
         );
     }
@@ -237,7 +238,7 @@ public sealed partial class SlideContentTests
         _ = source.Sections.Add("All", source.Slides.Select(static s => s.SlideId));
         var deck = Edit(
             await SaveAsync(source),
-            ("ppt/presentation.xml", static root => root.Element(P + "notesSz")!.AddAfterSelf(
+            (PptxTestConstants.PresentationPart, static root => root.Element(P + "notesSz")!.AddAfterSelf(
                 new XElement(
                     P + "custShowLst",
                     new XElement(
@@ -251,7 +252,7 @@ public sealed partial class SlideContentTests
             ("ppt/notesSlides/notesSlide1.xml", static root => root.Descendants(A + "rPr").Single().Add(
                 new XElement(A + "hlinkClick", new XAttribute(R + "id", "rId50"), new XAttribute("action", Jump))
             )),
-            ("ppt/slides/slide1.xml", static _ => { })
+            (PptxTestConstants.Slide1Part, static _ => { })
         );
         deck = AddRelationships(deck, "ppt/notesSlides/_rels/notesSlide1.xml.rels", ("rId50", "slide", "../slides/slide3.xml"));
         await using var doc = await LoadAsync(deck, openXmlEngine);
@@ -398,7 +399,7 @@ public sealed partial class SlideContentTests
         Runs(deep).Single().Format.Hyperlink!.Url = "https://example.com/other";
         deep.Remove(deep.Single(static s => s.Name == "DeepBox"));
         deep.AddTextBox(Inch, Inch, Inch, Inch, "Added").ClickAction = HyperlinkAction.ToSlide(2);
-        _ = deep.AddPicture(doc.Media.AddImage(Preview, "image/png"), Inch, Inch, Inch, Inch);
+        _ = deep.AddPicture(doc.Media.AddImage(Preview, MediaTypeNames.Image.Png), Inch, Inch, Inch, Inch);
         Group(doc).ChildExtentWidth = new Emu(1800);
 
         for (var i = 0; i < 2; i++)
@@ -436,7 +437,7 @@ public sealed partial class SlideContentTests
                 ("rId8", "slide", "slide3.xml", null),
                 ("rId4", "image", "../media/preview.png", Preview)
             ),
-            "ppt/slides/_rels/slide1.xml.rels",
+            PptxTestConstants.Slide1RelationshipsPart,
             ("rId7", "hyperlink", "https://example.com/loaded")
         );
         await using var doc = await LoadAsync(deck, true);
@@ -495,7 +496,7 @@ public sealed partial class SlideContentTests
     [InlineData(true)]
     public async Task NewAndEditedNotes_AreSaved(bool openXmlEngine)
     {
-        await using var source = await LoadAsync(await SampleAsync("prs-notes.pptx"));
+        await using var source = await LoadAsync(await SampleAsync(PptxTestConstants.NotesDeck));
         source.Slides[0].Notes.NotesText = "loaded";
         _ = source.Slides.InsertBlank(1, source.Slides[0].Layout);
         var deck = AddRelationships(
@@ -543,7 +544,7 @@ public sealed partial class SlideContentTests
         source.Slides[2].Shapes.AddTextBox(Inch, Inch, Inch, Inch, "Dead").ClickAction = HyperlinkAction.ToSlide(9);
         source.Slides[2].Shapes.Last().Name = "Dead";
         source.Masters[0].Shapes.AddTextBox(Inch, Inch, Inch, Inch, "Home").ClickAction = HyperlinkAction.ToSlide(2);
-        await using var target = await LoadAsync(await SampleAsync("shp-shapes.pptx"), openXmlEngine);
+        await using var target = await LoadAsync(await SampleAsync(PptxTestConstants.ShapesDeck), openXmlEngine);
         var count = target.Slides.Count;
 
         var merged = target.MergeSlidesFrom(source);
@@ -572,7 +573,7 @@ public sealed partial class SlideContentTests
         await using var source = await LoadAsync(await NestedDeckAsync());
         source.Slides[0].Shapes.AddTextBox(Inch, Inch, Inch, Inch, "Self").ClickAction = HyperlinkAction.ToSlide(1);
         source.Slides[0].Shapes.Last().Name = "Self";
-        await using var target = await LoadAsync(await SampleAsync("shp-shapes.pptx"), openXmlEngine);
+        await using var target = await LoadAsync(await SampleAsync(PptxTestConstants.ShapesDeck), openXmlEngine);
 
         var added = target.Slides.AddClone(source.Slides[0]);
         var inserted = target.Slides.InsertClone(0, source.Slides[0]);
@@ -594,7 +595,7 @@ public sealed partial class SlideContentTests
     [InlineData(true)]
     public async Task ChartsInGroups_AreSaved(bool openXmlEngine)
     {
-        await using var source = await LoadAsync(await SampleAsync("cht-charts.pptx"), openXmlEngine);
+        await using var source = await LoadAsync(await SampleAsync(PptxTestConstants.ChartsDeck), openXmlEngine);
         var children = source.Slides[0].Shapes.AddGroup().Children;
         children.AddGroup().Children.AddChart(ChartType.Pie, Inch, Inch, Inch, Inch).Name = "Pie";
 

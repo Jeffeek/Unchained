@@ -37,7 +37,7 @@ public sealed class PdfXConversionTests : PdfTestBase
     ]
     public async Task ConvertToPdfX_OutputIntentsRefersToTheAddedIntent(string catalogEntry, string expected)
     {
-        var source = RawPdfBuilder.Build([$"<< /Type /Catalog /Pages 2 0 R {catalogEntry} >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>"]);
+        var source = RawPdfBuilder.Build([$"<< /Type /Catalog /Pages 2 0 R {catalogEntry} >>", PdfTestConstants.SinglePageTreeObject, PdfTestConstants.Page100Object]);
 
         await using var reloaded = await LoadAsync(await ConvertAsync(source, PdfXProfile.PdfX4), TestContext.Current.CancellationToken);
 
@@ -58,7 +58,7 @@ public sealed class PdfXConversionTests : PdfTestBase
         var source = RawPdfBuilder.Build(
             [
                 "<< /Type /Catalog /Pages 2 0 R /OutputIntents [<< /Type /OutputIntent /S /GTS_PDFX /OutputConditionIdentifier (CGATS TR 001) /DestOutputProfile 4 0 R >>] >>",
-                "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>", "<< /N 4 /Length 3 >>\nstream\nicc\nendstream"
+                PdfTestConstants.SinglePageTreeObject, PdfTestConstants.Page100Object, "<< /N 4 /Length 3 >>\nstream\nicc\nendstream"
             ]
         );
 

@@ -1,5 +1,6 @@
 using Shouldly;
 using System.IO.Compression;
+using System.Net.Mime;
 using Unchained.Drawing;
 using Unchained.Drawing.Encoders;
 using Unchained.Ooxml;
@@ -34,12 +35,12 @@ public sealed class OpenXmlEngineParserTests : PptxTestBase
     [
         Theory,
         InlineData("minimal.pptx"),
-        InlineData("sld-slides.pptx"),
-        InlineData("tbl-cell.pptx"),
-        InlineData("shp-picture.pptx"),
+        InlineData(PptxTestConstants.SlidesDeck),
+        InlineData(PptxTestConstants.TableCellsDeck),
+        InlineData(PptxTestConstants.PictureDeck),
         InlineData("shp-groupshape.pptx"),
-        InlineData("prs-notes.pptx"),
-        InlineData("dml-fill.pptx")
+        InlineData(PptxTestConstants.NotesDeck),
+        InlineData(PptxTestConstants.FillDeck)
     ]
     public async Task SdkEngine_LoadsRealFile_WithMastersAndSlides(string fileName)
     {
@@ -60,7 +61,7 @@ public sealed class OpenXmlEngineParserTests : PptxTestBase
     [Fact]
     public async Task SdkEngine_ReadsPropertiesAndShapes()
     {
-        var bytes = await SampleBytesOrNullAsync("shp-shapes.pptx");
+        var bytes = await SampleBytesOrNullAsync(PptxTestConstants.ShapesDeck);
         bytes.ShouldNotBeNull("sample missing: shp-shapes.pptx");
 
         var doc = await Processor.LoadAsync(bytes!, new OpenOptions { UseOpenXmlEngine = true }, TestContext.Current.CancellationToken);
@@ -244,7 +245,7 @@ public sealed class OpenXmlEngineParserTests : PptxTestBase
         var buffer = new RasterBuffer(8, 8);
         buffer.Clear(10, 50, 200);
         var png = PngEncoder.Encode(buffer);
-        var image = doc.Media.AddImage(png, "image/png");
+        var image = doc.Media.AddImage(png, MediaTypeNames.Image.Png);
         doc.Slides[0].Shapes.AddPicture(image, Emu.FromInches(1), Emu.FromInches(1), Emu.FromInches(2), Emu.FromInches(2));
 
         using var ms = new MemoryStream();
@@ -275,8 +276,8 @@ public sealed class OpenXmlEngineParserTests : PptxTestBase
 
     [
         Theory,
-        InlineData("mst-slide-layouts.pptx"),
-        InlineData("cht-charts.pptx"),
+        InlineData(PptxTestConstants.SlideLayoutsDeck),
+        InlineData(PptxTestConstants.ChartsDeck),
         InlineData("prs-properties.pptx"),
         InlineData("sld-background.pptx"),
         InlineData("dml-line.pptx"),
@@ -301,7 +302,7 @@ public sealed class OpenXmlEngineParserTests : PptxTestBase
     [Fact]
     public async Task SdkEngine_ChartSample_ReadsChartShape()
     {
-        var bytes = await SampleBytesOrNullAsync("cht-charts.pptx");
+        var bytes = await SampleBytesOrNullAsync(PptxTestConstants.ChartsDeck);
         bytes.ShouldNotBeNull("sample missing: cht-charts.pptx");
 
         var doc = await Processor.LoadAsync(bytes!, new OpenOptions { UseOpenXmlEngine = true }, TestContext.Current.CancellationToken);
@@ -349,7 +350,7 @@ public sealed class OpenXmlEngineParserTests : PptxTestBase
         using var ms = new MemoryStream();
         using (var archive = new ZipArchive(ms, ZipArchiveMode.Create, true))
         {
-            var ct = archive.CreateEntry("[Content_Types].xml");
+            var ct = archive.CreateEntry(PptxTestConstants.ContentTypesPart);
             using (var s = new StreamWriter(ct.Open()))
             {
                 s.Write(

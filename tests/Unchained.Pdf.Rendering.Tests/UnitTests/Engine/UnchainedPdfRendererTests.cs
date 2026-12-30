@@ -287,7 +287,7 @@ public sealed class UnchainedPdfRendererTests
     {
         var pdf = RawPdfBuilder.Build(
             [
-                "<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                PdfTestConstants.CatalogObject, PdfTestConstants.SinglePageTreeObject,
                 "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 50 50] /Resources << >> /Annots [4 0 R] >>",
                 "<< /Type /Annot /Subtype /Stamp /F 4 /Rect [10 10 40 40] /AP << /N 5 0 R >> >>",
                 "<< /Type /XObject /Subtype /Form /BBox [0 0 30 30] /Length 14 >>\nstream\n0 0 30 30 re f\nendstream"

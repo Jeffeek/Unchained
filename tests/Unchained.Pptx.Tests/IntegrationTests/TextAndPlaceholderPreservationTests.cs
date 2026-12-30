@@ -22,9 +22,9 @@ public sealed class TextAndPlaceholderPreservationTests : PptxTestBase
     private const string SlidePart = "ppt/slides/slide1.xml";
     private const string SlideRels = "ppt/slides/_rels/slide1.xml.rels";
 
-    private static readonly XNamespace P = "http://schemas.openxmlformats.org/presentationml/2006/main";
-    private static readonly XNamespace A = "http://schemas.openxmlformats.org/drawingml/2006/main";
-    private static readonly XNamespace R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    private static readonly XNamespace P = PptxTestConstants.PresentationMlNamespace;
+    private static readonly XNamespace A = PptxTestConstants.DrawingMlNamespace;
+    private static readonly XNamespace R = PptxTestConstants.RelationshipsNamespace;
 
     private const string RichBody =
         """
@@ -180,7 +180,7 @@ public sealed class TextAndPlaceholderPreservationTests : PptxTestBase
         var first = await SaveAsync(doc);
         var second = await SaveAsync(doc);
 
-        foreach (var (bytes, part) in new[] { (first, SlidePart), (second, SlidePart), (first, "ppt/slides/slide2.xml") })
+        foreach (var (bytes, part) in new[] { (first, SlidePart), (second, SlidePart), (first, PptxTestConstants.Slide2Part) })
         {
             var actual = Saved(bytes, P + "nvPr", part).Skip(1).ToList(); // the first is the shape tree's own
             actual.Count.ShouldBe(expected.Count);
@@ -291,7 +291,7 @@ public sealed class TextAndPlaceholderPreservationTests : PptxTestBase
 
         ShouldMatch(Saved(first, P + "txBody").Single(), expected);
         ShouldMatch(Saved(second, P + "txBody").Single(), expected);
-        ShouldMatch(Saved(first, P + "txBody", "ppt/slides/slide2.xml").Single(), expected);
+        ShouldMatch(Saved(first, P + "txBody", PptxTestConstants.Slide2Part).Single(), expected);
 
         await using var reloaded = await Processor.LoadAsync(first, cancellationToken: TestContext.Current.CancellationToken);
         ShouldMatch(Saved(await SaveAsync(reloaded), P + "txBody").Single(), expected);
@@ -390,7 +390,7 @@ public sealed class TextAndPlaceholderPreservationTests : PptxTestBase
         var bytes = await SaveAsync(doc);
 
         ShouldMatch(Saved(bytes, A + "txBody").Single(), Source(table, A + "txBody"));
-        ShouldMatch(Saved(bytes, A + "txBody", "ppt/slides/slide2.xml").Single(), Source(table, A + "txBody"));
+        ShouldMatch(Saved(bytes, A + "txBody", PptxTestConstants.Slide2Part).Single(), Source(table, A + "txBody"));
     }
 
     [Fact]
@@ -455,7 +455,7 @@ public sealed class TextAndPlaceholderPreservationTests : PptxTestBase
         if (clone)
         {
             doc.Slides.AddClone(doc.Slides[0]);
-            part = "ppt/slides/slide2.xml";
+            part = PptxTestConstants.Slide2Part;
         }
 
         var bytes = await SaveAsync(doc);

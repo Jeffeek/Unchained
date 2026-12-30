@@ -22,8 +22,8 @@ public sealed class ConversionFidelityTests : PdfTestBase
     private static byte[] WithAnnotation(string entries) =>
         RawPdfBuilder.Build(
             [
-                "<< /Type /Catalog /Pages 2 0 R >>",
-                "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                PdfTestConstants.CatalogObject,
+                PdfTestConstants.SinglePageTreeObject,
                 "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 600] /Annots [4 0 R] >>",
                 $"<< /Type /Annot /Rect [20 30 120 60] {entries} >>"
             ]
@@ -98,7 +98,7 @@ public sealed class ConversionFidelityTests : PdfTestBase
     {
         await using var source = await LoadAsync(
             RawPdfBuilder.Build(
-                ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 600] /Annots [{annotations}] >>", .. objects]
+                [PdfTestConstants.CatalogObject, PdfTestConstants.SinglePageTreeObject, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 600] /Annots [{annotations}] >>", .. objects]
             ),
             Ct
         );
@@ -270,10 +270,10 @@ public sealed class ConversionFidelityTests : PdfTestBase
         await using var doc = await LoadAsync(
             RawPdfBuilder.Build(
                 [
-                    "<< /Type /Catalog /Pages 2 0 R >>",
-                    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                    PdfTestConstants.CatalogObject,
+                    PdfTestConstants.SinglePageTreeObject,
                     "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 600] /Resources << /Font << /F1 4 0 R >> >> >>",
-                    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"
+                    PdfTestConstants.HelveticaFontObject
                 ]
             ),
             Ct

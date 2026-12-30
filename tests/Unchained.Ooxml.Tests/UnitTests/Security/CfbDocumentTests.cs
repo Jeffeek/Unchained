@@ -46,17 +46,17 @@ public sealed class CfbDocumentTests
 
         var cfb = CfbDocument.Write(
             [
-                ("EncryptionInfo", smallData),
-                ("EncryptedPackage", largeData)
+                (OoxmlTestConstants.EncryptionInfoStream, smallData),
+                (OoxmlTestConstants.EncryptedPackageStream, largeData)
             ]
         );
 
         var streams = CfbDocument.Read(cfb);
 
-        streams.ShouldContainKey("EncryptionInfo");
-        streams.ShouldContainKey("EncryptedPackage");
-        streams["EncryptionInfo"].ShouldBe(smallData);
-        streams["EncryptedPackage"].ShouldBe(largeData);
+        streams.ShouldContainKey(OoxmlTestConstants.EncryptionInfoStream);
+        streams.ShouldContainKey(OoxmlTestConstants.EncryptedPackageStream);
+        streams[OoxmlTestConstants.EncryptionInfoStream].ShouldBe(smallData);
+        streams[OoxmlTestConstants.EncryptedPackageStream].ShouldBe(largeData);
     }
 
     [Fact]
@@ -129,24 +129,24 @@ public sealed class CfbDocumentTests
         var data = new byte[size];
         new Random(42).NextBytes(data);
 
-        var streams = CfbDocument.Read(CfbDocument.Write([("EncryptionInfo", info), ("EncryptedPackage", data)]));
+        var streams = CfbDocument.Read(CfbDocument.Write([(OoxmlTestConstants.EncryptionInfoStream, info), (OoxmlTestConstants.EncryptedPackageStream, data)]));
 
-        streams["EncryptionInfo"].ShouldBe(info);
-        streams["EncryptedPackage"].ShouldBe(data);
+        streams[OoxmlTestConstants.EncryptionInfoStream].ShouldBe(info);
+        streams[OoxmlTestConstants.EncryptedPackageStream].ShouldBe(data);
     }
 
     // [MS-CFB] orders the names of a storage by length first; PowerPoint does not find a stream that is out of order.
     [Fact]
     public void Write_OrdersTheDirectoryByNameLength()
     {
-        var cfb = CfbDocument.Write([("EncryptedPackage", new byte[5000]), ("EncryptionInfo", [1])]);
+        var cfb = CfbDocument.Write([(OoxmlTestConstants.EncryptedPackageStream, new byte[5000]), (OoxmlTestConstants.EncryptionInfoStream, [1])]);
 
         // The directory is in sector 2. The root's child is the first name in order, and the others are on its right.
         const int directory = 512 * 3;
         var first = BitConverter.ToInt32(cfb, directory + 76);
         var second = BitConverter.ToInt32(cfb, directory + (first * 128) + 72);
-        Name(first).ShouldBe("EncryptionInfo");
-        Name(second).ShouldBe("EncryptedPackage");
+        Name(first).ShouldBe(OoxmlTestConstants.EncryptionInfoStream);
+        Name(second).ShouldBe(OoxmlTestConstants.EncryptedPackageStream);
 
         string Name(int entry) => System.Text.Encoding.Unicode.GetString(cfb, directory + (entry * 128), BitConverter.ToUInt16(cfb, directory + (entry * 128) + 64) - 2);
     }

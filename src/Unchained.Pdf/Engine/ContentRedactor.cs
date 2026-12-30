@@ -297,7 +297,7 @@ internal sealed class ContentRedactor(PdfDocumentCore core, ObjectGraphBuilder b
         if (stream.Output[mark.Index].Operands is not [var tag, var argument, ..])
             return;
 
-        var named = argument is PdfName name ? stream.State.Resource(PdfName.Get("Properties"), name.Value) : argument;
+        var named = argument is PdfName name ? stream.State.Resource(PdfName.Properties, name.Value) : argument;
         var properties = named as PdfDictionary;
         if (mark.Touched && core.ResolveAny(properties?[PdfName.MCID]) is PdfInteger id)
             _ = RemovedContentIds.Add(id.Value);
@@ -339,7 +339,7 @@ internal sealed class ContentRedactor(PdfDocumentCore core, ObjectGraphBuilder b
         }
 
         PdfStream? replacement;
-        if (xObject.Dictionary.IsSubtype("Image"))
+        if (xObject.Dictionary.IsSubtype(PdfConstants.SubtypeImage))
         {
             var placement = PlaceImage(stream.State.Current.Ctm);
             replacement = placement == Placement.Partly ? RedactImage(xObject, stream.State.Current.Ctm, stream.Resources) : null;
@@ -428,7 +428,7 @@ internal sealed class ContentRedactor(PdfDocumentCore core, ObjectGraphBuilder b
             return;
 
         // An inline colour space can be the name of a resource; an XObject cannot use that.
-        var entries = new Dictionary<string, PdfObject>(replacement.Dictionary.Entries) { [PdfName.Type.Value] = PdfName.XObject, [PdfName.Subtype.Value] = PdfName.Get("Image") };
+        var entries = new Dictionary<string, PdfObject>(replacement.Dictionary.Entries) { [PdfName.Type.Value] = PdfName.XObject, [PdfName.Subtype.Value] = PdfName.Get(PdfConstants.SubtypeImage) };
         if (entries.GetValueOrDefault(PdfName.ColorSpace.Value) is PdfName space && stream.State.Resource(PdfName.ColorSpace, space.Value) is { } resolved)
             entries[PdfName.ColorSpace.Value] = resolved;
         var name = stream.AddResource(PdfName.XObject.Value, builder.Add(new PdfStream(new PdfDictionary(entries), replacement.Data)).ToReference());
@@ -453,16 +453,16 @@ internal sealed class ContentRedactor(PdfDocumentCore core, ObjectGraphBuilder b
         var height = core.ResolveAny(dict[PdfName.Height]).ReadInt();
         if (width <= 0 || height <= 0)
             throw new PdfException("an image in the region has no valid size.");
-        if (core.ResolveAny(dict["SMaskInData"]).ReadInt() != 0)
+        if (core.ResolveAny(dict[PdfName.SMaskInData]).ReadInt() != 0)
             throw new PdfException("an image in the region has a soft mask in its JPEG 2000 data.");
 
-        var isMask = core.ResolveAny(dict["ImageMask"]) is PdfBoolean { Value: true };
+        var isMask = core.ResolveAny(dict[PdfName.ImageMask]) is PdfBoolean { Value: true };
         var components = isMask ? 1 : ComponentCount(core.ResolveAny(dict[PdfName.ColorSpace]), resources);
         var bits = isMask ? 1 : core.ResolveAny(dict[PdfName.BitsPerComponent]).ReadInt(8);
         var samples = core.DecodeStream(image).ToArray();
 
         var filters = core.ResolveAny(dict[PdfName.Filter]);
-        if (((filters as PdfArray)?.Elements.LastOrDefault() ?? filters) is { } last && core.ResolveAny(last) is PdfName { Value: "DCTDecode" or "DCT" or "JPXDecode" })
+        if (((filters as PdfArray)?.Elements.LastOrDefault() ?? filters) is { } last && core.ResolveAny(last) is PdfName { Value: PdfConstants.FilterDct or PdfConstants.FilterDctShort or PdfConstants.FilterJpx })
         {
             // These decoders always give three bytes per pixel.
             bits = 8;

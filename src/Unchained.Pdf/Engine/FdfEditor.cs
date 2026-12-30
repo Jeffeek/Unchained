@@ -65,7 +65,7 @@ public sealed class FdfEditor(ReadOnlyMemory<byte> font = default) : IFdfEditor
         }
 
         var fields = FormFieldNode.ReadAll(core)
-            .Where(f => (core.GetInherited(f.Dict, PdfName.FT) as PdfName)?.Value is var type && type != "Sig" && (FormFiller.Flags(core, f) & (type switch { "Btn" => PushButton, "Tx" => Password, _ => 0 })) == 0)
+            .Where(f => (core.GetInherited(f.Dict, PdfName.FT) as PdfName)?.Value is var type && type != "Sig" && (FormFiller.Flags(core, f) & (type switch { PdfConstants.FieldTypeButton => PushButton, PdfConstants.FieldTypeText => Password, _ => 0 })) == 0)
             .Select(f => (Names: f.Name.Split('.'), Value: core.GetInherited(f.Dict, PdfName.V)))
             .Where(static f => f.Value is not null);
         var content = new Dictionary<string, PdfObject> { [PdfName.Fields.Value] = Tree(fields, 0) };
@@ -151,8 +151,8 @@ public sealed class FdfEditor(ReadOnlyMemory<byte> font = default) : IFdfEditor
         var flags = FormFiller.Flags(core, field);
         if (ReadFlags("Ff", flags) is var newFlags && newFlags != flags)
         {
-            changes.Set(field.Number, PdfName.Get("Ff"), new PdfInteger(newFlags));
-            field = field with { Dict = new PdfDictionary(new Dictionary<string, PdfObject>(field.Dict.Entries) { ["Ff"] = new PdfInteger(newFlags) }) };
+            changes.Set(field.Number, PdfName.Ff, new PdfInteger(newFlags));
+            field = field with { Dict = new PdfDictionary(new Dictionary<string, PdfObject>(field.Dict.Entries) { [PdfName.Ff.Value] = new PdfInteger(newFlags) }) };
         }
 
         foreach (var (number, widget) in field.Widgets.Where(static w => w.Number != 0))
@@ -183,7 +183,7 @@ public sealed class FdfEditor(ReadOnlyMemory<byte> font = default) : IFdfEditor
     {
         var annotations = ((source.ResolveAny(fdf[PdfName.Annots]) as PdfArray)?.Elements ?? [])
             .Select(a => (Entry: a, Dict: source.ResolveDict(a)!))
-            .Where(a => a.Dict?.GetName(PdfName.Subtype.Value) is { } type && !OtherTypes.Contains(type) && source.ResolveAny(a.Dict["Page"]) is PdfInteger { Value: >= 0 } page && page.Value < core.PageCount)
+            .Where(a => a.Dict?.GetName(PdfName.Subtype.Value) is { } type && !OtherTypes.Contains(type) && source.ResolveAny(a.Dict[PdfName.Page]) is PdfInteger { Value: >= 0 } page && page.Value < core.PageCount)
             .ToList();
         if (annotations.Count == 0)
             return;
@@ -200,7 +200,7 @@ public sealed class FdfEditor(ReadOnlyMemory<byte> font = default) : IFdfEditor
             changes.Set(page.Key.ObjectNumber, PdfName.Annots, new PdfArray([.. core.ResolveAnnots((PdfDictionary)core.ResolveIndirect(page.Key.ObjectNumber).Value)?.Elements ?? [], .. added]));
         }
 
-        PdfIndirectReference PageReference(PdfDictionary annotation) => new(core.PageTree.Leaves[source.ResolveAny(annotation["Page"]).ReadInt()].ObjNum, 0);
+        PdfIndirectReference PageReference(PdfDictionary annotation) => new(core.PageTree.Leaves[source.ResolveAny(annotation[PdfName.Page]).ReadInt()].ObjNum, 0);
     }
 
     private static PdfDictionary Copy(PdfDictionary annotation, string key, PdfObject value) =>

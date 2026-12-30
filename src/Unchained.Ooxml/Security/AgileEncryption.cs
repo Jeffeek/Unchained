@@ -12,6 +12,14 @@ namespace Unchained.Ooxml.Security;
 /// </summary>
 public static class AgileEncryption
 {
+    internal const string SaltValueAttribute = "saltValue";
+    internal const string SpinCountAttribute = "spinCount";
+
+    private static readonly XNamespace PasswordNamespace = OoxmlNamespaces.MsKeyEncryptorPassword;
+    private static readonly XName EncryptedKeyElement = PasswordNamespace + "encryptedKey";
+    private static readonly XNamespace EncryptionNamespace = OoxmlNamespaces.MsEncryption;
+    private static readonly XName KeyDataElement = EncryptionNamespace + "keyData";
+
     private const int SpinCount = 100_000;
     private const int KeyBytes = 32; // AES-256
     private const int SaltSize = 16;
@@ -335,7 +343,7 @@ public static class AgileEncryption
 
         encEl.Add(
             new XElement(
-                enc + "keyData",
+                KeyDataElement,
                 new XAttribute("saltSize", SaltSize),
                 new XAttribute("blockSize", BlockSize),
                 new XAttribute("keyBits", KeyBytes * 8),
@@ -343,7 +351,7 @@ public static class AgileEncryption
                 new XAttribute("cipherAlgorithm", "AES"),
                 new XAttribute("cipherChaining", "ChainingModeCBC"),
                 new XAttribute("hashAlgorithm", "SHA512"),
-                new XAttribute("saltValue", Convert.ToBase64String(documentSalt))
+                new XAttribute(AgileEncryption.SaltValueAttribute, Convert.ToBase64String(documentSalt))
             )
         );
 
@@ -361,8 +369,8 @@ public static class AgileEncryption
         );
         keyEncryptor.Add(
             new XElement(
-                pwd + "encryptedKey",
-                new XAttribute("spinCount", SpinCount),
+                EncryptedKeyElement,
+                new XAttribute(AgileEncryption.SpinCountAttribute, SpinCount),
                 new XAttribute("saltSize", SaltSize),
                 new XAttribute("blockSize", BlockSize),
                 new XAttribute("keyBits", KeyBytes * 8),
@@ -370,7 +378,7 @@ public static class AgileEncryption
                 new XAttribute("cipherAlgorithm", "AES"),
                 new XAttribute("cipherChaining", "ChainingModeCBC"),
                 new XAttribute("hashAlgorithm", "SHA512"),
-                new XAttribute("saltValue", Convert.ToBase64String(passwordSalt)),
+                new XAttribute(AgileEncryption.SaltValueAttribute, Convert.ToBase64String(passwordSalt)),
                 new XAttribute("encryptedVerifierHashInput", Convert.ToBase64String(encryptedVerifierInput)),
                 new XAttribute("encryptedVerifierHashValue", Convert.ToBase64String(encryptedVerifierHash)),
                 new XAttribute("encryptedKeyValue", Convert.ToBase64String(encryptedKeyValue))
@@ -380,7 +388,7 @@ public static class AgileEncryption
         encEl.Add(new XElement(enc + "keyEncryptors", keyEncryptor));
 
         return Encoding.UTF8.GetBytes(
-            new XDocument(new XDeclaration("1.0", "UTF-8", "yes"), encEl).ToString()
+            new XDocument(OoXmlHelper.Declaration(), encEl).ToString()
         );
     }
 
@@ -390,18 +398,16 @@ public static class AgileEncryption
         ParseEncryptionInfo(ReadOnlySpan<byte> xmlSpan)
     {
         var doc = XDocument.Parse(Encoding.UTF8.GetString(xmlSpan));
-        var enc = XNamespace.Get(OoxmlNamespaces.MsEncryption);
-        var pwd = XNamespace.Get(OoxmlNamespaces.MsKeyEncryptorPassword);
 
-        var keyDataEl = doc.Root?.Element(enc + "keyData")
+        var keyDataEl = doc.Root?.Element(KeyDataElement)
                         ?? throw new OoXmlEncryptedException("Missing keyData element.");
-        var encKeyEl = doc.Root?.Descendants(pwd + "encryptedKey").FirstOrDefault()
+        var encKeyEl = doc.Root?.Descendants(EncryptedKeyElement).FirstOrDefault()
                        ?? throw new OoXmlEncryptedException("Missing encryptedKey element.");
 
         return (
-            documentSalt: B64(keyDataEl, "saltValue"),
-            passwordSalt: B64(encKeyEl, "saltValue"),
-            spinCount: (int?)encKeyEl.Attribute("spinCount") ?? SpinCount,
+            documentSalt: B64(keyDataEl, AgileEncryption.SaltValueAttribute),
+            passwordSalt: B64(encKeyEl, AgileEncryption.SaltValueAttribute),
+            spinCount: (int?)encKeyEl.Attribute(AgileEncryption.SpinCountAttribute) ?? SpinCount,
             encryptedKeyValue: B64(encKeyEl, "encryptedKeyValue"),
             encryptedVerifierInput: B64(encKeyEl, "encryptedVerifierHashInput"),
             // Earlier versions of this library wrote the name without "Value".

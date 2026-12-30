@@ -16,11 +16,11 @@ internal static class NumberFormatter
     public static string Format(double value, string formatCode, bool date1904)
     {
         if (string.IsNullOrEmpty(formatCode) || formatCode.Equals("General", StringComparison.OrdinalIgnoreCase))
-            return value.ToString("G15", CultureInfo.InvariantCulture);
+            return value.ToString(CellLiterals.RoundTripNumberFormat, CultureInfo.InvariantCulture);
 
         // Text placeholder only.
         if (formatCode == "@")
-            return value.ToString("G15", CultureInfo.InvariantCulture);
+            return value.ToString(CellLiterals.RoundTripNumberFormat, CultureInfo.InvariantCulture);
 
         // Use the positive section for non-negative values, the negative section for negatives.
         var sections = SplitSections(formatCode);
@@ -175,7 +175,7 @@ internal static class NumberFormatter
     {
         var dateTime = DateTimeSerializer.ToDateTime(serial, date1904);
         if (dateTime is null)
-            return serial.ToString("G15", CultureInfo.InvariantCulture);
+            return serial.ToString(CellLiterals.RoundTripNumberFormat, CultureInfo.InvariantCulture);
 
         var net = ToNetDateFormat(formatCode);
         return dateTime.Value.ToString(net, CultureInfo.InvariantCulture);

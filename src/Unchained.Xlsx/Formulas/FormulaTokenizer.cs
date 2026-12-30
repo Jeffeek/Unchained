@@ -215,7 +215,7 @@ internal static class FormulaTokenizer
         var text = s[start..i];
 
         // Boolean literals.
-        return text.Equals("TRUE", StringComparison.OrdinalIgnoreCase) || text.Equals("FALSE", StringComparison.OrdinalIgnoreCase)
+        return text.Equals(CellLiterals.True, StringComparison.OrdinalIgnoreCase) || text.Equals(CellLiterals.False, StringComparison.OrdinalIgnoreCase)
             ? new FormulaToken(FormulaTokenType.Boolean, text)
             :
             // Function call when the identifier is immediately followed by '('.

@@ -83,7 +83,7 @@ internal sealed class DocumentChanges
                     if (RemoveForm)
                         _ = catalog.Remove(PdfName.AcroForm.Value);
                     else if (_adapter.Core.ResolveDict(catalog[PdfName.AcroForm.Value]) is { } form)
-                        catalog[PdfName.AcroForm.Value] = new PdfDictionary(new Dictionary<string, PdfObject>(form.Entries) { ["NeedAppearances"] = PdfBoolean.True });
+                        catalog[PdfName.AcroForm.Value] = new PdfDictionary(new Dictionary<string, PdfObject>(form.Entries) { [PdfName.NeedAppearances.Value] = PdfBoolean.True });
                 }
             );
         }

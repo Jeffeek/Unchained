@@ -173,8 +173,8 @@ internal static class ContentStreamParser
     private static PdfObject InlineColorSpace(PdfObject space) => (space as PdfName)?.Value switch
     {
         "G" => PdfName.Get(PdfConstants.DeviceGray),
-        "RGB" => PdfName.Get(PdfConstants.DeviceRgb),
-        "CMYK" => PdfName.Get(PdfConstants.DeviceCmyk),
+        PdfConstants.AbbreviatedRgb => PdfName.Get(PdfConstants.DeviceRgb),
+        PdfConstants.AbbreviatedCmyk => PdfName.Get(PdfConstants.DeviceCmyk),
         "I" => PdfName.Get(PdfConstants.Indexed),
         _ => space
     };
@@ -272,8 +272,8 @@ internal static class ContentStreamParser
     private static int ComponentsForColorSpace(string? cs) => cs switch
     {
         "G" or PdfConstants.DeviceGray or PdfConstants.CalGray => 1,
-        "RGB" or PdfConstants.DeviceRgb or PdfConstants.CalRgb => 3,
-        "CMYK" or PdfConstants.DeviceCmyk => 4,
+        PdfConstants.AbbreviatedRgb or PdfConstants.DeviceRgb or PdfConstants.CalRgb => 3,
+        PdfConstants.AbbreviatedCmyk or PdfConstants.DeviceCmyk => 4,
         _ => 0
     };
 
@@ -375,13 +375,13 @@ internal static class ContentStreamParser
     {
         var expanded = filterName switch
         {
-            "AHx" or "ASCIIHexDecode" => "ASCIIHexDecode",
-            "A85" or "ASCII85Decode" => "ASCII85Decode",
-            "Fl" or "FlateDecode" => "FlateDecode",
-            "LZW" or "LZWDecode" => "LZWDecode",
-            "RL" or "RunLengthDecode" => "RunLengthDecode",
-            "CCF" or "CCITTFaxDecode" => "CCITTFaxDecode",
-            "DCT" or "DCTDecode" => "DCTDecode",
+            "AHx" or PdfConstants.FilterAsciiHex => PdfConstants.FilterAsciiHex,
+            "A85" or PdfConstants.FilterAscii85 => PdfConstants.FilterAscii85,
+            "Fl" or PdfConstants.FilterFlate => PdfConstants.FilterFlate,
+            PdfConstants.FilterLzwShort or PdfConstants.FilterLzw => PdfConstants.FilterLzw,
+            "RL" or PdfConstants.FilterRunLength => PdfConstants.FilterRunLength,
+            PdfConstants.FilterCcittFaxShort or PdfConstants.FilterCcittFax => PdfConstants.FilterCcittFax,
+            PdfConstants.FilterDctShort or PdfConstants.FilterDct => PdfConstants.FilterDct,
             null or "" => null,
             _ => filterName
         };
@@ -420,7 +420,7 @@ internal static class ContentStreamParser
 
         switch (cs)
         {
-            case null or PdfConstants.DeviceRgb or "RGB" when bpc == 8 && data.Length == pixelCount * 3:
+            case null or PdfConstants.DeviceRgb or PdfConstants.AbbreviatedRgb when bpc == 8 && data.Length == pixelCount * 3:
                 return data.ToArray();
             case null or PdfConstants.DeviceGray or "G" when bpc == 8 && data.Length == pixelCount:
             {
@@ -430,7 +430,7 @@ internal static class ContentStreamParser
                     rgb[j] = rgb[j + 1] = rgb[j + 2] = src[i];
                 return rgb;
             }
-            case PdfConstants.DeviceCmyk or "CMYK" when bpc == 8 && data.Length == pixelCount * 4:
+            case PdfConstants.DeviceCmyk or PdfConstants.AbbreviatedCmyk when bpc == 8 && data.Length == pixelCount * 4:
             {
                 var src = data.Span;
                 var rgb = new byte[pixelCount * 3];

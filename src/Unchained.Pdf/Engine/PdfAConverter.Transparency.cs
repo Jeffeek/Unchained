@@ -12,7 +12,7 @@ internal sealed partial class PdfAConverter
     {
         for (var i = 0; i < objects.Count; i++)
         {
-            if (objects[i].Value is PdfStream image && image.Dictionary.IsSubtype("Image") && core.ResolveStream(image.Dictionary[PdfName.SMask]) is { } mask && SimplifyMask(image, mask, core, add) is { } simple)
+            if (objects[i].Value is PdfStream image && image.Dictionary.IsSubtype(PdfConstants.SubtypeImage) && core.ResolveStream(image.Dictionary[PdfName.SMask]) is { } mask && SimplifyMask(image, mask, core, add) is { } simple)
                 objects[i] = new PdfIndirectObject(objects[i].ObjectNumber, 0, simple);
         }
 
@@ -31,7 +31,7 @@ internal sealed partial class PdfAConverter
         }
     }
 
-    internal static bool IsTransparencyGroup(PdfDictionary dict, PdfDocumentCore core) => core.ResolveDict(dict["Group"])?.GetName("S") == "Transparency";
+    internal static bool IsTransparencyGroup(PdfDictionary dict, PdfDocumentCore core) => core.ResolveDict(dict[PdfName.Group])?.GetName(PdfName.S.Value) == "Transparency";
 
     /// <summary>The entry, in a value or in a value inside it, that sets an opacity, a blend mode or a soft mask that shows (§11.6), or null.</summary>
     internal static string? FindTransparency(PdfObject value, PdfDocumentCore core) => value switch
@@ -39,10 +39,10 @@ internal sealed partial class PdfAConverter
         PdfStream s => FindTransparency(s.Dictionary, core),
         PdfArray a => a.Elements.Select(e => FindTransparency(e, core)).FirstOrDefault(static t => t is not null),
         PdfDictionary d when core.ResolveAny(d[PdfName.SMask]) is PdfDictionary or PdfStream => "/SMask",
-        PdfDictionary d when core.ResolveAny(d["CA"]).ReadIntOrReal(1) < 1 => "/CA",
-        PdfDictionary d when core.ResolveAny(d["ca"]).ReadIntOrReal(1) < 1 => "/ca",
-        PdfDictionary d when core.ResolveAny(d["BM"]) is PdfName { Value: not ("Normal" or "Compatible") } mode => $"/BM /{mode.Value}",
-        PdfDictionary d when core.ResolveAny(d["BM"]) is PdfArray { Count: > 0 } => "/BM",
+        PdfDictionary d when core.ResolveAny(d[PdfName.StrokeAlpha]).ReadIntOrReal(1) < 1 => "/CA",
+        PdfDictionary d when core.ResolveAny(d[PdfName.FillAlpha]).ReadIntOrReal(1) < 1 => "/ca",
+        PdfDictionary d when core.ResolveAny(d[PdfName.BM]) is PdfName { Value: not ("Normal" or "Compatible") } mode => $"/BM /{mode.Value}",
+        PdfDictionary d when core.ResolveAny(d[PdfName.BM]) is PdfArray { Count: > 0 } => "/BM",
         PdfDictionary d => d.Entries.Values.Select(v => FindTransparency(v, core)).FirstOrDefault(static t => t is not null),
         _ => null
     };
@@ -65,9 +65,9 @@ internal sealed partial class PdfAConverter
 
         var entries = new Dictionary<string, PdfObject>(image.Dictionary.Entries);
         _ = entries.Remove(PdfName.SMask.Value);
-        _ = entries.Remove("Mask");
+        _ = entries.Remove(PdfName.Mask.Value);
         if (alpha.AsSpan().Contains((byte)0))
-            entries["Mask"] = add(Stencil(alpha, decoded.Width, decoded.Height));
+            entries[PdfName.Mask.Value] = add(Stencil(alpha, decoded.Width, decoded.Height));
 
         return new PdfStream(new PdfDictionary(entries), image.Data);
     }
@@ -88,10 +88,10 @@ internal sealed partial class PdfAConverter
                 new Dictionary<string, PdfObject>
                 {
                     [PdfName.Type.Value] = PdfName.XObject,
-                    [PdfName.Subtype.Value] = PdfName.Get("Image"),
+                    [PdfName.Subtype.Value] = PdfName.Get(PdfConstants.SubtypeImage),
                     [PdfName.Width.Value] = new PdfInteger(width),
                     [PdfName.Height.Value] = new PdfInteger(height),
-                    ["ImageMask"] = PdfBoolean.True,
+                    [PdfName.ImageMask.Value] = PdfBoolean.True,
                     [PdfName.BitsPerComponent.Value] = new PdfInteger(1)
                 }
             ),

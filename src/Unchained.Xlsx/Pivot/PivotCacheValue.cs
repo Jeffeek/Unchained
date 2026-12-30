@@ -49,7 +49,7 @@ internal readonly struct PivotCacheValue
 
     public override string ToString() => Kind switch
     {
-        PivotCacheValueKind.Number => Number.ToString("G15", CultureInfo.InvariantCulture),
+        PivotCacheValueKind.Number => Number.ToString(CellLiterals.RoundTripNumberFormat, CultureInfo.InvariantCulture),
         PivotCacheValueKind.Text => Text ?? string.Empty,
         PivotCacheValueKind.Boolean => Boolean ? "1" : "0",
         PivotCacheValueKind.Error => Error.ToLiteral(),

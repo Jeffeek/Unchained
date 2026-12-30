@@ -22,9 +22,9 @@ internal static class PivotParser
             return null;
 
         var name = root.GetAttr(SmlNames.AttributeName) ?? "PivotTable";
-        var cacheId = root.GetAttrInt("cacheId", 1);
+        var cacheId = root.GetAttrInt(SmlNames.AttributeCacheId, 1);
 
-        var location = root.Child(SmlNames.X + "location")?.GetAttr(SmlNames.AttributeRef);
+        var location = root.Child(SmlNames.PivotLocation)?.GetAttr(SmlNames.AttributeRef);
         var target = new CellReference(1, 1);
         if (location != null && CellReference.TryFromA1(location.Split(':')[0], out var loc))
             target = loc;
@@ -76,7 +76,7 @@ internal static class PivotParser
     private static (CellRange range, string sheet) ReadCacheSource(OpcPart cacheDefPart)
     {
         var root = OoXmlHelper.ParseXml(cacheDefPart.Data).Root;
-        var worksheetSource = root?.Child(SmlNames.X + "cacheSource")?.Child(SmlNames.X + "worksheetSource");
+        var worksheetSource = root?.Child(SmlNames.CacheSource)?.Child(SmlNames.WorksheetSource);
         var sheet = worksheetSource?.GetAttr(SmlNames.AttrSheet) ?? string.Empty;
         var refAttr = worksheetSource?.GetAttr(SmlNames.AttributeRef);
         var range = refAttr != null
@@ -87,13 +87,13 @@ internal static class PivotParser
 
     private static void ReadFields(PivotTable pivot, XElement? cacheRoot)
     {
-        var fields = cacheRoot?.Child(SmlNames.X + "cacheFields");
+        var fields = cacheRoot?.Child(SmlNames.CacheFields);
         if (fields == null)
             return;
 
         var index = 0;
 
-        foreach (var name in fields.Children(SmlNames.X + "cacheField").Select(field => field.GetAttr(SmlNames.AttributeName) ?? $"Field{index + 1}"))
+        foreach (var name in fields.Children(SmlNames.CacheField).Select(field => field.GetAttr(SmlNames.AttributeName) ?? $"Field{index + 1}"))
             pivot.AddFieldRaw(new PivotField(name, index++));
     }
 }

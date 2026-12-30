@@ -15,7 +15,7 @@ public sealed class ChartEmbeddingTests : PptxTestBase
 {
     private static Task<byte[]> ChartSampleAsync()
     {
-        var path = Path.Combine(AppContext.BaseDirectory, "TestFiles", "python-pptx", "cht-charts.pptx");
+        var path = Path.Combine(AppContext.BaseDirectory, "TestFiles", "python-pptx", PptxTestConstants.ChartsDeck);
         File.Exists(path).ShouldBeTrue("chart sample missing");
         return File.ReadAllBytesAsync(path);
     }

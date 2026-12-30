@@ -31,16 +31,16 @@ internal static class PdfEncryption
     /// </summary>
     internal static PdfEncryptionContext? CreateReadContext(PdfDictionary encryptDict, byte[] fileId, string password)
     {
-        var filter = encryptDict.GetName("Filter");
+        var filter = encryptDict.GetName(PdfName.Filter.Value);
         if (filter != "Standard")
             return null; // unsupported handler
 
-        var v = (int)(encryptDict.Get<PdfInteger>("V")?.Value ?? 0);
-        var r = (int)(encryptDict.Get<PdfInteger>("R")?.Value ?? 0);
+        var v = (int)(encryptDict.Get<PdfInteger>(PdfName.V.Value)?.Value ?? 0);
+        var r = (int)(encryptDict.Get<PdfInteger>(PdfName.R.Value)?.Value ?? 0);
         if (v is < 1 or > 5 or 3 || r is < 2 or > 6)
             return null; // revision not supported
 
-        var permissionFlags = (int)(encryptDict.Get<PdfInteger>("P")?.Value ?? -3904);
+        var permissionFlags = (int)(encryptDict.Get<PdfInteger>(PdfName.P.Value)?.Value ?? -3904);
         var encryptMetadata = encryptDict.Get<PdfBoolean>("EncryptMetadata")?.Value ?? true;
 
         var found = v == 5
@@ -106,7 +106,7 @@ internal static class PdfEncryption
         if (owner.Length < 32 || user.Length < (revision == 2 ? 32 : 16))
             return null;
 
-        var bits = version == 4 ? 128 : encryptDict.Get<PdfInteger>("Length")?.Value ?? 40;
+        var bits = version == 4 ? 128 : encryptDict.Get<PdfInteger>(PdfName.Length.Value)?.Value ?? 40;
         var keyLength = version == 1 || revision == 2 ? 5 : (int)Math.Clamp(bits / 8, 5, 16);
 
         // An empty user password means that the file opens without one, whatever was typed.
@@ -188,7 +188,7 @@ internal static class PdfEncryption
             entries["CF"] = new PdfDictionary(
                 new Dictionary<string, PdfObject>
                 {
-                    ["StdCF"] = new PdfDictionary(
+                    [PdfName.StdCF.Value] = new PdfDictionary(
                         new Dictionary<string, PdfObject>
                         {
                             ["CFM"] = PdfName.Get(method),

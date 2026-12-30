@@ -14,9 +14,12 @@ namespace Unchained.Pdf.Tests.UnitTests.Engine;
 /// </summary>
 public sealed class PdfUAValidatorTests
 {
+    private const string TaggedCatalog = "<< /Type /Catalog /Pages 2 0 R /Lang (en-US) /MarkInfo << /Marked true >> ";
+    private const string ViewerPreferencesAndStructTree = "/ViewerPreferences << /DisplayDocTitle true >> /StructTreeRoot 4 0 R >>";
+
     private const string Catalog =
-        "<< /Type /Catalog /Pages 2 0 R /Lang (en-US) /MarkInfo << /Marked true >> " +
-        "/ViewerPreferences << /DisplayDocTitle true >> /StructTreeRoot 4 0 R >>";
+        TaggedCatalog +
+        ViewerPreferencesAndStructTree;
 
     private const string Pages = "<< /Type /Pages /Kids [3 0 R] /Count 1 >>";
     private const string PlainPage = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>";
@@ -208,7 +211,7 @@ public sealed class PdfUAValidatorTests
     [Fact]
     public void OpenAction_JavaScript_ReportsViolation()
     {
-        const string catalog = "<< /Type /Catalog /Pages 2 0 R /Lang (en-US) /MarkInfo << /Marked true >> " +
+        const string catalog = TaggedCatalog +
                                "/ViewerPreferences << /DisplayDocTitle true >> /StructTreeRoot 4 0 R " +
                                @"/OpenAction << /S /JavaScript /JS (app.alert\(1\)) >> >>";
         var bodies = new List<string> { catalog, Pages, PlainPage, StructRoot(), "<< /S /P >>" };
@@ -219,7 +222,7 @@ public sealed class PdfUAValidatorTests
     [Fact]
     public void CatalogAdditionalActions_ReportsWarning()
     {
-        const string catalog = "<< /Type /Catalog /Pages 2 0 R /Lang (en-US) /MarkInfo << /Marked true >> " +
+        const string catalog = TaggedCatalog +
                                "/ViewerPreferences << /DisplayDocTitle true >> /StructTreeRoot 4 0 R " +
                                "/AA << /WC << /S /JavaScript >> >> >>";
         var bodies = new List<string> { catalog, Pages, PlainPage, StructRoot(), "<< /S /P >>" };
@@ -252,7 +255,7 @@ public sealed class PdfUAValidatorTests
     public void MissingMarkInfo_ReportsViolation()
     {
         const string catalog = "<< /Type /Catalog /Pages 2 0 R /Lang (en-US) " +
-                               "/ViewerPreferences << /DisplayDocTitle true >> /StructTreeRoot 4 0 R >>";
+                               ViewerPreferencesAndStructTree;
         var bodies = new List<string> { catalog, Pages, PlainPage, StructRoot(), "<< /S /P >>" };
         PdfUAValidator.Validate(RawPdfBuilder.Build(bodies))
             .Violations.ShouldContain(static v => v.RuleId == "7.2");
@@ -262,7 +265,7 @@ public sealed class PdfUAValidatorTests
     public void MarkInfoMarkedFalse_ReportsViolation()
     {
         const string catalog = "<< /Type /Catalog /Pages 2 0 R /Lang (en-US) /MarkInfo << /Marked false >> " +
-                               "/ViewerPreferences << /DisplayDocTitle true >> /StructTreeRoot 4 0 R >>";
+                               ViewerPreferencesAndStructTree;
         var bodies = new List<string> { catalog, Pages, PlainPage, StructRoot(), "<< /S /P >>" };
         PdfUAValidator.Validate(RawPdfBuilder.Build(bodies))
             .Violations.ShouldContain(static v => v.RuleId == "7.2");
@@ -273,7 +276,7 @@ public sealed class PdfUAValidatorTests
     [Fact]
     public void MissingDisplayDocTitle_ReportsViolation()
     {
-        const string catalog = "<< /Type /Catalog /Pages 2 0 R /Lang (en-US) /MarkInfo << /Marked true >> " +
+        const string catalog = TaggedCatalog +
                                "/StructTreeRoot 4 0 R >>";
         var bodies = new List<string> { catalog, Pages, PlainPage, StructRoot(), "<< /S /P >>" };
         PdfUAValidator.Validate(RawPdfBuilder.Build(bodies))
@@ -286,7 +289,7 @@ public sealed class PdfUAValidatorTests
     public void MissingLang_ReportsViolation()
     {
         const string catalog = "<< /Type /Catalog /Pages 2 0 R /MarkInfo << /Marked true >> " +
-                               "/ViewerPreferences << /DisplayDocTitle true >> /StructTreeRoot 4 0 R >>";
+                               ViewerPreferencesAndStructTree;
         var bodies = new List<string> { catalog, Pages, PlainPage, StructRoot(), "<< /S /P >>" };
         PdfUAValidator.Validate(RawPdfBuilder.Build(bodies))
             .Violations.ShouldContain(static v => v.RuleId == "7.4");
@@ -296,7 +299,7 @@ public sealed class PdfUAValidatorTests
     public void EmptyLang_ReportsViolation()
     {
         const string catalog = "<< /Type /Catalog /Pages 2 0 R /Lang () /MarkInfo << /Marked true >> " +
-                               "/ViewerPreferences << /DisplayDocTitle true >> /StructTreeRoot 4 0 R >>";
+                               ViewerPreferencesAndStructTree;
         var bodies = new List<string> { catalog, Pages, PlainPage, StructRoot(), "<< /S /P >>" };
         PdfUAValidator.Validate(RawPdfBuilder.Build(bodies))
             .Violations.ShouldContain(static v => v.RuleId == "7.4");
@@ -365,7 +368,7 @@ public sealed class PdfUAValidatorTests
     [Fact]
     public void XmpWithoutPdfuaid_ReportsViolation()
     {
-        const string catalog = "<< /Type /Catalog /Pages 2 0 R /Lang (en-US) /MarkInfo << /Marked true >> " +
+        const string catalog = TaggedCatalog +
                                "/ViewerPreferences << /DisplayDocTitle true >> /StructTreeRoot 4 0 R /Metadata 6 0 R >>";
         var bodies = new List<string> { catalog, Pages, PlainPage, StructRoot(), "<< /S /P >>", "<< >>" };
         var xmp = "<?xpacket begin=\"\"?><x:xmpmeta xmlns:x=\"adobe:ns:meta/\"></x:xmpmeta>"u8.ToArray();
@@ -377,7 +380,7 @@ public sealed class PdfUAValidatorTests
     [Fact]
     public void XmpWithPdfuaidPart1_NoXmpViolation()
     {
-        const string catalog = "<< /Type /Catalog /Pages 2 0 R /Lang (en-US) /MarkInfo << /Marked true >> " +
+        const string catalog = TaggedCatalog +
                                "/ViewerPreferences << /DisplayDocTitle true >> /StructTreeRoot 4 0 R /Metadata 6 0 R >>";
         var bodies = new List<string> { catalog, Pages, PlainPage, StructRoot(), "<< /S /P >>", "<< >>" };
         var xmp = Encoding.UTF8.GetBytes(

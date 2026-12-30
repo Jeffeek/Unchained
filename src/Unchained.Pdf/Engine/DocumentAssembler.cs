@@ -143,7 +143,7 @@ internal sealed partial class DocumentAssembler(MergeOptions options)
                 if (label.Prefix is not null)
                     entries[PdfName.P.Value] = PdfString.FromText(label.Prefix);
                 if (label.Number != 1)
-                    entries["St"] = new PdfInteger(label.Number);
+                    entries[PdfName.St.Value] = new PdfInteger(label.Number);
                 nums.Add(new PdfInteger(i));
                 nums.Add(new PdfDictionary(entries));
             }
@@ -338,7 +338,7 @@ internal sealed partial class DocumentAssembler(MergeOptions options)
                 var (start, dict) = ranges.LastOrDefault(r => r.Start <= i);
                 _target._labels[all[i].ObjNum + Offset] = dict is null
                     ? new Label("D", null, i + 1)
-                    : new Label(dict.GetName(PdfName.S.Value), (_target.Resolve(dict[PdfName.P]) as PdfString)?.ToText(), (_target.Resolve(dict["St"]) as PdfInteger)?.Value + i - start ?? i - start + 1);
+                    : new Label(dict.GetName(PdfName.S.Value), (_target.Resolve(dict[PdfName.P]) as PdfString)?.ToText(), (_target.Resolve(dict[PdfName.St]) as PdfInteger)?.Value + i - start ?? i - start + 1);
             }
         }
 
@@ -507,7 +507,7 @@ internal sealed partial class DocumentAssembler(MergeOptions options)
                 return;
 
             var fields = (_target.Resolve(form[PdfName.Fields]) as PdfArray)?.Elements.Where(f => IsAlive(f, 0)).ToList() ?? [];
-            var order = (_target.Resolve(form["CO"]) as PdfArray)?.Elements.Where(f => f is PdfIndirectReference r && !_dead.Contains(r.ObjectNumber)).ToList() ?? [];
+            var order = (_target.Resolve(form[PdfName.CO]) as PdfArray)?.Elements.Where(f => f is PdfIndirectReference r && !_dead.Contains(r.ObjectNumber)).ToList() ?? [];
 
             if (_target._form is null)
                 _target._form = new Dictionary<string, PdfObject>(form.Entries);
@@ -516,7 +516,7 @@ internal sealed partial class DocumentAssembler(MergeOptions options)
             else
                 return;
 
-            SetOrder(_isFirst ? order : [.. (_target.Resolve(_target._form.GetValueOrDefault("CO")) as PdfArray)?.Elements ?? [], .. order]);
+            SetOrder(_isFirst ? order : [.. (_target.Resolve(_target._form.GetValueOrDefault(PdfName.CO.Value)) as PdfArray)?.Elements ?? [], .. order]);
             foreach (var field in fields)
             {
                 if (_target.Resolve(field) is not PdfDictionary dict)
@@ -534,9 +534,9 @@ internal sealed partial class DocumentAssembler(MergeOptions options)
             void SetOrder(IReadOnlyList<PdfObject> values)
             {
                 if (values.Count > 0)
-                    _target._form["CO"] = new PdfArray(values);
+                    _target._form[PdfName.CO.Value] = new PdfArray(values);
                 else
-                    _ = _target._form.Remove("CO");
+                    _ = _target._form.Remove(PdfName.CO.Value);
             }
         }
 
@@ -544,7 +544,7 @@ internal sealed partial class DocumentAssembler(MergeOptions options)
         {
             var target = _target._form!;
             // An XFA form describes the fields of one source only.
-            _ = target.Remove("XFA");
+            _ = target.Remove(PdfName.XFA.Value);
             foreach (var flag in (ReadOnlySpan<string>)["SigFlags", "NeedAppearances"])
             {
                 switch (_target.Resolve(form[flag]))
@@ -560,8 +560,8 @@ internal sealed partial class DocumentAssembler(MergeOptions options)
 
             // Default resources: a name that is taken by something else gets a new name, also in the /DA strings.
             var renamed = new Dictionary<string, string>();
-            var resources = new Dictionary<string, PdfObject>((_target.Resolve(target.GetValueOrDefault("DR")) as PdfDictionary)?.Entries ?? new Dictionary<string, PdfObject>());
-            foreach (var (category, value) in (_target.Resolve(form["DR"]) as PdfDictionary)?.Entries ?? new Dictionary<string, PdfObject>())
+            var resources = new Dictionary<string, PdfObject>((_target.Resolve(target.GetValueOrDefault(PdfName.DR.Value)) as PdfDictionary)?.Entries ?? new Dictionary<string, PdfObject>());
+            foreach (var (category, value) in (_target.Resolve(form[PdfName.DR]) as PdfDictionary)?.Entries ?? new Dictionary<string, PdfObject>())
             {
                 if (_target.Resolve(value) is not PdfDictionary added)
                     continue;
@@ -578,7 +578,7 @@ internal sealed partial class DocumentAssembler(MergeOptions options)
                 resources[category] = new PdfDictionary(entries);
             }
 
-            target["DR"] = new PdfDictionary(resources);
+            target[PdfName.DR.Value] = new PdfDictionary(resources);
 
             // Fields that relied on the defaults of their own form take them along.
             foreach (var reference in fields.OfType<PdfIndirectReference>())
@@ -600,10 +600,10 @@ internal sealed partial class DocumentAssembler(MergeOptions options)
 
             foreach (var number in _numbers)
             {
-                if (_target._objects.GetValueOrDefault(number) is PdfDictionary dict && _target.Resolve(dict["DA"]) is PdfString appearance)
+                if (_target._objects.GetValueOrDefault(number) is PdfDictionary dict && _target.Resolve(dict[PdfName.DA]) is PdfString appearance)
                 {
                     var text = NameToken().Replace(Encoding.Latin1.GetString(appearance.Bytes.Span), m => renamed.TryGetValue(m.Groups[1].Value, out var name) ? "/" + name : m.Value);
-                    _target._objects[number] = dict.With("DA", new PdfString(Encoding.Latin1.GetBytes(text)));
+                    _target._objects[number] = dict.With(PdfName.DA.Value, new PdfString(Encoding.Latin1.GetBytes(text)));
                 }
             }
         }

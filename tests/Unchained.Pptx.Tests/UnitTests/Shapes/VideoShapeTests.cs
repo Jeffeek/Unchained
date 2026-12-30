@@ -1,4 +1,5 @@
 using Shouldly;
+using System.Net.Mime;
 using Unchained.Ooxml.Media;
 using Unchained.Pptx.Shapes;
 using Xunit;
@@ -22,7 +23,7 @@ public sealed class VideoShapeTests
     public void Properties_RoundTrip()
     {
         var clip = new EmbeddedVideo { ContentType = "video/mp4" };
-        var poster = new EmbeddedImage("image/png", new byte[] { 1 });
+        var poster = new EmbeddedImage(MediaTypeNames.Image.Png, new byte[] { 1 });
         var video = new VideoShape
         {
             Video = clip,

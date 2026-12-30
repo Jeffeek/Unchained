@@ -64,7 +64,7 @@ internal static class PdfSignatureVerifier
 
     // How far into the file the signature reaches: the earlier it was applied, the shorter.
     private static long SignedLength(PdfDictionary sigValue) =>
-        sigValue.Get<PdfArray>("ByteRange") is { Count: 4 } range && range[2].ReadInt(-1) is var off and >= 0 && range[3].ReadInt(-1) is var length and > 0
+        sigValue.Get<PdfArray>(PdfName.ByteRange.Value) is { Count: 4 } range && range[2].ReadInt(-1) is var off and >= 0 && range[3].ReadInt(-1) is var length and > 0
             ? (long)off + length
             : long.MaxValue;
 
@@ -86,7 +86,7 @@ internal static class PdfSignatureVerifier
     private static PdfSignatureInfo VerifySignature(byte[] pdfBytes, PdfDictionary sigValue, string fieldName, PdfDocumentCore core, int certified)
     {
         // Extract /ByteRange: [off0 len0 off1 len1]
-        var byteRange = sigValue.Get<PdfArray>("ByteRange");
+        var byteRange = sigValue.Get<PdfArray>(PdfName.ByteRange.Value);
         if (byteRange is not { Count: 4 })
             return Invalid(fieldName, "Missing or malformed /ByteRange.");
 
@@ -100,7 +100,7 @@ internal static class PdfSignatureVerifier
             return Invalid(fieldName, "ByteRange values are out of bounds.");
 
         // Extract /Contents (the PKCS#7 DER blob stored as a hex string)
-        var contentsStr = sigValue.Get<PdfString>("Contents");
+        var contentsStr = sigValue.Get<PdfString>(PdfName.Contents.Value);
         if (contentsStr is null)
             return Invalid(fieldName, "Missing /Contents.");
 
@@ -150,7 +150,7 @@ internal static class PdfSignatureVerifier
     internal static int Permission(PdfDictionary sigValue, PdfDocumentCore core) =>
         (core.ResolveAny(sigValue["Reference"]) as PdfArray)?.Elements.Select(core.ResolveDict)
         .Where(static r => r?.GetName("TransformMethod") == "DocMDP")
-        .Select(r => core.ResolveAny(core.ResolveDict(r!["TransformParams"])?["P"]) switch
+        .Select(r => core.ResolveAny(core.ResolveDict(r!["TransformParams"])?[PdfName.P]) switch
             {
                 null => 2,
                 PdfInteger { Value: 2 or 3 } p => (int)p.Value,

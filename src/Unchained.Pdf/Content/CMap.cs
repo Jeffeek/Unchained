@@ -25,8 +25,8 @@ internal sealed class CMap
     {
         switch (resolve(encoding))
         {
-            case PdfName { Value: "Identity-H" or "Identity-V" } name:
-                return new CMap { _identity = true, _codespaces = { (2, 0, 0xFFFF) }, Vertical = name.Value == "Identity-V" };
+            case PdfName { Value: PdfConstants.EncodingIdentityH or PdfConstants.EncodingIdentityV } name:
+                return new CMap { _identity = true, _codespaces = { (2, 0, 0xFFFF) }, Vertical = name.Value == PdfConstants.EncodingIdentityV };
             case PdfName name when PredefinedCMaps.Get(name.Value) is { } table:
             {
                 var map = new CMap { _table = table, Vertical = table.IsVertical };
@@ -47,7 +47,7 @@ internal sealed class CMap
                     map = inherited;
                 }
 
-                map.Vertical = resolve(stream.Dictionary["WMode"]) is PdfInteger { Value: 1 };
+                map.Vertical = resolve(stream.Dictionary[PdfName.WMode]) is PdfInteger { Value: 1 };
                 foreach (var op in operators)
                     map.Apply(op);
                 return map._codespaces.Count > 0 ? map : null;

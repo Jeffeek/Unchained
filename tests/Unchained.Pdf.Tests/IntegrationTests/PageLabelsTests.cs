@@ -136,9 +136,9 @@ public sealed class PageLabelsTests : PdfTestBase
         var bodies = new[]
         {
             "<< /Type /Catalog /Pages 2 0 R /PageLabels << /Kids [5 0 R 6 0 R] >> >>",
-            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>",
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>",
+            PdfTestConstants.TwoPageTreeObject,
+            PdfTestConstants.Page10Object,
+            PdfTestConstants.Page10Object,
             "<< /Nums [0 << /S /r >>] >>",
             "<< /Nums [1 << /S /D /St 5 >>] >>"
         };

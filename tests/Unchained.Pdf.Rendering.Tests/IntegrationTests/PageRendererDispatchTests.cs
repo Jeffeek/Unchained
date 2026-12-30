@@ -25,11 +25,11 @@ public sealed class PageRendererDispatchTests : RendererTestBase
         PdfFixtures.Ln(sb, "%\xE2\xE3\xCF\xD3");
         offsets.Add(PdfFixtures.Len(sb));
         PdfFixtures.Ln(sb, "1 0 obj");
-        PdfFixtures.Ln(sb, "<< /Type /Catalog /Pages 2 0 R >>");
+        PdfFixtures.Ln(sb, PdfTestConstants.CatalogObject);
         PdfFixtures.Ln(sb, "endobj");
         offsets.Add(PdfFixtures.Len(sb));
         PdfFixtures.Ln(sb, "2 0 obj");
-        PdfFixtures.Ln(sb, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+        PdfFixtures.Ln(sb, PdfTestConstants.SinglePageTreeObject);
         PdfFixtures.Ln(sb, "endobj");
         offsets.Add(PdfFixtures.Len(sb));
         PdfFixtures.Ln(sb, "3 0 obj");
@@ -45,11 +45,11 @@ public sealed class PageRendererDispatchTests : RendererTestBase
         var xref = PdfFixtures.Len(sb);
         PdfFixtures.Ln(sb, "xref");
         PdfFixtures.Ln(sb, "0 5");
-        PdfFixtures.Ln(sb, "0000000000 65535 f ");
+        PdfFixtures.Ln(sb, PdfTestConstants.XrefFreeEntry);
         foreach (var o in offsets)
             PdfFixtures.Ln(sb, $"{o:D10} 00000 n ");
         PdfFixtures.Ln(sb, "trailer");
-        PdfFixtures.Ln(sb, "<< /Size 5 /Root 1 0 R >>");
+        PdfFixtures.Ln(sb, PdfTestConstants.Trailer5Objects);
         PdfFixtures.Ln(sb, "startxref");
         PdfFixtures.Ln(sb, xref.ToString());
         sb.Append("%%EOF");
@@ -179,15 +179,15 @@ public sealed class PageRendererDispatchTests : RendererTestBase
         PdfFixtures.Ln(sb, "%\xE2\xE3\xCF\xD3");
         offsets.Add(PdfFixtures.Len(sb));
         PdfFixtures.Ln(sb, "1 0 obj");
-        PdfFixtures.Ln(sb, "<< /Type /Catalog /Pages 2 0 R >>");
+        PdfFixtures.Ln(sb, PdfTestConstants.CatalogObject);
         PdfFixtures.Ln(sb, "endobj");
         offsets.Add(PdfFixtures.Len(sb));
         PdfFixtures.Ln(sb, "2 0 obj");
-        PdfFixtures.Ln(sb, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+        PdfFixtures.Ln(sb, PdfTestConstants.SinglePageTreeObject);
         PdfFixtures.Ln(sb, "endobj");
         offsets.Add(PdfFixtures.Len(sb));
         PdfFixtures.Ln(sb, "3 0 obj");
-        PdfFixtures.Ln(sb, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 4 0 R");
+        PdfFixtures.Ln(sb, PdfTestConstants.Page100WithContentsStart);
         PdfFixtures.Ln(sb, "   /Resources << /Pattern << /P1 5 0 R >> >> >>");
         PdfFixtures.Ln(sb, "endobj");
         // Set an uncoloured Pattern colour space with DeviceRGB base; select red, fill page.
@@ -213,11 +213,11 @@ public sealed class PageRendererDispatchTests : RendererTestBase
         var xref = PdfFixtures.Len(sb);
         PdfFixtures.Ln(sb, "xref");
         PdfFixtures.Ln(sb, "0 6");
-        PdfFixtures.Ln(sb, "0000000000 65535 f ");
+        PdfFixtures.Ln(sb, PdfTestConstants.XrefFreeEntry);
         foreach (var o in offsets)
             PdfFixtures.Ln(sb, $"{o:D10} 00000 n ");
         PdfFixtures.Ln(sb, "trailer");
-        PdfFixtures.Ln(sb, "<< /Size 6 /Root 1 0 R >>");
+        PdfFixtures.Ln(sb, PdfTestConstants.Trailer6Objects);
         PdfFixtures.Ln(sb, "startxref");
         PdfFixtures.Ln(sb, xref.ToString());
         sb.Append("%%EOF");

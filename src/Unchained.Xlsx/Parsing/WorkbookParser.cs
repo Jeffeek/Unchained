@@ -42,8 +42,8 @@ internal static class WorkbookParser
         ReadSheets(document, root, workbookPart);
         ReadDefinedNames(document, root);
         ReadWorkbookProtection(document, root);
-        foreach (var cache in root.Descendants(SmlNames.X + "pivotCache"))
-            document.ObservePivotCacheId(cache.GetAttrInt("cacheId", 0));
+        foreach (var cache in root.Descendants(SmlNames.PivotCache))
+            document.ObservePivotCacheId(cache.GetAttrInt(SmlNames.AttributeCacheId, 0));
         ReadProperties(document, package);
 
         return document;
@@ -77,7 +77,7 @@ internal static class WorkbookParser
             var defined = new DefinedName(name, element.Value, localSheetId)
             {
                 Comment = element.GetAttr("comment"),
-                IsHidden = element.GetAttrBool("hidden") == true
+                IsHidden = element.GetAttrBool(SmlNames.AttributeHidden) == true
             };
             document.DefinedNames.AddExisting(defined);
         }
@@ -93,8 +93,8 @@ internal static class WorkbookParser
         {
             var name = sheetElement.GetAttr(SmlNames.AttributeName) ?? "Sheet";
             var sheetId = sheetElement.GetAttrInt("sheetId", 0);
-            var relId = (string?)sheetElement.Attribute(SmlNames.R + "id") ?? string.Empty;
-            var state = ParseState(sheetElement.GetAttr("state"));
+            var relId = (string?)sheetElement.Attribute(RelationshipNames.Id) ?? string.Empty;
+            var state = ParseState(sheetElement.GetAttr(SmlNames.AttributeState));
 
             var partUri = ResolveSheetUri(workbookPart, relId);
 
@@ -179,20 +179,16 @@ internal static class WorkbookParser
         if (root == null)
             return;
 
-        XNamespace cp = "http://schemas.openxmlformats.org/package/2006/metadata/core-properties";
-        XNamespace dc = OoxmlNamespaces.DublinCore;
-        XNamespace dcterms = OoxmlNamespaces.DublinTerms;
-
-        props.Title = (string?)root.Element(dc + "title");
-        props.Subject = (string?)root.Element(dc + "subject");
-        props.Author = (string?)root.Element(dc + "creator");
-        props.Description = (string?)root.Element(dc + "description");
-        props.Keywords = (string?)root.Element(cp + "keywords");
-        props.Category = (string?)root.Element(cp + "category");
-        props.ContentStatus = (string?)root.Element(cp + "contentStatus");
-        props.LastModifiedBy = (string?)root.Element(cp + "lastModifiedBy");
-        props.Created = ParseDate((string?)root.Element(dcterms + "created"));
-        props.Modified = ParseDate((string?)root.Element(dcterms + "modified"));
+        props.Title = (string?)root.Element(DocumentPropertyNames.Title);
+        props.Subject = (string?)root.Element(DocumentPropertyNames.Subject);
+        props.Author = (string?)root.Element(DocumentPropertyNames.Creator);
+        props.Description = (string?)root.Element(DocumentPropertyNames.Description);
+        props.Keywords = (string?)root.Element(DocumentPropertyNames.Keywords);
+        props.Category = (string?)root.Element(DocumentPropertyNames.Category);
+        props.ContentStatus = (string?)root.Element(DocumentPropertyNames.ContentStatus);
+        props.LastModifiedBy = (string?)root.Element(DocumentPropertyNames.LastModifiedBy);
+        props.Created = ParseDate((string?)root.Element(DocumentPropertyNames.Created));
+        props.Modified = ParseDate((string?)root.Element(DocumentPropertyNames.Modified));
     }
 
     private static void ReadAppProperties(OoXmlCoreProperties props, XContainer? root)
@@ -201,9 +197,9 @@ internal static class WorkbookParser
             return;
 
         XNamespace ep = "http://schemas.openxmlformats.org/officeDocument/2006/extended-properties";
-        props.Company = (string?)root.Element(ep + "Company");
-        props.Manager = (string?)root.Element(ep + "Manager");
-        props.ApplicationName = (string?)root.Element(ep + "Application");
+        props.Company = (string?)root.Element(DocumentPropertyNames.Company);
+        props.Manager = (string?)root.Element(DocumentPropertyNames.Manager);
+        props.ApplicationName = (string?)root.Element(DocumentPropertyNames.Application);
     }
 
     private static DateTimeOffset? ParseDate(string? raw) =>

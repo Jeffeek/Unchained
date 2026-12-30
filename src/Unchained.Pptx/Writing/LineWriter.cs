@@ -67,7 +67,7 @@ internal static class LineWriter
         new(
             elementName,
             new XAttribute(PmlNames.AttributeType, LineStyles.ArrowTypeToString(arrow.HeadType)),
-            new XAttribute("w", LineStyles.ArrowSizeToString(arrow.Width)),
+            new XAttribute(PmlNames.AttributeWidthPx, LineStyles.ArrowSizeToString(arrow.Width)),
             new XAttribute(PmlNames.AttributeLength, LineStyles.ArrowSizeToString(arrow.Length))
         );
 }

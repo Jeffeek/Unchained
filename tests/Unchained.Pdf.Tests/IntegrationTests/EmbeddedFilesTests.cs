@@ -166,8 +166,8 @@ public sealed class EmbeddedFilesTests : PdfTestBase
         var bodies = new[]
         {
             "<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Kids [5 0 R] >> >> >>",
-            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>",
+            PdfTestConstants.SinglePageTreeObject,
+            PdfTestConstants.Page10Object,
             "<< /Type /EmbeddedFile /Length 3 >>\nstream\nabc\nendstream",
             "<< /Names [(note.txt) 6 0 R] >>",
             "<< /Type /Filespec /F (note.txt) /Desc (a note) /EF << /F 4 0 R >> >>"
@@ -233,8 +233,8 @@ public sealed class EmbeddedFilesTests : PdfTestBase
         var bodies = new[]
         {
             "<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Kids [4 0 R 5 0 R] >> >> >>",
-            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>",
+            PdfTestConstants.SinglePageTreeObject,
+            PdfTestConstants.Page10Object,
             "<< /Limits [(a) (a)] /Names [(a) << /Type /Filespec /F (a.txt) /EF << /F 6 0 R >> >>] >>",
             "<< /Limits [(b) (b)] /Names [(b) << /Type /Filespec /F (b.txt) /EF << /F 6 0 R >> >>] >>",
             stream

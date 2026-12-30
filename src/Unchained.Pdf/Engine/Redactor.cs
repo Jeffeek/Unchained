@@ -247,7 +247,7 @@ public sealed class Redactor : IRedactor
             {
                 var isField = node[PdfName.T] is not null;
                 node = _core.ResolveDict(parent);
-                if (!isField && depth == 0 || node?[PdfName.V] is not null || node?["DV"] is not null || node?["RV"] is not null || node?["Opt"] is not null)
+                if (!isField && depth == 0 || node?[PdfName.V] is not null || node?["DV"] is not null || node?[PdfName.RV] is not null || node?["Opt"] is not null)
                     top = parent;
             }
 

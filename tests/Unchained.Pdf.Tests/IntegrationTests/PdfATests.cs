@@ -13,6 +13,8 @@ namespace Unchained.Pdf.Tests.IntegrationTests;
 /// </summary>
 public sealed class PdfATests : PdfTestBase
 {
+    private const string TrailerWithId = "<< /Size 5 /Root 1 0 R /ID [<AABBCCDD><AABBCCDD>] >>";
+
     // ── Validation — synthetic documents ─────────────────────────────────────
 
     [Fact]
@@ -572,13 +574,13 @@ public sealed class PdfATests : PdfTestBase
         // Object 2 — Pages
         offsets.Add(PdfFixtures.Len(sb));
         PdfFixtures.Ln(sb, "2 0 obj");
-        PdfFixtures.Ln(sb, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+        PdfFixtures.Ln(sb, PdfTestConstants.SinglePageTreeObject);
         PdfFixtures.Ln(sb, "endobj");
 
         // Object 3 — Page
         offsets.Add(PdfFixtures.Len(sb));
         PdfFixtures.Ln(sb, "3 0 obj");
-        PdfFixtures.Ln(sb, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] >>");
+        PdfFixtures.Ln(sb, PdfTestConstants.PageA4Object);
         PdfFixtures.Ln(sb, "endobj");
 
         // Object 4 — Metadata stream
@@ -596,11 +598,11 @@ public sealed class PdfATests : PdfTestBase
         var xrefOffset = PdfFixtures.Len(sb);
         PdfFixtures.Ln(sb, "xref");
         PdfFixtures.Ln(sb, "0 5");
-        PdfFixtures.Ln(sb, "0000000000 65535 f ");
+        PdfFixtures.Ln(sb, PdfTestConstants.XrefFreeEntry);
         foreach (var o in offsets)
             PdfFixtures.Ln(sb, $"{o:D10} 00000 n ");
         PdfFixtures.Ln(sb, "trailer");
-        PdfFixtures.Ln(sb, "<< /Size 5 /Root 1 0 R /ID [<AABBCCDD><AABBCCDD>] >>");
+        PdfFixtures.Ln(sb, TrailerWithId);
         PdfFixtures.Ln(sb, "startxref");
         PdfFixtures.Ln(sb, xrefOffset.ToString());
         sb.Append("%%EOF");
@@ -622,12 +624,12 @@ public sealed class PdfATests : PdfTestBase
 
         offsets.Add(PdfFixtures.Len(sb));
         PdfFixtures.Ln(sb, "1 0 obj");
-        PdfFixtures.Ln(sb, "<< /Type /Catalog /Pages 2 0 R >>");
+        PdfFixtures.Ln(sb, PdfTestConstants.CatalogObject);
         PdfFixtures.Ln(sb, "endobj");
 
         offsets.Add(PdfFixtures.Len(sb));
         PdfFixtures.Ln(sb, "2 0 obj");
-        PdfFixtures.Ln(sb, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+        PdfFixtures.Ln(sb, PdfTestConstants.SinglePageTreeObject);
         PdfFixtures.Ln(sb, "endobj");
 
         offsets.Add(PdfFixtures.Len(sb));
@@ -645,12 +647,12 @@ public sealed class PdfATests : PdfTestBase
         var xrefOffset = PdfFixtures.Len(sb);
         PdfFixtures.Ln(sb, "xref");
         PdfFixtures.Ln(sb, "0 5");
-        PdfFixtures.Ln(sb, "0000000000 65535 f ");
+        PdfFixtures.Ln(sb, PdfTestConstants.XrefFreeEntry);
         foreach (var o in offsets)
             PdfFixtures.Ln(sb, $"{o:D10} 00000 n ");
         PdfFixtures.Ln(sb, "trailer");
         // ReSharper disable StringLiteralTypo
-        PdfFixtures.Ln(sb, "<< /Size 5 /Root 1 0 R /ID [<AABBCCDD><AABBCCDD>] >>");
+        PdfFixtures.Ln(sb, TrailerWithId);
         // ReSharper restore StringLiteralTypo
         PdfFixtures.Ln(sb, "startxref");
         PdfFixtures.Ln(sb, xrefOffset.ToString());
@@ -673,17 +675,17 @@ public sealed class PdfATests : PdfTestBase
 
         offsets.Add(PdfFixtures.Len(sb));
         PdfFixtures.Ln(sb, "1 0 obj");
-        PdfFixtures.Ln(sb, "<< /Type /Catalog /Pages 2 0 R >>");
+        PdfFixtures.Ln(sb, PdfTestConstants.CatalogObject);
         PdfFixtures.Ln(sb, "endobj");
 
         offsets.Add(PdfFixtures.Len(sb));
         PdfFixtures.Ln(sb, "2 0 obj");
-        PdfFixtures.Ln(sb, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+        PdfFixtures.Ln(sb, PdfTestConstants.SinglePageTreeObject);
         PdfFixtures.Ln(sb, "endobj");
 
         offsets.Add(PdfFixtures.Len(sb));
         PdfFixtures.Ln(sb, "3 0 obj");
-        PdfFixtures.Ln(sb, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] >>");
+        PdfFixtures.Ln(sb, PdfTestConstants.PageA4Object);
         PdfFixtures.Ln(sb, "endobj");
 
         // Object 4 — Font with no /FontDescriptor (nor FontFile*)
@@ -695,11 +697,11 @@ public sealed class PdfATests : PdfTestBase
         var xrefOffset = PdfFixtures.Len(sb);
         PdfFixtures.Ln(sb, "xref");
         PdfFixtures.Ln(sb, "0 5");
-        PdfFixtures.Ln(sb, "0000000000 65535 f ");
+        PdfFixtures.Ln(sb, PdfTestConstants.XrefFreeEntry);
         foreach (var o in offsets)
             PdfFixtures.Ln(sb, $"{o:D10} 00000 n ");
         PdfFixtures.Ln(sb, "trailer");
-        PdfFixtures.Ln(sb, "<< /Size 5 /Root 1 0 R /ID [<AABBCCDD><AABBCCDD>] >>");
+        PdfFixtures.Ln(sb, TrailerWithId);
         PdfFixtures.Ln(sb, "startxref");
         PdfFixtures.Ln(sb, xrefOffset.ToString());
         sb.Append("%%EOF");
@@ -726,18 +728,18 @@ public sealed class PdfATests : PdfTestBase
 
         offsets.Add(PdfFixtures.Len(sb));
         PdfFixtures.Ln(sb, "2 0 obj");
-        PdfFixtures.Ln(sb, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+        PdfFixtures.Ln(sb, PdfTestConstants.SinglePageTreeObject);
         PdfFixtures.Ln(sb, "endobj");
 
         offsets.Add(PdfFixtures.Len(sb));
         PdfFixtures.Ln(sb, "3 0 obj");
-        PdfFixtures.Ln(sb, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] >>");
+        PdfFixtures.Ln(sb, PdfTestConstants.PageA4Object);
         PdfFixtures.Ln(sb, "endobj");
 
         var xrefOffset = PdfFixtures.Len(sb);
         PdfFixtures.Ln(sb, "xref");
         PdfFixtures.Ln(sb, "0 4");
-        PdfFixtures.Ln(sb, "0000000000 65535 f ");
+        PdfFixtures.Ln(sb, PdfTestConstants.XrefFreeEntry);
         foreach (var o in offsets)
             PdfFixtures.Ln(sb, $"{o:D10} 00000 n ");
         PdfFixtures.Ln(sb, "trailer");

@@ -54,9 +54,9 @@ public sealed partial class Worksheet
                                {
                                    Width = colElement.GetAttrDouble("width"),
                                    IsCustomWidth = colElement.GetAttrBool("customWidth") == true,
-                                   IsHidden = colElement.GetAttrBool("hidden") == true,
-                                   IsCollapsed = colElement.GetAttrBool("collapsed") == true,
-                                   OutlineLevel = colElement.GetAttrInt("outlineLevel", 0),
+                                   IsHidden = colElement.GetAttrBool(SmlNames.AttributeHidden) == true,
+                                   IsCollapsed = colElement.GetAttrBool(SmlNames.AttributeCollapsed) == true,
+                                   OutlineLevel = colElement.GetAttrInt(SmlNames.AttributeOutlineLevel, 0),
                                    StyleIndex = colElement.GetAttrInt(SmlNames.AttrStyle)
                                })
             ColumnsInternal.AddExisting(column);

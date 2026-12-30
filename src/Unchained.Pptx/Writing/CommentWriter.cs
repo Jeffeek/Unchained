@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Xml.Linq;
 using Unchained.Ooxml.Charts;
+using Unchained.Ooxml.Xml;
 using Unchained.Pptx.Comments;
 using Unchained.Pptx.Core.Xml;
 
@@ -26,7 +27,7 @@ internal static class CommentWriter
         foreach (var comment in comments)
         {
             var cm = new XElement(
-                pml + "cm",
+                PmlNames.Comment,
                 new XAttribute("authorId", comment.Author.Id),
                 new XAttribute("dt", comment.CreatedAt.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture)),
                 new XAttribute(CmlNames.AttributeIndex, comment.Index)
@@ -34,17 +35,17 @@ internal static class CommentWriter
 
             cm.Add(
                 new XElement(
-                    pml + "pos",
-                    new XAttribute("x", comment.Position.X.Value),
-                    new XAttribute("y", comment.Position.Y.Value)
+                    PmlNames.CommentPosition,
+                    new XAttribute(DmlNames.AttributeX, comment.Position.X.Value),
+                    new XAttribute(DmlNames.AttributeY, comment.Position.Y.Value)
                 )
             );
 
-            cm.Add(new XElement(pml + "text", comment.Text));
+            cm.Add(new XElement(PmlNames.CommentText, comment.Text));
 
             root.Add(cm);
         }
 
-        return new XDocument(new XDeclaration("1.0", "UTF-8", "yes"), root);
+        return new XDocument(OoXmlHelper.Declaration(), root);
     }
 }

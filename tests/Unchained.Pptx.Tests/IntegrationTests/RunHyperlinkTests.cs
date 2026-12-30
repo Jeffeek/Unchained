@@ -3,6 +3,7 @@ using Unchained.Ooxml.Opc;
 using Unchained.Drawing.Encoders;
 using Unchained.Drawing;
 using Shouldly;
+using System.Net.Mime;
 using Unchained.Ooxml;
 using Unchained.Ooxml.Text;
 using Unchained.Pptx.Engine;
@@ -125,7 +126,7 @@ public sealed class RunHyperlinkTests : PptxTestBase
             var slide = doc.Slides[i];
             if (i == 1) // the shared image gets its id on slide 1, where that id is still free
                 AddLinkedRun(doc, i, "run before").Format.Hyperlink = RunHyperlink.ToUrl("https://example.com/before");
-            slide.Shapes.AddPicture(doc.Media.AddImage(png, "image/png"), Emu.Zero, Emu.Zero, Emu.FromInches(1), Emu.FromInches(1));
+            slide.Shapes.AddPicture(doc.Media.AddImage(png, MediaTypeNames.Image.Png), Emu.Zero, Emu.Zero, Emu.FromInches(1), Emu.FromInches(1));
             slide.Shapes[^1].ClickAction = HyperlinkAction.ToUrl($"https://example.com/shape{i}");
             AddLinkedRun(doc, i, "run").Format.Hyperlink = RunHyperlink.ToUrl($"https://example.com/run{i}");
             slide.Notes.NotesText = "note";
@@ -135,7 +136,7 @@ public sealed class RunHyperlinkTests : PptxTestBase
         await Processor.SaveAsync(doc, first, cancellationToken: ct);
         await using var reopened = await Processor.LoadAsync(first.ToArray(), new OpenOptions { UseOpenXmlEngine = useOpenXmlEngine }, ct);
         AddLinkedRun(reopened, 0, "added").Format.Hyperlink = RunHyperlink.ToUrl("https://example.com/added");
-        reopened.Slides[0].Shapes.AddPicture(reopened.Media.AddImage((byte[])[.. png, 0], "image/png"), Emu.Zero, Emu.Zero, Emu.FromInches(1), Emu.FromInches(1));
+        reopened.Slides[0].Shapes.AddPicture(reopened.Media.AddImage((byte[])[.. png, 0], MediaTypeNames.Image.Png), Emu.Zero, Emu.Zero, Emu.FromInches(1), Emu.FromInches(1));
 
         using var second = new MemoryStream();
         await Processor.SaveAsync(reopened, second, cancellationToken: ct);

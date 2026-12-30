@@ -68,7 +68,7 @@ internal static class PageShadingResolver
                 if ((int)(pat.Get<PdfInteger>(PdfName.PatternType)?.Value ?? 0) != 2)
                     continue;
 
-                if (BuildShading(core, core.ResolveAny(pat["Shading"])) is { } s)
+                if (BuildShading(core, core.ResolveAny(pat[PdfName.Shading])) is { } s)
                     result[name] = s;
             }
         }
@@ -105,14 +105,14 @@ internal static class PageShadingResolver
                 if ((int)(d.Get<PdfInteger>(PdfName.PatternType)?.Value ?? 0) != 1)
                     continue;
 
-                var bbox = d["BBox"].ReadFloatArray();
+                var bbox = d[PdfName.BBox].ReadFloatArray();
                 if (bbox is null || bbox.Length < 4)
                     continue;
 
                 var paintType = (int)(d.Get<PdfInteger>(PdfName.PaintType)?.Value ?? 1);
                 var xstep = d["XStep"].ReadFloat();
                 var ystep = d["YStep"].ReadFloat();
-                var matrix = d["Matrix"].ReadFloatArray() ?? [1, 0, 0, 1, 0, 0];
+                var matrix = d[PdfName.Matrix].ReadFloatArray() ?? [1, 0, 0, 1, 0, 0];
 
                 IReadOnlyList<ContentOperator> ops;
                 try
@@ -188,11 +188,11 @@ internal static class PageShadingResolver
         if (coords is null || coords.Length < (type == 2 ? 4 : 6))
             return null;
 
-        var domain = core.ResolveAny(dict["Domain"]).ReadFloatArray() is { Length: >= 2 } d2 ? d2 : [0, 1];
+        var domain = core.ResolveAny(dict[PdfName.Domain]).ReadFloatArray() is { Length: >= 2 } d2 ? d2 : [0, 1];
         var (extStart, extEnd) = ReadExtend(core.ResolveAny(dict["Extend"]));
         var space = PageColorSpaceResolver.Resolve(core, dict[PdfName.ColorSpace], resources) ?? ColorSpaceInfo.Device(PdfConstants.DeviceRgb);
 
-        var fn = PdfFunction.Build(dict["Function"], core);
+        var fn = PdfFunction.Build(dict[PdfName.Function], core);
 
         // Pre-sample 256 colours from domain start → end.
         var ramp = new byte[256 * 3];

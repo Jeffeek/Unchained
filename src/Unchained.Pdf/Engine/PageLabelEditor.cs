@@ -77,11 +77,11 @@ public sealed class PageLabelEditor : IPageLabelEditor
                 if (labelDict is null)
                     return null;
 
-                var style = ParseStyle(labelDict.GetName("S"));
+                var style = ParseStyle(labelDict.GetName(PdfName.S.Value));
                 var prefix = labelDict[PdfName.P] is PdfString ps
                     ? ps.ToText()
                     : null;
-                var first = (int)(labelDict.Get<PdfInteger>("St")?.Value ?? 1);
+                var first = (int)(labelDict.Get<PdfInteger>(PdfName.St.Value)?.Value ?? 1);
                 return new PageLabelRange(pageIdx, style, prefix, first);
             }
         );
@@ -121,7 +121,7 @@ public sealed class PageLabelEditor : IPageLabelEditor
             adapter,
             static entries =>
             {
-                _ = entries.Remove("PageLabels");
+                _ = entries.Remove(PdfName.PageLabels.Value);
             }
         );
 
@@ -134,9 +134,9 @@ public sealed class PageLabelEditor : IPageLabelEditor
         if (styleStr is not null)
             entries[PdfName.S.Value] = PdfName.Get(styleStr);
         if (!string.IsNullOrEmpty(range.Prefix))
-            entries["P"] = PdfString.FromText(range.Prefix);
+            entries[PdfName.P.Value] = PdfString.FromText(range.Prefix);
         if (range.FirstLabelNumber != 1)
-            entries["St"] = new PdfInteger(range.FirstLabelNumber);
+            entries[PdfName.St.Value] = new PdfInteger(range.FirstLabelNumber);
 
         return new PdfDictionary(entries);
     }

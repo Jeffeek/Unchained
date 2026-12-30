@@ -16,6 +16,8 @@ namespace Unchained.Pdf.Rendering.Tests.IntegrationTests;
 /// <summary>Fonts of filled fields: embedded subsets, composite fonts, and a font of the caller (ISO 32000-1 §9.6.4, §9.7, §12.7.3.3).</summary>
 public sealed class FormFontTests : RendererTestBase
 {
+    private const string WidePageWithAnnotation = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 100] /Annots [4 0 R] >>";
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private static string Stream(byte[] data, string entries = "") => $"<< {entries} /Length {data.Length} >>\nstream\n{Encoding.Latin1.GetString(data)}\nendstream";
@@ -31,7 +33,7 @@ public sealed class FormFontTests : RendererTestBase
     private static byte[] Form(string font, params string[] more) => RawPdfBuilder.Build(
         [
             "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [6 0 R 7 0 R] /DA (/F 20 Tf 0 g) /DR << /Font << /F 5 0 R >> >> >> >>",
-            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            PdfTestConstants.SinglePageTreeObject,
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 100] /Annots [6 0 R 7 0 R] >>",
             "<< /Unused true >>",
             font,
@@ -155,8 +157,8 @@ public sealed class FormFontTests : RendererTestBase
         await using var doc = await LoadAsync(
             RawPdfBuilder.Build(
                 [
-                    "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] /DA (/F 20 Tf 0 g) >> >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-                    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 100] /Annots [4 0 R] >>",
+                    "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] /DA (/F 20 Tf 0 g) >> >>", PdfTestConstants.SinglePageTreeObject,
+                    WidePageWithAnnotation,
                     "<< /Type /Annot /Subtype /Widget /FT /Tx /Ff 4096 /T (a) /F 4 /P 3 0 R /Rect [10 10 110 90] >>"
                 ]
             ),
@@ -262,8 +264,8 @@ public sealed class FormFontTests : RendererTestBase
 
     private static byte[] OneField(string entries, string rect = "[10 10 110 90]") => RawPdfBuilder.Build(
         [
-            "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] /DA (/F 12 Tf 0 g) >> >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 100] /Annots [4 0 R] >>",
+            "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] /DA (/F 12 Tf 0 g) >> >>", PdfTestConstants.SinglePageTreeObject,
+            WidePageWithAnnotation,
             $"<< /Type /Annot /Subtype /Widget /FT /Tx /T (a) /F 4 /P 3 0 R /Rect {rect} {entries} >>"
         ]
     );
@@ -299,8 +301,8 @@ public sealed class FormFontTests : RendererTestBase
         await using var doc = await LoadAsync(
             RawPdfBuilder.Build(
                 [
-                    "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] /DA (/F 12 Tf 0 g) >> >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-                    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 100] /Annots [4 0 R] >>",
+                    "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] /DA (/F 12 Tf 0 g) >> >>", PdfTestConstants.SinglePageTreeObject,
+                    WidePageWithAnnotation,
                     "<< /Type /Annot /Subtype /Widget /FT /Ch /T (a) /F 4 /P 3 0 R /Rect [10 10 110 90] /Opt [<FEFF05D005D1> (Latin)] >>"
                 ]
             ),

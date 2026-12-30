@@ -316,7 +316,7 @@ public sealed class InfoWriteTests : PdfTestBase
     }
 
     private static byte[] WithInfo(string info) =>
-        Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(RawPdfBuilder.Build(["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>", info])).Replace("/Root 1 0 R", "/Root 1 0 R /Info 4 0 R"));
+        Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(RawPdfBuilder.Build([PdfTestConstants.CatalogObject, PdfTestConstants.SinglePageTreeObject, PdfTestConstants.Page100Object, info])).Replace("/Root 1 0 R", "/Root 1 0 R /Info 4 0 R"));
 
     [
         Theory,

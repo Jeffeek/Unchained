@@ -45,7 +45,7 @@ internal static class WorksheetLayoutParser
             view.ActiveCell = reference;
 
         var pane = sheetView.Child(SmlNames.Pane);
-        if (pane?.GetAttr("state") == "frozen")
+        if (pane?.GetAttr(SmlNames.AttributeState) == "frozen")
         {
             var xSplit = pane.GetAttrInt("xSplit", 0);
             var ySplit = pane.GetAttrInt("ySplit", 0);

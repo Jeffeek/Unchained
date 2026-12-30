@@ -192,11 +192,11 @@ internal static class LinearizedWriter
         WriteColumn(bits, groupLengths);
         bits.WriteAll(groupLengths.Select(static _ => 0L), 1);
 
-        var entries = new Dictionary<string, PdfObject> { [PdfName.Filter.Value] = PdfName.FlateDecode, ["S"] = new PdfInteger(sharedTable) };
+        var entries = new Dictionary<string, PdfObject> { [PdfName.Filter.Value] = PdfName.FlateDecode, [PdfName.S.Value] = new PdfInteger(sharedTable) };
         // Table F.9 for the bookmarks, which lie together.
         if (plan.Outlines is [var firstOutline, ..])
         {
-            entries["O"] = new PdfInteger(bits.Length);
+            entries[PdfName.O.Value] = new PdfInteger(bits.Length);
             bits.Write(numbers[firstOutline], 32);
             bits.Write(headLength + spans[firstOutline].Start, 32);
             bits.Write(plan.Outlines.Count, 32);
@@ -315,8 +315,8 @@ internal static class LinearizedWriter
                 List<int> ordered = [.. own.OrderBy(o => o == all[0] ? 0 : all == reachable[0] && outlineSet.Contains(o) ? 1 : streams.Contains(o) ? 2 : (values[o] as PdfStream)?.Dictionary switch
                     {
                         null => 3,
-                        var d when d[PdfName.Subtype] is PdfName { Value: "Image" } => 4,
-                        var d when d["Length1"] is not null || d[PdfName.Subtype] is PdfName { Value: "Type1C" or "CIDFontType0C" or "OpenType" } => 5,
+                        var d when d[PdfName.Subtype] is PdfName { Value: PdfConstants.SubtypeImage } => 4,
+                        var d when d[PdfName.Length1] is not null || d[PdfName.Subtype] is PdfName { Value: "Type1C" or "CIDFontType0C" or "OpenType" } => 5,
                         _ => 3
                     })
                 ];

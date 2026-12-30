@@ -430,7 +430,7 @@ internal sealed class PresentationParser
 
         var ids = slides.DistinctBy(static slide => slide.RelationshipId).ToDictionary(static slide => slide.RelationshipId, static slide => slide.SlideId, StringComparer.Ordinal);
         var copy = new XElement(list);
-        foreach (var entry in copy.Descendants(PmlNames.Pml + "sld").ToList())
+        foreach (var entry in copy.Descendants(PmlNames.Slide).ToList())
         {
             if (ids.TryGetValue((string?)entry.Attribute(PmlNames.RelationshipId) ?? string.Empty, out var id))
                 entry.SetAttributeValue(PmlNames.RelationshipId, id);
@@ -443,7 +443,7 @@ internal sealed class PresentationParser
         // The show settings can name one of them.
         if (presentationPart.FindRelationship(PmlNames.RelTypePresProps) is { } relationship
             && package.TryGetPart(presentationPart.ResolveUri(relationship.TargetUri)) is { } properties)
-            preserved.ShownCustomShow = OoXmlHelper.ParseXml(properties.Data).Root?.Element(PmlNames.Pml + "showPr")?.Element(PmlNames.Pml + "custShow");
+            preserved.ShownCustomShow = OoXmlHelper.ParseXml(properties.Data).Root?.Element(PmlNames.ShowProperties)?.Element(PmlNames.Pml + "custShow");
     }
 
     private static void AttachTableStyles(PreservedContent preserved, SlideCollection slides)
@@ -452,7 +452,7 @@ internal sealed class PresentationParser
         if (part == null)
             return;
 
-        var styles = OoXmlHelper.ParseXml(part.Data).Root?.Elements(DmlNames.Dml + "tblStyle").ToList() ?? [];
+        var styles = OoXmlHelper.ParseXml(part.Data).Root?.Elements(DmlNames.TableStyle).ToList() ?? [];
         foreach (var table in slides.SelectMany(static s => ShapeTextWalker.EnumerateAllShapes(s.Shapes)).OfType<TableShape>())
         {
             var styleId = table.RawElement?.Descendants(DmlNames.Dml + "tableStyleId").FirstOrDefault()?.Value;
@@ -534,16 +534,15 @@ internal sealed class PresentationParser
             return null;
 
         var doc = OoXmlHelper.ParseXml(part.Data);
-        var showPr = doc.Root?.Element(PmlNames.Pml + "showPr");
+        var showPr = doc.Root?.Element(PmlNames.ShowProperties);
         if (showPr == null)
             return null;
 
-        var pml = PmlNames.Pml;
         var settings = new SlideShowSettings
         {
-            ShowType = showPr.Element(pml + "browse") != null
+            ShowType = showPr.Element(PmlNames.BrowseShow) != null
                 ? SlideShowType.Browsed
-                : showPr.Element(pml + "kiosk") != null
+                : showPr.Element(PmlNames.KioskShow) != null
                     ? SlideShowType.Kiosk
                     : SlideShowType.Presenter,
 
@@ -553,14 +552,14 @@ internal sealed class PresentationParser
             ShowWithoutAnimation = showPr.GetAttrBool("showAnimation") == false
         };
 
-        var sldRg = showPr.Element(pml + "sldRg");
+        var sldRg = showPr.Element(PmlNames.SlideRange);
         if (sldRg != null)
         {
             settings.RangeStart = sldRg.GetAttrInt("st");
             settings.RangeEnd = sldRg.GetAttrInt("end");
         }
 
-        var penClr = showPr.Element(pml + "penClr");
+        var penClr = showPr.Element(PmlNames.PenColor);
         // Earlier versions of this library wrote the color in a solid fill.
         var srgb = (penClr?.Element(DmlNames.SolidFill) ?? penClr)?.Element(DmlNames.SrgbColor);
         settings.PenColorHex = (string?)srgb?.Attribute(DmlNames.AttributeValue);
@@ -603,7 +602,6 @@ internal sealed class PresentationParser
         if (listEl == null)
             return;
 
-        var rNs = PmlNames.Relationships;
 
         foreach (var fontEl in listEl.Elements(PmlNames.EmbeddedFont))
         {
@@ -619,7 +617,7 @@ internal sealed class PresentationParser
 
             void AddVariant(XElement? variantEl, EmbeddedFontStyle style)
             {
-                var rId = (string?)variantEl?.Attribute(rNs + "id");
+                var rId = (string?)variantEl?.Attribute(PmlNames.RelationshipId);
                 if (string.IsNullOrEmpty(rId))
                     return;
 
@@ -646,7 +644,7 @@ internal sealed class PresentationParser
 
     internal static ProtectionInfo ParseProtection(XContainer root)
     {
-        return new ProtectionInfo { Verifier = root.Element(PmlNames.Pml + "modifyVerifier") };
+        return new ProtectionInfo { Verifier = root.Element(PmlNames.ModifyVerifier) };
     }
 
     internal static SlideSize ParseSlideSize(XContainer root)
@@ -712,27 +710,21 @@ internal sealed class PresentationParser
             if (root == null)
                 return;
 
-            var dc = XNamespace.Get(OoxmlNamespaces.DublinCore);
-            var cp = XNamespace.Get(
-                "http://schemas.openxmlformats.org/package/2006/metadata/core-properties"
-            );
-            var dcterms = XNamespace.Get(OoxmlNamespaces.DublinTerms);
+            props.Title = root.Element(DocumentPropertyNames.Title)?.Value;
+            props.Subject = root.Element(DocumentPropertyNames.Subject)?.Value;
+            props.Author = root.Element(DocumentPropertyNames.Creator)?.Value;
+            props.Keywords = root.Element(DocumentPropertyNames.Keywords)?.Value;
+            props.Description = root.Element(DocumentPropertyNames.Description)?.Value;
+            props.LastModifiedBy = root.Element(DocumentPropertyNames.LastModifiedBy)?.Value;
+            props.Category = root.Element(DocumentPropertyNames.Category)?.Value;
+            props.ContentStatus = root.Element(DocumentPropertyNames.ContentStatus)?.Value;
+            props.Revision = int.TryParse(root.Element(DocumentPropertyNames.Revision)?.Value, CultureInfo.InvariantCulture, out var revision) ? revision : null;
 
-            props.Title = root.Element(dc + "title")?.Value;
-            props.Subject = root.Element(dc + "subject")?.Value;
-            props.Author = root.Element(dc + "creator")?.Value;
-            props.Keywords = root.Element(cp + "keywords")?.Value;
-            props.Description = root.Element(dc + "description")?.Value;
-            props.LastModifiedBy = root.Element(cp + "lastModifiedBy")?.Value;
-            props.Category = root.Element(cp + "category")?.Value;
-            props.ContentStatus = root.Element(cp + "contentStatus")?.Value;
-            props.Revision = int.TryParse(root.Element(cp + "revision")?.Value, CultureInfo.InvariantCulture, out var revision) ? revision : null;
-
-            var created = root.Element(dcterms + "created")?.Value;
+            var created = root.Element(DocumentPropertyNames.Created)?.Value;
             if (created != null && DateTimeOffset.TryParse(created, CultureInfo.InvariantCulture, out var dt))
                 props.Created = dt;
 
-            var modified = root.Element(dcterms + "modified")?.Value;
+            var modified = root.Element(DocumentPropertyNames.Modified)?.Value;
             if (modified != null && DateTimeOffset.TryParse(modified, CultureInfo.InvariantCulture, out var dtm))
                 props.Modified = dtm;
         }

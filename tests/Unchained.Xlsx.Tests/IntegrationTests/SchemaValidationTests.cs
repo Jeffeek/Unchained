@@ -2,6 +2,7 @@ using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Validation;
 using Shouldly;
+using System.Net.Mime;
 using Unchained.Ooxml.Charts;
 using Unchained.Xlsx.Drawings;
 using Unchained.Xlsx.Models.Cell;
@@ -80,7 +81,7 @@ public class SchemaValidationTests
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M8AAAMBAQDJ/pLvAAAAAElFTkSuQmCC"
         );
         using var document = XlsxFixtures.WithSheets("Data");
-        document.Sheets[0].AddImage(png, "image/png", CellReference.FromA1("B2"));
+        document.Sheets[0].AddImage(png, MediaTypeNames.Image.Png, CellReference.FromA1("B2"));
 
         var bytes = await XlsxFixtures.SaveBytesAsync(document);
         var errors = Validate(bytes);

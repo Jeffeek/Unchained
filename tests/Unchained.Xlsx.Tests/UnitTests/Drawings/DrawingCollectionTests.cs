@@ -1,4 +1,5 @@
 using Shouldly;
+using System.Net.Mime;
 using Unchained.Ooxml.Media;
 using Unchained.Xlsx.Drawings;
 using Xunit;
@@ -9,7 +10,7 @@ namespace Unchained.Xlsx.Tests.UnitTests.Drawings;
 public sealed class DrawingCollectionTests
 {
     private static PictureDrawing CreatePicture() =>
-        new(new EmbeddedImage("image/png", new byte[] { 0x1, 0x2 }));
+        new(new EmbeddedImage(MediaTypeNames.Image.Png, new byte[] { 0x1, 0x2 }));
 
     [Fact]
     public void Count_EmptyCollection_ReturnsZero()

@@ -32,7 +32,7 @@ internal static class WorksheetParser
         foreach (var rowElement in sheetData.Children(SmlNames.Row))
         {
             fallbackRow++;
-            var rowNumber = rowElement.GetAttrInt("r") ?? fallbackRow;
+            var rowNumber = rowElement.GetAttrInt(SmlNames.AttributeReference) ?? fallbackRow;
             fallbackRow = rowNumber;
 
             var row = rows.GetOrCreateRow(rowNumber);
@@ -45,7 +45,7 @@ internal static class WorksheetParser
                 var reference = ResolveCellReference(cellElement, rowNumber, ref fallbackColumn);
                 var cell = new Cell.Cell(sheet, reference)
                 {
-                    StyleIndex = cellElement.GetAttrInt("s", 0)
+                    StyleIndex = cellElement.GetAttrInt(SmlNames.AttributeStyleIndex, 0)
                 };
 
                 ReadCellValue(cellElement, cell, sharedStrings, sharedMasters);
@@ -60,17 +60,17 @@ internal static class WorksheetParser
         if (height.HasValue)
             row.Height = height;
         row.IsCustomHeight = rowElement.GetAttrBool("customHeight") == true;
-        row.IsHidden = rowElement.GetAttrBool("hidden") == true;
-        row.IsCollapsed = rowElement.GetAttrBool("collapsed") == true;
-        row.OutlineLevel = rowElement.GetAttrInt("outlineLevel", 0);
-        var style = rowElement.GetAttrInt("s");
+        row.IsHidden = rowElement.GetAttrBool(SmlNames.AttributeHidden) == true;
+        row.IsCollapsed = rowElement.GetAttrBool(SmlNames.AttributeCollapsed) == true;
+        row.OutlineLevel = rowElement.GetAttrInt(SmlNames.AttributeOutlineLevel, 0);
+        var style = rowElement.GetAttrInt(SmlNames.AttributeStyleIndex);
         if (rowElement.GetAttrBool("customFormat") == true && style.HasValue)
             row.StyleIndex = style;
     }
 
     private static CellReference ResolveCellReference(XElement cellElement, int rowNumber, ref int fallbackColumn)
     {
-        var raw = cellElement.GetAttr("r");
+        var raw = cellElement.GetAttr(SmlNames.AttributeReference);
         if (raw == null || !CellReference.TryFromA1(raw, out var parsed))
             return new CellReference(rowNumber, fallbackColumn);
 
@@ -85,7 +85,7 @@ internal static class WorksheetParser
         IDictionary<int, (CellReference Origin, string Formula)> sharedMasters
     )
     {
-        var type = cellElement.GetAttr("t");
+        var type = cellElement.GetAttr(SmlNames.AttributeType);
         var formulaElement = cellElement.Child(SmlNames.Formula);
         var valueElement = cellElement.Child(SmlNames.CellValue);
 
@@ -146,7 +146,7 @@ internal static class WorksheetParser
     {
         cell.CellType = CellType.Formula;
 
-        var formulaType = formulaElement.GetAttr("t");
+        var formulaType = formulaElement.GetAttr(SmlNames.AttributeType);
         if (formulaType == "array")
         {
             cell.IsArrayFormula = true;

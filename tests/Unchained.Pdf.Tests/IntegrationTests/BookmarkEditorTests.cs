@@ -68,9 +68,9 @@ public sealed class BookmarkEditorTests : PdfTestBase
         var source = RawPdfBuilder.Build(
             [
                 "<< /Type /Catalog /Pages 2 0 R /Outlines 5 0 R /Dests << /array [4 0 R /Fit] /dictionary << /D [4 0 R /Fit] >> >> /Names << /Dests 7 0 R >> >>",
-                "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
-                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>",
-                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>",
+                PdfTestConstants.TwoPageTreeObject,
+                PdfTestConstants.Page100Object,
+                PdfTestConstants.Page100Object,
                 "<< /Type /Outlines /First 6 0 R /Last 6 0 R /Count 1 >>",
                 $"<< /Title (T) /Parent 5 0 R {target} >>",
                 "<< /Kids 8 0 R >>",
@@ -126,8 +126,8 @@ public sealed class BookmarkEditorTests : PdfTestBase
         RawPdfBuilder.Build(
             [
                 "<< /Type /Catalog /Pages 2 0 R /Outlines 5 0 R >>",
-                "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>",
+                PdfTestConstants.SinglePageTreeObject,
+                PdfTestConstants.Page100Object,
                 "null",
                 "<< /Type /Outlines /First 6 0 R >>",
                 .. items
@@ -243,9 +243,9 @@ public sealed class BookmarkEditorTests : PdfTestBase
         RawPdfBuilder.Build(
             [
                 "<< /Type /Catalog /Pages 2 0 R /Outlines 5 0 R /Names << /Dests << /Names [(named) [4 0 R /Fit]] >> >> >>",
-                "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
-                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>",
-                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>",
+                PdfTestConstants.TwoPageTreeObject,
+                PdfTestConstants.Page100Object,
+                PdfTestConstants.Page100Object,
                 "<< /Type /Outlines /First 6 0 R /Last 6 0 R /Count 1 >>",
                 $"<< /Title (T) /Parent 5 0 R {item} >>",
                 "<< /S /URI /URI (a:b) >>"

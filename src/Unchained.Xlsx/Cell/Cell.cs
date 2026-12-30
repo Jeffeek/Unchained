@@ -128,7 +128,7 @@ public sealed partial class Cell
             case CellType.String:
                 return Text ?? string.Empty;
             case CellType.Boolean:
-                return Number != 0 ? "TRUE" : "FALSE";
+                return Number != 0 ? CellLiterals.True : CellLiterals.False;
             case CellType.Error:
                 return (Error ?? CellError.Value).ToLiteral();
             case CellType.Formula when Text != null:

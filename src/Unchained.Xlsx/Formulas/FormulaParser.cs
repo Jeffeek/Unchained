@@ -105,7 +105,7 @@ internal sealed class FormulaParser
                 return new TextNode(token.Text);
             case FormulaTokenType.Boolean:
                 _ = Advance();
-                return new BooleanNode(token.Text.Equals("TRUE", StringComparison.OrdinalIgnoreCase));
+                return new BooleanNode(token.Text.Equals(CellLiterals.True, StringComparison.OrdinalIgnoreCase));
             case FormulaTokenType.Error:
                 _ = Advance();
                 return new ErrorNode(CellErrorExtensions.FromLiteral(token.Text) ?? CellError.Value);

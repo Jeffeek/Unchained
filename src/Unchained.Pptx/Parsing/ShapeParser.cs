@@ -185,7 +185,7 @@ internal sealed class ShapeParser
         }
 
         var grid = tbl.Element(DmlNames.TableGrid);
-        foreach (var w in from col in grid?.Elements(DmlNames.GridColumn) ?? [] select col.GetAttrLong("w", col.GetAttrLong(DmlNames.AttributeWidth, 0)))
+        foreach (var w in from col in grid?.Elements(DmlNames.GridColumn) ?? [] select col.GetAttrLong(PmlNames.AttributeWidthPx, col.GetAttrLong(DmlNames.AttributeWidth, 0)))
             shape.Grid.AddColumnWidth(new Emu(w));
 
         foreach (var tr in tbl.Elements(DmlNames.TableRow))
@@ -243,7 +243,7 @@ internal sealed class ShapeParser
         ReadFrameTransform(frameEl, shape);
 
         // Find the chart relationship and preserve the part data for round-trip
-        var chartRef = graphicData.Element(DmlNames.Chart + "chart")
+        var chartRef = graphicData.Element(CmlNames.Chart)
                        ?? graphicData.Elements().FirstOrDefault(static e => e.Name.LocalName == "chart");
         var rId = (string?)chartRef?.Attribute(PmlNames.RelationshipId);
         if (rId != null)
@@ -270,11 +270,10 @@ internal sealed class ShapeParser
                      ?? graphicData.Elements().FirstOrDefault(static e => e.Name.LocalName == "relIds");
         if (relIds != null)
         {
-            var r = PmlNames.Relationships;
-            shape.DataRelationshipId = (string?)relIds.Attribute(r + "dm") ?? string.Empty;
-            shape.LayoutRelationshipId = (string?)relIds.Attribute(r + "lo") ?? string.Empty;
-            shape.QuickStyleRelationshipId = (string?)relIds.Attribute(r + "qs") ?? string.Empty;
-            shape.ColorsRelationshipId = (string?)relIds.Attribute(r + "cs") ?? string.Empty;
+            shape.DataRelationshipId = (string?)relIds.Attribute(RelationshipNames.DiagramData) ?? string.Empty;
+            shape.LayoutRelationshipId = (string?)relIds.Attribute(RelationshipNames.DiagramLayout) ?? string.Empty;
+            shape.QuickStyleRelationshipId = (string?)relIds.Attribute(RelationshipNames.DiagramQuickStyle) ?? string.Empty;
+            shape.ColorsRelationshipId = (string?)relIds.Attribute(RelationshipNames.DiagramColors) ?? string.Empty;
         }
 
         // Part bytes + node model are resolved in a second pass (SlideParser) where the
@@ -387,7 +386,7 @@ internal sealed class ShapeParser
 
     /// <summary>Reads the decorative flag from a <c>p:cNvPr</c> extension list.</summary>
     internal static bool IsDecorative(XElement? extLst) =>
-        extLst?.Elements(DmlNames.Dml + "ext")
+        extLst?.Elements(DmlNames.Extension)
             .Select(static ext => ext.Elements().FirstOrDefault(static e => e.Name.LocalName == "decorative"))
             .OfType<XElement>()
             .FirstOrDefault()
@@ -418,8 +417,8 @@ internal sealed class ShapeParser
     {
         var action = new HyperlinkAction
         {
-            RelationshipId = (string?)hlinkEl.Attribute(PmlNames.Relationships + "id") ?? string.Empty,
-            Tooltip = (string?)hlinkEl.Attribute("tooltip")
+            RelationshipId = (string?)hlinkEl.Attribute(PmlNames.RelationshipId) ?? string.Empty,
+            Tooltip = (string?)hlinkEl.Attribute(DmlNames.AttributeTooltip)
         };
         return action;
     }
@@ -436,7 +435,7 @@ internal sealed class ShapeParser
     private static void ReadFrameTransform(XContainer frameEl, Shape shape)
     {
         var xfrm = frameEl.Element(DmlNames.Transform)
-                   ?? frameEl.Element(PmlNames.Pml + "xfrm");
+                   ?? frameEl.Element(PmlNames.Transform);
         if (xfrm != null)
             ReadTransformFromXfrm(xfrm, shape);
     }
@@ -522,7 +521,7 @@ internal sealed class ShapeParser
     // These apply when spPr has no explicit fill (FillType.None) or runs have no explicit color.
     private static void ReadStyleFill(XContainer shapeEl, Shape shape)
     {
-        var styleEl = shapeEl.Element(PmlNames.Pml + "style");
+        var styleEl = shapeEl.Element(PmlNames.ShapeStyle);
         if (styleEl is null)
             return;
 

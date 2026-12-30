@@ -28,7 +28,7 @@ public sealed class PdfAConversionTests : RendererTestBase
     private static byte[] Page(string content, string resources, params string[] more) => Page(content, resources, string.Empty, more);
 
     private static byte[] Page(string content, string resources, string entries, string[] more) => RawPdfBuilder.Build(
-        ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Contents 4 0 R /Resources << {resources} >> {entries} >>", Stream(content), .. more]
+        [PdfTestConstants.CatalogObject, PdfTestConstants.SinglePageTreeObject, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Contents 4 0 R /Resources << {resources} >> {entries} >>", Stream(content), .. more]
     );
 
     private static async Task<(PdfAValidationResult Report, PdfDocumentAdapter Doc)> ConvertAsync(byte[] pdf, PdfAConversionOptions options)
@@ -198,7 +198,7 @@ public sealed class PdfAConversionTests : RendererTestBase
         const string xmp = "<x:xmpmeta xmlns:x='adobe:ns:meta/'><rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'><rdf:Description rdf:about='' xmlns:xmp='http://ns.adobe.com/xap/1.0/' xmp:CreatorTool='Old'/></rdf:RDF></x:xmpmeta>";
         var pdf = RawPdfBuilder.Build(
             [
-                "<< /Type /Catalog /Pages 2 0 R /Metadata 4 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 9 9] >>",
+                "<< /Type /Catalog /Pages 2 0 R /Metadata 4 0 R >>", PdfTestConstants.SinglePageTreeObject, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 9 9] >>",
                 Stream(xmp, "/Type /Metadata /Subtype /XML"), "<< /Title (A & B ) /Author (Me) /Creator (New) /CreationDate (D:20260102030405+01'30') >>"
             ]
         );
@@ -376,7 +376,7 @@ public sealed class PdfAConversionTests : RendererTestBase
         var pdf = RawPdfBuilder.Build(
             [
                 $"<< /Type /Catalog /Pages 2 0 R {(asOption ? "" : "/OutputIntents [<< /Type /OutputIntent /S /GTS_PDFX /DestOutputProfile 5 0 R >>]")} >>",
-                "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 9 9] /Contents 4 0 R >>",
+                PdfTestConstants.SinglePageTreeObject, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 9 9] /Contents 4 0 R >>",
                 Stream("1 0 0 0 k 0 0 0 1 K"), Stream(Encoding.Latin1.GetString(profile), "/N 4")
             ]
         );
@@ -428,13 +428,13 @@ public sealed class PdfAConversionTests : RendererTestBase
         const string opaque = "0 g 10 10 30 30 re f";
         var pdf = RawPdfBuilder.Build(
             [
-                "<< /Type /Catalog /Pages 2 0 R >>",
+                PdfTestConstants.CatalogObject,
                 "<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 /Resources << /Font << /F 7 0 R >> /ExtGState << /G << /ca .5 >> >> >> >>",
                 $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /CropBox [10 10 190 90] /Rotate {rotate} /Contents 4 0 R >>",
                 Stream(content),
                 "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Contents 6 0 R >>",
                 Stream(opaque),
-                "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"
+                PdfTestConstants.HelveticaFontObject
             ]
         );
         using var renderer = PdfRendererFactory.CreateRenderer();

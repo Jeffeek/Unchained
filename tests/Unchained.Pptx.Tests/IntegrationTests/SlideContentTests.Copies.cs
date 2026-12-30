@@ -53,7 +53,7 @@ public sealed partial class SlideContentTests
             $"""<x xmlns:p="{P}" xmlns:a="{A}">{Box(100, "One")}{Box(101, "Two")}</x>""",
             ("rId5", "audio", "../media/audio1.wav", Sound)
         ),
-        ("ppt/slides/slide1.xml", root =>
+        (PptxTestConstants.Slide1Part, root =>
         {
             root.Element(P + "clrMapOvr")!.ReplaceNodes(
                 XElement.Parse($"""<a:overrideClrMapping xmlns:a="{A}" bg1="dk1" tx1="lt1" bg2="dk2" tx2="lt2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/>""")
@@ -144,7 +144,7 @@ public sealed partial class SlideContentTests
     {
         await using var source = await LoadAsync(await CopyDeckAsync(XElement.Parse(NewerTransition)));
         AddCopiedContent(source);
-        await using var target = await LoadAsync(await SampleAsync("shp-shapes.pptx"), openXmlEngine);
+        await using var target = await LoadAsync(await SampleAsync(PptxTestConstants.ShapesDeck), openXmlEngine);
         _ = target.CommentAuthors.Add("Bob");
 
         var copy = merge ? target.MergeSlidesFrom(source)[0] : target.Slides.AddClone(source.Slides[0]);
@@ -186,7 +186,7 @@ public sealed partial class SlideContentTests
         // PowerPoint declares the prefix on the choice; others do it on the root.
         var deck = Edit(
             await CopyDeckAsync(XElement.Parse(NewerTransition)),
-            ("ppt/slides/slide1.xml", root =>
+            (PptxTestConstants.Slide1Part, root =>
             {
                 root.SetAttributeValue(XNamespace.Xmlns + "p14", P14.NamespaceName);
                 SetAfterColorMap(root, XElement.Parse(NewerTransition), timing);
@@ -220,7 +220,7 @@ public sealed partial class SlideContentTests
             new XElement(Mc + "Choice", new XAttribute(XNamespace.Xmlns + "p14", P14.NamespaceName), new XAttribute("Requires", "p14"), Timing()),
             new XElement(Mc + "Fallback", Timing())
         );
-        var deck = Edit(await CopyDeckAsync(XElement.Parse(NewerTransition)), ("ppt/slides/slide1.xml", root => SetAfterColorMap(root, timing)));
+        var deck = Edit(await CopyDeckAsync(XElement.Parse(NewerTransition)), (PptxTestConstants.Slide1Part, root => SetAfterColorMap(root, timing)));
         await using var doc = await LoadAsync(deck, openXmlEngine);
         var shapes = doc.Slides[0].Shapes;
         shapes.Remove(shapes.Single(static s => s.Name == "One"));
@@ -259,7 +259,7 @@ public sealed partial class SlideContentTests
         ("rId7", MediaRelationship, "../media/media1.wav", null),
         ("rId8", "audio", "../media/audio1.wav", Sound)
     ),
-        ("ppt/slides/slide1.xml", static root => SetAfterColorMap(
+        (PptxTestConstants.Slide1Part, static root => SetAfterColorMap(
             root,
             XElement.Parse($"""<p:transition xmlns:p="{P}" xmlns:r="{R}"><p:fade/><p:sndAc><p:stSnd><p:snd r:embed="rId8" name="beep.wav"/></p:stSnd></p:sndAc></p:transition>""")
         ))
@@ -272,7 +272,7 @@ public sealed partial class SlideContentTests
     {
         await using var doc = await LoadAsync(await MediaDeckAsync(), openXmlEngine);
         _ = doc.Slides.AddClone(doc.Slides[0]);
-        await using var other = await LoadAsync(await SampleAsync("shp-shapes.pptx"), openXmlEngine);
+        await using var other = await LoadAsync(await SampleAsync(PptxTestConstants.ShapesDeck), openXmlEngine);
         var merged = other.Slides.AddClone(doc.Slides[0]);
 
         _ = await SaveAsync(doc, openXmlEngine);
@@ -306,7 +306,7 @@ public sealed partial class SlideContentTests
     {
         var timing =
             $"""<p:timing xmlns:p="{P}"><p:tnLst><p:par><p:cTn id="1" dur="indefinite" restart="never" nodeType="tmRoot"><p:childTnLst><p:audio><p:cMediaNode vol="80000"><p:cTn id="2" fill="hold" display="0"/><p:tgtEl><p:spTgt spid="102"/></p:tgtEl></p:cMediaNode></p:audio></p:childTnLst></p:cTn></p:par></p:tnLst></p:timing>""";
-        var deck = Edit(await MediaDeckAsync(), ("ppt/slides/slide1.xml", root => root.Element(P + "transition")!.AddAfterSelf(XElement.Parse(timing))));
+        var deck = Edit(await MediaDeckAsync(), (PptxTestConstants.Slide1Part, root => root.Element(P + "transition")!.AddAfterSelf(XElement.Parse(timing))));
         await using var doc = await LoadAsync(deck, openXmlEngine);
         var shapes = doc.Slides[0].Shapes;
         shapes.Remove(shapes.Single(static s => s.ShapeId == 102));
@@ -340,7 +340,7 @@ public sealed partial class SlideContentTests
 
         return Edit(
             ms.ToArray(),
-            ("ppt/presentation.xml", static root => root.Element(P + "sldIdLst")!.AddBeforeSelf(
+            (PptxTestConstants.PresentationPart, static root => root.Element(P + "sldIdLst")!.AddBeforeSelf(
                 new XElement(P + "handoutMasterIdLst", new XElement(P + "handoutMasterId", new XAttribute(R + "id", "rId50")))
             ))
         );
@@ -441,7 +441,7 @@ public sealed partial class SlideContentTests
             new XAttribute("saltValue", Convert.ToBase64String(salt)),
             new XAttribute("hashValue", Convert.ToBase64String(hash))
         );
-        var deck = Edit(await SampleAsync(), ("ppt/presentation.xml", root => root.Add(verifier)));
+        var deck = Edit(await SampleAsync(), (PptxTestConstants.PresentationPart, root => root.Add(verifier)));
         await using var doc = await LoadAsync(deck, openXmlEngine);
 
         doc.Protection.CheckWriteProtection("secret").ShouldBeTrue();

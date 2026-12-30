@@ -140,8 +140,8 @@ internal sealed class TermRemover
     {
         foreach (var dict in _existing.Select(o => _core.ResolveDictOrStreamDict(o.Value)).OfType<PdfDictionary>())
         {
-            foreach (var file in _core.ResolveDict(dict["EF"])?.Entries.Values.OfType<PdfIndirectReference>() ?? [])
-                _textStreams[file.ObjectNumber] = (RedactionPlace.Attachment, (_core.ResolveAny(dict["UF"] ?? dict["F"]) as PdfString)?.ToText() ?? "without a name");
+            foreach (var file in _core.ResolveDict(dict[PdfName.EF])?.Entries.Values.OfType<PdfIndirectReference>() ?? [])
+                _textStreams[file.ObjectNumber] = (RedactionPlace.Attachment, (_core.ResolveAny(dict[PdfName.UF] ?? dict[PdfName.F]) as PdfString)?.ToText() ?? "without a name");
             if (dict["JS"] is PdfIndirectReference script)
                 _textStreams[script.ObjectNumber] = (RedactionPlace.Other, "a script");
         }
@@ -169,10 +169,10 @@ internal sealed class TermRemover
     {
         _ when _core.Trailer[PdfName.Info] is PdfIndirectReference info && info.ObjectNumber == o.ObjectNumber => RedactionPlace.Metadata,
         null => RedactionPlace.Other,
-        _ when dict.IsSubtype(PdfName.Widget.Value) || dict["FT"] is not null || (dict[PdfName.T] is not null && dict["S"] is null && dict[PdfName.Rect] is null) => RedactionPlace.FormField,
+        _ when dict.IsSubtype(PdfName.Widget.Value) || dict[PdfName.FT] is not null || (dict[PdfName.T] is not null && dict[PdfName.S] is null && dict[PdfName.Rect] is null) => RedactionPlace.FormField,
         _ when dict[PdfName.Rect] is not null && dict[PdfName.Subtype] is not null => RedactionPlace.Annotation,
-        _ when dict["Title"] is not null && dict[PdfName.Parent] is not null => RedactionPlace.Bookmark,
-        _ when dict["EF"] is not null || dict.IsType("EmbeddedFile") => RedactionPlace.Attachment,
+        _ when dict[PdfName.Title] is not null && dict[PdfName.Parent] is not null => RedactionPlace.Bookmark,
+        _ when dict[PdfName.EF] is not null || dict.IsType("EmbeddedFile") => RedactionPlace.Attachment,
         _ => RedactionPlace.Other
     };
 
@@ -198,7 +198,7 @@ internal sealed class TermRemover
                 Dictionary<string, PdfObject>? changed = null;
                 foreach (var (name, entry) in dict.Entries)
                 {
-                    if (NoText.Contains(name) || (name == PdfName.Contents.Value && dict["ByteRange"] is not null))
+                    if (NoText.Contains(name) || (name == PdfName.Contents.Value && dict[PdfName.ByteRange] is not null))
                         continue;
 
                     var edited = Edit(entry, name, place, page);
@@ -240,8 +240,8 @@ internal sealed class TermRemover
         // The size and the checksum are about the old text (§7.11.4, Table 46).
         var entries = new Dictionary<string, PdfObject>((ContentRedactor.Without(stream.Dictionary, PdfName.Filter.Value, PdfName.DecodeParms.Value, PdfName.Length.Value) ?? stream.Dictionary).Entries);
         var result = encoding.GetBytes(Cut(text, found));
-        if (_core.ResolveDict(entries.GetValueOrDefault("Params")) is { } parameters)
-            entries["Params"] = new PdfDictionary(new Dictionary<string, PdfObject>((ContentRedactor.Without(parameters, "CheckSum") ?? parameters).Entries) { [PdfName.Size.Value] = new PdfInteger(result.Length) });
+        if (_core.ResolveDict(entries.GetValueOrDefault(PdfName.Params.Value)) is { } parameters)
+            entries[PdfName.Params.Value] = new PdfDictionary(new Dictionary<string, PdfObject>((ContentRedactor.Without(parameters, "CheckSum") ?? parameters).Entries) { [PdfName.Size.Value] = new PdfInteger(result.Length) });
         // Metadata stays readable for programs that do not know PDF (§14.3.2).
         return kind.Place == RedactionPlace.Metadata ? new PdfStream(new PdfDictionary(entries), result) : ContentRedactor.Compress(new PdfDictionary(entries), result);
     }

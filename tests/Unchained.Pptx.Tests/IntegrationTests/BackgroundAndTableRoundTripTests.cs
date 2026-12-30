@@ -3,6 +3,7 @@ using System.Xml.Linq;
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Validation;
 using Shouldly;
+using System.Net.Mime;
 using Unchained.Drawing;
 using Unchained.Drawing.Encoders;
 using Unchained.Ooxml;
@@ -26,9 +27,9 @@ public sealed class BackgroundAndTableRoundTripTests : PptxTestBase
     private const string StylesPart = "ppt/tableStyles.xml";
     private const string CustomStyleId = "{11111111-2222-3333-4444-555555555555}";
 
-    private static readonly XNamespace A = "http://schemas.openxmlformats.org/drawingml/2006/main";
-    private static readonly XNamespace P = "http://schemas.openxmlformats.org/presentationml/2006/main";
-    private static readonly XNamespace R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    private static readonly XNamespace A = PptxTestConstants.DrawingMlNamespace;
+    private static readonly XNamespace P = PptxTestConstants.PresentationMlNamespace;
+    private static readonly XNamespace R = PptxTestConstants.RelationshipsNamespace;
 
     private static readonly string Namespaces = $"xmlns:a=\"{A}\" xmlns:p=\"{P}\" xmlns:r=\"{R}\"";
 
@@ -52,11 +53,11 @@ public sealed class BackgroundAndTableRoundTripTests : PptxTestBase
         var saved = await SaveAsync(doc);
 
         ShouldBeXml(Background(saved, Slide1), expected);
-        ShouldBeXml(Background(saved, "ppt/slides/slide2.xml"), expected);
+        ShouldBeXml(Background(saved, PptxTestConstants.Slide2Part), expected);
 
         await using var other = PptxFixtures.WithSlides(1);
         _ = other.Slides.AddClone(doc.Slides[0]);
-        ShouldBeXml(Background(await SaveAsync(other), "ppt/slides/slide2.xml"), expected);
+        ShouldBeXml(Background(await SaveAsync(other), PptxTestConstants.Slide2Part), expected);
     }
 
     [Fact]
@@ -68,7 +69,7 @@ public sealed class BackgroundAndTableRoundTripTests : PptxTestBase
         var saved = await SaveAsync(doc);
 
         Background(saved, Slide1).ShouldBeNull();
-        Background(saved, "ppt/slides/slide2.xml")!.Descendants(A + "srgbClr").Single().Attribute("val")!.Value.ShouldBe("FF0000");
+        Background(saved, PptxTestConstants.Slide2Part)!.Descendants(A + "srgbClr").Single().Attribute("val")!.Value.ShouldBe("FF0000");
     }
 
     [Fact]
@@ -123,7 +124,7 @@ public sealed class BackgroundAndTableRoundTripTests : PptxTestBase
         await using var created = PptxFixtures.WithSlides(1);
         var fill = created.Slides[0].Background.Fill;
         fill.Type = FillType.Picture;
-        fill.Picture = new PictureFill { Image = created.Media.AddImage(data, "image/png") };
+        fill.Picture = new PictureFill { Image = created.Media.AddImage(data, MediaTypeNames.Image.Png) };
 
         // Settings the model does not carry, and a second relationship the writer cannot keep.
         var bytes = Patch(
@@ -140,7 +141,7 @@ public sealed class BackgroundAndTableRoundTripTests : PptxTestBase
         doc.Media.RemoveUnused(doc.Slides).ShouldBe(0);
         _ = doc.Slides.AddClone(doc.Slides[0]);
         await using var other = PptxFixtures.WithSlides(1);
-        _ = other.Media.AddImage(PngEncoder.Encode(new RasterBuffer(5, 5)), "image/png");
+        _ = other.Media.AddImage(PngEncoder.Encode(new RasterBuffer(5, 5)), MediaTypeNames.Image.Png);
         _ = other.Slides.AddClone(doc.Slides[0]);
 
         _ = await SaveAsync(doc);
@@ -158,7 +159,7 @@ public sealed class BackgroundAndTableRoundTripTests : PptxTestBase
     {
         var master = Fragment("""<p:bg><p:bgPr><a:solidFill><a:schemeClr val="tx2"/></a:solidFill><a:effectLst/></p:bgPr></p:bg>""");
         await using var blank = PptxFixtures.WithSlides(1);
-        var bytes = Patch(await SaveAsync(blank), "ppt/slideMasters/slideMaster1.xml", xml => xml.Element(P + "cSld")!.AddFirst(master));
+        var bytes = Patch(await SaveAsync(blank), PptxTestConstants.SlideMaster1Part, xml => xml.Element(P + "cSld")!.AddFirst(master));
         await using var doc = await LoadAsync(bytes);
 
         doc.Slides[0].ResolveBackgroundFill()!.Solid!.Color.ShouldBe(ColorSpec.FromTheme(ThemeColorSlot.Dark2));
@@ -182,20 +183,20 @@ public sealed class BackgroundAndTableRoundTripTests : PptxTestBase
     [Fact]
     public async Task SampleTable_KeepsCellPropertiesAndTableStyles()
     {
-        var original = await SampleAsync("tbl-cell.pptx");
+        var original = await SampleAsync(PptxTestConstants.TableCellsDeck);
         await using var doc = await LoadAsync(original);
 
         _ = await SaveAsync(doc);
         var saved = await SaveAsync(doc);
 
-        foreach (var slide in (string[])[Slide1, "ppt/slides/slide2.xml", "ppt/slides/slide3.xml"])
+        foreach (var slide in (string[])[Slide1, PptxTestConstants.Slide2Part, "ppt/slides/slide3.xml"])
         {
             foreach (var name in (XName[])[A + "tblPr", A + "tcPr"])
                 Elements(saved, slide, name).ShouldBe(Elements(original, slide, name));
         }
 
         Part(saved, StylesPart).ToString().ShouldBe(Part(original, StylesPart).ToString());
-        Part(saved, "ppt/_rels/presentation.xml.rels").Elements()
+        Part(saved, PptxTestConstants.PresentationRelationshipsPart).Elements()
             .Count(static e => e.Attribute("Target")!.Value.EndsWith("tableStyles.xml", StringComparison.Ordinal))
             .ShouldBe(1);
     }
@@ -212,7 +213,7 @@ public sealed class BackgroundAndTableRoundTripTests : PptxTestBase
         var saved = await SaveAsync(doc);
 
         ShouldBeSameTable(saved, Slide1, expected);
-        ShouldBeSameTable(saved, "ppt/slides/slide2.xml", expected);
+        ShouldBeSameTable(saved, PptxTestConstants.Slide2Part, expected);
     }
 
     [Fact]
@@ -247,7 +248,7 @@ public sealed class BackgroundAndTableRoundTripTests : PptxTestBase
     [Fact]
     public async Task FillAndBorderSetToNone_OverrideTheTableStyle()
     {
-        await using var doc = await LoadAsync(await SampleAsync("tbl-cell.pptx"));
+        await using var doc = await LoadAsync(await SampleAsync(PptxTestConstants.TableCellsDeck));
         var cell = Table(doc)[0, 0];
         cell.Fill.SetNone();
         cell.TopBorder.SetNone();
@@ -287,7 +288,7 @@ public sealed class BackgroundAndTableRoundTripTests : PptxTestBase
         table[0, 0].TopBorder.SetSolid(ColorSpec.FromRgb(1, 2, 3));
         table[0, 0].BottomBorder.SetSolid(ColorSpec.FromRgb(4, 5, 6), 2);
         table[1, 0].Fill.Type = FillType.Picture;
-        table[1, 0].Fill.Picture = new PictureFill { Image = doc.Media.AddImage(data, "image/png") };
+        table[1, 0].Fill.Picture = new PictureFill { Image = doc.Media.AddImage(data, MediaTypeNames.Image.Png) };
 
         var saved = await SaveAsync(doc);
 
@@ -312,7 +313,7 @@ public sealed class BackgroundAndTableRoundTripTests : PptxTestBase
         _ = blank.Slides.AddClone(doc.Slides[0]);
 
         var first = await SaveAsync(blank);
-        await using var loadedTarget = await LoadAsync(await SampleAsync("tbl-cell.pptx"));
+        await using var loadedTarget = await LoadAsync(await SampleAsync(PptxTestConstants.TableCellsDeck));
         _ = loadedTarget.Slides.AddClone(doc.Slides[0]);
         _ = loadedTarget.Slides.AddClone(doc.Slides[0]);
         var second = await SaveAsync(loadedTarget);
@@ -389,7 +390,7 @@ public sealed class BackgroundAndTableRoundTripTests : PptxTestBase
 
         var withPart = Patch(
             stream.ToArray(),
-            "[Content_Types].xml",
+            PptxTestConstants.ContentTypesPart,
             static xml => xml.Add(
                 new XElement(
                     xml.Name.Namespace + "Override",
@@ -400,7 +401,7 @@ public sealed class BackgroundAndTableRoundTripTests : PptxTestBase
         );
         return Patch(
             withPart,
-            "ppt/_rels/presentation.xml.rels",
+            PptxTestConstants.PresentationRelationshipsPart,
             static xml => xml.Add(
                 new XElement(
                     xml.Name.Namespace + "Relationship",

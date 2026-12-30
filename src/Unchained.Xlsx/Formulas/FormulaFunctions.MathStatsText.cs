@@ -433,7 +433,7 @@ internal static partial class FormulaFunctions
         }
         catch
         {
-            return Str(x.ToString("G15", CultureInfo.InvariantCulture));
+            return Str(x.ToString(CellLiterals.RoundTripNumberFormat, CultureInfo.InvariantCulture));
         }
     }
 

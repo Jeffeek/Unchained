@@ -129,7 +129,7 @@ public sealed class RedactionLeakTests : PdfTestBase
         var pdf = await RedactAsync(
             RawPdfBuilder.Build(
                 [
-                    "<< /Type /Catalog /Pages 2 0 R >>",
+                    PdfTestConstants.CatalogObject,
                     "<< /Type /Pages /Kids [3 0 R 6 0 R] /Count 2 /MediaBox [0 0 400 600] /Resources << /Font << /F1 4 0 R >> /XObject << /Fm 7 0 R >> >> >>",
                     "<< /Type /Page /Parent 2 0 R /Contents 5 0 R >>", Font, Stream("/Fm Do"),
                     "<< /Type /Page /Parent 2 0 R /Contents 8 0 R >>", Form(Secret), Stream("BT /F1 12 Tf 10 10 Td (other) Tj ET")
@@ -334,7 +334,7 @@ public sealed class RedactionLeakTests : PdfTestBase
     {
         var source = RawPdfBuilder.Build(
             [
-                "<< /Type /Catalog /Pages 2 0 R >>", Pages, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 600] /Contents 5 0 R /Resources << /Font << /F1 4 0 R >> >> >>",
+                PdfTestConstants.CatalogObject, Pages, PdfTestConstants.Page400x600WithFontObject,
                 Font, "[6 0 R 7 0 R]", Stream(Secret), Stream("BT /F1 12 Tf 100 100 Td (Keep this) Tj ET")
             ]
         );

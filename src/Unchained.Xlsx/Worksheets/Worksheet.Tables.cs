@@ -44,7 +44,7 @@ public sealed partial class Worksheet
 
         foreach (var tablePart in RawElement.Child(SmlNames.TableParts)?.Children(SmlNames.TablePart) ?? [])
         {
-            var relId = (string?)tablePart.Attribute(SmlNames.R + "id");
+            var relId = (string?)tablePart.Attribute(RelationshipNames.Id);
             if (relId == null)
                 continue;
 

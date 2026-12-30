@@ -1,4 +1,5 @@
 using Shouldly;
+using System.Net.Mime;
 using System.Text;
 using Unchained.Drawing;
 using Unchained.Drawing.Encoders;
@@ -129,7 +130,7 @@ public sealed class PdfExportRichTests : PptxTestBase
     {
         var doc = PptxFixtures.WithSlides(1);
         // A minimal JPEG-typed image with a PartUri so the PDF writer emits an XObject.
-        var image = new EmbeddedImage("image/jpeg", new byte[] { 0xFF, 0xD8, 0xFF, 0xE0, 0, 0 })
+        var image = new EmbeddedImage(MediaTypeNames.Image.Jpeg, new byte[] { 0xFF, 0xD8, 0xFF, 0xE0, 0, 0 })
         {
             PartUri = "/ppt/media/image1.jpg",
             PixelWidth = 8,
@@ -148,7 +149,7 @@ public sealed class PdfExportRichTests : PptxTestBase
     public async Task EmbeddedPngPicture_EmitsWhitePlaceholderImage()
     {
         var doc = PptxFixtures.WithSlides(1);
-        var image = new EmbeddedImage("image/png", SmallPng())
+        var image = new EmbeddedImage(MediaTypeNames.Image.Png, SmallPng())
         {
             PartUri = "/ppt/media/image2.png",
             PixelWidth = 4,
@@ -168,7 +169,7 @@ public sealed class PdfExportRichTests : PptxTestBase
     public async Task DecorativePicture_EmitsArtifactMarker()
     {
         var doc = PptxFixtures.WithSlides(1);
-        var image = new EmbeddedImage("image/jpeg", new byte[] { 0xFF, 0xD8, 0xFF, 0xE0 })
+        var image = new EmbeddedImage(MediaTypeNames.Image.Jpeg, new byte[] { 0xFF, 0xD8, 0xFF, 0xE0 })
         {
             PartUri = "/ppt/media/dec.jpg",
             PixelWidth = 4,
@@ -187,7 +188,7 @@ public sealed class PdfExportRichTests : PptxTestBase
     public async Task TaggedStructure_EmitsStructTreeRootAndFigure()
     {
         var doc = PptxFixtures.WithSlides(1);
-        var image = new EmbeddedImage("image/jpeg", new byte[] { 0xFF, 0xD8, 0xFF, 0xE0 })
+        var image = new EmbeddedImage(MediaTypeNames.Image.Jpeg, new byte[] { 0xFF, 0xD8, 0xFF, 0xE0 })
         {
             PartUri = "/ppt/media/fig.jpg",
             PixelWidth = 4,

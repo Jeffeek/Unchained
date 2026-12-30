@@ -348,9 +348,9 @@ public sealed class PdfFunctionTests
         // reference to it so the indirect-resolution branch (obj is PdfIndirectReference) runs.
         var bodies = new[]
         {
-            "<< /Type /Catalog /Pages 2 0 R >>",
-            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>",
+            PdfTestConstants.CatalogObject,
+            PdfTestConstants.SinglePageTreeObject,
+            PdfTestConstants.Page10Object,
             "<< /Foo 1 >>",
             "<< /FunctionType 2 /Domain [0 1] /C0 [0.0] /C1 [1.0] /N 1 >>"
         };

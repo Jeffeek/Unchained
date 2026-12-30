@@ -1,4 +1,5 @@
 using System.Xml.Linq;
+using Unchained.Ooxml.Charts;
 using Unchained.Ooxml.Drawing;
 using Unchained.Ooxml.Media;
 using Unchained.Ooxml.Text;
@@ -46,8 +47,8 @@ internal static partial class ShapeWriter
         // Non-visual properties
         var nvSpPr = new XElement(PmlNames.NonVisualShapeProperties);
         nvSpPr.Add(WriteCommonNonVisualProperties(shape, written));
-        var cNvSpPr = LoadedFill.Detach(loaded?.Element(PmlNames.NonVisualShapeProperties)?.Element(PmlNames.Pml + "cNvSpPr"), written)
-                      ?? new XElement(PmlNames.Pml + "cNvSpPr");
+        var cNvSpPr = LoadedFill.Detach(loaded?.Element(PmlNames.NonVisualShapeProperties)?.Element(PmlNames.NonVisualShapeDrawingProperties), written)
+                      ?? new XElement(PmlNames.NonVisualShapeDrawingProperties);
         cNvSpPr.SetAttributeValue("txBox", shape.IsTextBox ? "1" : null);
         nvSpPr.Add(cNvSpPr);
         nvSpPr.Add(PlaceholderWriter.WriteApplicationProperties(shape, written));
@@ -55,7 +56,7 @@ internal static partial class ShapeWriter
 
         // Shape properties
         spEl.Add(WriteShapeProperties(shape, loaded?.Element(PmlNames.ShapeProperties), PmlNames.ShapeProperties, written));
-        spEl.Add(LoadedFill.Detach(loaded?.Element(PmlNames.Pml + "style"), written));
+        spEl.Add(LoadedFill.Detach(loaded?.Element(PmlNames.ShapeStyle), written));
 
         // Text body. A loaded shape without one does not get an empty one.
         var txBody = TextWriter.WriteAsShape(shape.TextFrame, shape.IsPlaceholder, written);
@@ -77,11 +78,11 @@ internal static partial class ShapeWriter
         var nvPicPr = new XElement(PmlNames.NonVisualPictureProperties);
         nvPicPr.Add(WriteCommonNonVisualProperties(shape, written));
         nvPicPr.Add(
-            LoadedFill.Detach(loaded?.Element(PmlNames.NonVisualPictureProperties)?.Element(PmlNames.Pml + "cNvPicPr"), written)
+            LoadedFill.Detach(loaded?.Element(PmlNames.NonVisualPictureProperties)?.Element(PmlNames.NonVisualPictureDrawingProperties), written)
             ?? new XElement(
-                PmlNames.Pml + "cNvPicPr",
+                PmlNames.NonVisualPictureDrawingProperties,
                 new XElement(
-                    DmlNames.Dml + "picLocks",
+                    DmlNames.PictureLocks,
                     new XAttribute("noChangeAspect", "1")
                 )
             )
@@ -96,7 +97,7 @@ internal static partial class ShapeWriter
         picEl.Add(blipFill);
 
         picEl.Add(WriteShapeProperties(shape, loaded?.Element(PmlNames.ShapeProperties), PmlNames.ShapeProperties, written));
-        picEl.Add(LoadedFill.Detach(loaded?.Element(PmlNames.Pml + "style"), written));
+        picEl.Add(LoadedFill.Detach(loaded?.Element(PmlNames.ShapeStyle), written));
         picEl.Add(LoadedFill.Detach(loaded?.Element(PmlNames.Extended), written));
 
         return picEl;
@@ -112,8 +113,8 @@ internal static partial class ShapeWriter
         var nvCxnSpPr = new XElement(PmlNames.NonVisualConnectorProperties);
         nvCxnSpPr.Add(WriteCommonNonVisualProperties(shape, written));
         nvCxnSpPr.Add(
-            LoadedFill.Detach(loaded?.Element(PmlNames.NonVisualConnectorProperties)?.Element(PmlNames.Pml + "cNvCxnSpPr"), written)
-            ?? new XElement(PmlNames.Pml + "cNvCxnSpPr")
+            LoadedFill.Detach(loaded?.Element(PmlNames.NonVisualConnectorProperties)?.Element(PmlNames.NonVisualConnectorDrawingProperties), written)
+            ?? new XElement(PmlNames.NonVisualConnectorDrawingProperties)
         );
         nvCxnSpPr.Add(PlaceholderWriter.WriteApplicationProperties(shape, written));
         cxnEl.Add(nvCxnSpPr);
@@ -121,7 +122,7 @@ internal static partial class ShapeWriter
         if (loaded != null)
         {
             cxnEl.Add(WriteShapeProperties(shape, loaded.Element(PmlNames.ShapeProperties), PmlNames.ShapeProperties, written));
-            cxnEl.Add(LoadedFill.Detach(loaded.Element(PmlNames.Pml + "style"), written));
+            cxnEl.Add(LoadedFill.Detach(loaded.Element(PmlNames.ShapeStyle), written));
             cxnEl.Add(LoadedFill.Detach(loaded.Element(PmlNames.Extended), written));
             return cxnEl;
         }
@@ -147,8 +148,8 @@ internal static partial class ShapeWriter
         var nvGrpSpPr = new XElement(PmlNames.NonVisualGroupShapeProperties);
         nvGrpSpPr.Add(WriteCommonNonVisualProperties(shape, written));
         nvGrpSpPr.Add(
-            LoadedFill.Detach(loaded?.Element(PmlNames.NonVisualGroupShapeProperties)?.Element(PmlNames.Pml + "cNvGrpSpPr"), written)
-            ?? new XElement(PmlNames.Pml + "cNvGrpSpPr")
+            LoadedFill.Detach(loaded?.Element(PmlNames.NonVisualGroupShapeProperties)?.Element(PmlNames.NonVisualGroupShapeDrawingProperties), written)
+            ?? new XElement(PmlNames.NonVisualGroupShapeDrawingProperties)
         );
         nvGrpSpPr.Add(PlaceholderWriter.WriteApplicationProperties(shape, written));
         grpEl.Add(nvGrpSpPr);
@@ -175,7 +176,7 @@ internal static partial class ShapeWriter
             shape,
             DmlNames.GraphicDataChartUri,
             new XElement(
-                DmlNames.Chart + "chart",
+                CmlNames.Chart,
                 new XAttribute(PmlNames.RelationshipId, shape.RelationshipId)
             ),
             written
@@ -191,7 +192,7 @@ internal static partial class ShapeWriter
             ?.Element(PmlNames.CommonNonVisualProperties)
             ?.ReplaceWith(WriteCommonNonVisualProperties(shape, written));
 
-        if (frame.Element(PmlNames.Pml + "xfrm") is { } xfrm)
+        if (frame.Element(PmlNames.Transform) is { } xfrm)
         {
             xfrm.Elements().Where(static e => e.Name == DmlNames.Offset || e.Name == DmlNames.Extents).Remove();
             WriteXfrmOffsetExtents(xfrm, shape);
@@ -222,7 +223,7 @@ internal static partial class ShapeWriter
         frameEl.Add(nvGraphicFramePr);
 
         // Frame transform (p:xfrm, not a:xfrm)
-        var xfrm = new XElement(PmlNames.Pml + "xfrm");
+        var xfrm = new XElement(PmlNames.Transform);
         WriteXfrmOffsetExtents(xfrm, shape);
         frameEl.Add(xfrm);
 
@@ -286,7 +287,7 @@ internal static partial class ShapeWriter
             var a16 = XNamespace.Get("http://schemas.microsoft.com/office/drawing/2014/main");
             extLst.Add(
                 new XElement(
-                    DmlNames.Dml + "ext",
+                    DmlNames.Extension,
                     new XAttribute(DmlNames.AttributeUri, uri),
                     new XElement(
                         a16 + "decorative",
@@ -308,8 +309,8 @@ internal static partial class ShapeWriter
         if (source == null || raw == null || !FitsTarget(source, action))
             return WriteHyperlink(name, action);
 
-        raw.SetAttributeValue(PmlNames.Relationships + "id", action.RelationshipId);
-        raw.SetAttributeValue("tooltip", string.IsNullOrEmpty(action.Tooltip) ? null : action.Tooltip);
+        raw.SetAttributeValue(PmlNames.RelationshipId, action.RelationshipId);
+        raw.SetAttributeValue(DmlNames.AttributeTooltip, string.IsNullOrEmpty(action.Tooltip) ? null : action.Tooltip);
         return raw;
     }
 
@@ -321,16 +322,16 @@ internal static partial class ShapeWriter
 
     // The loaded "action" attribute (next slide, slide jump, macro...) only fits the same kind of target.
     private static bool FitsTarget(XElement source, HyperlinkAction action) =>
-        (string?)source.Attribute("action") switch
+        (string?)source.Attribute(DmlNames.AttributeAction) switch
         {
             null => !action.TargetSlideNumber.HasValue || !string.IsNullOrEmpty(action.Url),
             // A link of a master or layout is not resolved, so it has its target only after an edit.
             _ when action.TargetSlideNumber == null
                    && string.IsNullOrEmpty(action.Url)
-                   && action.RelationshipId == (string?)source.Attribute(PmlNames.Relationships + "id") => true,
-            "ppaction://hlinksldjump" => action.TargetSlideNumber.HasValue && string.IsNullOrEmpty(action.Url),
+                   && action.RelationshipId == (string?)source.Attribute(PmlNames.RelationshipId) => true,
+            DmlNames.SlideJumpAction => action.TargetSlideNumber.HasValue && string.IsNullOrEmpty(action.Url),
             _ => !action.TargetSlideNumber.HasValue
-                 && string.IsNullOrEmpty((string?)source.Attribute(PmlNames.Relationships + "id")) == string.IsNullOrEmpty(action.Url)
+                 && string.IsNullOrEmpty((string?)source.Attribute(PmlNames.RelationshipId)) == string.IsNullOrEmpty(action.Url)
         };
 
     /// <summary>
@@ -343,14 +344,14 @@ internal static partial class ShapeWriter
 
         // r:id is empty string for links with no backing relationship (e.g. unresolved); OOXML
         // permits r:id="" to mean "no external target".
-        el.Add(new XAttribute(PmlNames.Relationships + "id", action.RelationshipId));
+        el.Add(new XAttribute(PmlNames.RelationshipId, action.RelationshipId));
 
         // PowerPoint follows a link to a slide only with this action.
         if (action.TargetSlideNumber.HasValue && string.IsNullOrEmpty(action.Url))
-            el.Add(new XAttribute("action", "ppaction://hlinksldjump"));
+            el.Add(new XAttribute(DmlNames.AttributeAction, DmlNames.SlideJumpAction));
 
         if (!string.IsNullOrEmpty(action.Tooltip))
-            el.Add(new XAttribute("tooltip", action.Tooltip));
+            el.Add(new XAttribute(DmlNames.AttributeTooltip, action.Tooltip));
 
         return el;
     }
@@ -409,14 +410,14 @@ internal static partial class ShapeWriter
         {
             line = isNewAutoShape ? CreateLine(shape.Line) : MergeLine(shape.Line, loaded.Line, raw.Element(DmlNames.Line), written);
             var threeDNow = Shape3DWriter.Write(shape.ThreeD);
-            threeD = XNode.DeepEquals(threeDNow, Shape3DWriter.Write(loaded.ThreeD)) ? raw.Element(DmlNames.Dml + "sp3d") : threeDNow;
+            threeD = XNode.DeepEquals(threeDNow, Shape3DWriter.Write(loaded.ThreeD)) ? raw.Element(DmlNames.Shape3D) : threeDNow;
         }
 
         var effects = EffectWriter.Write(shape.Effects);
         // An empty list is written for removed effects, or the p:style ones would come back.
         effects = XNode.DeepEquals(effects, EffectWriter.Write(loaded.Effects))
-            ? raw.Element(DmlNames.Dml + "effectLst") ?? raw.Element(DmlNames.Dml + "effectDag")
-            : effects ?? new XElement(DmlNames.Dml + "effectLst");
+            ? raw.Element(DmlNames.EffectList) ?? raw.Element(DmlNames.Dml + "effectDag")
+            : effects ?? new XElement(DmlNames.EffectList);
 
         return new XElement(
             name,

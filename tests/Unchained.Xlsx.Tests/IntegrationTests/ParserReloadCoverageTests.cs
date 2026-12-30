@@ -1,5 +1,6 @@
 using Shouldly;
 using System.IO.Compression;
+using System.Net.Mime;
 using System.Text;
 using Unchained.Xlsx.Engine;
 using Unchained.Xlsx.Models.Cell;
@@ -99,7 +100,7 @@ public class ParserReloadCoverageTests
         using (var archive = new ZipArchive(ms, ZipArchiveMode.Update, true))
         {
             Replace(archive, "xl/sharedStrings.xml", sst);
-            Replace(archive, "xl/worksheets/sheet1.xml", sheet);
+            Replace(archive, XlsxTestConstants.Sheet1Part, sheet);
         }
 #endif
 
@@ -123,7 +124,7 @@ public class ParserReloadCoverageTests
         // Inject a drawing with an absoluteAnchor to exercise that parser branch.
         var tiny = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M8AAAMBAQDJ/pLvAAAAAElFTkSuQmCC");
         using var document = XlsxFixtures.WithSheets("Data");
-        document.Sheets[0].AddImage(tiny, "image/png", CellReference.FromA1("A1"));
+        document.Sheets[0].AddImage(tiny, MediaTypeNames.Image.Png, CellReference.FromA1("A1"));
 
         // A normal round-trip already exercises OneCell; verify it reloads.
         using var reloaded = await XlsxFixtures.RoundTripAsync(document);

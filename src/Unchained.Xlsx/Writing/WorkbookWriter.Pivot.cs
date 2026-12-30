@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Xml.Linq;
 using Unchained.Ooxml.Opc;
+using Unchained.Ooxml.Xml;
 using Unchained.Xlsx.Abstractions;
 using Unchained.Xlsx.Core.Xml;
 using Unchained.Xlsx.Pivot;
@@ -85,17 +86,17 @@ internal static partial class WorkbookWriter
         var workbookPart = package.GetPart(WorkbookUri);
         foreach (var cache in caches.Elements().ToList())
         {
-            if (package.TryGetPart(CacheUri((string?)cache.Attribute(SmlNames.R + "id"))) == null)
+            if (package.TryGetPart(CacheUri((string?)cache.Attribute(RelationshipNames.Id))) == null)
                 cache.Remove();
         }
 
         foreach (var (_, pivot) in CollectPivots(document))
         {
             // Several pivot tables can share one cache.
-            if (caches.Elements().Any(c => CacheUri((string?)c.Attribute(SmlNames.R + "id")).Equals(pivot.CacheDefinitionUri, StringComparison.OrdinalIgnoreCase)))
+            if (caches.Elements().Any(c => CacheUri((string?)c.Attribute(RelationshipNames.Id)).Equals(pivot.CacheDefinitionUri, StringComparison.OrdinalIgnoreCase)))
                 continue;
 
-            var relId = package.NextFreeRelId(WorkbookUri, "rId");
+            var relId = package.NextFreeRelId(WorkbookUri, RelationshipNames.IdPrefix);
             package.AddRelationship(
                 WorkbookUri,
                 relId,
@@ -104,9 +105,9 @@ internal static partial class WorkbookWriter
             );
             caches.Add(
                 new XElement(
-                    SmlNames.X + "pivotCache",
-                    new XAttribute("cacheId", pivot.CacheId.ToString(CultureInfo.InvariantCulture)),
-                    new XAttribute(SmlNames.R + "id", relId)
+                    SmlNames.PivotCache,
+                    new XAttribute(SmlNames.AttributeCacheId, pivot.CacheId.ToString(CultureInfo.InvariantCulture)),
+                    new XAttribute(RelationshipNames.Id, relId)
                 )
             );
         }

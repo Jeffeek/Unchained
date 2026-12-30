@@ -25,7 +25,7 @@ public sealed class SmartArtTests : PptxTestBase
     [Fact]
     public async Task Load_SurfacesSmartArtShape()
     {
-        var bytes = await SampleBytesAsync("shp-shapes.pptx");
+        var bytes = await SampleBytesAsync(PptxTestConstants.ShapesDeck);
         var doc = await Processor.LoadAsync(bytes, cancellationToken: TestContext.Current.CancellationToken);
 
         var smartArt = doc.Slides.SelectMany(static s => s.Shapes).OfType<SmartArtShape>().FirstOrDefault();
@@ -38,7 +38,7 @@ public sealed class SmartArtTests : PptxTestBase
     [Fact]
     public async Task Load_ReadsNodeText()
     {
-        var bytes = await SampleBytesAsync("shp-shapes.pptx");
+        var bytes = await SampleBytesAsync(PptxTestConstants.ShapesDeck);
         var doc = await Processor.LoadAsync(bytes, cancellationToken: TestContext.Current.CancellationToken);
 
         var smartArt = doc.Slides.SelectMany(static s => s.Shapes).OfType<SmartArtShape>().First();
@@ -51,7 +51,7 @@ public sealed class SmartArtTests : PptxTestBase
     [Fact]
     public async Task RoundTrip_PreservesAllDiagramParts()
     {
-        var bytes = await SampleBytesAsync("shp-shapes.pptx");
+        var bytes = await SampleBytesAsync(PptxTestConstants.ShapesDeck);
         var doc = await Processor.LoadAsync(bytes, cancellationToken: TestContext.Current.CancellationToken);
 
         using var ms = new MemoryStream();
@@ -73,7 +73,7 @@ public sealed class SmartArtTests : PptxTestBase
     [Fact]
     public async Task RoundTrip_ReloadsNodeText()
     {
-        var bytes = await SampleBytesAsync("shp-shapes.pptx");
+        var bytes = await SampleBytesAsync(PptxTestConstants.ShapesDeck);
         var doc = await Processor.LoadAsync(bytes, cancellationToken: TestContext.Current.CancellationToken);
         var original = doc.Slides.SelectMany(static s => s.Shapes).OfType<SmartArtShape>().First().GetAllText();
 
@@ -89,7 +89,7 @@ public sealed class SmartArtTests : PptxTestBase
     [Fact]
     public async Task EditNodeText_ReflectedAfterReload()
     {
-        var bytes = await SampleBytesAsync("shp-shapes.pptx");
+        var bytes = await SampleBytesAsync(PptxTestConstants.ShapesDeck);
         var doc = await Processor.LoadAsync(bytes, cancellationToken: TestContext.Current.CancellationToken);
 
         var smartArt = doc.Slides.SelectMany(static s => s.Shapes).OfType<SmartArtShape>().First();

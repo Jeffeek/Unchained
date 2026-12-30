@@ -1,6 +1,7 @@
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Validation;
 using Shouldly;
+using System.Net.Mime;
 using Unchained.Drawing;
 using Unchained.Drawing.Encoders;
 using Unchained.Ooxml;
@@ -46,7 +47,7 @@ public sealed class SchemaValidationTests : PptxTestBase
     public async Task NewDeck_WithEveryKindOfContent_IsValid()
     {
         var doc = PptxFixtures.WithSlides(3);
-        var image = doc.Media.AddImage(PngEncoder.Encode(new RasterBuffer(2, 2)), "image/png");
+        var image = doc.Media.AddImage(PngEncoder.Encode(new RasterBuffer(2, 2)), MediaTypeNames.Image.Png);
         var size = Emu.FromInches(1);
         var shapes = doc.Slides[0].Shapes;
 

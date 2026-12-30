@@ -10,13 +10,13 @@ namespace Unchained.Xlsx.Parsing;
 /// <summary>Parses a <c>xl/tables/table*.xml</c> part into a <see cref="ListObject" />.</summary>
 internal static class TableParser
 {
-    private static readonly XName TableColumns = SmlNames.X + "tableColumns";
-    private static readonly XName TableColumn = SmlNames.X + "tableColumn";
-    private static readonly XName TableStyleInfo = SmlNames.X + "tableStyleInfo";
+    private static readonly XName TableColumns = SmlNames.TableColumns;
+    private static readonly XName TableColumn = SmlNames.TableColumn;
+    private static readonly XName TableStyleInfo = SmlNames.TableStyleInfo;
 
     public static ListObject Parse(XElement root)
     {
-        var id = root.GetAttrInt("id", 0);
+        var id = root.GetAttrInt(SmlNames.AttributeId, 0);
         var name = root.GetAttr(SmlNames.AttributeName) ?? root.GetAttr(SmlNames.AttributeDisplayName) ?? $"Table{id}";
         var range = CellRange.FromA1(root.GetAttr(SmlNames.AttributeRef) ?? "A1");
 
@@ -28,14 +28,14 @@ internal static class TableParser
         };
 
         foreach (var column in (root.Child(TableColumns)?.Children(TableColumn) ?? []).Select(static columnElement => new ListColumn(
-                         columnElement.GetAttrInt("id", 0),
+                         columnElement.GetAttrInt(SmlNames.AttributeId, 0),
                          columnElement.GetAttr(SmlNames.AttributeName) ?? string.Empty
                      )
                      {
                          TotalsLabel = columnElement.GetAttr("totalsRowLabel"),
                          TotalsFunction = ParseTotalsFunction(columnElement.GetAttr("totalsRowFunction")),
-                         TotalsFormula = columnElement.Child(SmlNames.X + "totalsRowFormula")?.Value,
-                         ColumnFormula = columnElement.Child(SmlNames.X + "calculatedColumnFormula")?.Value
+                         TotalsFormula = columnElement.Child(SmlNames.TotalsRowFormula)?.Value,
+                         ColumnFormula = columnElement.Child(SmlNames.CalculatedColumnFormula)?.Value
                      }
                  ))
             table.AddColumnRaw(column);

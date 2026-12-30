@@ -11,29 +11,27 @@ namespace Unchained.Pptx.Parsing;
 /// </summary>
 internal static class EffectParser
 {
-    private static readonly XNamespace A = DmlNames.Dml;
-
     public static void Parse(XElement? spPr, EffectFormat effects)
     {
-        var effectLst = spPr?.Element(A + "effectLst");
+        var effectLst = spPr?.Element(DmlNames.EffectList);
         if (effectLst is null)
             return;
 
-        if (effectLst.Element(A + "outerShdw") is { } outer)
+        if (effectLst.Element(DmlNames.OuterShadow) is { } outer)
             effects.OuterShadow = ParseOuterShadow(outer);
-        if (effectLst.Element(A + "innerShdw") is { } inner)
+        if (effectLst.Element(DmlNames.InnerShadow) is { } inner)
             effects.InnerShadow = ParseInnerShadow(inner);
-        if (effectLst.Element(A + "glow") is { } glow)
+        if (effectLst.Element(DmlNames.Glow) is { } glow)
             effects.Glow = ParseGlow(glow);
-        if (effectLst.Element(A + "reflection") is { } refl)
+        if (effectLst.Element(DmlNames.Reflection) is { } refl)
             effects.Reflection = ParseReflection(refl);
-        if (effectLst.Element(A + "softEdge") is { } soft)
-            effects.SoftEdge = new SoftEdgeEffect { Radius = soft.GetAttrEmu("rad") };
-        if (effectLst.Element(A + "blur") is { } blur)
+        if (effectLst.Element(DmlNames.SoftEdge) is { } soft)
+            effects.SoftEdge = new SoftEdgeEffect { Radius = soft.GetAttrEmu(DmlNames.AttributeRadius) };
+        if (effectLst.Element(DmlNames.Blur) is { } blur)
         {
             effects.Blur = new BlurEffect
             {
-                Radius = blur.GetAttrEmu("rad"),
+                Radius = blur.GetAttrEmu(DmlNames.AttributeRadius),
                 GrowBounds = blur.GetAttrBool("grow") ?? true
             };
         }
@@ -42,8 +40,8 @@ internal static class EffectParser
     private static OuterShadowEffect ParseOuterShadow(XElement el) => new()
     {
         Color = ColorParser.Parse(el),
-        BlurRadius = el.GetAttrEmu("blurRad"),
-        Distance = el.GetAttrEmu("dist"),
+        BlurRadius = el.GetAttrEmu(DmlNames.AttributeBlurRadius),
+        Distance = el.GetAttrEmu(DmlNames.AttributeDistance),
         DirectionDegrees = AngleToDegrees(el.GetAttrInt(PmlNames.AttributeDirection)),
         ScaleHorizontalPercent = PercentOrDefault(el.GetAttrInt("sx"), 100),
         ScaleVerticalPercent = PercentOrDefault(el.GetAttrInt("sy"), 100),
@@ -54,23 +52,23 @@ internal static class EffectParser
     private static InnerShadowEffect ParseInnerShadow(XElement el) => new()
     {
         Color = ColorParser.Parse(el),
-        BlurRadius = el.GetAttrEmu("blurRad"),
-        Distance = el.GetAttrEmu("dist"),
+        BlurRadius = el.GetAttrEmu(DmlNames.AttributeBlurRadius),
+        Distance = el.GetAttrEmu(DmlNames.AttributeDistance),
         DirectionDegrees = AngleToDegrees(el.GetAttrInt(PmlNames.AttributeDirection))
     };
 
     private static GlowEffect ParseGlow(XElement el) => new()
     {
         Color = ColorParser.Parse(el),
-        Radius = el.GetAttrEmu("rad")
+        Radius = el.GetAttrEmu(DmlNames.AttributeRadius)
     };
 
     private static ReflectionEffect ParseReflection(XElement el) => new()
     {
-        BlurRadius = el.GetAttrEmu("blurRad"),
+        BlurRadius = el.GetAttrEmu(DmlNames.AttributeBlurRadius),
         StartOpacityPercent = PercentOrDefault(el.GetAttrInt("stA"), 100),
         EndOpacityPercent = PercentOrDefault(el.GetAttrInt("endA"), 0),
-        Distance = el.GetAttrEmu("dist"),
+        Distance = el.GetAttrEmu(DmlNames.AttributeDistance),
         DirectionDegrees = AngleToDegrees(el.GetAttrInt(PmlNames.AttributeDirection))
     };
 

@@ -80,7 +80,7 @@ internal static class PageFontResolver
                 // the FontDescriptor of the descendant CIDFont, not the top-level font dict
                 // (§9.7.4). Follow /DescendantFonts to reach it.
                 var descriptorHolder = fontEntry;
-                if (fontEntry.IsSubtype("Type0"))
+                if (fontEntry.IsSubtype(PdfConstants.FontType0))
                 {
                     var cidFont = ResolveDescendantFont(fontEntry, core);
                     if (cidFont is not null)
@@ -123,13 +123,13 @@ internal static class PageFontResolver
             core,
             (key, _, fontEntry) =>
             {
-                if (fontEntry is null || fontEntry.GetName(PdfName.Subtype.Value) != "Type0")
+                if (fontEntry is null || fontEntry.GetName(PdfName.Subtype.Value) != PdfConstants.FontType0)
                     return;
 
                 // /Encoding may be a name (e.g. /Identity-H) or a CMap stream. We only
                 // fast-path the Identity CMaps where each 2-byte code equals the CID.
                 var encName = (fontEntry[PdfName.Encoding.Value] as PdfName)?.Value;
-                var identityEncoding = encName is "Identity-H" or "Identity-V";
+                var identityEncoding = encName is PdfConstants.EncodingIdentityH or PdfConstants.EncodingIdentityV;
 
                 var cidFont = ResolveDescendantFont(fontEntry, core);
                 if (cidFont is null)
@@ -138,7 +138,7 @@ internal static class PageFontResolver
                 // /CIDToGIDMap: /Identity (or absent) => CID == GID; otherwise a stream of
                 // 2-byte big-endian GIDs indexed by CID.
                 var c2GObj = core.ResolveAny(cidFont[PdfName.CIDToGIDMap.Value]);
-                var identityCidToGid = c2GObj is null or PdfName { Value: "Identity" };
+                var identityCidToGid = c2GObj is null or PdfName { Value: PdfConstants.IdentityName };
                 IReadOnlyDictionary<int, int>? cidToGid = null;
                 if (!identityCidToGid && c2GObj is PdfStream c2GStream)
                 {
@@ -214,7 +214,7 @@ internal static class PageFontResolver
             {
                 if (font is null)
                     return;
-                if (font.GetName(PdfName.Subtype.Value) != "Type3")
+                if (font.GetName(PdfName.Subtype.Value) != PdfConstants.FontType3)
                     return;
 
                 // /FontMatrix: glyph space → text space transform.
@@ -261,7 +261,7 @@ internal static class PageFontResolver
                     case PdfName encName:
                     {
                         // Standard encoding names — use a simple ASCII fallback.
-                        if (encName.Value is "StandardEncoding" or "WinAnsiEncoding" or "MacRomanEncoding")
+                        if (encName.Value is "StandardEncoding" or PdfConstants.EncodingWinAnsi or "MacRomanEncoding")
                         {
                             for (var c = 32; c < 127; c++)
                                 encoding[c] = ((char)c).ToString();

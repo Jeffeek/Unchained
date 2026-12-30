@@ -34,7 +34,7 @@ public class MiscCoverageTests
 #else
         using var archive = new ZipArchive(new MemoryStream(bytes), ZipArchiveMode.Read);
 #endif
-        var entry = archive.GetEntry("xl/worksheets/sheet1.xml")!;
+        var entry = archive.GetEntry(XlsxTestConstants.Sheet1Part)!;
 #if NET10_0_OR_GREATER
         using var reader = new StreamReader(await entry.OpenAsync(TestContext.Current.CancellationToken));
 #else

@@ -163,7 +163,7 @@ internal static class FontMutator
             new Dictionary<string, PdfObject>
             {
                 [PdfName.Length.Value] = new PdfInteger(fontBytes.Length),
-                ["Length1"] = new PdfInteger(fontBytes.Length)
+                [PdfName.Length1.Value] = new PdfInteger(fontBytes.Length)
             }
         );
         existing.Add(new PdfIndirectObject(fontFileObjNum, 0, new PdfStream(fontFileDict, fontBytes)));

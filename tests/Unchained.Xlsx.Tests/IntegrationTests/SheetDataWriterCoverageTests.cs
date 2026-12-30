@@ -108,7 +108,7 @@ public class SheetDataWriterCoverageTests
 #else
         using var archive = new ZipArchive(new MemoryStream(bytes), ZipArchiveMode.Read);
 #endif
-        archive.GetEntry("xl/worksheets/sheet1.xml").ShouldNotBeNull();
+        archive.GetEntry(XlsxTestConstants.Sheet1Part).ShouldNotBeNull();
     }
 
     [Fact]

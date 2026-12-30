@@ -42,7 +42,7 @@ public class DocumentLifecycleTests
 #endif
         archive.GetEntry("[Content_Types].xml").ShouldNotBeNull();
         archive.GetEntry("xl/workbook.xml").ShouldNotBeNull();
-        archive.GetEntry("xl/worksheets/sheet1.xml").ShouldNotBeNull();
+        archive.GetEntry(XlsxTestConstants.Sheet1Part).ShouldNotBeNull();
         archive.GetEntry("_rels/.rels").ShouldNotBeNull();
     }
 

@@ -18,7 +18,7 @@ internal static class TransitionParser
     public static void Parse(XElement element, SlideTransition transition)
     {
         var transitionEl = element;
-        if (element.Name == PmlNames.MarkupCompatibility + "AlternateContent")
+        if (element.Name == PmlNames.AlternateContent)
         {
             if (element.Elements().Elements(PmlNames.Transition).FirstOrDefault() is not { } first)
                 return;

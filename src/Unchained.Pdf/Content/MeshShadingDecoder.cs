@@ -38,7 +38,7 @@ internal static class MeshShadingDecoder
         if (bitsPerCoordinate is < 1 or > 32 || bitsPerComponent is < 1 or > 16 || decode is null || decode.Length < 6)
             return [];
 
-        var function = PdfFunction.Build(dict["Function"], core);
+        var function = PdfFunction.Build(dict[PdfName.Function], core);
         // With a function there is one parameter, otherwise as many components as /Decode describes.
         var components = function is not null ? 1 : (decode.Length - 4) / 2;
         space ??= components switch { 1 => ColorSpaceInfo.Device(PdfConstants.DeviceGray), >= 4 => ColorSpaceInfo.Device(PdfConstants.DeviceCmyk), _ => ColorSpaceInfo.Device(PdfConstants.DeviceRgb) };

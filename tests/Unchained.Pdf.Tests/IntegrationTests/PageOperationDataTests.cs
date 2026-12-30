@@ -52,7 +52,7 @@ public sealed class PageOperationDataTests : PdfTestBase
 
     private static byte[] Plain(int pages = 1) => RawPdfBuilder.Build(
         [
-            "<< /Type /Catalog /Pages 2 0 R >>",
+            PdfTestConstants.CatalogObject,
             $"<< /Type /Pages /Kids [{string.Join(' ', Enumerable.Range(3, pages).Select(static n => $"{n} 0 R"))}] /Count {pages} /MediaBox [0 0 400 600] >>",
             .. Enumerable.Repeat("<< /Type /Page /Parent 2 0 R /Resources << >> >>", pages)
         ]
@@ -244,9 +244,9 @@ public sealed class PageOperationDataTests : PdfTestBase
         var pad = new string(' ', 80);
         byte[] Source(string word) => RawPdfBuilder.Build(
             [
-                "<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 600] /Contents 5 0 R /Resources << /Font << /F1 4 0 R >> >> >>",
-                "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>", Stream($"{pad}BT /F1 24 Tf 50 500 Td ({word}) Tj ET{pad}")
+                PdfTestConstants.CatalogObject, PdfTestConstants.SinglePageTreeObject,
+                PdfTestConstants.Page400x600WithFontObject,
+                PdfTestConstants.HelveticaFontObject, Stream($"{pad}BT /F1 24 Tf 50 500 Td ({word}) Tj ET{pad}")
             ]
         );
 

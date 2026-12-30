@@ -1,4 +1,5 @@
 using Shouldly;
+using System.Net.Mime;
 using Unchained.Drawing;
 using Unchained.Drawing.Encoders;
 using Unchained.Ooxml;
@@ -114,7 +115,7 @@ public sealed class ParserCoverageTests : PptxTestBase
     public async Task Odp_ImageRoundTrips()
     {
         var doc = PptxFixtures.WithSlides(1);
-        var image = doc.Media.AddImage(SmallPng(), "image/png");
+        var image = doc.Media.AddImage(SmallPng(), MediaTypeNames.Image.Png);
         doc.Slides[0].Shapes.AddPicture(image, Emu.FromInches(1), Emu.FromInches(1), Emu.FromInches(2), Emu.FromInches(2));
 
         var odp = await Processor.ExportOdpAsync(doc, cancellationToken: TestContext.Current.CancellationToken);
@@ -129,7 +130,7 @@ public sealed class ParserCoverageTests : PptxTestBase
     {
         var doc = PptxFixtures.WithSlides(2);
         doc.Slides[0].Shapes.AddTextBox(Emu.Zero, Emu.Zero, Emu.FromInches(4), Emu.FromInches(1), "page one");
-        var image = doc.Media.AddImage(SmallPng(), "image/png");
+        var image = doc.Media.AddImage(SmallPng(), MediaTypeNames.Image.Png);
         doc.Slides[1].Shapes.AddPicture(image, Emu.Zero, Emu.Zero, Emu.FromInches(2), Emu.FromInches(2));
 
         var odp = await Processor.ExportOdpAsync(doc, cancellationToken: TestContext.Current.CancellationToken);

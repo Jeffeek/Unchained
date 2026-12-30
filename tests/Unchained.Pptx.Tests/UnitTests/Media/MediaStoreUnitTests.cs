@@ -1,4 +1,5 @@
 using Shouldly;
+using System.Net.Mime;
 using Unchained.Ooxml.Media;
 using Unchained.Pptx.Media;
 using Unchained.Pptx.Shapes;
@@ -19,8 +20,8 @@ public sealed class MediaStoreTests
     public void AddImage_FromBytes_StoresImage()
     {
         var store = Store();
-        var image = store.AddImage(new byte[] { 1, 2, 3 }, "image/png");
-        image.ContentType.ShouldBe("image/png");
+        var image = store.AddImage(new byte[] { 1, 2, 3 }, MediaTypeNames.Image.Png);
+        image.ContentType.ShouldBe(MediaTypeNames.Image.Png);
         store.Images.Count.ShouldBe(1);
     }
 
@@ -32,7 +33,7 @@ public sealed class MediaStoreTests
     public void AddImage_Instance_Stores()
     {
         var store = Store();
-        var image = new EmbeddedImage("image/jpeg", "\t"u8.ToArray());
+        var image = new EmbeddedImage(MediaTypeNames.Image.Jpeg, "\t"u8.ToArray());
         store.AddImage(image);
         store.Images.ShouldContain(image);
     }
@@ -129,7 +130,7 @@ public sealed class MediaStoreTests
         var slide = doc.Slides[0];
 
         // Referenced image inside a group shape (exercises CollectImages group recursion).
-        var usedImage = store.AddImage(new EmbeddedImage("image/png", new byte[] { 1 }));
+        var usedImage = store.AddImage(new EmbeddedImage(MediaTypeNames.Image.Png, new byte[] { 1 }));
         var group = slide.Shapes.AddGroup();
         group.Children.AddParsed(new PictureShape { Image = usedImage });
 
@@ -140,7 +141,7 @@ public sealed class MediaStoreTests
         slide.Shapes.AddParsed(new VideoShape { Video = usedVideo });
 
         // Unreferenced media that must be purged.
-        store.AddImage(new EmbeddedImage("image/png", new byte[] { 2 }));
+        store.AddImage(new EmbeddedImage(MediaTypeNames.Image.Png, new byte[] { 2 }));
         store.AddAudio(new EmbeddedAudio { ContentType = "audio/wav" });
         store.AddVideo(new EmbeddedVideo { ContentType = "video/avi" });
 

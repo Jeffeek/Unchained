@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Xml.Linq;
+using Unchained.Ooxml.Charts;
 using Unchained.Ooxml.Xml;
 using Unchained.Xlsx.Core.Xml;
 using Unchained.Xlsx.Drawings;
@@ -49,14 +50,14 @@ internal static class DrawingWriter
 
             DrawingAnchorType.Absolute => new XElement(
                 Xdr + "absoluteAnchor",
-                new XElement(Xdr + "pos", new XAttribute("x", anchor.OffsetX.Value), new XAttribute("y", anchor.OffsetY.Value)),
-                new XElement(Xdr + "ext", new XAttribute("cx", anchor.Width.Value), new XAttribute("cy", anchor.Height.Value))
+                new XElement(SmlNames.DrawingPosition, new XAttribute(DmlNames.AttributeX, anchor.OffsetX.Value), new XAttribute(DmlNames.AttributeY, anchor.OffsetY.Value)),
+                new XElement(SmlNames.DrawingExtents, new XAttribute(DmlNames.AttributeWidth, anchor.Width.Value), new XAttribute(DmlNames.AttributeHeight, anchor.Height.Value))
             ),
 
             _ => new XElement(
                 Xdr + "oneCellAnchor",
                 WriteMarker("from", anchor.From.Row, anchor.From.Column, anchor.FromOffsetX.Value, anchor.FromOffsetY.Value),
-                new XElement(Xdr + "ext", new XAttribute("cx", anchor.Width.Value), new XAttribute("cy", anchor.Height.Value))
+                new XElement(SmlNames.DrawingExtents, new XAttribute(DmlNames.AttributeWidth, anchor.Width.Value), new XAttribute(DmlNames.AttributeHeight, anchor.Height.Value))
             )
         };
 
@@ -86,39 +87,39 @@ internal static class DrawingWriter
         var name = string.IsNullOrEmpty(picture.Name) ? $"Picture {picture.ShapeId}" : picture.Name;
 
         return new XElement(
-            Xdr + "pic",
+            SmlNames.DrawingPicture,
             new XElement(
                 Xdr + "nvPicPr",
                 new XElement(
                     Xdr + SmlNames.XdrCnVPr,
-                    new XAttribute("id", picture.ShapeId.ToString(CultureInfo.InvariantCulture)),
+                    new XAttribute(SmlNames.AttributeId, picture.ShapeId.ToString(CultureInfo.InvariantCulture)),
                     new XAttribute(SmlNames.AttributeName, name)
                 ),
                 new XElement(
                     Xdr + SmlNames.XdrCnVPicPr,
-                    new XElement(A + "picLocks", new XAttribute("noChangeAspect", "1"))
+                    new XElement(DmlNames.PictureLocks, new XAttribute("noChangeAspect", "1"))
                 )
             ),
             new XElement(
-                Xdr + "blipFill",
-                new XElement(A + "blip", new XAttribute(R + "embed", picture.RelationshipId)),
-                new XElement(A + "stretch", new XElement(A + "fillRect"))
+                SmlNames.DrawingBlipFill,
+                new XElement(DmlNames.Blip, new XAttribute(RelationshipNames.Embed, picture.RelationshipId)),
+                new XElement(DmlNames.Stretch, new XElement(DmlNames.FillRect))
             ),
             new XElement(
                 Xdr + SmlNames.XdrSpPr,
                 new XElement(
-                    A + "xfrm",
-                    new XElement(A + "off", new XAttribute("x", "0"), new XAttribute("y", "0")),
+                    DmlNames.Transform,
+                    new XElement(DmlNames.Offset, new XAttribute(DmlNames.AttributeX, "0"), new XAttribute(DmlNames.AttributeY, "0")),
                     new XElement(
-                        A + "ext",
-                        new XAttribute("cx", picture.Anchor.Width.Value),
-                        new XAttribute("cy", picture.Anchor.Height.Value)
+                        DmlNames.Extents,
+                        new XAttribute(DmlNames.AttributeWidth, picture.Anchor.Width.Value),
+                        new XAttribute(DmlNames.AttributeHeight, picture.Anchor.Height.Value)
                     )
                 ),
                 new XElement(
-                    A + "prstGeom",
+                    DmlNames.PresetGeometry,
                     new XAttribute(DmlNames.AttributePreset, "rect"),
-                    new XElement(A + "avLst")
+                    new XElement(DmlNames.AdjustValueList)
                 )
             )
         );
@@ -129,30 +130,30 @@ internal static class DrawingWriter
         var name = string.IsNullOrEmpty(chart.Name) ? $"Chart {chart.ShapeId}" : chart.Name;
 
         return new XElement(
-            Xdr + "graphicFrame",
+            SmlNames.DrawingGraphicFrame,
             new XAttribute("macro", string.Empty),
             new XElement(
                 Xdr + SmlNames.XdrNvGraphicFramePr,
                 new XElement(
                     Xdr + SmlNames.XdrCnVPr,
-                    new XAttribute("id", chart.ShapeId.ToString(CultureInfo.InvariantCulture)),
+                    new XAttribute(SmlNames.AttributeId, chart.ShapeId.ToString(CultureInfo.InvariantCulture)),
                     new XAttribute(SmlNames.AttributeName, name)
                 ),
                 new XElement(Xdr + "cNvGraphicFramePr")
             ),
             new XElement(
                 Xdr + "xfrm",
-                new XElement(A + "off", new XAttribute("x", "0"), new XAttribute("y", "0")),
-                new XElement(A + "ext", new XAttribute("cx", "0"), new XAttribute("cy", "0"))
+                new XElement(DmlNames.Offset, new XAttribute(DmlNames.AttributeX, "0"), new XAttribute(DmlNames.AttributeY, "0")),
+                new XElement(DmlNames.Extents, new XAttribute(DmlNames.AttributeWidth, "0"), new XAttribute(DmlNames.AttributeHeight, "0"))
             ),
             new XElement(
-                A + "graphic",
+                DmlNames.Graphic,
                 new XElement(
-                    A + "graphicData",
+                    DmlNames.GraphicData,
                     new XAttribute(DmlNames.AttributeUri, C.NamespaceName),
                     new XElement(
-                        C + "chart",
-                        new XAttribute(R + "id", chart.RelationshipId)
+                        CmlNames.Chart,
+                        new XAttribute(RelationshipNames.Id, chart.RelationshipId)
                     )
                 )
             )

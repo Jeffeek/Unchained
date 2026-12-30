@@ -35,7 +35,7 @@ internal static partial class ShapeWriter
             tblGrid.Add(
                 new XElement(
                     DmlNames.GridColumn,
-                    new XAttribute("w", shape.Grid.ColumnWidths[c].Value),
+                    new XAttribute(PmlNames.AttributeWidthPx, shape.Grid.ColumnWidths[c].Value),
                     CopyExtensions(LoadedGridColumn(shape.Grid, c), written)
                 )
             );

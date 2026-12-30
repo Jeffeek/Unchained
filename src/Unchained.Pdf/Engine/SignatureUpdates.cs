@@ -37,7 +37,7 @@ internal static class SignatureUpdates
             var before = old.CollectObjects().ToDictionary(static o => o.ObjectNumber, static o => o.Value);
             var after = core.CollectObjects().ToDictionary(static o => o.ObjectNumber, static o => o.Value);
             var form = Number(core.Catalog[PdfName.AcroForm]);
-            var fields = Number(core.ResolveDict(core.Catalog[PdfName.AcroForm])?["Fields"]);
+            var fields = Number(core.ResolveDict(core.Catalog[PdfName.AcroForm])?[PdfName.Fields]);
             // Everything that the signed file refers to, whether it exists there or not.
             var known = PdfReachability.Walk(before.Values, [], static _ => null);
             var validationData = PdfReachability.Walk([old.Catalog["DSS"] ?? PdfNull.Instance], [], n => before.GetValueOrDefault(n));
@@ -86,7 +86,7 @@ internal static class SignatureUpdates
                     (PdfStream x, PdfStream y) => x.Dictionary.IsType("XRef") && y.Dictionary.IsType("XRef"),
                     // A prepared field that was signed.
                     (PdfDictionary x, PdfDictionary y) when IsSignatureField(x) => core.ResolveAny(x[PdfName.V]) is null or PdfNull && SameExcept(x, y, PdfName.V.Value, "AP", "F", "M") && IsNewSignature(y[PdfName.V]),
-                    (PdfDictionary x, PdfDictionary y) when x.IsType("Page") => SameExcept(x, y, "Annots") && AllowsAnnotations(old.ResolveAny(x["Annots"]), core.ResolveAny(y["Annots"])),
+                    (PdfDictionary x, PdfDictionary y) when x.IsType("Page") => SameExcept(x, y, "Annots") && AllowsAnnotations(old.ResolveAny(x[PdfName.Annots]), core.ResolveAny(y[PdfName.Annots])),
                     (PdfArray x, PdfArray y) => OnlyAddsFields(x, y),
                     _ => false
                 };
@@ -101,7 +101,7 @@ internal static class SignatureUpdates
 
                 // A form that did not exist brings its fonts along.
                 return now is not null && SameExcept(was ?? new PdfDictionary(), now, was is null ? ["Fields", "SigFlags", "DA", "DR"] : mayFill ? ["Fields", "SigFlags", "NeedAppearances"] : ["Fields", "SigFlags"]) &&
-                       OnlyAddsFields(old.ResolveAny(was?["Fields"]), core.ResolveAny(now["Fields"]));
+                       OnlyAddsFields(old.ResolveAny(was?[PdfName.Fields]), core.ResolveAny(now[PdfName.Fields]));
             }
 
             bool OnlyAddsFields(PdfObject? was, PdfObject? now)
@@ -140,8 +140,8 @@ internal static class SignatureUpdates
             // A field or one of its widgets. One that shows something on the page must hold a signature of its own.
             bool IsAddedSignature(PdfDictionary field) =>
                 (core.GetInherited(field, PdfName.FT) as PdfName)?.Value == PdfName.Sig.Value && !DoesSomething(field) &&
-                ((core.ResolveAny(field["Kids"]) as PdfArray)?.Elements.All(k => core.ResolveDict(k) is { } kid && kid["Kids"] is null && !DoesSomething(kid)) ?? true) &&
-                (IsNewSignature(FindValue(field)) || (!isFinal && field["Kids"] is null && field[PdfName.V] is null && IsInvisible(field) && core.GetInherited(field, PdfName.V) is null));
+                ((core.ResolveAny(field[PdfName.Kids]) as PdfArray)?.Elements.All(k => core.ResolveDict(k) is { } kid && kid[PdfName.Kids] is null && !DoesSomething(kid)) ?? true) &&
+                (IsNewSignature(FindValue(field)) || (!isFinal && field[PdfName.Kids] is null && field[PdfName.V] is null && IsInvisible(field) && core.GetInherited(field, PdfName.V) is null));
 
             bool IsInvisible(PdfDictionary widget) => core.ResolveAny(widget[PdfName.Rect]).ReadDoubleArray() is not { Length: 4 } r || r[0].Equals(r[2]) || r[1].Equals(r[3]);
 
@@ -169,8 +169,8 @@ internal static class SignatureUpdates
 
     // Table 164 — a dictionary with /Subtype and /Rect that is neither a widget nor a field.
     private static bool IsAnnotation(PdfDictionary dict) =>
-        dict[PdfName.Subtype] is PdfName && !IsWidget(dict) && dict[PdfName.Rect] is not null && dict.GetName("Type") is null or "Annot" &&
-        dict["FT"] is null && dict["Kids"] is null;
+        dict[PdfName.Subtype] is PdfName && !IsWidget(dict) && dict[PdfName.Rect] is not null && dict.GetName(PdfName.Type.Value) is null or "Annot" &&
+        dict[PdfName.FT] is null && dict[PdfName.Kids] is null;
 
     // The objects that the pages list as annotations, and the arrays that hold these lists (§12.5.2).
     private static (HashSet<int> Entries, HashSet<int> Lists) PageAnnotations(PdfDocumentCore core)
@@ -179,7 +179,7 @@ internal static class SignatureUpdates
         var lists = new HashSet<int>();
         foreach (var (_, page) in core.PageTree.Leaves)
         {
-            if (page["Annots"] is PdfIndirectReference list)
+            if (page[PdfName.Annots] is PdfIndirectReference list)
                 _ = lists.Add(list.ObjectNumber);
             entries.UnionWith(core.ResolveAnnots(page)?.Elements.OfType<PdfIndirectReference>().Select(static r => r.ObjectNumber) ?? []);
         }
@@ -194,7 +194,7 @@ internal static class SignatureUpdates
         _ = annotations.RemoveWhere(n => before.GetValueOrDefault(n) is not PdfDictionary d || !IsAnnotation(d));
         // A field follows the rules for fields, and what page content or resources use is part of the page.
         annotations.ExceptWith(FormFieldNode.ReadAll(old).SelectMany(Numbers));
-        var used = before.Values.OfType<PdfDictionary>().SelectMany(static d => new[] { d["Resources"], d["Contents"] }).OfType<PdfObject>();
+        var used = before.Values.OfType<PdfDictionary>().SelectMany(static d => new[] { d[PdfName.Resources], d[PdfName.Contents] }).OfType<PdfObject>();
         annotations.ExceptWith(PdfReachability.Walk(used, [], n => before.GetValueOrDefault(n)));
 
         // An array that anything else refers to, such as the /Kids of the page tree, is more than a list of annotations.
@@ -229,9 +229,9 @@ internal static class SignatureUpdates
     /// <summary>Whether a lock covers a field (Tables 233 and 256). What cannot be read locks every field.</summary>
     internal static bool IsLocked(PdfDocumentCore core, string name, PdfDictionary? dict)
     {
-        var listed = (core.ResolveAny(dict?["Fields"]) as PdfArray)?.Elements.Select(e => (core.ResolveAny(e) as PdfString)?.ToText()).ToList();
+        var listed = (core.ResolveAny(dict?[PdfName.Fields]) as PdfArray)?.Elements.Select(e => (core.ResolveAny(e) as PdfString)?.ToText()).ToList();
         var isListed = listed?.Any(l => name == l || name.StartsWith($"{l}.", StringComparison.Ordinal));
-        return dict?.GetName("Action") switch
+        return dict?.GetName(PdfName.Action.Value) switch
         {
             "Include" => isListed ?? true,
             "Exclude" => !isListed ?? true,
@@ -264,9 +264,9 @@ internal static class SignatureUpdates
 
         // Signature fields are filled by signing, push buttons have no value, and bit 1 of /Ff is ReadOnly (Table 221).
         bool IsFillable(FormFieldNode field) =>
-            (core.GetInherited(field.Dict, PdfName.FT) as PdfName)?.Value is var type && type is "Tx" or "Ch" or "Btn" &&
+            (core.GetInherited(field.Dict, PdfName.FT) as PdfName)?.Value is var type && type is PdfConstants.FieldTypeText or PdfConstants.FieldTypeChoice or PdfConstants.FieldTypeButton &&
             field.Widgets.Select(static w => w.Dict).Append(field.Dict).All(d =>
-                core.GetInherited(d, PdfName.Get("Ff")).ReadInt() is var flags && (flags & 1) == 0 && (type != "Btn" || (flags & (1 << 16)) == 0)
+                core.GetInherited(d, PdfName.Ff).ReadInt() is var flags && (flags & 1) == 0 && (type != PdfConstants.FieldTypeButton || (flags & (1 << 16)) == 0)
             );
     }
 
@@ -299,7 +299,7 @@ internal static class SignatureUpdates
     }
 
     // An action, or a subtype whose content can hold scripts (§13.6.2 and the rich media of the Adobe extensions).
-    private static bool DoesSomething(PdfDictionary annotation) => annotation["A"] is not null || annotation["AA"] is not null || annotation.GetName("Subtype") is "3D" or "RichMedia";
+    private static bool DoesSomething(PdfDictionary annotation) => annotation[PdfName.A] is not null || annotation[PdfName.AA] is not null || annotation.GetName(PdfName.Subtype.Value) is "3D" or "RichMedia";
 
     private static bool IsSignatureField(PdfDictionary dict) => dict.GetName(PdfName.FT.Value) == PdfName.Sig.Value;
 

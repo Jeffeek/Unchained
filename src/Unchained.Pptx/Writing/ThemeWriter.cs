@@ -110,7 +110,7 @@ internal static class ThemeWriter
                     set.Element(font)?.ReplaceWith(after.Element(font));
             }
 
-            var script = DmlNames.Dml + "font";
+            var script = DmlNames.SupplementalFont;
             if (after.Elements(script).SequenceEqual(before.Elements(script), XNode.EqualityComparer))
                 return;
 
@@ -131,7 +131,7 @@ internal static class ThemeWriter
         {
             el.Add(
                 new XElement(
-                    DmlNames.Dml + "font",
+                    DmlNames.SupplementalFont,
                     new XAttribute("script", script),
                     new XAttribute(DmlNames.AttributeTypeface, typeface)
                 )
@@ -158,9 +158,9 @@ internal static class ThemeWriter
         scheme.Add(lnStyleLst);
 
         var effectStyleLst = new XElement(dml + "effectStyleLst");
-        effectStyleLst.Add(new XElement(dml + "effectStyle", new XElement(dml + "effectLst")));
-        effectStyleLst.Add(new XElement(dml + "effectStyle", new XElement(dml + "effectLst")));
-        effectStyleLst.Add(new XElement(dml + "effectStyle", new XElement(dml + "effectLst")));
+        effectStyleLst.Add(new XElement(DmlNames.EffectStyle, new XElement(DmlNames.EffectList)));
+        effectStyleLst.Add(new XElement(DmlNames.EffectStyle, new XElement(DmlNames.EffectList)));
+        effectStyleLst.Add(new XElement(DmlNames.EffectStyle, new XElement(DmlNames.EffectList)));
         scheme.Add(effectStyleLst);
 
         scheme.Add(WriteFillStyleList(dml + "bgFillStyleLst"));

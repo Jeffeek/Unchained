@@ -74,7 +74,7 @@ internal sealed partial class FontCleaner
         if (info.SimpleEncoding is null)
             return FontGlyphs.ProgramKey(FontGlyphs.Descriptor(_core, font)) != PdfName.FontFile.Value; // Type 1 glyphs have no CIDs
         // Without /Widths, a standard font is measured by its name, which the six letters would change.
-        if (font[PdfName.Widths] is null && info.BaseFont.Split('-', ',')[0] is "Courier" or "Helvetica" or "Times" or "Symbol" or "ZapfDingbats")
+        if (font[PdfName.Widths] is null && info.BaseFont.Split('-', ',')[0] is "Courier" or "Helvetica" or "Times" or PdfConstants.FontSymbol or PdfConstants.FontZapfDingbats)
             return false;
 
         // A code that leads to no glyph by name or character map may be drawn in a viewer's own way (§9.6.6.4).
@@ -86,18 +86,18 @@ internal sealed partial class FontCleaner
     private static HashSet<int> FormObjects(PdfDocumentCore core)
     {
         var form = core.ResolveDict(core.Catalog[PdfName.AcroForm]);
-        var waiting = new Stack<PdfObject?>([form?["DR"]]);
+        var waiting = new Stack<PdfObject?>([form?[PdfName.DR]]);
         // An annotation may also be written inside /Annots, as no object of its own.
         var direct = Enumerable.Range(1, core.PageCount)
-            .SelectMany(n => (core.ResolveAny(core.GetPage(n)["Annots"]) as PdfArray)?.Elements.OfType<PdfDictionary>() ?? []);
+            .SelectMany(n => (core.ResolveAny(core.GetPage(n)[PdfName.Annots]) as PdfArray)?.Elements.OfType<PdfDictionary>() ?? []);
         foreach (var field in core.CollectObjects().Select(static o => o.Value).OfType<PdfDictionary>().Concat(direct))
         {
-            if (!(field.IsSubtype("Widget") || field.IsSubtype("FreeText") || field[PdfName.FT] is not null))
+            if (!(field.IsSubtype(PdfConstants.SubtypeWidget) || field.IsSubtype("FreeText") || field[PdfName.FT] is not null))
                 continue;
 
-            var style = core.GetInherited(field, PdfName.Get("DA")) as PdfString ?? core.ResolveAny(form?["DA"]) as PdfString;
+            var style = core.GetInherited(field, PdfName.DA) as PdfString ?? core.ResolveAny(form?[PdfName.DA]) as PdfString;
             var name = FieldAppearance.ReadStyle(style?.ToText() ?? string.Empty).Key;
-            var normal = core.ResolveDict(field[PdfName.AP])?["N"];
+            var normal = core.ResolveDict(field[PdfName.AP])?[PdfName.N];
             foreach (var state in core.ResolveAny(normal) is PdfDictionary states ? states.Entries.Values : [normal!])
             {
                 var resources = core.ResolveDict(core.ResolveStream(state)?.Dictionary[PdfName.Resources]);

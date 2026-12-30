@@ -13,6 +13,8 @@ namespace Unchained.Xlsx.Tests.IntegrationTests;
 
 public class PivotTableTests
 {
+    private const string WorkbookPart = "/xl/workbook.xml";
+
     private static SpreadsheetDocument WithSourceData()
     {
         var document = XlsxFixtures.WithSheets("Data");
@@ -127,7 +129,7 @@ public class PivotTableTests
     private static Dictionary<string, string> RegisteredCaches(byte[] xlsx)
     {
         var package = OpcPackage.Open(xlsx);
-        var workbook = package.GetPart("/xl/workbook.xml");
+        var workbook = package.GetPart(WorkbookPart);
         return OoXmlHelper.ParseXml(workbook.Data)
             .Descendants(SmlNames.X + "pivotCache")
             .ToDictionary(
@@ -186,10 +188,10 @@ public class PivotTableTests
         using var document = WithSourceData();
         var package = OpcPackage.Open(await XlsxFixtures.SaveBytesAsync(document));
         _ = package.AddOrReplacePart("/xl/theme/theme1.xml", "application/vnd.openxmlformats-officedocument.theme+xml", [.. "<theme/>"u8]);
-        package.AddRelationship("/xl/workbook.xml", "rId77", type, "theme/theme1.xml");
+        package.AddRelationship(WorkbookPart, "rId77", type, "theme/theme1.xml");
 
         using var reloaded = await LoadAsync(package.Save());
-        var saved = OpcPackage.Open(await XlsxFixtures.SaveBytesAsync(reloaded)).GetPart("/xl/workbook.xml");
+        var saved = OpcPackage.Open(await XlsxFixtures.SaveBytesAsync(reloaded)).GetPart(WorkbookPart);
 
         saved.FindRelationship(type).ShouldNotBeNull().TargetUri.ShouldBe("theme/theme1.xml");
         saved.Relationships.Select(static r => r.Id).ShouldBeUnique();
@@ -201,14 +203,14 @@ public class PivotTableTests
         using var document = WithSourceData();
         var package = OpcPackage.Open(await XlsxFixtures.SaveBytesAsync(document));
         _ = package.AddOrReplacePart("/xl/calcChain.xml", "application/vnd.openxmlformats-officedocument.spreadsheetml.calcChain+xml", [.. "<calcChain/>"u8]);
-        package.AddRelationship("/xl/workbook.xml", "rId78", SmlNames.RelTypeCalcChain, "calcChain.xml");
+        package.AddRelationship(WorkbookPart, "rId78", SmlNames.RelTypeCalcChain, "calcChain.xml");
 
         using var reloaded = await LoadAsync(package.Save());
         reloaded.Sheets.Add("New");
         var saved = OpcPackage.Open(await XlsxFixtures.SaveBytesAsync(reloaded));
 
         saved.TryGetPart("/xl/calcChain.xml").ShouldBeNull();
-        var ids = saved.GetPart("/xl/workbook.xml").Relationships;
+        var ids = saved.GetPart(WorkbookPart).Relationships;
         ids.ShouldNotContain(static r => r.RelationshipType == SmlNames.RelTypeCalcChain);
         ids.Select(static r => r.Id).ShouldBeUnique();
     }

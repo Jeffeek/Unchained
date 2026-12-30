@@ -13,6 +13,9 @@ namespace Unchained.Xlsx.Extensions.Highcharts;
 /// </summary>
 public class HighchartsConverter
 {
+    private const string Black = "#000";
+    private const string PointerCursor = "pointer";
+
     internal static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -154,14 +157,14 @@ public class HighchartsConverter
             Max = catAxis.Maximum,
             MinGridline = catAxis.Minimum,
             MaxGridline = catAxis.Maximum,
-            LineColor = "#000",
-            TickColor = "#000",
+            LineColor = Black,
+            TickColor = Black,
             LineWidth = 1,
             TickLength = 8,
             TickWidth = 1,
             MinorTickLength = 8,
             MinorTickWidth = 1,
-            MinorTickColor = "#000",
+            MinorTickColor = Black,
             MinPadding = 0,
             MaxPadding = 0,
             StartOnTick = false,
@@ -174,7 +177,7 @@ public class HighchartsConverter
                 Rotation = labelsRotation,
                 Style = new StyleConfig
                 {
-                    Color = "#000",
+                    Color = Black,
                     FontFamily = "sans-serif",
                     FontSize = "12px",
                     FontWeight = "400",
@@ -257,7 +260,7 @@ public class HighchartsConverter
         var baseOpts = new PlotOptionsSeries
         {
             Stacking = stacking,
-            Cursor = "pointer",
+            Cursor = PointerCursor,
             ShowInLegend = true,
             States = new()
             {
@@ -272,24 +275,24 @@ public class HighchartsConverter
         {
             Series = baseOpts,
             Area = model.Type is ChartType.Area or ChartType.AreaStacked or ChartType.AreaFullStacked
-                ? new PlotOptionsArea { Stacking = stacking, Cursor = "pointer", ShowInLegend = true, States = baseOpts.States, DataLabels = baseOpts.DataLabels }
+                ? new PlotOptionsArea { Stacking = stacking, Cursor = PointerCursor, ShowInLegend = true, States = baseOpts.States, DataLabels = baseOpts.DataLabels }
                 : null,
             Bar = model.Type is ChartType.BarClustered or ChartType.BarStacked or ChartType.BarFullStacked
-                ? new PlotOptionsBar { Stacking = stacking, Cursor = "pointer", ShowInLegend = true, States = baseOpts.States, DataLabels = baseOpts.DataLabels }
+                ? new PlotOptionsBar { Stacking = stacking, Cursor = PointerCursor, ShowInLegend = true, States = baseOpts.States, DataLabels = baseOpts.DataLabels }
                 : null,
             Line = model.Type is ChartType.Line or ChartType.LineStacked or ChartType.LineFullStacked
                 or ChartType.LineWithMarkers or ChartType.LineWithMarkersStacked or ChartType.LineWithMarkersFullStacked
-                ? new PlotOptionsLine { Stacking = stacking, Cursor = "pointer", ShowInLegend = true, States = baseOpts.States, DataLabels = baseOpts.DataLabels }
+                ? new PlotOptionsLine { Stacking = stacking, Cursor = PointerCursor, ShowInLegend = true, States = baseOpts.States, DataLabels = baseOpts.DataLabels }
                 : null,
             Pie = model.Type is ChartType.Pie or ChartType.PieExploded
                 ? new PlotOptionsPie { AllowPointSelect = true, ShowInLegend = true, States = baseOpts.States, DataLabels = baseOpts.DataLabels }
                 : null,
             Bubble = model.Type == ChartType.Bubble ? new PlotOptionsBubble() : null,
             Radar = model.Type is ChartType.Radar or ChartType.RadarWithMarkers or ChartType.RadarFilled
-                ? new PlotOptionsRadar { Cursor = "pointer", ShowInLegend = true, States = baseOpts.States, DataLabels = baseOpts.DataLabels }
+                ? new PlotOptionsRadar { Cursor = PointerCursor, ShowInLegend = true, States = baseOpts.States, DataLabels = baseOpts.DataLabels }
                 : null,
             Scatter = model.Type is >= ChartType.ScatterWithMarkersOnly and <= ChartType.ScatterWithSmoothLinesAndMarkers
-                ? new PlotOptionsScatter { Cursor = "pointer", ShowInLegend = true, States = baseOpts.States, DataLabels = baseOpts.DataLabels }
+                ? new PlotOptionsScatter { Cursor = PointerCursor, ShowInLegend = true, States = baseOpts.States, DataLabels = baseOpts.DataLabels }
                 : null
         };
     }
@@ -340,7 +343,7 @@ public class HighchartsConverter
             Formatter = null,
             Style = new StyleConfig
             {
-                Color = "#000",
+                Color = Black,
                 FontFamily = "sans-serif",
                 FontSize = "14px",
                 FontWeight = "400",

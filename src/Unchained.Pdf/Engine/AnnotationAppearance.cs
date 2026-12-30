@@ -16,7 +16,7 @@ internal static class AnnotationAppearance
         {
             // A missing /AS is an error; the value of the field usually tells the state.
             var state = (core.ResolveAny(annotation[PdfName.AS]) ?? core.GetInherited(annotation, PdfName.V)) as PdfName;
-            normal = states[state?.Value ?? "Off"];
+            normal = states[state?.Value ?? PdfConstants.StateOff];
         }
 
         return core.ResolveStream(normal) is null ? null : normal;
@@ -24,7 +24,7 @@ internal static class AnnotationAppearance
 
     /// <summary>The opacity of an annotation without an appearance; one with an appearance ignores it (§12.5.6.2, Table 170). /ca is from PDF 2.0.</summary>
     internal static double GetOpacity(PdfDocumentCore core, PdfDictionary annotation) =>
-        Math.Min(core.ResolveAny(annotation["ca"]).ReadIntOrReal(1), core.ResolveAny(annotation["CA"]).ReadIntOrReal(1));
+        Math.Min(core.ResolveAny(annotation[PdfName.FillAlpha]).ReadIntOrReal(1), core.ResolveAny(annotation[PdfName.StrokeAlpha]).ReadIntOrReal(1));
 
     /// <summary>/Rect as left, bottom, right, top; null when it is missing or not a rectangle.</summary>
     internal static double[]? GetRect(PdfDocumentCore core, PdfDictionary annotation) =>

@@ -35,7 +35,7 @@ internal static partial class FormulaShifter
     private static string BuildCellRef(ParsedCellRef parsed, int row, int column)
     {
         if (row is < 1 or > CellReference.MaxRow || column is < 1 or > CellReference.MaxColumn)
-            return "#REF!";
+            return CellLiterals.ReferenceError;
 
         var builder = new StringBuilder();
         if (parsed.ColAbsolute)
@@ -105,7 +105,7 @@ internal static partial class FormulaShifter
             case Axis.Row when !parsed.RowAbsolute:
             {
                 if (count < 0 && row >= at && row < at - count)
-                    return "#REF!";
+                    return CellLiterals.ReferenceError;
 
                 if (row >= at)
                     row += count;
@@ -114,7 +114,7 @@ internal static partial class FormulaShifter
             case Axis.Column when !parsed.ColAbsolute:
             {
                 if (count < 0 && column >= at && column < at - count)
-                    return "#REF!";
+                    return CellLiterals.ReferenceError;
 
                 if (column >= at)
                     column += count;

@@ -22,7 +22,7 @@ internal static class PropertiesWriter
 
     // ── XML namespaces ─────────────────────────────────────────────────────────
 
-    private static readonly XNamespace Cp = "http://schemas.openxmlformats.org/package/2006/metadata/core-properties";
+    private static readonly XNamespace Cp = DocumentPropertyNames.CoreProperties;
     private static readonly XNamespace Dc = OoxmlNamespaces.DublinCore;
     private static readonly XNamespace Dcterms = OoxmlNamespaces.DublinTerms;
     private static readonly XNamespace Xsi = OoxmlNamespaces.XmlSchemaInstance;
@@ -89,17 +89,17 @@ internal static class PropertiesWriter
             new XAttribute(XNamespace.Xmlns + "xsi", Xsi.NamespaceName)
         );
 
-        AddIfPresent(root, Dc + "title", props.Title);
-        AddIfPresent(root, Dc + "subject", props.Subject);
-        AddIfPresent(root, Dc + "creator", props.Author);
-        AddIfPresent(root, Cp + "keywords", props.Keywords);
-        AddIfPresent(root, Dc + "description", props.Description);
-        AddIfPresent(root, Cp + "lastModifiedBy", props.LastModifiedBy);
-        AddIfPresent(root, Cp + "category", props.Category);
-        AddIfPresent(root, Cp + "contentStatus", props.ContentStatus);
-        AddIfPresent(root, Cp + "revision", props.Revision?.ToString(CultureInfo.InvariantCulture));
-        AddDate(root, Dcterms + "created", props.Created);
-        AddDate(root, Dcterms + "modified", props.Modified);
+        AddIfPresent(root, DocumentPropertyNames.Title, props.Title);
+        AddIfPresent(root, DocumentPropertyNames.Subject, props.Subject);
+        AddIfPresent(root, DocumentPropertyNames.Creator, props.Author);
+        AddIfPresent(root, DocumentPropertyNames.Keywords, props.Keywords);
+        AddIfPresent(root, DocumentPropertyNames.Description, props.Description);
+        AddIfPresent(root, DocumentPropertyNames.LastModifiedBy, props.LastModifiedBy);
+        AddIfPresent(root, DocumentPropertyNames.Category, props.Category);
+        AddIfPresent(root, DocumentPropertyNames.ContentStatus, props.ContentStatus);
+        AddIfPresent(root, DocumentPropertyNames.Revision, props.Revision?.ToString(CultureInfo.InvariantCulture));
+        AddDate(root, DocumentPropertyNames.Created, props.Created);
+        AddDate(root, DocumentPropertyNames.Modified, props.Modified);
         AddDate(root, Cp + "lastPrinted", props.LastPrinted);
 
         return root;
@@ -143,9 +143,9 @@ internal static class PropertiesWriter
             new XAttribute("xmlns", Ep.NamespaceName)
         );
 
-        AddIfPresent(root, Ep + "Application", props.ApplicationName ?? defaultAppName);
-        AddIfPresent(root, Ep + "Company", props.Company);
-        AddIfPresent(root, Ep + "Manager", props.Manager);
+        AddIfPresent(root, DocumentPropertyNames.Application, props.ApplicationName ?? defaultAppName);
+        AddIfPresent(root, DocumentPropertyNames.Company, props.Company);
+        AddIfPresent(root, DocumentPropertyNames.Manager, props.Manager);
 
         return root;
     }

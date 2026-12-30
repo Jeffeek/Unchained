@@ -23,6 +23,15 @@ namespace Unchained.Pptx.Tests.IntegrationTests;
 /// </summary>
 public sealed class OpenXmlPresentationParserRawTests : PptxTestBase
 {
+    private const string ShapeTreeHeader = "<p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>";
+    private const string SlideEnd = "</p:spTree></p:cSld></p:sld>";
+    private const string XmlDeclaration = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>";
+    private const string GraphicFrameEnd = "</a:graphicData></a:graphic></p:graphicFrame>";
+    private const string RelationshipsStart = "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">";
+    private const string TableGraphicStart = "<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/table\">";
+    private const string ColorMap = "<p:clrMap bg1=\"lt1\" tx1=\"dk1\" bg2=\"lt2\" tx2=\"dk2\" accent1=\"accent1\" accent2=\"accent2\" accent3=\"accent3\" accent4=\"accent4\" accent5=\"accent5\" accent6=\"accent6\" hlink=\"hlink\" folHlink=\"folHlink\"/>";
+    private const string SlideMasterIdList = "<p:sldMasterIdLst><p:sldMasterId id=\"2147483648\" r:id=\"rId1\"/></p:sldMasterIdLst>";
+
     private const string P = "http://schemas.openxmlformats.org/presentationml/2006/main";
     private const string A = "http://schemas.openxmlformats.org/drawingml/2006/main";
     private const string R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -30,14 +39,14 @@ public sealed class OpenXmlPresentationParserRawTests : PptxTestBase
     // ── Helpers ───────────────────────────────────────────────────────────────────────
 
     private const string SlideRels =
-        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" +
-        "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
+        XmlDeclaration +
+        RelationshipsStart +
         "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout\" Target=\"../slideLayouts/slideLayout1.xml\"/>" +
         "</Relationships>";
 
     private static readonly OpenOptions Sdk = new() { UseOpenXmlEngine = true };
 
-    private static string Decl => "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>";
+    private static string Decl => XmlDeclaration;
 
     private static string Ns =>
         $"xmlns:a=\"{A}\" xmlns:r=\"{R}\" xmlns:p=\"{P}\"";
@@ -96,10 +105,10 @@ public sealed class OpenXmlPresentationParserRawTests : PptxTestBase
         const string tableFrame =
             "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"5\" name=\"T\"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr>" +
             "<p:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"100\" cy=\"100\"/></p:xfrm>" +
-            "<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/table\">" +
+            TableGraphicStart +
             "<a:tbl><a:tblPr/><a:tblGrid><a:gridCol w=\"100\"/></a:tblGrid>" +
             "<a:tr h=\"50\"><a:tc><a:txBody><a:bodyPr/><a:p/></a:txBody><a:tcPr/></a:tc></a:tr></a:tbl>" +
-            "</a:graphicData></a:graphic></p:graphicFrame>";
+            GraphicFrameEnd;
         const string chartFrame =
             "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"6\" name=\"C\"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr>" +
             "<p:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"100\" cy=\"100\"/></p:xfrm>" +
@@ -113,7 +122,7 @@ public sealed class OpenXmlPresentationParserRawTests : PptxTestBase
                "<p:grpSpPr/>" +
                tableFrame + chartFrame + connector +
                "</p:spTree></p:cSld>" +
-               "<p:clrMap bg1=\"lt1\" tx1=\"dk1\" bg2=\"lt2\" tx2=\"dk2\" accent1=\"accent1\" accent2=\"accent2\" accent3=\"accent3\" accent4=\"accent4\" accent5=\"accent5\" accent6=\"accent6\" hlink=\"hlink\" folHlink=\"folHlink\"/>" +
+               ColorMap +
                "<p:sldLayoutIdLst><p:sldLayoutId id=\"2147483655\" r:id=\"rId1\"/></p:sldLayoutIdLst>" +
                "</p:sldMaster>";
     }
@@ -126,7 +135,7 @@ public sealed class OpenXmlPresentationParserRawTests : PptxTestBase
         var bytes = CloneWithParts(
             new Dictionary<string, string>
             {
-                ["ppt/slideMasters/slideMaster1.xml"] = MasterWithTableAndConnector()
+                [PptxTestConstants.SlideMaster1Part] = MasterWithTableAndConnector()
             }
         );
 
@@ -148,13 +157,13 @@ public sealed class OpenXmlPresentationParserRawTests : PptxTestBase
         // fall-back enumeration over SlideParts with synthetic ids.
         var presentation =
             $"{Decl}<p:presentation {Ns}>" +
-            "<p:sldMasterIdLst><p:sldMasterId id=\"2147483648\" r:id=\"rId1\"/></p:sldMasterIdLst>" +
+            SlideMasterIdList +
             "<p:sldSz cx=\"9144000\" cy=\"6858000\"/><p:notesSz cx=\"6858000\" cy=\"9144000\"/>" +
             "</p:presentation>";
 
         const string presRels =
-            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" +
-            "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
+            XmlDeclaration +
+            RelationshipsStart +
             "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster\" Target=\"slideMasters/slideMaster1.xml\"/>" +
             "<Relationship Id=\"rId5\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme\" Target=\"theme/theme1.xml\"/>" +
             "<Relationship Id=\"rIdSlide\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide\" Target=\"slides/slide1.xml\"/>" +
@@ -162,12 +171,12 @@ public sealed class OpenXmlPresentationParserRawTests : PptxTestBase
 
         var slide =
             $"{Decl}<p:sld {Ns}><p:cSld><p:spTree>" +
-            "<p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>" +
-            "</p:spTree></p:cSld></p:sld>";
+            ShapeTreeHeader +
+            SlideEnd;
 
         const string slideRels =
-            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" +
-            "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
+            XmlDeclaration +
+            RelationshipsStart +
             "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout\" Target=\"../slideLayouts/slideLayout1.xml\"/>" +
             "</Relationships>";
 
@@ -176,11 +185,11 @@ public sealed class OpenXmlPresentationParserRawTests : PptxTestBase
         var bytes = CloneWithParts(
             new Dictionary<string, string>
             {
-                ["[Content_Types].xml"] = contentTypes,
-                ["ppt/presentation.xml"] = presentation,
-                ["ppt/_rels/presentation.xml.rels"] = presRels,
-                ["ppt/slides/slide1.xml"] = slide,
-                ["ppt/slides/_rels/slide1.xml.rels"] = slideRels
+                [PptxTestConstants.ContentTypesPart] = contentTypes,
+                [PptxTestConstants.PresentationPart] = presentation,
+                [PptxTestConstants.PresentationRelationshipsPart] = presRels,
+                [PptxTestConstants.Slide1Part] = slide,
+                [PptxTestConstants.Slide1RelationshipsPart] = slideRels
             }
         );
 
@@ -198,14 +207,14 @@ public sealed class OpenXmlPresentationParserRawTests : PptxTestBase
     {
         var presentation =
             $"{Decl}<p:presentation {Ns}>" +
-            "<p:sldMasterIdLst><p:sldMasterId id=\"2147483648\" r:id=\"rId1\"/></p:sldMasterIdLst>" +
+            SlideMasterIdList +
             "<p:notesSz cx=\"6858000\" cy=\"9144000\"/>" +
             "</p:presentation>";
 
         var bytes = CloneWithParts(
             new Dictionary<string, string>
             {
-                ["ppt/presentation.xml"] = presentation
+                [PptxTestConstants.PresentationPart] = presentation
             }
         );
 
@@ -223,20 +232,20 @@ public sealed class OpenXmlPresentationParserRawTests : PptxTestBase
 
         var slide =
             $"{Decl}<p:sld {Ns}><p:cSld><p:spTree>" +
-            "<p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>" +
+            ShapeTreeHeader +
             "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"9\" name=\"OLE\"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr>" +
             "<p:xfrm><a:off x=\"100\" y=\"100\"/><a:ext cx=\"500\" cy=\"500\"/></p:xfrm>" +
             "<a:graphic><a:graphicData uri=\"http://example.com/unknown\"/></a:graphic></p:graphicFrame>" +
-            "</p:spTree></p:cSld></p:sld>";
+            SlideEnd;
 
         var bytes = CloneWithParts(
             new Dictionary<string, string>
             {
-                ["[Content_Types].xml"] = ct,
-                ["ppt/presentation.xml"] = presentation,
-                ["ppt/_rels/presentation.xml.rels"] = presRels,
-                ["ppt/slides/slide1.xml"] = slide,
-                ["ppt/slides/_rels/slide1.xml.rels"] = SlideRels
+                [PptxTestConstants.ContentTypesPart] = ct,
+                [PptxTestConstants.PresentationPart] = presentation,
+                [PptxTestConstants.PresentationRelationshipsPart] = presRels,
+                [PptxTestConstants.Slide1Part] = slide,
+                [PptxTestConstants.Slide1RelationshipsPart] = SlideRels
             }
         );
 
@@ -257,20 +266,20 @@ public sealed class OpenXmlPresentationParserRawTests : PptxTestBase
         // empty-rId guard.
         var slide =
             $"{Decl}<p:sld {Ns}><p:cSld><p:spTree>" +
-            "<p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>" +
+            ShapeTreeHeader +
             "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"8\" name=\"Chart\"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr>" +
             "<p:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"500\" cy=\"500\"/></p:xfrm>" +
             "<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"/></a:graphic></p:graphicFrame>" +
-            "</p:spTree></p:cSld></p:sld>";
+            SlideEnd;
 
         var bytes = CloneWithParts(
             new Dictionary<string, string>
             {
-                ["[Content_Types].xml"] = ct,
-                ["ppt/presentation.xml"] = presentation,
-                ["ppt/_rels/presentation.xml.rels"] = presRels,
-                ["ppt/slides/slide1.xml"] = slide,
-                ["ppt/slides/_rels/slide1.xml.rels"] = SlideRels
+                [PptxTestConstants.ContentTypesPart] = ct,
+                [PptxTestConstants.PresentationPart] = presentation,
+                [PptxTestConstants.PresentationRelationshipsPart] = presRels,
+                [PptxTestConstants.Slide1Part] = slide,
+                [PptxTestConstants.Slide1RelationshipsPart] = SlideRels
             }
         );
 
@@ -289,18 +298,18 @@ public sealed class OpenXmlPresentationParserRawTests : PptxTestBase
 
         var slide =
             $"{Decl}<p:sld {Ns}><p:cSld><p:spTree>" +
-            "<p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>" +
+            ShapeTreeHeader +
             "<p:sp><p:nvSpPr><p:cNvPr id=\"10\" name=\"NoSpPr\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr></p:sp>" +
-            "</p:spTree></p:cSld></p:sld>";
+            SlideEnd;
 
         var bytes = CloneWithParts(
             new Dictionary<string, string>
             {
-                ["[Content_Types].xml"] = ct,
-                ["ppt/presentation.xml"] = presentation,
-                ["ppt/_rels/presentation.xml.rels"] = presRels,
-                ["ppt/slides/slide1.xml"] = slide,
-                ["ppt/slides/_rels/slide1.xml.rels"] = SlideRels
+                [PptxTestConstants.ContentTypesPart] = ct,
+                [PptxTestConstants.PresentationPart] = presentation,
+                [PptxTestConstants.PresentationRelationshipsPart] = presRels,
+                [PptxTestConstants.Slide1Part] = slide,
+                [PptxTestConstants.Slide1RelationshipsPart] = SlideRels
             }
         );
 
@@ -316,7 +325,7 @@ public sealed class OpenXmlPresentationParserRawTests : PptxTestBase
     {
         var layout =
             $"{Decl}<p:sldLayout {Ns} type=\"twoTxTwoObj\" preserve=\"1\"><p:cSld name=\"TwoByTwo\"><p:spTree>" +
-            "<p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>" +
+            ShapeTreeHeader +
             "</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>";
 
         var bytes = CloneWithParts(
@@ -341,14 +350,14 @@ public sealed class OpenXmlPresentationParserRawTests : PptxTestBase
         // to that fallback.
         var master =
             $"{Decl}<p:sldMaster {Ns}><p:cSld><p:spTree>" +
-            "<p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>" +
+            ShapeTreeHeader +
             "</p:spTree></p:cSld>" +
-            "<p:clrMap bg1=\"lt1\" tx1=\"dk1\" bg2=\"lt2\" tx2=\"dk2\" accent1=\"accent1\" accent2=\"accent2\" accent3=\"accent3\" accent4=\"accent4\" accent5=\"accent5\" accent6=\"accent6\" hlink=\"hlink\" folHlink=\"folHlink\"/>" +
+            ColorMap +
             "</p:sldMaster>";
 
         const string masterRels =
-            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" +
-            "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
+            XmlDeclaration +
+            RelationshipsStart +
             "<Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme\" Target=\"../theme/theme1.xml\"/>" +
             "</Relationships>";
 
@@ -356,23 +365,23 @@ public sealed class OpenXmlPresentationParserRawTests : PptxTestBase
 
         var slide =
             $"{Decl}<p:sld {Ns}><p:cSld><p:spTree>" +
-            "<p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>" +
-            "</p:spTree></p:cSld></p:sld>";
+            ShapeTreeHeader +
+            SlideEnd;
 
         const string emptySlideRels =
-            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" +
+            XmlDeclaration +
             "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"/>";
 
         var bytes = CloneWithParts(
             new Dictionary<string, string>
             {
-                ["[Content_Types].xml"] = ct,
-                ["ppt/presentation.xml"] = presentation,
-                ["ppt/_rels/presentation.xml.rels"] = presRels,
-                ["ppt/slideMasters/slideMaster1.xml"] = master,
+                [PptxTestConstants.ContentTypesPart] = ct,
+                [PptxTestConstants.PresentationPart] = presentation,
+                [PptxTestConstants.PresentationRelationshipsPart] = presRels,
+                [PptxTestConstants.SlideMaster1Part] = master,
                 ["ppt/slideMasters/_rels/slideMaster1.xml.rels"] = masterRels,
-                ["ppt/slides/slide1.xml"] = slide,
-                ["ppt/slides/_rels/slide1.xml.rels"] = emptySlideRels
+                [PptxTestConstants.Slide1Part] = slide,
+                [PptxTestConstants.Slide1RelationshipsPart] = emptySlideRels
             }
         );
 
@@ -394,22 +403,22 @@ public sealed class OpenXmlPresentationParserRawTests : PptxTestBase
         // The chart's r:id points at rId1 which is the slide's layout part, not a ChartPart.
         var slide =
             $"{Decl}<p:sld {Ns} xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><p:cSld><p:spTree>" +
-            "<p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>" +
+            ShapeTreeHeader +
             "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"8\" name=\"Chart\"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr>" +
             "<p:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"500\" cy=\"500\"/></p:xfrm>" +
             "<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\">" +
             "<c:chart xmlns:r2=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" r2:id=\"rId1\"/>" +
-            "</a:graphicData></a:graphic></p:graphicFrame>" +
-            "</p:spTree></p:cSld></p:sld>";
+            GraphicFrameEnd +
+            SlideEnd;
 
         var bytes = CloneWithParts(
             new Dictionary<string, string>
             {
-                ["[Content_Types].xml"] = ct,
-                ["ppt/presentation.xml"] = presentation,
-                ["ppt/_rels/presentation.xml.rels"] = presRels,
-                ["ppt/slides/slide1.xml"] = slide,
-                ["ppt/slides/_rels/slide1.xml.rels"] = SlideRels
+                [PptxTestConstants.ContentTypesPart] = ct,
+                [PptxTestConstants.PresentationPart] = presentation,
+                [PptxTestConstants.PresentationRelationshipsPart] = presRels,
+                [PptxTestConstants.Slide1Part] = slide,
+                [PptxTestConstants.Slide1RelationshipsPart] = SlideRels
             }
         );
 
@@ -432,7 +441,7 @@ public sealed class OpenXmlPresentationParserRawTests : PptxTestBase
         // with offset only.
         var slide =
             $"{Decl}<p:sld {Ns}><p:cSld><p:spTree>" +
-            "<p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>" +
+            ShapeTreeHeader +
             "<p:sp><p:nvSpPr><p:cNvPr id=\"11\" name=\"ExtOnly\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>" +
             "<p:spPr><a:xfrm><a:ext cx=\"500\" cy=\"500\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr></p:sp>" +
             "<p:sp><p:nvSpPr><p:cNvPr id=\"12\" name=\"OffOnly\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>" +
@@ -442,19 +451,19 @@ public sealed class OpenXmlPresentationParserRawTests : PptxTestBase
             "<p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"100\" cy=\"100\"/></a:xfrm></p:spPr></p:pic>" +
             "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"14\" name=\"EmptyTable\"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr>" +
             "<p:xfrm><a:off x=\"0\" y=\"0\"/></p:xfrm>" +
-            "<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/table\">" +
+            TableGraphicStart +
             "<a:tbl><a:tblPr/><a:tblGrid><a:gridCol w=\"100\"/></a:tblGrid></a:tbl>" +
-            "</a:graphicData></a:graphic></p:graphicFrame>" +
-            "</p:spTree></p:cSld></p:sld>";
+            GraphicFrameEnd +
+            SlideEnd;
 
         var bytes = CloneWithParts(
             new Dictionary<string, string>
             {
-                ["[Content_Types].xml"] = ct,
-                ["ppt/presentation.xml"] = presentation,
-                ["ppt/_rels/presentation.xml.rels"] = presRels,
-                ["ppt/slides/slide1.xml"] = slide,
-                ["ppt/slides/_rels/slide1.xml.rels"] = SlideRels
+                [PptxTestConstants.ContentTypesPart] = ct,
+                [PptxTestConstants.PresentationPart] = presentation,
+                [PptxTestConstants.PresentationRelationshipsPart] = presRels,
+                [PptxTestConstants.Slide1Part] = slide,
+                [PptxTestConstants.Slide1RelationshipsPart] = SlideRels
             }
         );
 
@@ -478,22 +487,22 @@ public sealed class OpenXmlPresentationParserRawTests : PptxTestBase
         // grpSpPr xfrm has off + ext but no chOff / chExt; one nested shape.
         var slide =
             $"{Decl}<p:sld {Ns}><p:cSld><p:spTree>" +
-            "<p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>" +
+            ShapeTreeHeader +
             "<p:grpSp><p:nvGrpSpPr><p:cNvPr id=\"20\" name=\"G\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>" +
             "<p:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1000\" cy=\"1000\"/></a:xfrm></p:grpSpPr>" +
             "<p:sp><p:nvSpPr><p:cNvPr id=\"21\" name=\"GC\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>" +
             "<p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"100\" cy=\"100\"/></a:xfrm><a:prstGeom prst=\"ellipse\"><a:avLst/></a:prstGeom></p:spPr></p:sp>" +
             "</p:grpSp>" +
-            "</p:spTree></p:cSld></p:sld>";
+            SlideEnd;
 
         var bytes = CloneWithParts(
             new Dictionary<string, string>
             {
-                ["[Content_Types].xml"] = ct,
-                ["ppt/presentation.xml"] = presentation,
-                ["ppt/_rels/presentation.xml.rels"] = presRels,
-                ["ppt/slides/slide1.xml"] = slide,
-                ["ppt/slides/_rels/slide1.xml.rels"] = SlideRels
+                [PptxTestConstants.ContentTypesPart] = ct,
+                [PptxTestConstants.PresentationPart] = presentation,
+                [PptxTestConstants.PresentationRelationshipsPart] = presRels,
+                [PptxTestConstants.Slide1Part] = slide,
+                [PptxTestConstants.Slide1RelationshipsPart] = SlideRels
             }
         );
 
@@ -513,20 +522,20 @@ public sealed class OpenXmlPresentationParserRawTests : PptxTestBase
 
         var slide =
             $"{Decl}<p:sld {Ns}><p:cSld><p:spTree>" +
-            "<p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>" +
+            ShapeTreeHeader +
             "<p:grpSp><p:nvGrpSpPr><p:cNvPr id=\"30\" name=\"G2\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>" +
             "<p:grpSpPr/>" +
             "</p:grpSp>" +
-            "</p:spTree></p:cSld></p:sld>";
+            SlideEnd;
 
         var bytes = CloneWithParts(
             new Dictionary<string, string>
             {
-                ["[Content_Types].xml"] = ct,
-                ["ppt/presentation.xml"] = presentation,
-                ["ppt/_rels/presentation.xml.rels"] = presRels,
-                ["ppt/slides/slide1.xml"] = slide,
-                ["ppt/slides/_rels/slide1.xml.rels"] = SlideRels
+                [PptxTestConstants.ContentTypesPart] = ct,
+                [PptxTestConstants.PresentationPart] = presentation,
+                [PptxTestConstants.PresentationRelationshipsPart] = presRels,
+                [PptxTestConstants.Slide1Part] = slide,
+                [PptxTestConstants.Slide1RelationshipsPart] = SlideRels
             }
         );
 
@@ -544,17 +553,17 @@ public sealed class OpenXmlPresentationParserRawTests : PptxTestBase
 
         var slide =
             $"{Decl}<p:sld {Ns} show=\"1\"><p:cSld><p:spTree>" +
-            "<p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>" +
-            "</p:spTree></p:cSld></p:sld>";
+            ShapeTreeHeader +
+            SlideEnd;
 
         var bytes = CloneWithParts(
             new Dictionary<string, string>
             {
-                ["[Content_Types].xml"] = ct,
-                ["ppt/presentation.xml"] = presentation,
-                ["ppt/_rels/presentation.xml.rels"] = presRels,
-                ["ppt/slides/slide1.xml"] = slide,
-                ["ppt/slides/_rels/slide1.xml.rels"] = SlideRels
+                [PptxTestConstants.ContentTypesPart] = ct,
+                [PptxTestConstants.PresentationPart] = presentation,
+                [PptxTestConstants.PresentationRelationshipsPart] = presRels,
+                [PptxTestConstants.Slide1Part] = slide,
+                [PptxTestConstants.Slide1RelationshipsPart] = SlideRels
             }
         );
 
@@ -577,25 +586,25 @@ public sealed class OpenXmlPresentationParserRawTests : PptxTestBase
         // table: a cell WITHOUT txBody → ReadTableCell body-null side.
         var slide =
             $"{Decl}<p:sld {Ns}><p:cSld><p:spTree>" +
-            "<p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>" +
+            ShapeTreeHeader +
             "<p:sp><p:nvSpPr/><p:spPr><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr></p:sp>" +
             "<p:cxnSp><p:nvCxnSpPr/><p:spPr/></p:cxnSp>" +
             "<p:pic><p:nvPicPr/></p:pic>" +
             "<p:graphicFrame><p:nvGraphicFramePr/>" +
-            "<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/table\">" +
+            TableGraphicStart +
             "<a:tbl><a:tblPr/><a:tblGrid><a:gridCol w=\"100\"/></a:tblGrid>" +
             "<a:tr h=\"50\"><a:tc><a:tcPr/></a:tc></a:tr></a:tbl>" +
-            "</a:graphicData></a:graphic></p:graphicFrame>" +
-            "</p:spTree></p:cSld></p:sld>";
+            GraphicFrameEnd +
+            SlideEnd;
 
         var bytes = CloneWithParts(
             new Dictionary<string, string>
             {
-                ["[Content_Types].xml"] = ct,
-                ["ppt/presentation.xml"] = presentation,
-                ["ppt/_rels/presentation.xml.rels"] = presRels,
-                ["ppt/slides/slide1.xml"] = slide,
-                ["ppt/slides/_rels/slide1.xml.rels"] = SlideRels
+                [PptxTestConstants.ContentTypesPart] = ct,
+                [PptxTestConstants.PresentationPart] = presentation,
+                [PptxTestConstants.PresentationRelationshipsPart] = presRels,
+                [PptxTestConstants.Slide1Part] = slide,
+                [PptxTestConstants.Slide1RelationshipsPart] = SlideRels
             }
         );
 
@@ -616,7 +625,7 @@ public sealed class OpenXmlPresentationParserRawTests : PptxTestBase
     {
         var master =
             $"{Decl}<p:sldMaster {Ns}><p:cSld></p:cSld>" +
-            "<p:clrMap bg1=\"lt1\" tx1=\"dk1\" bg2=\"lt2\" tx2=\"dk2\" accent1=\"accent1\" accent2=\"accent2\" accent3=\"accent3\" accent4=\"accent4\" accent5=\"accent5\" accent6=\"accent6\" hlink=\"hlink\" folHlink=\"folHlink\"/>" +
+            ColorMap +
             "<p:sldLayoutIdLst><p:sldLayoutId id=\"2147483655\" r:id=\"rId1\"/></p:sldLayoutIdLst>" +
             "</p:sldMaster>";
 
@@ -628,7 +637,7 @@ public sealed class OpenXmlPresentationParserRawTests : PptxTestBase
         var bytes = CloneWithParts(
             new Dictionary<string, string>
             {
-                ["ppt/slideMasters/slideMaster1.xml"] = master,
+                [PptxTestConstants.SlideMaster1Part] = master,
                 ["ppt/slideLayouts/slideLayout1.xml"] = layout
             }
         );
@@ -651,7 +660,7 @@ public sealed class OpenXmlPresentationParserRawTests : PptxTestBase
         // Replace core.xml with one that omits dcterms:created / dcterms:modified so the
         // Created/Modified guards take their false side.
         const string core =
-            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" +
+            XmlDeclaration +
             "<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" " +
             "xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:dcterms=\"http://purl.org/dc/terms/\" " +
             "xmlns:dcmitype=\"http://purl.org/dc/dcmitype/\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">" +
@@ -681,28 +690,28 @@ public sealed class OpenXmlPresentationParserRawTests : PptxTestBase
         // group: grpSpPr xfrm with chOff / chExt elements missing attrs.
         var slide =
             $"{Decl}<p:sld {Ns}><p:cSld><p:spTree>" +
-            "<p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>" +
+            ShapeTreeHeader +
             "<p:sp><p:nvSpPr><p:cNvPr id=\"40\" name=\"ZeroGeom\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>" +
             "<p:spPr><a:xfrm><a:off/><a:ext/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr></p:sp>" +
             "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"41\" name=\"ZT\"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr>" +
             "<p:xfrm><a:off/><a:ext/></p:xfrm>" +
-            "<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/table\">" +
+            TableGraphicStart +
             "<a:tbl><a:tblPr/><a:tblGrid><a:gridCol/></a:tblGrid>" +
             "<a:tr><a:tc><a:txBody><a:bodyPr/><a:p/></a:txBody><a:tcPr/></a:tc></a:tr></a:tbl>" +
-            "</a:graphicData></a:graphic></p:graphicFrame>" +
+            GraphicFrameEnd +
             "<p:grpSp><p:nvGrpSpPr><p:cNvPr id=\"42\" name=\"ZG\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>" +
             "<p:grpSpPr><a:xfrm><a:off/><a:ext/><a:chOff/><a:chExt/></a:xfrm></p:grpSpPr>" +
             "</p:grpSp>" +
-            "</p:spTree></p:cSld></p:sld>";
+            SlideEnd;
 
         var bytes = CloneWithParts(
             new Dictionary<string, string>
             {
-                ["[Content_Types].xml"] = ct,
-                ["ppt/presentation.xml"] = presentation,
-                ["ppt/_rels/presentation.xml.rels"] = presRels,
-                ["ppt/slides/slide1.xml"] = slide,
-                ["ppt/slides/_rels/slide1.xml.rels"] = SlideRels
+                [PptxTestConstants.ContentTypesPart] = ct,
+                [PptxTestConstants.PresentationPart] = presentation,
+                [PptxTestConstants.PresentationRelationshipsPart] = presRels,
+                [PptxTestConstants.Slide1Part] = slide,
+                [PptxTestConstants.Slide1RelationshipsPart] = SlideRels
             }
         );
 
@@ -725,20 +734,20 @@ public sealed class OpenXmlPresentationParserRawTests : PptxTestBase
 
         var slide =
             $"{Decl}<p:sld {Ns}><p:cSld><p:spTree>" +
-            "<p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>" +
+            ShapeTreeHeader +
             "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"50\" name=\"Bare\"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr>" +
             "<p:xfrm><a:off x=\"5\" y=\"5\"/><a:ext cx=\"50\" cy=\"50\"/></p:xfrm>" +
             "<a:graphic/></p:graphicFrame>" +
-            "</p:spTree></p:cSld></p:sld>";
+            SlideEnd;
 
         var bytes = CloneWithParts(
             new Dictionary<string, string>
             {
-                ["[Content_Types].xml"] = ct,
-                ["ppt/presentation.xml"] = presentation,
-                ["ppt/_rels/presentation.xml.rels"] = presRels,
-                ["ppt/slides/slide1.xml"] = slide,
-                ["ppt/slides/_rels/slide1.xml.rels"] = SlideRels
+                [PptxTestConstants.ContentTypesPart] = ct,
+                [PptxTestConstants.PresentationPart] = presentation,
+                [PptxTestConstants.PresentationRelationshipsPart] = presRels,
+                [PptxTestConstants.Slide1Part] = slide,
+                [PptxTestConstants.Slide1RelationshipsPart] = SlideRels
             }
         );
 
@@ -756,24 +765,24 @@ public sealed class OpenXmlPresentationParserRawTests : PptxTestBase
 
         var slide =
             $"{Decl}<p:sld {Ns}><p:cSld><p:spTree>" +
-            "<p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>" +
+            ShapeTreeHeader +
             "<p:pic><p:nvPicPr><p:cNvPr id=\"60\" name=\"NoBlip\"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr>" +
             "<p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"10\" cy=\"10\"/></a:xfrm></p:spPr></p:pic>" +
             // table frame with NO p:xfrm at all → ReadFrameGeometry xfrm-null side.
             "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"61\" name=\"NoXfrm\"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr>" +
-            "<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/table\">" +
+            TableGraphicStart +
             "<a:tbl><a:tblPr/><a:tblGrid><a:gridCol w=\"100\"/></a:tblGrid></a:tbl>" +
-            "</a:graphicData></a:graphic></p:graphicFrame>" +
-            "</p:spTree></p:cSld></p:sld>";
+            GraphicFrameEnd +
+            SlideEnd;
 
         var bytes = CloneWithParts(
             new Dictionary<string, string>
             {
-                ["[Content_Types].xml"] = ct,
-                ["ppt/presentation.xml"] = presentation,
-                ["ppt/_rels/presentation.xml.rels"] = presRels,
-                ["ppt/slides/slide1.xml"] = slide,
-                ["ppt/slides/_rels/slide1.xml.rels"] = SlideRels
+                [PptxTestConstants.ContentTypesPart] = ct,
+                [PptxTestConstants.PresentationPart] = presentation,
+                [PptxTestConstants.PresentationRelationshipsPart] = presRels,
+                [PptxTestConstants.Slide1Part] = slide,
+                [PptxTestConstants.Slide1RelationshipsPart] = SlideRels
             }
         );
 
@@ -787,7 +796,7 @@ public sealed class OpenXmlPresentationParserRawTests : PptxTestBase
     {
         var path = Path.Combine(AppContext.BaseDirectory, "TestFiles", "python-pptx", "minimal.pptx");
         using var src = new ZipArchive(File.OpenRead(path), ZipArchiveMode.Read);
-        var entry = src.GetEntry("[Content_Types].xml")!;
+        var entry = src.GetEntry(PptxTestConstants.ContentTypesPart)!;
         using var rs = new StreamReader(entry.Open());
         var ct = rs.ReadToEnd();
         // Add the slide1.xml override before </Types>.
@@ -802,14 +811,14 @@ public sealed class OpenXmlPresentationParserRawTests : PptxTestBase
     {
         var presentation =
             $"{Decl}<p:presentation {Ns}>" +
-            "<p:sldMasterIdLst><p:sldMasterId id=\"2147483648\" r:id=\"rId1\"/></p:sldMasterIdLst>" +
+            SlideMasterIdList +
             "<p:sldIdLst><p:sldId id=\"256\" r:id=\"rIdSlide\"/></p:sldIdLst>" +
             "<p:sldSz cx=\"12192000\" cy=\"6858000\"/><p:notesSz cx=\"6858000\" cy=\"9144000\"/>" +
             "</p:presentation>";
 
         const string presRels =
-            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" +
-            "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
+            XmlDeclaration +
+            RelationshipsStart +
             "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster\" Target=\"slideMasters/slideMaster1.xml\"/>" +
             "<Relationship Id=\"rId5\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme\" Target=\"theme/theme1.xml\"/>" +
             "<Relationship Id=\"rIdSlide\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide\" Target=\"slides/slide1.xml\"/>" +

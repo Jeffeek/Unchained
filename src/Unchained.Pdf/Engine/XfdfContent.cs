@@ -13,6 +13,8 @@ namespace Unchained.Pdf.Engine;
 /// </summary>
 internal static class XfdfContent
 {
+    private const string EncodingAttribute = "ENCODING";
+
     // Deeper or larger appearances are no real ones; both limits protect against loops and hostile files.
     private const int MaxDepth = 64;
     private const int MaxValues = 200_000;
@@ -84,10 +86,10 @@ internal static class XfdfContent
                 PdfReal r => Simple("FIXED", r.Value.ToString("0.######", CultureInfo.InvariantCulture)),
                 PdfName n => Simple("NAME", n.Value),
                 PdfBoolean b => Simple("BOOL", b.Value ? "true" : "false"),
-                PdfString s => new XElement("STRING", new XAttribute("ENCODING", "HEX"), new XAttribute("VAL", Convert.ToHexString(s.Bytes.Span))),
+                PdfString s => new XElement("STRING", new XAttribute(EncodingAttribute, "HEX"), new XAttribute("VAL", Convert.ToHexString(s.Bytes.Span))),
                 PdfArray a => new XElement("ARRAY", a.Elements.Select(e => Write(e, null, depth + 1))),
                 PdfDictionary d => new XElement("DICT", Entries(d, depth)),
-                PdfStream s => new XElement("STREAM", Entries(s.Dictionary, depth), new XElement("DATA", new XAttribute("MODE", "RAW"), new XAttribute("ENCODING", "HEX"), Convert.ToHexString(s.Data.Span))),
+                PdfStream s => new XElement("STREAM", Entries(s.Dictionary, depth), new XElement("DATA", new XAttribute("MODE", "RAW"), new XAttribute(EncodingAttribute, "HEX"), Convert.ToHexString(s.Data.Span))),
                 _ => null
             };
             if (key is not null)
@@ -132,7 +134,7 @@ internal static class XfdfContent
                 case "BOOL":
                     return value.Equals("true", StringComparison.OrdinalIgnoreCase) ? PdfBoolean.True : PdfBoolean.False;
                 case "STRING":
-                    return new PdfString("HEX".Equals(element.Attribute("ENCODING")?.Value, StringComparison.OrdinalIgnoreCase) ? Convert.FromHexString(value) : Encoding.Latin1.GetBytes(value));
+                    return new PdfString("HEX".Equals(element.Attribute(EncodingAttribute)?.Value, StringComparison.OrdinalIgnoreCase) ? Convert.FromHexString(value) : Encoding.Latin1.GetBytes(value));
                 case "ARRAY":
                     return new PdfArray([.. element.Elements().Select(e => Read(e, depth + 1)).OfType<PdfObject>()]);
                 case "DICT":
@@ -142,7 +144,7 @@ internal static class XfdfContent
                     var entries = Entries(element, depth);
                     var data = element.Elements().FirstOrDefault(static e => e.Name.LocalName.Equals("DATA", StringComparison.OrdinalIgnoreCase)) is { } content ? ReadBytes(content, "ENCODING") ?? throw new FormatException() : [];
                     // Printable data was written after decoding, unless its filter makes printable data itself.
-                    var isDecoded = element.Elements().Any(static e => e.Name.LocalName == "DATA" && e.Attribute("ENCODING")?.Value == "ASCII");
+                    var isDecoded = element.Elements().Any(static e => e.Name.LocalName == "DATA" && e.Attribute(EncodingAttribute)?.Value == "ASCII");
                     if (isDecoded && (entries.GetValueOrDefault(PdfName.Filter.Value) as PdfName ?? (entries.GetValueOrDefault(PdfName.Filter.Value) as PdfArray)?.Elements.FirstOrDefault() as PdfName)?.Value.StartsWith("ASCII", StringComparison.Ordinal) != true)
                     {
                         _ = entries.Remove(PdfName.Filter.Value);

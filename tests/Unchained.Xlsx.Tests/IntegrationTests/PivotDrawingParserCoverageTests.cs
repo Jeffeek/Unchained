@@ -1,5 +1,6 @@
 using Shouldly;
 using System.IO.Compression;
+using System.Net.Mime;
 using System.Text;
 using Unchained.Xlsx.Engine;
 using Unchained.Xlsx.Models.Cell;
@@ -67,7 +68,7 @@ public class PivotDrawingParserCoverageTests
         // Build a real workbook with one picture, then rewrite its drawing XML to use absoluteAnchor.
         var tiny = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M8AAAMBAQDJ/pLvAAAAAElFTkSuQmCC");
         using var seed = XlsxFixtures.WithSheets("Data");
-        seed.Sheets[0].AddImage(tiny, "image/png", CellReference.FromA1("B2"));
+        seed.Sheets[0].AddImage(tiny, MediaTypeNames.Image.Png, CellReference.FromA1("B2"));
         var bytes = await XlsxFixtures.SaveBytesAsync(seed);
 
         using var ms = new MemoryStream();
@@ -136,7 +137,7 @@ public class PivotDrawingParserCoverageTests
     {
         var tiny = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M8AAAMBAQDJ/pLvAAAAAElFTkSuQmCC");
         using var seed = XlsxFixtures.WithSheets("Data");
-        seed.Sheets[0].AddImage(tiny, "image/png", CellReference.FromA1("A1"));
+        seed.Sheets[0].AddImage(tiny, MediaTypeNames.Image.Png, CellReference.FromA1("A1"));
         var bytes = await XlsxFixtures.SaveBytesAsync(seed);
 
         using var ms = new MemoryStream();

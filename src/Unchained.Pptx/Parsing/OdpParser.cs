@@ -3,6 +3,7 @@ using System.IO.Compression;
 using System.Xml.Linq;
 using Unchained.Ooxml;
 using Unchained.Ooxml.Media;
+using Unchained.Ooxml.Xml;
 using Unchained.Pptx.Core;
 using Unchained.Pptx.Export;
 using Unchained.Pptx.Media;
@@ -65,19 +66,19 @@ internal static class OdpParser
 
         var slides = new SlideCollection();
 
-        var body = content.Root?.Element(OdfNames.Office + "body")?.Element(OdfNames.Office + "presentation");
+        var body = content.Root?.Element(OdfNames.Body)?.Element(OdfNames.OfficePresentation);
         uint slideId = 256;
-        foreach (var page in body?.Elements(OdfNames.Draw + "page") ?? [])
+        foreach (var page in body?.Elements(OdfNames.Page) ?? [])
         {
             var slide = new Slide
             {
                 SlideId = slideId++,
                 Layout = layout,
-                Name = (string?)page.Attribute(OdfNames.Draw + "name") ?? string.Empty,
-                IsHidden = (string?)page.Attribute(OdfNames.Presentation + "visibility") == "hidden"
+                Name = (string?)page.Attribute(OdfNames.DrawName) ?? string.Empty,
+                IsHidden = (string?)page.Attribute(OdfNames.Visibility) == "hidden"
             };
 
-            foreach (var frame in page.Elements(OdfNames.Draw + "frame"))
+            foreach (var frame in page.Elements(OdfNames.Frame))
                 ReadFrame(frame, slide, mediaStore, zip);
 
             slides.AddParsed(slide);
@@ -109,15 +110,15 @@ internal static class OdpParser
         ZipArchive zip
     )
     {
-        var x = ParseLength((string?)frame.Attribute(OdfNames.Svg + "x"));
-        var y = ParseLength((string?)frame.Attribute(OdfNames.Svg + "y"));
-        var w = ParseLength((string?)frame.Attribute(OdfNames.Svg + "width"));
-        var h = ParseLength((string?)frame.Attribute(OdfNames.Svg + "height"));
+        var x = ParseLength((string?)frame.Attribute(OdfNames.X));
+        var y = ParseLength((string?)frame.Attribute(OdfNames.Y));
+        var w = ParseLength((string?)frame.Attribute(OdfNames.Width));
+        var h = ParseLength((string?)frame.Attribute(OdfNames.Height));
 
-        var image = frame.Element(OdfNames.Draw + "image");
+        var image = frame.Element(OdfNames.Image);
         if (image != null)
         {
-            var href = (string?)image.Attribute(OdfNames.XLink + "href");
+            var href = (string?)image.Attribute(OdfNames.Href);
             var img = LoadImage(href, zip, mediaStore);
             if (img != null)
             {
@@ -127,7 +128,7 @@ internal static class OdpParser
             }
         }
 
-        var textBox = frame.Element(OdfNames.Draw + "text-box");
+        var textBox = frame.Element(OdfNames.TextBox);
         if (textBox == null)
             return;
 
@@ -143,7 +144,7 @@ internal static class OdpParser
 
     private static void ReadTextBox(XContainer textBox, AutoShape shape)
     {
-        foreach (var pEl in textBox.Elements(OdfNames.Text + "p"))
+        foreach (var pEl in textBox.Elements(OdfNames.Paragraph))
         {
             var para = shape.TextFrame.Paragraphs.Add();
             var hasRun = false;
@@ -151,7 +152,7 @@ internal static class OdpParser
             {
                 switch (node)
                 {
-                    case XElement span when span.Name == OdfNames.Text + "span":
+                    case XElement span when span.Name == OdfNames.Span:
                         _ = para.Runs.Add(span.Value);
                         hasRun = true;
                     break;
@@ -193,15 +194,15 @@ internal static class OdpParser
     private static SlideSize ReadSlideSize(XDocument? styles)
     {
         var props = styles?.Root?
-            .Element(OdfNames.Office + "automatic-styles")
+            .Element(OdfNames.AutomaticStyles)
             ?
-            .Elements(OdfNames.Style + "page-layout")
+            .Elements(OdfNames.PageLayout)
             .FirstOrDefault()
             ?
-            .Element(OdfNames.Style + "page-layout-properties");
+            .Element(OdfNames.PageLayoutProperties);
 
-        var w = ParseLength((string?)props?.Attribute(OdfNames.Fo + "page-width"));
-        var h = ParseLength((string?)props?.Attribute(OdfNames.Fo + "page-height"));
+        var w = ParseLength((string?)props?.Attribute(OdfNames.PageWidth));
+        var h = ParseLength((string?)props?.Attribute(OdfNames.PageHeight));
 
         return w.Value > 0 && h.Value > 0 ? new SlideSize(w, h) : SlideSize.Widescreen;
     }
@@ -210,12 +211,12 @@ internal static class OdpParser
     {
         var props = new DocumentProperties();
         var meta = ReadXml(zip, "meta.xml");
-        var metaEl = meta?.Root?.Element(OdfNames.Office + "meta");
+        var metaEl = meta?.Root?.Element(OdfNames.OfficeMeta);
         if (metaEl == null)
             return props;
 
-        props.Title = (string?)metaEl.Element(OdfNames.Dc + "title");
-        props.Author = (string?)metaEl.Element(OdfNames.Meta + "initial-creator");
+        props.Title = (string?)metaEl.Element(DocumentPropertyNames.Title);
+        props.Author = (string?)metaEl.Element(OdfNames.InitialCreator);
         return props;
     }
 

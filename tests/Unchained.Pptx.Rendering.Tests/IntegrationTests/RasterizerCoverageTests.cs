@@ -1,4 +1,5 @@
 using Shouldly;
+using System.Net.Mime;
 using Unchained.Drawing;
 using Unchained.Drawing.Encoders;
 using Unchained.Drawing.Text;
@@ -144,7 +145,7 @@ public sealed class RasterizerCoverageTests : PptxTestBase
     public async Task PictureFilledShape_Renders()
     {
         var doc = PptxFixtures.WithSlides(1);
-        var image = doc.Media.AddImage(SmallPng(), "image/png");
+        var image = doc.Media.AddImage(SmallPng(), MediaTypeNames.Image.Png);
         var shape = doc.Slides[0]
             .Shapes.AddShape(AutoShapeType.Rectangle, Emu.FromInches(1), Emu.FromInches(1), Emu.FromInches(3), Emu.FromInches(2));
         shape.Fill.Type = FillType.Picture;

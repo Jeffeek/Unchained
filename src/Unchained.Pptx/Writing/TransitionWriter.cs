@@ -36,14 +36,14 @@ internal static class TransitionWriter
         var isMorph = transition.Effect == TransitionEffect.Morph;
         var requires = isMorph ? "p159" : null;
         IEnumerable<XElement?> content = [effect];
-        IEnumerable<XElement?> fallback = [isMorph ? new XElement(pml + "fade") : effect];
-        var loadedChoice = loaded?.Element(mc + "Choice");
+        IEnumerable<XElement?> fallback = [isMorph ? new XElement(PmlNames.FadeTransition) : effect];
+        var loadedChoice = loaded?.Element(PmlNames.AlternateContentChoice);
         if (loaded != null)
         {
             // As the parser reads it: the first transition in alternate content, or the element itself.
             var choice = loaded.Elements().Elements(PmlNames.Transition).FirstOrDefault() ?? loaded;
             content = choice.Elements();
-            fallback = loaded.Element(mc + "Fallback")?.Element(PmlNames.Transition)?.Elements() ?? content;
+            fallback = loaded.Element(PmlNames.AlternateContentFallback)?.Element(PmlNames.Transition)?.Elements() ?? content;
             requires = (string?)loadedChoice?.Attribute("Requires");
         }
 
@@ -62,7 +62,7 @@ internal static class TransitionWriter
 
         requires ??= "p14";
         var choiceElement = new XElement(
-            mc + "Choice",
+            PmlNames.AlternateContentChoice,
             new XAttribute(XNamespace.Xmlns + "p14", PmlNames.PowerPoint2010.NamespaceName)
         );
         foreach (var prefix in requires.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(static prefix => prefix != "p14"))
@@ -73,10 +73,10 @@ internal static class TransitionWriter
 
         choiceElement.Add(new XAttribute("Requires", requires), Element(content, !isSpeed));
         return new XElement(
-            mc + "AlternateContent",
+            PmlNames.AlternateContent,
             new XAttribute(XNamespace.Xmlns + "mc", mc.NamespaceName),
             choiceElement,
-            new XElement(mc + "Fallback", Element(fallback, false))
+            new XElement(PmlNames.AlternateContentFallback, Element(fallback, false))
         );
 
         XElement Element(IEnumerable<XElement?> children, bool withDuration) =>
@@ -95,7 +95,7 @@ internal static class TransitionWriter
         {
             TransitionEffect.None => null,
             TransitionEffect.Cut => new XElement(pml + "cut"),
-            TransitionEffect.Fade => new XElement(pml + "fade"),
+            TransitionEffect.Fade => new XElement(PmlNames.FadeTransition),
             TransitionEffect.Circle => new XElement(pml + "circle"),
             TransitionEffect.Wedge => new XElement(pml + "wedge"),
             TransitionEffect.Wheel => new XElement(pml + "wheel"),
@@ -103,37 +103,37 @@ internal static class TransitionWriter
             TransitionEffect.Newsflash => new XElement(pml + "newsflash"),
             TransitionEffect.Morph => new XElement(PmlNames.PowerPoint2015 + "morph", new XAttribute("option", "byObject")),
 
-            TransitionEffect.PushLeft => new XElement(pml + "push", new XAttribute(PmlNames.AttributeDirection, "l")),
-            TransitionEffect.PushRight => new XElement(pml + "push", new XAttribute(PmlNames.AttributeDirection, "r")),
-            TransitionEffect.PushUp => new XElement(pml + "push", new XAttribute(PmlNames.AttributeDirection, "u")),
-            TransitionEffect.PushDown => new XElement(pml + "push", new XAttribute(PmlNames.AttributeDirection, "d")),
+            TransitionEffect.PushLeft => new XElement(PmlNames.PushTransition, new XAttribute(PmlNames.AttributeDirection, "l")),
+            TransitionEffect.PushRight => new XElement(PmlNames.PushTransition, new XAttribute(PmlNames.AttributeDirection, "r")),
+            TransitionEffect.PushUp => new XElement(PmlNames.PushTransition, new XAttribute(PmlNames.AttributeDirection, "u")),
+            TransitionEffect.PushDown => new XElement(PmlNames.PushTransition, new XAttribute(PmlNames.AttributeDirection, "d")),
 
-            TransitionEffect.WipeLeft => new XElement(pml + "wipe", new XAttribute(PmlNames.AttributeDirection, "l")),
-            TransitionEffect.WipeRight => new XElement(pml + "wipe", new XAttribute(PmlNames.AttributeDirection, "r")),
-            TransitionEffect.WipeUp => new XElement(pml + "wipe", new XAttribute(PmlNames.AttributeDirection, "u")),
-            TransitionEffect.WipeDown => new XElement(pml + "wipe", new XAttribute(PmlNames.AttributeDirection, "d")),
+            TransitionEffect.WipeLeft => new XElement(PmlNames.WipeTransition, new XAttribute(PmlNames.AttributeDirection, "l")),
+            TransitionEffect.WipeRight => new XElement(PmlNames.WipeTransition, new XAttribute(PmlNames.AttributeDirection, "r")),
+            TransitionEffect.WipeUp => new XElement(PmlNames.WipeTransition, new XAttribute(PmlNames.AttributeDirection, "u")),
+            TransitionEffect.WipeDown => new XElement(PmlNames.WipeTransition, new XAttribute(PmlNames.AttributeDirection, "d")),
 
-            TransitionEffect.CoverLeft => new XElement(pml + "cover", new XAttribute(PmlNames.AttributeDirection, "l")),
-            TransitionEffect.CoverRight => new XElement(pml + "cover", new XAttribute(PmlNames.AttributeDirection, "r")),
-            TransitionEffect.CoverUp => new XElement(pml + "cover", new XAttribute(PmlNames.AttributeDirection, "u")),
-            TransitionEffect.CoverDown => new XElement(pml + "cover", new XAttribute(PmlNames.AttributeDirection, "d")),
+            TransitionEffect.CoverLeft => new XElement(PmlNames.CoverTransition, new XAttribute(PmlNames.AttributeDirection, "l")),
+            TransitionEffect.CoverRight => new XElement(PmlNames.CoverTransition, new XAttribute(PmlNames.AttributeDirection, "r")),
+            TransitionEffect.CoverUp => new XElement(PmlNames.CoverTransition, new XAttribute(PmlNames.AttributeDirection, "u")),
+            TransitionEffect.CoverDown => new XElement(PmlNames.CoverTransition, new XAttribute(PmlNames.AttributeDirection, "d")),
 
-            TransitionEffect.UncoverLeft => new XElement(pml + "pull", new XAttribute(PmlNames.AttributeDirection, "l")),
-            TransitionEffect.UncoverRight => new XElement(pml + "pull", new XAttribute(PmlNames.AttributeDirection, "r")),
-            TransitionEffect.UncoverUp => new XElement(pml + "pull", new XAttribute(PmlNames.AttributeDirection, "u")),
-            TransitionEffect.UncoverDown => new XElement(pml + "pull", new XAttribute(PmlNames.AttributeDirection, "d")),
+            TransitionEffect.UncoverLeft => new XElement(PmlNames.PullTransition, new XAttribute(PmlNames.AttributeDirection, "l")),
+            TransitionEffect.UncoverRight => new XElement(PmlNames.PullTransition, new XAttribute(PmlNames.AttributeDirection, "r")),
+            TransitionEffect.UncoverUp => new XElement(PmlNames.PullTransition, new XAttribute(PmlNames.AttributeDirection, "u")),
+            TransitionEffect.UncoverDown => new XElement(PmlNames.PullTransition, new XAttribute(PmlNames.AttributeDirection, "d")),
 
-            TransitionEffect.ZoomIn => new XElement(pml + "zoom", new XAttribute(PmlNames.AttributeDirection, TransitionStrings.ZoomDirIn)),
-            TransitionEffect.ZoomOut => new XElement(pml + "zoom", new XAttribute(PmlNames.AttributeDirection, TransitionStrings.ZoomDirOut)),
+            TransitionEffect.ZoomIn => new XElement(PmlNames.ZoomTransition, new XAttribute(PmlNames.AttributeDirection, TransitionStrings.ZoomDirIn)),
+            TransitionEffect.ZoomOut => new XElement(PmlNames.ZoomTransition, new XAttribute(PmlNames.AttributeDirection, TransitionStrings.ZoomDirOut)),
 
-            TransitionEffect.BlindsHorizontal => new XElement(pml + "blinds", new XAttribute(PmlNames.AttributeDirection, TransitionStrings.DirHorz)),
-            TransitionEffect.BlindsVertical => new XElement(pml + "blinds", new XAttribute(PmlNames.AttributeDirection, TransitionStrings.DirVert)),
+            TransitionEffect.BlindsHorizontal => new XElement(PmlNames.BlindsTransition, new XAttribute(PmlNames.AttributeDirection, TransitionStrings.DirHorz)),
+            TransitionEffect.BlindsVertical => new XElement(PmlNames.BlindsTransition, new XAttribute(PmlNames.AttributeDirection, TransitionStrings.DirVert)),
 
-            TransitionEffect.CheckerHorizontal => new XElement(pml + "checker", new XAttribute(PmlNames.AttributeDirection, TransitionStrings.DirHorz)),
-            TransitionEffect.CheckerVertical => new XElement(pml + "checker", new XAttribute(PmlNames.AttributeDirection, TransitionStrings.DirVert)),
+            TransitionEffect.CheckerHorizontal => new XElement(PmlNames.CheckerTransition, new XAttribute(PmlNames.AttributeDirection, TransitionStrings.DirHorz)),
+            TransitionEffect.CheckerVertical => new XElement(PmlNames.CheckerTransition, new XAttribute(PmlNames.AttributeDirection, TransitionStrings.DirVert)),
 
-            TransitionEffect.CombHorizontal => new XElement(pml + "comb", new XAttribute(PmlNames.AttributeDirection, TransitionStrings.DirHorz)),
-            TransitionEffect.CombVertical => new XElement(pml + "comb", new XAttribute(PmlNames.AttributeDirection, TransitionStrings.DirVert)),
+            TransitionEffect.CombHorizontal => new XElement(PmlNames.CombTransition, new XAttribute(PmlNames.AttributeDirection, TransitionStrings.DirHorz)),
+            TransitionEffect.CombVertical => new XElement(PmlNames.CombTransition, new XAttribute(PmlNames.AttributeDirection, TransitionStrings.DirVert)),
 
             _ => null
         };

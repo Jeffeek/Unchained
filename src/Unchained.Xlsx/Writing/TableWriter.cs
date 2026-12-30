@@ -16,7 +16,7 @@ internal static class TableWriter
         var root = new XElement(
             SmlNames.X + "table",
             new XAttribute("xmlns", SmlNames.X.NamespaceName),
-            new XAttribute("id", table.Id.ToString(CultureInfo.InvariantCulture)),
+            new XAttribute(SmlNames.AttributeId, table.Id.ToString(CultureInfo.InvariantCulture)),
             new XAttribute(SmlNames.AttributeName, table.Name),
             new XAttribute(SmlNames.AttributeDisplayName, table.DisplayName),
             new XAttribute(SmlNames.AttributeRef, table.Range.ToA1())
@@ -38,7 +38,7 @@ internal static class TableWriter
         }
 
         var columns = new XElement(
-            SmlNames.X + "tableColumns",
+            SmlNames.TableColumns,
             new XAttribute(SmlNames.AttributeCount, table.Columns.Count.ToString(CultureInfo.InvariantCulture))
         );
         foreach (var column in table.Columns)
@@ -47,7 +47,7 @@ internal static class TableWriter
 
         root.Add(
             new XElement(
-                SmlNames.X + "tableStyleInfo",
+                SmlNames.TableStyleInfo,
                 new XAttribute(SmlNames.AttributeName, table.StyleName),
                 new XAttribute("showFirstColumn", table.ShowFirstColumn ? "1" : "0"),
                 new XAttribute("showLastColumn", table.ShowLastColumn ? "1" : "0"),
@@ -62,8 +62,8 @@ internal static class TableWriter
     private static XElement WriteColumn(ListColumn column)
     {
         var element = new XElement(
-            SmlNames.X + "tableColumn",
-            new XAttribute("id", column.Id.ToString(CultureInfo.InvariantCulture)),
+            SmlNames.TableColumn,
+            new XAttribute(SmlNames.AttributeId, column.Id.ToString(CultureInfo.InvariantCulture)),
             new XAttribute(SmlNames.AttributeName, column.Name)
         );
 
@@ -72,9 +72,9 @@ internal static class TableWriter
         if (!string.IsNullOrEmpty(column.TotalsLabel))
             element.SetAttributeValue("totalsRowLabel", column.TotalsLabel);
         if (!string.IsNullOrEmpty(column.TotalsFormula))
-            element.Add(new XElement(SmlNames.X + "totalsRowFormula", column.TotalsFormula));
+            element.Add(new XElement(SmlNames.TotalsRowFormula, column.TotalsFormula));
         if (!string.IsNullOrEmpty(column.ColumnFormula))
-            element.Add(new XElement(SmlNames.X + "calculatedColumnFormula", column.ColumnFormula));
+            element.Add(new XElement(SmlNames.CalculatedColumnFormula, column.ColumnFormula));
 
         return element;
     }

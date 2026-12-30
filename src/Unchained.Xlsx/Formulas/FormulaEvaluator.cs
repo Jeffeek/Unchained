@@ -203,8 +203,8 @@ internal sealed class FormulaEvaluator(Worksheet sheet, HashSet<string>? evaluat
     public static string ToText(FormulaValue value) => value.Kind switch
     {
         FormulaValueKind.Text => value.Text ?? string.Empty,
-        FormulaValueKind.Number => value.Number.ToString("G15", CultureInfo.InvariantCulture),
-        FormulaValueKind.Boolean => value.Boolean ? "TRUE" : "FALSE",
+        FormulaValueKind.Number => value.Number.ToString(CellLiterals.RoundTripNumberFormat, CultureInfo.InvariantCulture),
+        FormulaValueKind.Boolean => value.Boolean ? CellLiterals.True : CellLiterals.False,
         FormulaValueKind.Blank => string.Empty,
         FormulaValueKind.Error => value.Error.ToLiteral(),
         _ => string.Empty

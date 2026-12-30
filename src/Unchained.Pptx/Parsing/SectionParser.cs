@@ -22,32 +22,30 @@ internal static class SectionParser
     /// </summary>
     public static void Parse(XElement presentationRoot, SectionCollection sections)
     {
-        var pml = PmlNames.Pml;
-
         var extLst = presentationRoot.Element(PmlNames.Extended);
         if (extLst == null)
             return;
 
         // ReSharper disable once LoopCanBePartlyConvertedToQuery
-        foreach (var ext in extLst.Elements(pml + "ext"))
+        foreach (var ext in extLst.Elements(PmlNames.Extension))
         {
             var uri = (string?)ext.Attribute(DmlNames.AttributeUri);
             if (!SectionExtUri.Equals(uri, StringComparison.OrdinalIgnoreCase))
                 continue;
 
-            var sectionLst = ext.Element(P14 + "sectionLst");
+            var sectionLst = ext.Element(PmlNames.SectionList);
             if (sectionLst == null)
                 continue;
 
-            foreach (var sec in sectionLst.Elements(P14 + "section"))
+            foreach (var sec in sectionLst.Elements(PmlNames.Section))
             {
                 var name = (string?)sec.Attribute(PmlNames.AttributeName) ?? string.Empty;
-                var section = new PptxSection(name) { Id = (string?)sec.Attribute("id") ?? PptxSection.NewId() };
+                var section = new PptxSection(name) { Id = (string?)sec.Attribute(PmlNames.AttributeId) ?? PptxSection.NewId() };
 
-                var sldIdLst = sec.Element(P14 + "sldIdLst");
+                var sldIdLst = sec.Element(PmlNames.SectionSlideIdList);
                 if (sldIdLst != null)
                 {
-                    foreach (var idRaw in sldIdLst.Elements(P14 + "sldId").Select(static sldId => (string?)sldId.Attribute("id")))
+                    foreach (var idRaw in sldIdLst.Elements(PmlNames.SectionSlideId).Select(static sldId => (string?)sldId.Attribute(PmlNames.AttributeId)))
                     {
                         if (uint.TryParse(idRaw, out var id))
                             section.SlideIds.Add(id);

@@ -108,7 +108,7 @@ internal static class ThemeParser
                                 ?? string.Empty
         };
 
-        foreach (var font in fontSetEl.Elements(DmlNames.Dml + "font"))
+        foreach (var font in fontSetEl.Elements(DmlNames.SupplementalFont))
         {
             var script = font.GetAttr("script");
             var typeface = font.GetAttr(DmlNames.AttributeTypeface);

@@ -1,5 +1,6 @@
 using Shouldly;
 using System.IO.Compression;
+using System.Net.Mime;
 using Unchained.Drawing.Constants;
 using Unchained.Ooxml;
 using Unchained.Ooxml.Charts;
@@ -31,7 +32,7 @@ public sealed class SlideCloneMergeTests : PptxTestBase
     public void AddClone_SameDeck_PreservesImage()
     {
         var doc = PptxFixtures.WithSlides(1);
-        var image = doc.Media.AddImage(FakePng(), "image/png");
+        var image = doc.Media.AddImage(FakePng(), MediaTypeNames.Image.Png);
         AddPicture(doc.Slides[0], image);
 
         var clone = doc.Slides.AddClone(doc.Slides[0]);
@@ -45,7 +46,7 @@ public sealed class SlideCloneMergeTests : PptxTestBase
     public void AddClone_SameDeck_DoesNotDuplicateImage()
     {
         var doc = PptxFixtures.WithSlides(1);
-        var image = doc.Media.AddImage(FakePng(), "image/png");
+        var image = doc.Media.AddImage(FakePng(), MediaTypeNames.Image.Png);
         AddPicture(doc.Slides[0], image);
 
         doc.Slides.AddClone(doc.Slides[0]);
@@ -67,7 +68,7 @@ public sealed class SlideCloneMergeTests : PptxTestBase
     public void AddClone_CrossDeck_ImportsImageIntoTargetStore()
     {
         var source = PptxFixtures.WithSlides(1);
-        var image = source.Media.AddImage(FakePng(7), "image/png");
+        var image = source.Media.AddImage(FakePng(7), MediaTypeNames.Image.Png);
         AddPicture(source.Slides[0], image);
         var target = PptxFixtures.BlankPresentation();
 
@@ -110,7 +111,7 @@ public sealed class SlideCloneMergeTests : PptxTestBase
     public void AddClone_CrossDeck_DeduplicatesIdenticalImages()
     {
         var source = PptxFixtures.WithSlides(2);
-        var image = source.Media.AddImage(FakePng(3), "image/png");
+        var image = source.Media.AddImage(FakePng(3), MediaTypeNames.Image.Png);
         AddPicture(source.Slides[0], image);
         AddPicture(source.Slides[1], image);
         var target = PptxFixtures.BlankPresentation();
@@ -124,7 +125,7 @@ public sealed class SlideCloneMergeTests : PptxTestBase
     public async Task AddClone_CrossDeck_ImageSurvivesRoundTrip()
     {
         var source = PptxFixtures.WithSlides(1);
-        var image = source.Media.AddImage(FakePng(9), "image/png");
+        var image = source.Media.AddImage(FakePng(9), MediaTypeNames.Image.Png);
         AddPicture(source.Slides[0], image);
         var target = PptxFixtures.BlankPresentation();
         target.Slides.AddClone(source.Slides[0]);
@@ -262,7 +263,7 @@ public sealed class SlideCloneMergeTests : PptxTestBase
 
     private static Task<byte[]> SmartArtSampleAsync()
     {
-        var path = Path.Combine(AppContext.BaseDirectory, "TestFiles", "python-pptx", "shp-shapes.pptx");
+        var path = Path.Combine(AppContext.BaseDirectory, "TestFiles", "python-pptx", PptxTestConstants.ShapesDeck);
         File.Exists(path).ShouldBeTrue("SmartArt sample missing");
         return File.ReadAllBytesAsync(path);
     }

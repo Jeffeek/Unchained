@@ -38,7 +38,7 @@ internal sealed record PaintColor(ColorSpaceInfo? Space, (byte R, byte G, byte B
 {
     internal static readonly PaintColor Black = new(ColorSpaceInfo.Device(PdfConstants.DeviceGray), default);
 
-    internal bool IsPattern => Space?.Kind == "Pattern";
+    internal bool IsPattern => Space?.Kind == PdfConstants.NamePattern;
     internal PdfObject? Pattern { get; init; }
 
     /// <summary>The components in <see cref="Space" />.</summary>

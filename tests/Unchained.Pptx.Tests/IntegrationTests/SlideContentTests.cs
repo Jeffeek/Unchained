@@ -4,6 +4,7 @@ using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Validation;
 using Shouldly;
+using System.Net.Mime;
 using Unchained.Ooxml;
 using Unchained.Ooxml.Charts;
 using Unchained.Ooxml.Drawing;
@@ -25,9 +26,9 @@ namespace Unchained.Pptx.Tests.IntegrationTests;
 /// </summary>
 public sealed partial class SlideContentTests : PptxTestBase
 {
-    private static readonly XNamespace P = "http://schemas.openxmlformats.org/presentationml/2006/main";
-    private static readonly XNamespace A = "http://schemas.openxmlformats.org/drawingml/2006/main";
-    private static readonly XNamespace R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    private static readonly XNamespace P = PptxTestConstants.PresentationMlNamespace;
+    private static readonly XNamespace A = PptxTestConstants.DrawingMlNamespace;
+    private static readonly XNamespace R = PptxTestConstants.RelationshipsNamespace;
     private static readonly XNamespace Rels = "http://schemas.openxmlformats.org/package/2006/relationships";
     private static readonly XNamespace Types = "http://schemas.openxmlformats.org/package/2006/content-types";
 
@@ -78,7 +79,7 @@ public sealed partial class SlideContentTests : PptxTestBase
              <a:blipFill><a:blip r:embed="rId4"/><a:stretch/></a:blipFill></p:spPr></p:sp></mc:Fallback></mc:AlternateContent>
          """;
 
-    private static async Task<byte[]> SampleAsync(string name = "sld-slides.pptx") =>
+    private static async Task<byte[]> SampleAsync(string name = PptxTestConstants.SlidesDeck) =>
         await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "TestFiles", "python-pptx", name), TestContext.Current.CancellationToken);
 
     private static Task<byte[]> DeckAsync(string content, params (string Id, string Type, string Target, byte[]? Data)[] parts) =>
@@ -104,10 +105,10 @@ public sealed partial class SlideContentTests : PptxTestBase
             );
             Change(
                 zip,
-                "[Content_Types].xml",
+                PptxTestConstants.ContentTypesPart,
                 static root =>
                 {
-                    foreach (var (extension, type) in new[] { ("png", "image/png"), ("vml", "application/vnd.openxmlformats-officedocument.vmlDrawing"), ("bin", "application/vnd.openxmlformats-officedocument.oleObject"), ("wav", "audio/x-wav") })
+                    foreach (var (extension, type) in new[] { ("png", MediaTypeNames.Image.Png), ("vml", "application/vnd.openxmlformats-officedocument.vmlDrawing"), ("bin", "application/vnd.openxmlformats-officedocument.oleObject"), ("wav", "audio/x-wav") })
                     {
                         if (root.Elements().All(e => (string?)e.Attribute("Extension") != extension))
                             root.AddFirst(new XElement(Types + "Default", new XAttribute("Extension", extension), new XAttribute("ContentType", type)));
@@ -246,7 +247,7 @@ public sealed partial class SlideContentTests : PptxTestBase
     public async Task UnknownContent_SurvivesACloneIntoAnotherDeck(bool openXmlEngine)
     {
         await using var source = await LoadAsync(await UnknownContentDeckAsync());
-        await using var target = await LoadAsync(await SampleAsync("shp-shapes.pptx"), openXmlEngine);
+        await using var target = await LoadAsync(await SampleAsync(PptxTestConstants.ShapesDeck), openXmlEngine);
         _ = target.Slides.AddClone(source.Slides[0]);
         _ = target.Slides.AddClone(source.Slides[0]);
 
@@ -565,7 +566,7 @@ public sealed partial class SlideContentTests : PptxTestBase
     [Fact]
     public async Task SdkSave_OfAChartAddedToALoadedSlide_WritesItsPart()
     {
-        await using var doc = await LoadAsync(await SampleAsync("cht-charts.pptx"), true);
+        await using var doc = await LoadAsync(await SampleAsync(PptxTestConstants.ChartsDeck), true);
         var before = doc.Slides[0].Shapes.OfType<ChartShape>().Count();
         doc.Slides[0].Shapes.AddChart(ChartType.Pie, Inch, Inch, Inch, Inch).ClickAction = HyperlinkAction.ToUrl("https://example.com/");
         _ = doc.Slides[0].Shapes.AddChart(ChartType.Line, Inch, Inch, Inch, Inch);

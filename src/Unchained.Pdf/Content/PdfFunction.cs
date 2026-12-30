@@ -55,7 +55,7 @@ internal sealed class PdfFunction
             ),
             (4, PdfStream stream) when range is { Length: >= 2 } => CalculatorFunction.Parse(core.DecodeStream(stream).Span, range.Length / 2),
             (3, _) => Stitching(),
-            (2, _) => Exponential(Doubles("C0") ?? [0], Doubles("C1") ?? [1], core.ResolveAny(dict["N"]).ReadIntOrReal(1)),
+            (2, _) => Exponential(Doubles("C0") ?? [0], Doubles("C1") ?? [1], core.ResolveAny(dict[PdfName.N]).ReadIntOrReal(1)),
             _ when Doubles("C0") is { } c0 && Doubles("C1") is { } c1 => Exponential(c0, c1, 1),
             _ => null
         };

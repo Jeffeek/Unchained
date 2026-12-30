@@ -31,7 +31,7 @@ public sealed class RawElementPreservationTests
     [Fact]
     public async Task SdkLoad_CustomSave_PreservesMasterTextStylesAndColorMap()
     {
-        var path = SamplePath("mst-slide-layouts.pptx");
+        var path = SamplePath(PptxTestConstants.SlideLayoutsDeck);
         File.Exists(path).ShouldBeTrue("sample missing");
         var bytes = await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken);
 
@@ -52,7 +52,7 @@ public sealed class RawElementPreservationTests
     [Fact]
     public async Task Notes_RoundTrip_PreservesFullNotesXml()
     {
-        var path = SamplePath("prs-notes.pptx");
+        var path = SamplePath(PptxTestConstants.NotesDeck);
         File.Exists(path).ShouldBeTrue("sample missing");
         var bytes = await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken);
 

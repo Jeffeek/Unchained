@@ -25,10 +25,10 @@ internal static partial class PdfAValidator
     {
         foreach (var obj in core.CollectObjects())
         {
-            if (obj.Value is not PdfDictionary font || !(font.IsSubtype("Type0") || font.IsSubtype("Type1")) || !FontGlyphs.IsSubset(core, font) || FontGlyphs.Descriptor(core, font) is not { } descriptor)
+            if (obj.Value is not PdfDictionary font || !(font.IsSubtype(PdfConstants.FontType0) || font.IsSubtype("Type1")) || !FontGlyphs.IsSubset(core, font) || FontGlyphs.Descriptor(core, font) is not { } descriptor)
                 continue;
 
-            var key = font.IsSubtype("Type0") ? "CIDSet" : "CharSet";
+            var key = font.IsSubtype(PdfConstants.FontType0) ? "CIDSet" : "CharSet";
             if (descriptor[key] is null)
                 v.Add(E("6.3.5", $"The descriptor of the font subset {font.GetName(PdfName.BaseFont.Value)} has no /{key}.", obj.ObjectNumber));
         }
@@ -40,12 +40,12 @@ internal static partial class PdfAValidator
         var painted = usage.Painted.Select(static p => (PdfObject)p.Font).ToHashSet(ReferenceEqualityComparer.Instance);
         // Fonts that are no objects of their own are found by their use.
         var numbered = core.CollectObjects().Select(static o => o.Value).ToHashSet<PdfObject>(ReferenceEqualityComparer.Instance);
-        foreach (var font in usage.Glyphs.Keys.Where(f => painted.Contains(f) && !numbered.Contains(f) && !f.IsSubtype("Type3") && FontGlyphs.ProgramKey(FontGlyphs.Descriptor(core, f)) is null))
+        foreach (var font in usage.Glyphs.Keys.Where(f => painted.Contains(f) && !numbered.Contains(f) && !f.IsSubtype(PdfConstants.FontType3) && FontGlyphs.ProgramKey(FontGlyphs.Descriptor(core, f)) is null))
             v.Add(E("6.3.3", $"Font '{font.GetName(PdfName.BaseFont.Value) ?? "(unnamed)"}' is not embedded."));
 
         // Not used, so they need no file: fonts that only the form keeps for later (/DR), and fonts of invisible text.
         var unused = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
-        var defaults = core.ResolveDict(core.ResolveDict(core.Catalog[PdfName.AcroForm])?["DR"]);
+        var defaults = core.ResolveDict(core.ResolveDict(core.Catalog[PdfName.AcroForm])?[PdfName.DR]);
         foreach (var font in core.ResolveDict(defaults?[PdfName.Font])?.Entries.Values.Select(core.ResolveDict).OfType<PdfDictionary>() ?? [])
             Add(unused, font);
         foreach (var (font, glyphs) in usage.Glyphs)
@@ -66,7 +66,7 @@ internal static partial class PdfAValidator
                 continue;
 
             var subtype = dict.GetName(PdfName.Subtype.Value);
-            if (subtype is "Type0" or "Type3")
+            if (subtype is PdfConstants.FontType0 or PdfConstants.FontType3)
                 continue; // the descendant font counts, or the font has procedures and no file
 
             var baseName = dict.GetName(PdfName.BaseFont.Value);
@@ -115,7 +115,7 @@ internal static partial class PdfAValidator
     private static void CheckUsedFont(PdfDocumentCore core, FontUsage usage, PdfDictionary font, HashSet<TextFont.Glyph> glyphs, string name, bool isPart1, ICollection<PdfAViolation> v)
     {
         CheckFontDictionary(core, font, isPart1, v);
-        if (font.IsSubtype("Type3"))
+        if (font.IsSubtype(PdfConstants.FontType3))
         {
             CheckType3Widths(core, usage, font, glyphs, name, v);
             return;
@@ -124,7 +124,7 @@ internal static partial class PdfAValidator
         var descriptor = FontGlyphs.Descriptor(core, font);
         var key = FontGlyphs.ProgramKey(descriptor);
         var stream = key is null ? null : core.ResolveStream(descriptor![key]);
-        var composite = font.IsSubtype("Type0");
+        var composite = font.IsSubtype(PdfConstants.FontType0);
         if (composite)
             CheckCompositeFont(core, font, stream is not null && glyphs.Any(g => usage.Painted.Contains((font, g.Code))), isPart1, v);
         if (stream is null)
@@ -139,7 +139,7 @@ internal static partial class PdfAValidator
         var data = core.DecodeStream(stream).ToArray();
         var sfnt = SfntFont.TryRead(data);
         var cff = CffFont.TryRead(sfnt?.CffProgram() ?? data);
-        if (!composite && font.IsSubtype("TrueType"))
+        if (!composite && font.IsSubtype(PdfConstants.FontTrueType))
             CheckTrueTypeEncoding(core, font, descriptor!, sfnt, isPart1, v);
 
         var program = new FontProgram(core, usage.Font(font), sfnt, cff, sfnt is null && cff is null ? Type1Font.TryRead(data) : null);
@@ -210,9 +210,9 @@ internal static partial class PdfAValidator
     )
     {
         var rule = isPart1 ? "6.3.5" : "6.2.11.4.2";
-        if (font.IsSubtype("Type0"))
+        if (font.IsSubtype(PdfConstants.FontType0))
         {
-            if (core.ResolveStream(descriptor["CIDSet"]) is not { } stream)
+            if (core.ResolveStream(descriptor[PdfName.CIDSet]) is not { } stream)
                 return;
 
             var bits = core.DecodeStream(stream).Span;
@@ -227,13 +227,13 @@ internal static partial class PdfAValidator
             if (!complete)
                 v.Add(E(rule, $"The /CIDSet of {name} does not list the glyphs of the font."));
         }
-        else if (!font.IsSubtype("TrueType") && core.ResolveAny(descriptor["CharSet"]) is PdfString set)
+        else if (!font.IsSubtype(PdfConstants.FontTrueType) && core.ResolveAny(descriptor[PdfName.CharSet]) is PdfString set)
         {
             var listed = Encoding.Latin1.GetString(set.Bytes.Span).Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet(StringComparer.Ordinal);
-            _ = listed.Remove(".notdef");
+            _ = listed.Remove(PdfConstants.GlyphNotDef);
             var complete = isPart1
-                ? glyphs.All(g => program.Name(g) is not { } used || used == ".notdef" || listed.Contains(used))
-                : listed.SetEquals(program.Names().Where(static n => n != ".notdef"));
+                ? glyphs.All(g => program.Name(g) is not { } used || used == PdfConstants.GlyphNotDef || listed.Contains(used))
+                : listed.SetEquals(program.Names().Where(static n => n != PdfConstants.GlyphNotDef));
             if (!complete)
                 v.Add(E(rule, $"The /CharSet of {name} does not list the glyphs of the font."));
         }
@@ -244,9 +244,9 @@ internal static partial class PdfAValidator
     {
         var name = (core.ResolveAny(font[PdfName.BaseFont]) as PdfName)?.Value;
         var subtype = (core.ResolveAny(font[PdfName.Subtype]) as PdfName)?.Value;
-        if ((core.ResolveAny(font[PdfName.Type]) as PdfName)?.Value != PdfName.Font.Value || subtype is not ("Type1" or "MMType1" or "TrueType" or "Type3" or "Type0") || (name is null && subtype != "Type3"))
+        if ((core.ResolveAny(font[PdfName.Type]) as PdfName)?.Value != PdfName.Font.Value || subtype is not ("Type1" or "MMType1" or PdfConstants.FontTrueType or PdfConstants.FontType3 or PdfConstants.FontType0) || (name is null && subtype != PdfConstants.FontType3))
             v.Add(E("6.3.2", $"The font {name ?? "(unnamed)"} lacks a valid /Type, /Subtype or /BaseFont."));
-        if (subtype == "Type0" || (name is not null && Standard14.Contains(name)))
+        if (subtype == PdfConstants.FontType0 || (name is not null && Standard14.Contains(name)))
             return;
 
         var first = core.ResolveAny(font[PdfName.FirstChar]);
@@ -260,7 +260,7 @@ internal static partial class PdfAValidator
     {
         var name = font.GetName(PdfName.BaseFont.Value) ?? "(unnamed)";
         var descendant = FontGlyphs.Descendant(core, font);
-        if (isPainted && descendant.IsSubtype("CIDFontType2") && descendant!["CIDToGIDMap"] is null)
+        if (isPainted && descendant.IsSubtype(PdfConstants.FontCidType2) && descendant![PdfName.CIDToGIDMap] is null)
             v.Add(E("6.3.3.2", $"The CIDFontType2 of {name} has no /CIDToGIDMap."));
 
         var encoding = core.ResolveAny(font[PdfName.Encoding]);
@@ -274,10 +274,10 @@ internal static partial class PdfAValidator
         if (encoding is not PdfStream map)
             return;
 
-        var system = core.ResolveDict(descendant?["CIDSystemInfo"]);
-        var mapped = core.ResolveDict(map.Dictionary["CIDSystemInfo"]);
+        var system = core.ResolveDict(descendant?[PdfName.CIDSystemInfo]);
+        var mapped = core.ResolveDict(map.Dictionary[PdfName.CIDSystemInfo]);
         if (Text(system, "Registry") is not { } registry || registry != Text(mapped, "Registry") || Text(system, "Ordering") != Text(mapped, "Ordering") ||
-            (!isPart1 && core.ResolveAny(system?["Supplement"]).ReadInt() > core.ResolveAny(mapped?["Supplement"]).ReadInt()))
+            (!isPart1 && core.ResolveAny(system?[PdfName.Supplement]).ReadInt() > core.ResolveAny(mapped?[PdfName.Supplement]).ReadInt()))
             v.Add(E("6.3.3.1", $"The /CIDSystemInfo of the font {name} and of its CMap do not match."));
 
         if (!isPart1 && core.ResolveAny(map.Dictionary["UseCMap"]) is { } parent &&
@@ -300,13 +300,13 @@ internal static partial class PdfAValidator
             }
         }
 
-        if (mode != core.ResolveAny(map.Dictionary["WMode"]).ReadInt())
+        if (mode != core.ResolveAny(map.Dictionary[PdfName.WMode]).ReadInt())
             v.Add(E("6.3.3.3", $"The /WMode of the CMap of {name} differs from the one inside it."));
         if (largest > 65535)
             v.Add(E("6.1.12", $"The CMap of {name} has a CID above 65535."));
         return;
 
-        bool IsPermittedCMap(string cmap) => cmap is "Identity-H" or "Identity-V" || (!isPart1 && PredefinedCMaps.Get(cmap) is not null);
+        bool IsPermittedCMap(string cmap) => cmap is PdfConstants.EncodingIdentityH or PdfConstants.EncodingIdentityV || (!isPart1 && PredefinedCMaps.Get(cmap) is not null);
 
         string? Text(PdfDictionary? dict, string key) => (core.ResolveAny(dict?[key]) as PdfString)?.ToText();
 
@@ -325,7 +325,7 @@ internal static partial class PdfAValidator
         var name = font.GetName(PdfName.BaseFont.Value);
         var encoding = core.ResolveAny(font[PdfName.Encoding]);
         var symbolMap = program?.Maps.Any(static m => m is { Platform: 3, Encoding: 0 }) == true;
-        if ((core.ResolveAny(descriptor["Flags"]).ReadInt() & 4) != 0)
+        if ((core.ResolveAny(descriptor[PdfName.Flags]).ReadInt() & 4) != 0)
         {
             if (encoding is not null and not PdfNull)
                 v.Add(E("6.3.7", $"The symbolic TrueType font {name} must not have /Encoding."));
@@ -337,8 +337,8 @@ internal static partial class PdfAValidator
         var dict = encoding as PdfDictionary;
         var baseName = (encoding as PdfName ?? core.ResolveAny(dict?["BaseEncoding"]) as PdfName)?.Value;
         var differences = core.ResolveAny(dict?[PdfName.Differences]) as PdfArray;
-        if (baseName is not ("MacRomanEncoding" or "WinAnsiEncoding") ||
-            (differences is not null && (isPart1 || differences.Elements.Select(core.ResolveAny).OfType<PdfName>().Any(static n => n.Value != ".notdef" && GlyphNames.ToText(n.Value) is null))))
+        if (baseName is not ("MacRomanEncoding" or PdfConstants.EncodingWinAnsi) ||
+            (differences is not null && (isPart1 || differences.Elements.Select(core.ResolveAny).OfType<PdfName>().Any(static n => n.Value != PdfConstants.GlyphNotDef && GlyphNames.ToText(n.Value) is null))))
             v.Add(E("6.3.7", $"The TrueType font {name} needs /MacRomanEncoding or /WinAnsiEncoding, without other names."));
         if (!isPart1 && program is not null && program.Maps.Count <= (symbolMap ? 1 : 0))
             v.Add(E("6.3.7", $"The file of the TrueType font {name} has no character map for text."));
@@ -369,7 +369,7 @@ internal static partial class PdfAValidator
                         _ = _names.TryAdd(cff.Name(g), g);
                 }
             }
-            else if (sfnt is not null && font.SimpleEncoding is null && core.ResolveStream(FontGlyphs.Descendant(core, font.Dictionary!)?["CIDToGIDMap"]) is { } map)
+            else if (sfnt is not null && font.SimpleEncoding is null && core.ResolveStream(FontGlyphs.Descendant(core, font.Dictionary!)?[PdfName.CIDToGIDMap]) is { } map)
                 _cidToGid = core.DecodeStream(map);
 
             foreach (var glyphName in type1?.GlyphNames ?? [])
@@ -428,7 +428,7 @@ internal static partial class PdfAValidator
             }
 
             var name = Name(glyph);
-            return name is not null && _names.TryGetValue(name, out var named) ? (named, true, name == ".notdef") : (0, false, true);
+            return name is not null && _names.TryGetValue(name, out var named) ? (named, true, name == PdfConstants.GlyphNotDef) : (0, false, true);
         }
 
         // Whether the width that the PDF states is the one of the program, within one unit of the thousand (§6.3.6).

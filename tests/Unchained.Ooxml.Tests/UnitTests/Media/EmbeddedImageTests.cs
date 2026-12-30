@@ -1,4 +1,5 @@
 using Shouldly;
+using System.Net.Mime;
 using Unchained.Ooxml.Media;
 using Xunit;
 
@@ -9,8 +10,8 @@ public sealed class EmbeddedImageTests
     [Fact]
     public void Constructor_SetsContentTypeAndData()
     {
-        var image = new EmbeddedImage("image/png", new byte[] { 1, 2, 3, 4 });
-        image.ContentType.ShouldBe("image/png");
+        var image = new EmbeddedImage(MediaTypeNames.Image.Png, new byte[] { 1, 2, 3, 4 });
+        image.ContentType.ShouldBe(MediaTypeNames.Image.Png);
         image.Data.Length.ShouldBe(4);
         image.PixelWidth.ShouldBe(0);
         image.PixelHeight.ShouldBe(0);
@@ -23,7 +24,7 @@ public sealed class EmbeddedImageTests
     [Fact]
     public void PixelDimensions_RoundTrip()
     {
-        var image = new EmbeddedImage("image/jpeg", new byte[] { 0 })
+        var image = new EmbeddedImage(MediaTypeNames.Image.Jpeg, new byte[] { 0 })
         {
             PixelWidth = 640,
             PixelHeight = 480

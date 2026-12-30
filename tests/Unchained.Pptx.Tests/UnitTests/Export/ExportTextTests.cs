@@ -1,4 +1,5 @@
 using Shouldly;
+using System.Net.Mime;
 using Unchained.Pptx.Export;
 using Xunit;
 
@@ -27,12 +28,12 @@ public sealed class ExportTextTests
     public void ToBase64DataUri_BuildsDataUriWithContentTypeAndBase64()
     {
         var data = "hello"u8.ToArray();
-        var uri = ExportText.ToBase64DataUri(data, "image/png");
+        var uri = ExportText.ToBase64DataUri(data, MediaTypeNames.Image.Png);
         uri.ShouldBe("data:image/png;base64,aGVsbG8=");
     }
 
     [Fact]
     public void ToBase64DataUri_Empty_ProducesEmptyPayload() =>
-        ExportText.ToBase64DataUri(ReadOnlyMemory<byte>.Empty, "image/jpeg")
+        ExportText.ToBase64DataUri(ReadOnlyMemory<byte>.Empty, MediaTypeNames.Image.Jpeg)
             .ShouldBe("data:image/jpeg;base64,");
 }

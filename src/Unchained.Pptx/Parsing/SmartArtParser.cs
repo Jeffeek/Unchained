@@ -30,7 +30,7 @@ internal static class SmartArtParser
         XElement? docPoint = null;
         foreach (var pt in ptLst.Elements(DmlNames.DiagramPoint))
         {
-            var modelId = (string?)pt.Attribute("modelId");
+            var modelId = (string?)pt.Attribute(DmlNames.AttributeModelId);
             if (modelId == null)
                 continue;
 
@@ -58,7 +58,7 @@ internal static class SmartArtParser
             list.Add((order, destId));
         }
 
-        var rootId = (string?)docPoint?.Attribute("modelId");
+        var rootId = (string?)docPoint?.Attribute(DmlNames.AttributeModelId);
         if (rootId == null)
             return;
 
@@ -102,9 +102,9 @@ internal static class SmartArtParser
         if (t == null)
             return string.Empty;
 
-        var paragraphs = t.Elements(DmlNames.Dml + "p")
+        var paragraphs = t.Elements(DmlNames.Paragraph)
             .Select(static p => string.Concat(
-                    p.Elements(DmlNames.Dml + "r").Select(static r => (string?)r.Element(DmlNames.Dml + "t") ?? string.Empty)
+                    p.Elements(DmlNames.Run).Select(static r => (string?)r.Element(DmlNames.Text) ?? string.Empty)
                 )
             );
 
@@ -127,7 +127,7 @@ internal static class SmartArtParser
         var byId = new Dictionary<string, XElement>(StringComparer.Ordinal);
         foreach (var pt in ptLst.Elements(DmlNames.DiagramPoint))
         {
-            var modelId = (string?)pt.Attribute("modelId");
+            var modelId = (string?)pt.Attribute(DmlNames.AttributeModelId);
             if (modelId != null)
                 byId[modelId] = pt;
         }
@@ -150,23 +150,22 @@ internal static class SmartArtParser
     // A drawn shape names the presentation point it was drawn for, which presOf connections give its nodes.
     private static void SetDrawingText(XElement dataModel, XElement drawing, Dictionary<string, (string Old, string New)> edits)
     {
-        var a = DmlNames.Dml;
         var presented = (dataModel.Element(DmlNames.DiagramConnectionList)?.Elements(DmlNames.DiagramConnection) ?? [])
             .Where(static cxn => (string?)cxn.Attribute(PmlNames.AttributeType) == "presOf")
             .ToLookup(static cxn => (string?)cxn.Attribute("destId") ?? string.Empty, static cxn => (string?)cxn.Attribute("srcId") ?? string.Empty);
 
         foreach (var shape in drawing.Descendants(Drawing + "sp"))
         {
-            foreach (var nodeId in presented[(string?)shape.Attribute("modelId") ?? string.Empty])
+            foreach (var nodeId in presented[(string?)shape.Attribute(DmlNames.AttributeModelId) ?? string.Empty])
             {
                 if (!edits.TryGetValue(nodeId, out var edit))
                     continue;
 
                 // One shape can show several nodes, each in paragraphs of its own.
-                var paragraphs = shape.Descendants(a + "p").ToList();
+                var paragraphs = shape.Descendants(DmlNames.Paragraph).ToList();
                 var old = edit.Old.Split('\n');
                 var start = Enumerable.Range(0, Math.Max(0, paragraphs.Count - old.Length + 1))
-                    .Where(i => paragraphs.Skip(i).Take(old.Length).Select(p => string.Concat(p.Elements(a + "r").Elements(a + "t").Select(static t => t.Value))).SequenceEqual(old))
+                    .Where(i => paragraphs.Skip(i).Take(old.Length).Select(p => string.Concat(p.Elements(DmlNames.Run).Elements(DmlNames.Text).Select(static t => t.Value))).SequenceEqual(old))
                     .DefaultIfEmpty(-1)
                     .First();
                 if (start < 0)
@@ -175,9 +174,9 @@ internal static class SmartArtParser
                 var first = paragraphs[start];
                 first.AddBeforeSelf(
                     edit.New.Split('\n').Select(line => new XElement(
-                            a + "p",
-                            first.Element(a + "pPr"),
-                            new XElement(a + "r", first.Elements(a + "r").Elements(a + "rPr").FirstOrDefault(), new XElement(a + "t", line))
+                            DmlNames.Paragraph,
+                            first.Element(DmlNames.ParagraphProperties),
+                            new XElement(DmlNames.Run, first.Elements(DmlNames.Run).Elements(DmlNames.RunProperties).FirstOrDefault(), new XElement(DmlNames.Text, line))
                         )
                     )
                 );
@@ -199,30 +198,29 @@ internal static class SmartArtParser
 
     private static void SetNodeText(XContainer pt, string text)
     {
-        var a = DmlNames.Dml;
         var t = pt.Element(DmlNames.DiagramText);
         if (t == null)
         {
             t = new XElement(
                 DmlNames.DiagramText,
-                new XElement(a + "bodyPr"),
-                new XElement(a + "lstStyle")
+                new XElement(DmlNames.BodyProperties),
+                new XElement(DmlNames.ListStyle)
             );
             pt.Add(t);
         }
 
         // Replace all paragraphs with one paragraph per text line.
-        t.Elements(a + "p").Remove();
+        t.Elements(DmlNames.Paragraph).Remove();
         var lines = text.Length == 0 ? [string.Empty] : text.Split('\n');
         foreach (var line in lines)
         {
             t.Add(
                 new XElement(
-                    a + "p",
+                    DmlNames.Paragraph,
                     new XElement(
-                        a + "r",
-                        new XElement(a + "rPr", new XAttribute(DmlNames.AttributeLanguage, "en-US")),
-                        new XElement(a + "t", line)
+                        DmlNames.Run,
+                        new XElement(DmlNames.RunProperties, new XAttribute(DmlNames.AttributeLanguage, DmlNames.DefaultLanguage)),
+                        new XElement(DmlNames.Text, line)
                     )
                 )
             );

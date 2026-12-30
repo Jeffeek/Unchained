@@ -9,6 +9,9 @@ namespace Unchained.Ooxml.Xml;
 /// </summary>
 internal static class OoXmlHelper
 {
+    /// <summary>A new XML declaration for an OPC part.</summary>
+    internal static XDeclaration Declaration() => new("1.0", "UTF-8", "yes");
+
     /// <summary>
     ///     Converts an <see cref="XDocument" /> to a UTF-8 byte array with an XML declaration.
     /// </summary>
@@ -23,7 +26,7 @@ internal static class OoXmlHelper
     ///     Serializes <paramref name="root" /> as a standalone UTF-8 XML part with a declaration.
     /// </summary>
     internal static byte[] ToPartBytes(this XElement root) =>
-        new XDocument(new XDeclaration("1.0", "UTF-8", "yes"), root).ToUtf8Bytes();
+        new XDocument(OoXmlHelper.Declaration(), root).ToUtf8Bytes();
 
     /// <summary>
     ///     Parses an XML byte array into an <see cref="XDocument" />.

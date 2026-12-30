@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
 using System.Xml.Linq;
+using Unchained.Ooxml.Security;
 using Unchained.Pptx.Core.Xml;
 
 namespace Unchained.Pptx.Security;
@@ -14,7 +15,7 @@ public sealed class ProtectionInfo
 {
     private const int WriteProtectionSpinCount = 100_000;
 
-    private static readonly XName VerifierName = PmlNames.Pml + "modifyVerifier";
+    private static readonly XName VerifierName = PmlNames.ModifyVerifier;
 
     /// <summary>
     ///     <see langword="true" /> when the presentation file was loaded from an encrypted
@@ -57,7 +58,7 @@ public sealed class ProtectionInfo
             new XAttribute("cryptAlgorithmClass", "hash"),
             new XAttribute("cryptAlgorithmType", "typeAny"),
             new XAttribute("cryptAlgorithmSid", "14"), // SHA-512
-            new XAttribute("spinCount", WriteProtectionSpinCount),
+            new XAttribute(AgileEncryption.SpinCountAttribute, WriteProtectionSpinCount),
             new XAttribute("saltData", Convert.ToBase64String(salt)),
             new XAttribute("hashData", Convert.ToBase64String(hash))
         );
@@ -76,9 +77,9 @@ public sealed class ProtectionInfo
             return false;
 
         // PowerPoint writes saltData, hashData and spinCount; the newer form has saltValue, hashValue and spinValue.
-        var salt = (string?)verifier.Attribute("saltData") ?? (string?)verifier.Attribute("saltValue");
+        var salt = (string?)verifier.Attribute("saltData") ?? (string?)verifier.Attribute(AgileEncryption.SaltValueAttribute);
         var expected = (string?)verifier.Attribute("hashData") ?? (string?)verifier.Attribute("hashValue");
-        var spinCount = (int?)verifier.Attribute("spinCount") ?? (int?)verifier.Attribute("spinValue") ?? 0;
+        var spinCount = (int?)verifier.Attribute(AgileEncryption.SpinCountAttribute) ?? (int?)verifier.Attribute("spinValue") ?? 0;
         var sid = (string?)verifier.Attribute("cryptAlgorithmSid");
         HashAlgorithmName? algorithm = (sid ?? (string?)verifier.Attribute("algorithmName")) switch
         {
@@ -92,7 +93,7 @@ public sealed class ProtectionInfo
             return false;
 
         // Earlier versions of this library put the iteration number before the hash, and mixed the two forms.
-        var isEarlierForm = sid != null && verifier.Attribute("saltValue") != null;
+        var isEarlierForm = sid != null && verifier.Attribute(AgileEncryption.SaltValueAttribute) != null;
         var actual = Hash(algorithm.Value, password, Convert.FromBase64String(salt), spinCount, isEarlierForm);
         return CryptographicOperations.FixedTimeEquals(Convert.FromBase64String(expected), actual);
     }

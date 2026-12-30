@@ -24,21 +24,21 @@ internal static class AnimationParser
         timeline.Source = timingEl;
 
         // Navigate to the main sequence
-        var tnLst = timingEl.Element(pml + "tnLst");
-        var rootPar = tnLst?.Element(pml + "par");
+        var tnLst = timingEl.Element(PmlNames.TimeNodeList);
+        var rootPar = tnLst?.Element(PmlNames.ParallelTimeNode);
         var rootCtn = rootPar?.Element(PmlNames.AnimationContainer);
-        var rootChildren = rootCtn?.Element(pml + "childTnLst");
+        var rootChildren = rootCtn?.Element(PmlNames.ChildTimingElements);
         if (rootChildren == null)
             return;
 
         // Main sequence: the first <p:seq> inside the root that is not an interactive one
-        var mainSeq = rootChildren.Elements(pml + "seq")
-            .FirstOrDefault(static s => (string?)s.Element(PmlNames.AnimationContainer)?.Attribute("nodeType") != "interactiveSeq");
+        var mainSeq = rootChildren.Elements(PmlNames.SequenceTimeNode)
+            .FirstOrDefault(static s => (string?)s.Element(PmlNames.AnimationContainer)?.Attribute(PmlNames.AttributeNodeType) != "interactiveSeq");
         if (mainSeq != null)
             ParseMainSequence(mainSeq, timeline.MainSequence, pml);
 
         // Interactive sequences: the other <p:seq> elements
-        foreach (var interSeq in rootChildren.Elements(pml + "seq").Where(s => s != mainSeq))
+        foreach (var interSeq in rootChildren.Elements(PmlNames.SequenceTimeNode).Where(s => s != mainSeq))
         {
             var triggerShapeId = GetInteractiveTriggerShapeId(interSeq, pml);
             if (triggerShapeId == 0)
@@ -46,7 +46,7 @@ internal static class AnimationParser
 
             var interactive = timeline.AddInteractiveSequence(triggerShapeId);
             var seqCtn = interSeq.Element(PmlNames.AnimationContainer);
-            var seqChildren = seqCtn?.Element(pml + "childTnLst");
+            var seqChildren = seqCtn?.Element(PmlNames.ChildTimingElements);
             if (seqChildren != null)
                 ParseClickGroups(seqChildren, interactive.Sequence, pml);
         }
@@ -57,7 +57,7 @@ internal static class AnimationParser
     private static void ParseMainSequence(XContainer seqEl, AnimationSequence sequence, XNamespace pml)
     {
         var ctn = seqEl.Element(PmlNames.AnimationContainer);
-        var children = ctn?.Element(pml + "childTnLst");
+        var children = ctn?.Element(PmlNames.ChildTimingElements);
         if (children == null)
             return;
 
@@ -67,10 +67,10 @@ internal static class AnimationParser
     private static void ParseClickGroups(XContainer childrenEl, AnimationSequence sequence, XNamespace pml)
     {
         // Each <p:par> inside children is a click group
-        foreach (var clickGroup in childrenEl.Elements(pml + "par"))
+        foreach (var clickGroup in childrenEl.Elements(PmlNames.ParallelTimeNode))
         {
             var groupCtn = clickGroup.Element(PmlNames.AnimationContainer);
-            var groupChildren = groupCtn?.Element(pml + "childTnLst");
+            var groupChildren = groupCtn?.Element(PmlNames.ChildTimingElements);
             if (groupChildren == null)
                 continue;
 
@@ -80,10 +80,10 @@ internal static class AnimationParser
             // PowerPoint puts the effects in a <p:par> for each step of the click group; one without
             // steps, as earlier versions of this library wrote it, has them in the group itself.
             var isFirst = true;
-            foreach (var effectPar in groupChildren.Elements(pml + "par").SelectMany(par =>
-                         par.Element(PmlNames.AnimationContainer)?.Attribute("presetID") != null
+            foreach (var effectPar in groupChildren.Elements(PmlNames.ParallelTimeNode).SelectMany(par =>
+                         par.Element(PmlNames.AnimationContainer)?.Attribute(PmlNames.AttributePresetId) != null
                              ? [par]
-                             : par.Element(PmlNames.AnimationContainer)?.Element(pml + "childTnLst")?.Elements(pml + "par") ?? []
+                             : par.Element(PmlNames.AnimationContainer)?.Element(PmlNames.ChildTimingElements)?.Elements(PmlNames.ParallelTimeNode) ?? []
                      ))
             {
                 var effect = ParseEffect(effectPar);
@@ -112,7 +112,7 @@ internal static class AnimationParser
             return null;
 
         // Read preset metadata
-        var presetIdRaw = ctn.GetAttr("presetID");
+        var presetIdRaw = ctn.GetAttr(PmlNames.AttributePresetId);
         if (!int.TryParse(presetIdRaw, out var presetId))
             return null;
 
@@ -120,7 +120,7 @@ internal static class AnimationParser
         // PowerPoint states the duration on the behaviors; setting the visibility takes none of it.
         var durRaw = ctn.GetAttr(PmlNames.AttributeDuration)
                      ?? ctn.Descendants(PmlNames.AnimationContainer)
-                         .Where(e => e.Parent?.Name == pml + "cBhvr" && e.Parent.Parent?.Name != pml + "set")
+                         .Where(e => e.Parent?.Name == PmlNames.CommonBehavior && e.Parent.Parent?.Name != PmlNames.SetBehavior)
                          .Select(static e => (int?)(int.TryParse((string?)e.Attribute(PmlNames.AttributeDuration), out var d) ? d : 0))
                          .Max()?.ToString(System.Globalization.CultureInfo.InvariantCulture);
         var durationSeconds = 0.5;
@@ -134,8 +134,8 @@ internal static class AnimationParser
 
         // Delay from the condition
         double delay = 0;
-        var condDelay = ctn.Element(pml + "stCondLst")
-            ?.Element(pml + "cond")
+        var condDelay = ctn.Element(PmlNames.StartConditions)
+            ?.Element(PmlNames.Condition)
             ?.GetAttr(PmlNames.AttributeDelay);
         if (condDelay != null && int.TryParse(condDelay, out var delayMs) && delayMs > 0)
             delay = delayMs / 1000.0;
@@ -183,20 +183,20 @@ internal static class AnimationParser
     private static uint FindTargetShapeId(XContainer ctn, XNamespace pml)
     {
         // Target shape is in a nested <p:spTgt spid="N"/> element anywhere in descendants
-        var spTgt = ctn.Descendants(pml + "spTgt").FirstOrDefault();
+        var spTgt = ctn.Descendants(PmlNames.ShapeTarget).FirstOrDefault();
         if (spTgt == null)
             return 0;
 
-        var spid = spTgt.GetAttr("spid");
+        var spid = spTgt.GetAttr(PmlNames.AttributeShapeId);
         return spid != null && uint.TryParse(spid, out var id) ? id : 0;
     }
 
     private static bool IsClickGroup(XContainer groupCtn, XNamespace pml)
     {
         // A group that starts by itself also waits indefinitely, and for the beginning of the sequence.
-        var conditions = groupCtn.Element(pml + "stCondLst")?.Elements(pml + "cond").ToList() ?? [];
+        var conditions = groupCtn.Element(PmlNames.StartConditions)?.Elements(PmlNames.Condition).ToList() ?? [];
         return conditions.FirstOrDefault()?.GetAttr(PmlNames.AttributeDelay) == AnimationStrings.RepeatIndefinite
-               && conditions.All(static c => (string?)c.Attribute("evt") != "onBegin");
+               && conditions.All(static c => (string?)c.Attribute(PmlNames.AttributeEvent) != "onBegin");
     }
 
     private static EffectTrigger GetTrigger(XElement? ctn)
@@ -204,7 +204,7 @@ internal static class AnimationParser
         if (ctn == null)
             return EffectTrigger.WithPrevious;
 
-        var nodeType = ctn.GetAttr("nodeType", string.Empty);
+        var nodeType = ctn.GetAttr(PmlNames.AttributeNodeType, string.Empty);
         return nodeType switch
         {
             "afterEffect" or "afterEffectSeq" => EffectTrigger.AfterPrevious,
@@ -217,13 +217,13 @@ internal static class AnimationParser
     {
         // The trigger shape ID is on a nested <p:spTgt spid="N"/>: PowerPoint has it on the start condition and
         // the next condition of the sequence, this library also wrote it on the previous condition.
-        var spTgt = new[] { seqEl.Element(PmlNames.AnimationContainer)?.Element(pml + "stCondLst"), seqEl.Element(pml + "nextCondLst"), seqEl.Element(pml + "prevCondLst") }
-            .SelectMany(list => list?.Descendants(pml + "spTgt") ?? [])
+        var spTgt = new[] { seqEl.Element(PmlNames.AnimationContainer)?.Element(PmlNames.StartConditions), seqEl.Element(PmlNames.NextConditions), seqEl.Element(PmlNames.PreviousConditions) }
+            .SelectMany(list => list?.Descendants(PmlNames.ShapeTarget) ?? [])
             .FirstOrDefault();
         if (spTgt == null)
             return 0;
 
-        var spid = spTgt.GetAttr("spid");
+        var spid = spTgt.GetAttr(PmlNames.AttributeShapeId);
         return spid != null && uint.TryParse(spid, out var id) ? id : 0;
     }
 }

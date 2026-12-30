@@ -88,27 +88,27 @@ public static class ChartXmlReader
 
     private static void ParseAxis(XContainer axEl, ChartAxis axis)
     {
-        var delete = axEl.Element(CmlNames.Cml + "delete")?.GetAttrInt(DmlNames.AttributeValue);
+        var delete = axEl.Element(CmlNames.Delete)?.GetAttrInt(DmlNames.AttributeValue);
         axis.IsVisible = delete is not 1;
 
         var scaling = axEl.Element(CmlNames.Scaling);
         if (scaling is not null)
         {
-            axis.Minimum = scaling.Element(CmlNames.Cml + "min")?.GetAttrDouble(DmlNames.AttributeValue);
-            axis.Maximum = scaling.Element(CmlNames.Cml + "max")?.GetAttrDouble(DmlNames.AttributeValue);
+            axis.Minimum = scaling.Element(CmlNames.ScaleMinimum)?.GetAttrDouble(DmlNames.AttributeValue);
+            axis.Maximum = scaling.Element(CmlNames.ScaleMaximum)?.GetAttrDouble(DmlNames.AttributeValue);
         }
 
-        axis.MajorUnit = axEl.Element(CmlNames.Cml + "majorUnit")?.GetAttrDouble(DmlNames.AttributeValue);
-        axis.MinorUnit = axEl.Element(CmlNames.Cml + "minorUnit")?.GetAttrDouble(DmlNames.AttributeValue);
-        axis.HasMajorGridlines = axEl.Element(CmlNames.Cml + "majorGridlines") is not null;
-        axis.HasMinorGridlines = axEl.Element(CmlNames.Cml + "minorGridlines") is not null;
-        axis.Position = axEl.Element(CmlNames.Cml + "axPos")?.GetAttr(DmlNames.AttributeValue);
-        axis.NumberFormat = axEl.Element(CmlNames.Cml + "numFmt")?.GetAttr("formatCode");
+        axis.MajorUnit = axEl.Element(CmlNames.MajorUnit)?.GetAttrDouble(DmlNames.AttributeValue);
+        axis.MinorUnit = axEl.Element(CmlNames.MinorUnit)?.GetAttrDouble(DmlNames.AttributeValue);
+        axis.HasMajorGridlines = axEl.Element(CmlNames.MajorGridlines) is not null;
+        axis.HasMinorGridlines = axEl.Element(CmlNames.MinorGridlines) is not null;
+        axis.Position = axEl.Element(CmlNames.AxisPosition)?.GetAttr(DmlNames.AttributeValue);
+        axis.NumberFormat = axEl.Element(CmlNames.NumberFormat)?.GetAttr(CmlNames.AttributeFormatCode);
 
         var titleRuns = axEl.Element(CmlNames.Title)
             ?.Element(CmlNames.Text)
             ?.Element(CmlNames.Rich)
-            ?.Descendants(DmlNames.Dml + "t")
+            ?.Descendants(DmlNames.Text)
             .Select(static t => t.Value);
         if (titleRuns is null)
             return;
@@ -224,7 +224,7 @@ public static class ChartXmlReader
 
     private static void ParseSeriesFormatting(XContainer serEl, ChartSeries series, Action<XElement, FillFormat>? fillReader)
     {
-        var spPr = serEl.Element(DmlNames.Dml + "spPr");
+        var spPr = serEl.Element(DmlNames.ShapeProperties);
         if (fillReader != null && spPr?.Element(DmlNames.SolidFill) != null)
         {
             var fill = new FillFormat();
@@ -232,11 +232,11 @@ public static class ChartXmlReader
             series.Fill = fill;
         }
 
-        var dLbls = serEl.Element(CmlNames.Cml + "dLbls");
+        var dLbls = serEl.Element(CmlNames.DataLabels);
         if (dLbls is not null)
             series.DataLabels = ParseDataLabels(dLbls);
 
-        var tl = serEl.Element(CmlNames.Cml + "trendline");
+        var tl = serEl.Element(CmlNames.Trendline);
         if (tl is not null)
             series.Trendline = ParseTrendline(tl);
     }
@@ -252,8 +252,8 @@ public static class ChartXmlReader
             ShowSeriesName = Show("showSerName", false),
             ShowPercentage = Show("showPercent", false),
             ShowLegendKey = Show("showLegendKey", false),
-            Position = dLbls.Element(c + "dLblPos")?.GetAttr(DmlNames.AttributeValue),
-            NumberFormat = dLbls.Element(c + "numFmt")?.GetAttr("formatCode")
+            Position = dLbls.Element(CmlNames.DataLabelPosition)?.GetAttr(DmlNames.AttributeValue),
+            NumberFormat = dLbls.Element(CmlNames.NumberFormat)?.GetAttr(CmlNames.AttributeFormatCode)
         };
 
         bool Show(string name, bool dflt) => dLbls.Element(c + name)?.GetAttrInt(DmlNames.AttributeValue) is { } v ? v == 1 : dflt;
@@ -261,15 +261,14 @@ public static class ChartXmlReader
 
     private static ChartTrendline ParseTrendline(XContainer tl)
     {
-        var c = CmlNames.Cml;
         return new ChartTrendline
         {
-            Type = tl.Element(c + "trendlineType")?.GetAttr(DmlNames.AttributeValue, CmlNames.TrendlineTypeLinear) ?? CmlNames.TrendlineTypeLinear,
-            Order = tl.Element(c + "order")?.GetAttrInt(DmlNames.AttributeValue),
-            Forward = tl.Element(c + "forward")?.GetAttrDouble(DmlNames.AttributeValue),
-            Backward = tl.Element(c + "backward")?.GetAttrDouble(DmlNames.AttributeValue),
-            DisplayEquation = tl.Element(c + "dispEq")?.GetAttrInt(DmlNames.AttributeValue) == 1,
-            DisplayRSquared = tl.Element(c + "dispRSqr")?.GetAttrInt(DmlNames.AttributeValue) == 1
+            Type = tl.Element(CmlNames.TrendlineType)?.GetAttr(DmlNames.AttributeValue, CmlNames.TrendlineTypeLinear) ?? CmlNames.TrendlineTypeLinear,
+            Order = tl.Element(CmlNames.Order)?.GetAttrInt(DmlNames.AttributeValue),
+            Forward = tl.Element(CmlNames.TrendlineForward)?.GetAttrDouble(DmlNames.AttributeValue),
+            Backward = tl.Element(CmlNames.TrendlineBackward)?.GetAttrDouble(DmlNames.AttributeValue),
+            DisplayEquation = tl.Element(CmlNames.DisplayEquation)?.GetAttrInt(DmlNames.AttributeValue) == 1,
+            DisplayRSquared = tl.Element(CmlNames.DisplayRSquared)?.GetAttrInt(DmlNames.AttributeValue) == 1
         };
     }
 

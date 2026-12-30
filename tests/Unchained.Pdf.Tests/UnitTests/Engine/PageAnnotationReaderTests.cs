@@ -102,8 +102,8 @@ public sealed class PageAnnotationReaderTests
         // /Annots is an indirect reference to an array; each element is also an indirect ref.
         var bodies = new[]
         {
-            "<< /Type /Catalog /Pages 2 0 R >>",
-            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            PdfTestConstants.CatalogObject,
+            PdfTestConstants.SinglePageTreeObject,
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Annots 5 0 R >>",
             "<< /Foo 1 >>",
             "[6 0 R]",

@@ -273,9 +273,8 @@ internal sealed class OpcPackage : IDisposable
     private static IEnumerable<OpcRelationship> ParseRelationships(byte[] bytes)
     {
         var doc = XDocument.Load(new MemoryStream(bytes));
-        var ns = XNamespace.Get(OoxmlNamespaces.PackageRelationships);
 
-        return (from el in doc.Root?.Elements(ns + "Relationship") ?? []
+        return (from el in doc.Root?.Elements(RelationshipNames.Relationship) ?? []
                 let id = (string?)el.Attribute("Id") ?? string.Empty
                 let type = (string?)el.Attribute("Type") ?? string.Empty
                 let target = (string?)el.Attribute("Target") ?? string.Empty
@@ -291,7 +290,7 @@ internal sealed class OpcPackage : IDisposable
         foreach (var rel in relationships)
         {
             var el = new XElement(
-                ns + "Relationship",
+                RelationshipNames.Relationship,
                 new XAttribute("Id", rel.Id),
                 new XAttribute("Type", rel.RelationshipType),
                 new XAttribute("Target", rel.TargetUri)
@@ -304,7 +303,7 @@ internal sealed class OpcPackage : IDisposable
         }
 
         using var ms = new MemoryStream();
-        new XDocument(new XDeclaration("1.0", "UTF-8", "yes"), root).Save(ms);
+        new XDocument(OoXmlHelper.Declaration(), root).Save(ms);
 
         return ms.ToArray();
     }

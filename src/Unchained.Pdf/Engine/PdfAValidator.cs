@@ -80,7 +80,7 @@ internal static partial class PdfAValidator
 
         // ── §6.7 Metadata ─────────────────────────────────────────────────────
         CheckXmpMetadata(core, profile, v);
-        if (core.ResolveAny(core.ResolveDict(core.Catalog[PdfName.AcroForm])?["NeedAppearances"]) is PdfBoolean { Value: true })
+        if (core.ResolveAny(core.ResolveDict(core.Catalog[PdfName.AcroForm])?[PdfName.NeedAppearances]) is PdfBoolean { Value: true })
             v.Add(E("6.9", "The form tells the viewer to draw the fields itself (/NeedAppearances true)."));
 
         // ── §6.8 Optional / embedded content ─────────────────────────────────
@@ -153,8 +153,8 @@ internal static partial class PdfAValidator
         foreach (var obj in objects)
             AddResourceColors(obj.Value);
 
-        var profile = (core.ResolveAny(core.Catalog["OutputIntents"]) as PdfArray)?.Elements.Select(core.ResolveDict)
-            .Where(static i => i?.GetName("S") == "GTS_PDFA1").Select(i => core.ResolveStream(i!["DestOutputProfile"])).FirstOrDefault(static p => p is not null);
+        var profile = (core.ResolveAny(core.Catalog[PdfName.OutputIntents]) as PdfArray)?.Elements.Select(core.ResolveDict)
+            .Where(static i => i?.GetName(PdfName.S.Value) == PdfConstants.OutputIntentPdfA).Select(i => core.ResolveStream(i![PdfName.DestOutputProfile])).FirstOrDefault(static p => p is not null);
         if (profile is null)
         {
             const string text = "The document has no PDF/A output intent with an ICC profile";
@@ -189,7 +189,7 @@ internal static partial class PdfAValidator
                     foreach (var element in a.Elements)
                         AddResourceColors(element);
                 break;
-                case PdfDictionary d when !d.IsSubtype("Image"):
+                case PdfDictionary d when !d.IsSubtype(PdfConstants.SubtypeImage):
                     foreach (var (key, entry) in d.Entries)
                     {
                         if (key != PdfName.ColorSpace.Value)
@@ -221,7 +221,7 @@ internal static partial class PdfAValidator
     // PDF/A-1 §6.1.13 forbids optional content; PDF/A-2 §6.9 wants named configurations that do not switch by themselves.
     private static void CheckOptionalContent(PdfDocumentCore core, bool isPart1, ICollection<PdfAViolation> v)
     {
-        if (core.ResolveDict(core.Catalog["OCProperties"]) is not { } properties)
+        if (core.ResolveDict(core.Catalog[PdfName.OCProperties]) is not { } properties)
             return;
 
         if (isPart1)
@@ -231,13 +231,13 @@ internal static partial class PdfAValidator
         }
 
         var names = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var config in ((core.ResolveAny(properties["Configs"]) as PdfArray)?.Elements ?? []).Append(properties["D"] ?? PdfNull.Instance).Select(core.ResolveDict))
+        foreach (var config in ((core.ResolveAny(properties["Configs"]) as PdfArray)?.Elements ?? []).Append(properties[PdfName.D] ?? PdfNull.Instance).Select(core.ResolveDict))
         {
             if (config is null)
                 continue;
-            if (config["Name"] is null || config["AS"] is not null)
+            if (config[PdfName.Name] is null || config[PdfName.AS] is not null)
                 v.Add(E("6.9", "A configuration of the optional content has no /Name, or has /AS."));
-            if (core.ResolveAny(config["Name"]) is PdfString name && !names.Add(name.ToText()))
+            if (core.ResolveAny(config[PdfName.Name]) is PdfString name && !names.Add(name.ToText()))
                 v.Add(E("6.9", "Two configurations of the optional content have the same /Name."));
         }
     }

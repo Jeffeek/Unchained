@@ -14,7 +14,7 @@ namespace Unchained.Pptx.Tests.UnitTests.Parsing;
 /// </summary>
 public sealed class TransitionParserDirectTests
 {
-    private static readonly XNamespace P = "http://schemas.openxmlformats.org/presentationml/2006/main";
+    private static readonly XNamespace P = PptxTestConstants.PresentationMlNamespace;
 
     private static SlideTransition Parse(XElement transition)
     {

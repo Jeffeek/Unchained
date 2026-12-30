@@ -127,7 +127,7 @@ public sealed class PreservedContentTests : PptxTestBase
         await Processor.SaveAsync(doc, outMs, cancellationToken: TestContext.Current.CancellationToken);
         var saved = outMs.ToArray();
 
-        var ct = Encoding.UTF8.GetString(PartBytes(saved, "[Content_Types].xml"));
+        var ct = Encoding.UTF8.GetString(PartBytes(saved, PptxTestConstants.ContentTypesPart));
         ct.ShouldContain(
             "presentation.macroEnabled.main+xml",
             customMessage: "a deck with macros must declare the macro-enabled content type"

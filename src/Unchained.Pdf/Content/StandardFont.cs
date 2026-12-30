@@ -14,8 +14,8 @@ internal static class StandardFont
             [PdfName.Subtype.Value] = PdfName.Type1,
             [PdfName.BaseFont.Value] = PdfName.Get(baseFont)
         };
-        if (baseFont is not ("Symbol" or "ZapfDingbats"))
-            entries[PdfName.Encoding.Value] = PdfName.Get("WinAnsiEncoding");
+        if (baseFont is not (PdfConstants.FontSymbol or PdfConstants.FontZapfDingbats))
+            entries[PdfName.Encoding.Value] = PdfName.Get(PdfConstants.EncodingWinAnsi);
         return new PdfDictionary(entries);
     }
 

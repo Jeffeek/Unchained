@@ -32,35 +32,35 @@ internal static class NotesWriter
 
         var notesEl = new XElement(PmlNames.Notes, SlideWriter.NamespaceDeclarations());
 
-        var cSld = new XElement(pml + "cSld");
+        var cSld = new XElement(PmlNames.CommonSlideData);
         var spTree = SlideWriter.CreateShapeTree(true);
 
         // Slide image placeholder (required by the spec)
         spTree.Add(
             new XElement(
-                pml + "sp",
+                PmlNames.Shape,
                 new XElement(
-                    pml + "nvSpPr",
+                    PmlNames.NonVisualShapeProperties,
                     new XElement(
                         pml + PmlNames.CommonNonVisualProperties.LocalName,
-                        new XAttribute("id", "2"),
+                        new XAttribute(PmlNames.AttributeId, "2"),
                         new XAttribute(PmlNames.AttributeName, "Slide Image Placeholder 1")
                     ),
                     new XElement(
-                        pml + "cNvSpPr",
+                        PmlNames.NonVisualShapeDrawingProperties,
                         new XElement(
-                            dml + "spLocks",
+                            DmlNames.ShapeLocks,
                             new XAttribute("noGrp", "1"),
                             new XAttribute("noRot", "1"),
                             new XAttribute("noChangeAspect", "1")
                         )
                     ),
                     new XElement(
-                        pml + "nvPr",
-                        new XElement(pml + "ph", new XAttribute(PmlNames.AttributeType, "sldImg"))
+                        PmlNames.ApplicationNonVisualProperties,
+                        new XElement(PmlNames.Placeholder, new XAttribute(PmlNames.AttributeType, "sldImg"))
                     )
                 ),
-                new XElement(pml + "spPr")
+                new XElement(PmlNames.ShapeProperties)
             )
         );
 
@@ -71,7 +71,7 @@ internal static class NotesWriter
         notesEl.Add(SlideWriter.MasterColorMapping());
         SlideWriter.RemoveLostLinks(notesEl);
 
-        return new XDocument(new XDeclaration("1.0", "UTF-8", "yes"), notesEl);
+        return new XDocument(OoXmlHelper.Declaration(), notesEl);
     }
 
     // Only the text is in the model, so the rest of the page stays as it was loaded.
@@ -88,7 +88,7 @@ internal static class NotesWriter
         if (source != null)
             source.ReplaceWith(now);
         else if (body != null)
-            (body.Element(PmlNames.Pml + "style") ?? body.Element(PmlNames.ShapeProperties))!.AddAfterSelf(now);
+            (body.Element(PmlNames.ShapeStyle) ?? body.Element(PmlNames.ShapeProperties))!.AddAfterSelf(now);
         else
             copy.Element(PmlNames.CommonSlideData)?.Element(PmlNames.ShapeTree)?.Add(WriteBody(now));
 
@@ -101,28 +101,28 @@ internal static class NotesWriter
     {
         var (pml, dml) = (PmlNames.Pml, DmlNames.Dml);
         return new XElement(
-            pml + "sp",
+            PmlNames.Shape,
             new XElement(
-                pml + "nvSpPr",
+                PmlNames.NonVisualShapeProperties,
                 new XElement(
                     pml + PmlNames.CommonNonVisualProperties.LocalName,
-                    new XAttribute("id", "3"),
+                    new XAttribute(PmlNames.AttributeId, "3"),
                     new XAttribute(PmlNames.AttributeName, "Notes Placeholder 2")
                 ),
                 new XElement(
-                    pml + "cNvSpPr",
-                    new XElement(dml + "spLocks", new XAttribute("noGrp", "1"))
+                    PmlNames.NonVisualShapeDrawingProperties,
+                    new XElement(DmlNames.ShapeLocks, new XAttribute("noGrp", "1"))
                 ),
                 new XElement(
-                    pml + "nvPr",
+                    PmlNames.ApplicationNonVisualProperties,
                     new XElement(
-                        pml + "ph",
+                        PmlNames.Placeholder,
                         new XAttribute(PmlNames.AttributeType, "body"),
                         new XAttribute(CmlNames.AttributeIndex, "1")
                     )
                 )
             ),
-            new XElement(pml + "spPr"),
+            new XElement(PmlNames.ShapeProperties),
             txBody
         );
     }

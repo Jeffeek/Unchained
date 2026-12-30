@@ -52,7 +52,7 @@ internal sealed partial class PageRenderer
         (_fonts, _pageMatrix, _core, _resources) = (fonts, pageMatrix, core!, resources);
         var bounds = new Mask(0, 0, buffer.Width, buffer.Height);
         // §11.7.4.3 applies in a group with the colour space DeviceCMYK. Elsewhere a screen may ignore overprinting (§8.6.7).
-        _layer = new Layer(bounds, group is not null && PageColorSpaceResolver.Resolve(_core, group["CS"], resources) is { Components: 4 } && Overprints(resources, 0, new HashSet<int>()));
+        _layer = new Layer(bounds, group is not null && PageColorSpaceResolver.Resolve(_core, group[PdfName.CS], resources) is { Components: 4 } && Overprints(resources, 0, new HashSet<int>()));
         _gs = new GraphicsState { Clip = bounds };
         _layers = core is null ? null : new OptionalContent(core);
         _scope = CreateScope(resources, pageMatrix, false);
@@ -94,8 +94,8 @@ internal sealed partial class PageRenderer
     private void RenderAnnotation(PdfDictionary annotation)
     {
         const int hidden = 1 << 1, noRotate = 1 << 4, noView = 1 << 5;
-        var flags = _core.ResolveAny(annotation["F"]).ReadInt();
-        if ((flags & (hidden | noView)) != 0 || annotation.IsSubtype("Popup") || _layers?.IsVisible(annotation["OC"]) == false ||
+        var flags = _core.ResolveAny(annotation[PdfName.F]).ReadInt();
+        if ((flags & (hidden | noView)) != 0 || annotation.IsSubtype(PdfConstants.SubtypePopup) || _layers?.IsVisible(annotation[PdfName.OC]) == false ||
             AnnotationAppearance.GetRect(_core, annotation) is not { } rect)
             return;
 
@@ -133,7 +133,7 @@ internal sealed partial class PageRenderer
 
     private bool Overprints(PdfDictionary? resources, int depth, ISet<int> seen) =>
         resources is not null && depth <= MaxDepth &&
-        (_core.ResolveDict(resources[PdfName.ExtGState])?.Entries.Values.Any(e => _core.ResolveDict(e) is { } parameters && (IsTrue(parameters["OP"]) || IsTrue(parameters["op"]))) == true ||
+        (_core.ResolveDict(resources[PdfName.ExtGState])?.Entries.Values.Any(e => _core.ResolveDict(e) is { } parameters && (IsTrue(parameters[PdfName.StrokeOverprint]) || IsTrue(parameters[PdfName.FillOverprint]))) == true ||
          _core.GetFormXObjectResources(resources, seen).Any(r => Overprints(r, depth + 1, seen)));
 
     private Scope CreateScope(PdfDictionary? resources, double[] matrix, bool ignoresColor) =>
@@ -255,10 +255,10 @@ internal sealed partial class PageRenderer
             break;
 
             // ── Images, forms, shadings ───────────────────────────────────────
-            case "Do" when n is [PdfName name, ..] && _scope.Content.Resource(PdfName.XObject, name.Value) is PdfStream xObject && _layers?.IsVisible(xObject.Dictionary["OC"]) != false:
+            case "Do" when n is [PdfName name, ..] && _scope.Content.Resource(PdfName.XObject, name.Value) is PdfStream xObject && _layers?.IsVisible(xObject.Dictionary[PdfName.OC]) != false:
                 if (xObject.Dictionary.IsSubtype(PdfConstants.XObjectForm))
                     PaintForm(xObject, _scope.Content.Current.Ctm);
-                else if (xObject.Dictionary.IsSubtype("Image"))
+                else if (xObject.Dictionary.IsSubtype(PdfConstants.SubtypeImage))
                     PaintImage(xObject);
             break;
             case "BI" when n is [.., PdfStream image]:
@@ -270,7 +270,7 @@ internal sealed partial class PageRenderer
 
             // ── Marked content, which may belong to a hidden layer ────────────
             case "BMC" or "BDC":
-                _scope.Marked.Push(n is [PdfName { Value: "OC" }, PdfName group, ..] && _layers?.IsVisible(_core.ResolveDict(_scope.Resources?["Properties"])?[group.Value]) == false);
+                _scope.Marked.Push(n is [PdfName { Value: "OC" }, PdfName group, ..] && _layers?.IsVisible(_core.ResolveDict(_scope.Resources?[PdfName.Properties])?[group.Value]) == false);
             break;
             case "EMC" when _scope.Marked.Count > 0:
                 _ = _scope.Marked.Pop();
@@ -306,7 +306,7 @@ internal sealed partial class PageRenderer
                     _gs = _gs with { StrokeAlpha = Math.Clamp(value.ReadIntOrReal(1), 0, 1) };
                 break;
                 case "OP":
-                    _gs = _gs with { StrokeOverprint = IsTrue(value), FillOverprint = IsTrue(parameters["op"] ?? value) };
+                    _gs = _gs with { StrokeOverprint = IsTrue(value), FillOverprint = IsTrue(parameters[PdfName.FillOverprint] ?? value) };
                 break;
                 case "op":
                     _gs = _gs with { FillOverprint = IsTrue(value) };
@@ -347,7 +347,7 @@ internal sealed partial class PageRenderer
             case "cs" or "CS":
             {
                 var space = op.Operands is [PdfName name, ..] ? GetColorSpace(name.Value) : PaintColor.Black.Space;
-                return space is null || space.Kind == "Pattern" ? new PaintColor(space, default) : ToColor(space, space.InitialColor);
+                return space is null || space.Kind == PdfConstants.NamePattern ? new PaintColor(space, default) : ToColor(space, space.InitialColor);
             }
             default:
                 if (op.Operands.LastOrDefault() is not PdfName pattern)
@@ -356,7 +356,7 @@ internal sealed partial class PageRenderer
                 // Without the pattern, the colour stays what it was: after "cs", one that paints nothing (§8.6.8).
                 return _scope.Content.Resource(PdfName.Pattern, pattern.Value) is not { } resource
                     ? current
-                    : ToColor(current.IsPattern ? current.Space!.Base : null, values) with { Space = new ColorSpaceInfo { Kind = "Pattern", Base = current.Space?.Base }, Pattern = resource };
+                    : ToColor(current.IsPattern ? current.Space!.Base : null, values) with { Space = new ColorSpaceInfo { Kind = PdfConstants.NamePattern, Base = current.Space?.Base }, Pattern = resource };
         }
     }
 

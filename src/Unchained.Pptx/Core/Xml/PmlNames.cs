@@ -413,4 +413,157 @@ internal static class PmlNames
 
     /// <summary>Blip embed-reference attribute: <c>r:embed</c> (used by <c>&lt;a:blip&gt;</c>).</summary>
     public static readonly XName RelationshipEmbed = Relationships + "embed";
+
+    /// <summary>The <c>section</c> XML name.</summary>
+    public static readonly XName Section = PowerPoint2010 + "section";
+
+    /// <summary>The <c>sectionLst</c> XML name.</summary>
+    public static readonly XName SectionList = PowerPoint2010 + "sectionLst";
+
+    /// <summary>The <c>sldId</c> XML name.</summary>
+    public static readonly XName SectionSlideId = PowerPoint2010 + "sldId";
+
+    /// <summary>The <c>sldIdLst</c> XML name.</summary>
+    public static readonly XName SectionSlideIdList = PowerPoint2010 + "sldIdLst";
+
+    /// <summary>The <c>AlternateContent</c> XML name.</summary>
+    public static readonly XName AlternateContent = MarkupCompatibility + "AlternateContent";
+
+    /// <summary>The <c>Choice</c> XML name.</summary>
+    public static readonly XName AlternateContentChoice = MarkupCompatibility + "Choice";
+
+    /// <summary>The <c>Fallback</c> XML name.</summary>
+    public static readonly XName AlternateContentFallback = MarkupCompatibility + "Fallback";
+
+    /// <summary>The <c>blinds</c> XML name.</summary>
+    public static readonly XName BlindsTransition = Pml + "blinds";
+
+    /// <summary>The <c>browse</c> XML name.</summary>
+    public static readonly XName BrowseShow = Pml + "browse";
+
+    /// <summary>The <c>bldLst</c> XML name.</summary>
+    public static readonly XName BuildList = Pml + "bldLst";
+
+    /// <summary>The <c>checker</c> XML name.</summary>
+    public static readonly XName CheckerTransition = Pml + "checker";
+
+    /// <summary>The <c>comb</c> XML name.</summary>
+    public static readonly XName CombTransition = Pml + "comb";
+
+    /// <summary>The <c>cm</c> XML name.</summary>
+    public static readonly XName Comment = Pml + "cm";
+
+    /// <summary>The <c>cmAuthor</c> XML name.</summary>
+    public static readonly XName CommentAuthor = Pml + "cmAuthor";
+
+    /// <summary>The <c>pos</c> XML name.</summary>
+    public static readonly XName CommentPosition = Pml + "pos";
+
+    /// <summary>The <c>text</c> XML name.</summary>
+    public static readonly XName CommentText = Pml + "text";
+
+    /// <summary>The <c>cBhvr</c> XML name.</summary>
+    public static readonly XName CommonBehavior = Pml + "cBhvr";
+
+    /// <summary>The <c>cond</c> XML name.</summary>
+    public static readonly XName Condition = Pml + "cond";
+
+    /// <summary>The <c>cover</c> XML name.</summary>
+    public static readonly XName CoverTransition = Pml + "cover";
+
+    /// <summary>The <c>ext</c> XML name.</summary>
+    public static readonly XName Extension = Pml + "ext";
+
+    /// <summary>The <c>fade</c> XML name.</summary>
+    public static readonly XName FadeTransition = Pml + "fade";
+
+    /// <summary>The <c>kiosk</c> XML name.</summary>
+    public static readonly XName KioskShow = Pml + "kiosk";
+
+    /// <summary>The <c>modifyVerifier</c> XML name.</summary>
+    public static readonly XName ModifyVerifier = Pml + "modifyVerifier";
+
+    /// <summary>The <c>nextCondLst</c> XML name.</summary>
+    public static readonly XName NextConditions = Pml + "nextCondLst";
+
+    /// <summary>The <c>cNvCxnSpPr</c> XML name.</summary>
+    public static readonly XName NonVisualConnectorDrawingProperties = Pml + "cNvCxnSpPr";
+
+    /// <summary>The <c>cNvGrpSpPr</c> XML name.</summary>
+    public static readonly XName NonVisualGroupShapeDrawingProperties = Pml + "cNvGrpSpPr";
+
+    /// <summary>The <c>cNvPicPr</c> XML name.</summary>
+    public static readonly XName NonVisualPictureDrawingProperties = Pml + "cNvPicPr";
+
+    /// <summary>The <c>cNvSpPr</c> XML name.</summary>
+    public static readonly XName NonVisualShapeDrawingProperties = Pml + "cNvSpPr";
+
+    /// <summary>The <c>par</c> XML name.</summary>
+    public static readonly XName ParallelTimeNode = Pml + "par";
+
+    /// <summary>The <c>penClr</c> XML name.</summary>
+    public static readonly XName PenColor = Pml + "penClr";
+
+    /// <summary>The <c>prevCondLst</c> XML name.</summary>
+    public static readonly XName PreviousConditions = Pml + "prevCondLst";
+
+    /// <summary>The <c>pull</c> XML name.</summary>
+    public static readonly XName PullTransition = Pml + "pull";
+
+    /// <summary>The <c>push</c> XML name.</summary>
+    public static readonly XName PushTransition = Pml + "push";
+
+    /// <summary>The <c>seq</c> XML name.</summary>
+    public static readonly XName SequenceTimeNode = Pml + "seq";
+
+    /// <summary>The <c>set</c> XML name.</summary>
+    public static readonly XName SetBehavior = Pml + "set";
+
+    /// <summary>The <c>style</c> XML name.</summary>
+    public static readonly XName ShapeStyle = Pml + "style";
+
+    /// <summary>The <c>spTgt</c> XML name.</summary>
+    public static readonly XName ShapeTarget = Pml + "spTgt";
+
+    /// <summary>The <c>showPr</c> XML name.</summary>
+    public static readonly XName ShowProperties = Pml + "showPr";
+
+    /// <summary>The <c>sldRg</c> XML name.</summary>
+    public static readonly XName SlideRange = Pml + "sldRg";
+
+    /// <summary>The <c>stCondLst</c> XML name.</summary>
+    public static readonly XName StartConditions = Pml + "stCondLst";
+
+    /// <summary>The <c>tgtEl</c> XML name.</summary>
+    public static readonly XName TargetElement = Pml + "tgtEl";
+
+    /// <summary>The <c>tnLst</c> XML name.</summary>
+    public static readonly XName TimeNodeList = Pml + "tnLst";
+
+    /// <summary>The <c>xfrm</c> XML name.</summary>
+    public static readonly XName Transform = Pml + "xfrm";
+
+    /// <summary>The <c>wipe</c> XML name.</summary>
+    public static readonly XName WipeTransition = Pml + "wipe";
+
+    /// <summary>The <c>zoom</c> XML name.</summary>
+    public static readonly XName ZoomTransition = Pml + "zoom";
+
+    /// <summary>The <c>spid</c> attribute.</summary>
+    public const string AttributeShapeId = "spid";
+
+    /// <summary>The <c>nodeType</c> attribute.</summary>
+    public const string AttributeNodeType = "nodeType";
+
+    /// <summary>The <c>grpId</c> attribute.</summary>
+    public const string AttributeGroupId = "grpId";
+
+    /// <summary>The <c>presetID</c> attribute.</summary>
+    public const string AttributePresetId = "presetID";
+
+    /// <summary>The <c>evt</c> attribute.</summary>
+    public const string AttributeEvent = "evt";
+
+    /// <summary>The <c>fill</c> attribute.</summary>
+    public const string AttributeFill = "fill";
 }

@@ -128,7 +128,7 @@ public sealed class BookmarkEditor : IBookmarkEditor
     private sealed record Targets(PdfDocumentAdapter Adapter, IReadOnlyDictionary<int, int> PageObjNums, Lazy<Dictionary<string, int>> Names);
 
     internal static string? UriOf(IReadOnlyDictionary<string, PdfObject>? entries) =>
-        entries?.GetValueOrDefault("A") is PdfDictionary action && action.GetName("S") == "URI" ? (action[PdfName.URI] as PdfString)?.ToText() : null;
+        entries?.GetValueOrDefault(PdfName.A.Value) is PdfDictionary action && action.GetName(PdfName.S.Value) == "URI" ? (action[PdfName.URI] as PdfString)?.ToText() : null;
 
     private static void WriteTarget(Dictionary<string, PdfObject> dict, Bookmark bm, Targets targets)
     {
@@ -144,33 +144,33 @@ public sealed class BookmarkEditor : IBookmarkEditor
         var readUri = UriOf(origin?.Entries);
         if (bm.Uri is not null && bm.Uri != readUri)
         {
-            dict["A"] = new PdfDictionary(new Dictionary<string, PdfObject> { ["S"] = PdfName.URI, [PdfName.URI.Value] = PdfString.FromLatin1(bm.Uri) });
+            dict[PdfName.A.Value] = new PdfDictionary(new Dictionary<string, PdfObject> { [PdfName.S.Value] = PdfName.URI, [PdfName.URI.Value] = PdfString.FromLatin1(bm.Uri) });
             return;
         }
 
         // The old target counts only while the caller has changed neither the page nor the URI.
         if (origin is not null && origin.PageNumber == bm.PageNumber && bm.Uri == readUri)
         {
-            if (origin.Entries.GetValueOrDefault("Dest") is { } dest && Destination(dest) is { } kept)
+            if (origin.Entries.GetValueOrDefault(PdfName.Dest.Value) is { } dest && Destination(dest) is { } kept)
             {
                 dict[PdfName.Dest.Value] = kept;
                 return;
             }
 
-            if (origin.Entries.GetValueOrDefault("A") is PdfDictionary action)
+            if (origin.Entries.GetValueOrDefault(PdfName.A.Value) is PdfDictionary action)
             {
-                if (action.GetName("S") != "GoTo")
+                if (action.GetName(PdfName.S.Value) != "GoTo")
                 {
                     if (Holds(action))
                     {
-                        dict["A"] = action;
+                        dict[PdfName.A.Value] = action;
                         return;
                     }
                 }
-                else if (action["D"] is { } d && Destination(d) is { } target)
+                else if (action[PdfName.D] is { } d && Destination(d) is { } target)
                 {
                     var others = action.Entries.Where(e => e.Key != "D" && Holds(e.Value));
-                    dict["A"] = new PdfDictionary(new Dictionary<string, PdfObject>(others) { ["D"] = target });
+                    dict[PdfName.A.Value] = new PdfDictionary(new Dictionary<string, PdfObject>(others) { [PdfName.D.Value] = target });
                     return;
                 }
             }

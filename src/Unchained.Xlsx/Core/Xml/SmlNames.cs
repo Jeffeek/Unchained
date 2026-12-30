@@ -198,4 +198,103 @@ internal static class SmlNames
     public static readonly XName FontShadow = X + "shadow";
     public static readonly XName FontCondense = X + "condense";
     public static readonly XName FontExtend = X + "extend";
+
+    /// <summary>The <c>blipFill</c> XML name.</summary>
+    public static readonly XName DrawingBlipFill = XDR + "blipFill";
+
+    /// <summary>The <c>ext</c> XML name.</summary>
+    public static readonly XName DrawingExtents = XDR + "ext";
+
+    /// <summary>The <c>graphicFrame</c> XML name.</summary>
+    public static readonly XName DrawingGraphicFrame = XDR + "graphicFrame";
+
+    /// <summary>The <c>pic</c> XML name.</summary>
+    public static readonly XName DrawingPicture = XDR + "pic";
+
+    /// <summary>The <c>pos</c> XML name.</summary>
+    public static readonly XName DrawingPosition = XDR + "pos";
+
+    /// <summary>The <c>cacheField</c> XML name.</summary>
+    public static readonly XName CacheField = X + "cacheField";
+
+    /// <summary>The <c>cacheFields</c> XML name.</summary>
+    public static readonly XName CacheFields = X + "cacheFields";
+
+    /// <summary>The <c>cacheSource</c> XML name.</summary>
+    public static readonly XName CacheSource = X + "cacheSource";
+
+    /// <summary>The <c>calculatedColumnFormula</c> XML name.</summary>
+    public static readonly XName CalculatedColumnFormula = X + "calculatedColumnFormula";
+
+    /// <summary>The <c>pivotCache</c> XML name.</summary>
+    public static readonly XName PivotCache = X + "pivotCache";
+
+    /// <summary>The <c>pivotCaches</c> XML name.</summary>
+    public static readonly XName PivotCaches = X + "pivotCaches";
+
+    /// <summary>The <c>item</c> XML name.</summary>
+    public static readonly XName PivotItem = X + "item";
+
+    /// <summary>The <c>location</c> XML name.</summary>
+    public static readonly XName PivotLocation = X + "location";
+
+    /// <summary>The <c>s</c> XML name.</summary>
+    public static readonly XName PivotStringItem = X + "s";
+
+    /// <summary>The <c>tableColumn</c> XML name.</summary>
+    public static readonly XName TableColumn = X + "tableColumn";
+
+    /// <summary>The <c>tableColumns</c> XML name.</summary>
+    public static readonly XName TableColumns = X + "tableColumns";
+
+    /// <summary>The <c>tableStyleInfo</c> XML name.</summary>
+    public static readonly XName TableStyleInfo = X + "tableStyleInfo";
+
+    /// <summary>The <c>totalsRowFormula</c> XML name.</summary>
+    public static readonly XName TotalsRowFormula = X + "totalsRowFormula";
+
+    /// <summary>The <c>worksheetSource</c> XML name.</summary>
+    public static readonly XName WorksheetSource = X + "worksheetSource";
+
+    /// <summary>The <c>id</c> attribute.</summary>
+    public const string AttributeId = "id";
+
+    /// <summary>The <c>hidden</c> attribute.</summary>
+    public const string AttributeHidden = "hidden";
+
+    /// <summary>The <c>numFmtId</c> attribute.</summary>
+    public const string AttributeNumberFormatId = "numFmtId";
+
+    /// <summary>The <c>cacheId</c> attribute.</summary>
+    public const string AttributeCacheId = "cacheId";
+
+    /// <summary>The <c>xfId</c> attribute.</summary>
+    public const string AttributeCellFormatId = "xfId";
+
+    /// <summary>The <c>state</c> attribute.</summary>
+    public const string AttributeState = "state";
+
+    /// <summary>The <c>collapsed</c> attribute.</summary>
+    public const string AttributeCollapsed = "collapsed";
+
+    /// <summary>The <c>outlineLevel</c> attribute.</summary>
+    public const string AttributeOutlineLevel = "outlineLevel";
+
+    /// <summary>The <c>t</c> attribute.</summary>
+    public const string AttributeType = "t";
+
+    /// <summary>The <c>r</c> attribute.</summary>
+    public const string AttributeReference = "r";
+
+    /// <summary>The <c>s</c> attribute.</summary>
+    public const string AttributeStyleIndex = "s";
+
+    /// <summary>The <c>v</c> attribute.</summary>
+    public const string AttributeValue = "v";
+
+    /// <summary>The <c>x</c> attribute.</summary>
+    public const string AttributeItemIndex = "x";
+
+    /// <summary>The <c>formatCode</c> attribute.</summary>
+    public const string AttributeFormatCode = "formatCode";
 }

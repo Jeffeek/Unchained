@@ -103,18 +103,18 @@ public sealed class FormFiller : IFormFiller
     internal static void SetValue(PdfDocumentCore core, DocumentChanges changes, FormFieldNode field, IReadOnlyList<string> values, bool isInput)
     {
         var type = (core.GetInherited(field.Dict, PdfName.FT) as PdfName)?.Value;
-        if (values.Count > 1 && (type != "Ch" || (Flags(core, field) & MultiSelect) == 0))
+        if (values.Count > 1 && (type != PdfConstants.FieldTypeChoice || (Flags(core, field) & MultiSelect) == 0))
             throw new ArgumentException($"The field '{field.Name}' holds one value, but got {values.Count}.", nameof(values));
 
         var value = values.Count > 0 ? values[0] : string.Empty;
         switch (type)
         {
-            case "Btn":
+            case PdfConstants.FieldTypeButton:
                 SetButton(core, changes, field, value, isInput);
             return;
             case "Sig":
                 throw new ArgumentException($"The field '{field.Name}' is a signature field; it is filled by signing.", nameof(values));
-            case "Ch":
+            case PdfConstants.FieldTypeChoice:
             {
                 var options = field.GetOptions(core).ToList();
                 var chosen = values.Select(v => (Index: Find(v), Text: v)).DistinctBy(static c => c).OrderBy(static c => c.Index)
@@ -136,13 +136,13 @@ public sealed class FormFiller : IFormFiller
                         : throw new ArgumentException($"The field '{field.Name}' has no option '{text}'. Its options are: {string.Join(", ", options.Select(static o => o.Display))}.", nameof(values));
                 }
             }
-            case "Tx":
+            case PdfConstants.FieldTypeText:
             {
                 if (core.GetInherited(field.Dict, PdfName.Get("MaxLen")) is PdfInteger { Value: >= 0 and var limit } && value.Length > limit)
                     throw new ArgumentException($"The field '{field.Name}' holds at most {limit} characters, but the value has {value.Length}.", nameof(values));
 
                 changes.Set(field.Number, PdfName.V, PdfString.FromText(value));
-                changes.Set(field.Number, PdfName.Get("RV"), null); // the rich form of the old value
+                changes.Set(field.Number, PdfName.RV, null); // the rich form of the old value
                 Redraw(core, changes, field, [value]);
                 return;
             }
@@ -152,7 +152,7 @@ public sealed class FormFiller : IFormFiller
         }
     }
 
-    internal static int Flags(PdfDocumentCore core, FormFieldNode field) => core.GetInherited(field.Dict, PdfName.Get("Ff")).ReadInt();
+    internal static int Flags(PdfDocumentCore core, FormFieldNode field) => core.GetInherited(field.Dict, PdfName.Ff).ReadInt();
 
     // A widget whose text no font can show loses its appearance, and the form asks the viewer to draw it (§12.7.2).
     private static void Redraw(PdfDocumentCore core, DocumentChanges changes, FormFieldNode field, IReadOnlyList<string> texts)
@@ -177,24 +177,24 @@ public sealed class FormFiller : IFormFiller
         var state = states.Contains(value) ? value
             : labels.ToList().FindIndex(o => o.Export == value) is var index and >= 0 && index < states.Count && states[index] is { } labelled ? labelled
             : value is "true" or "on" or "yes" or "1" or "checked" or "x" or "X" or "On" or "Yes" ? states.Find(static s => s is not null) ?? "Yes"
-            : value is "" or "false" or "off" or "no" or "0" or "unchecked" or "Off" or "No" ? "Off"
+            : value is "" or "false" or "off" or "no" or "0" or "unchecked" or PdfConstants.StateOff or "No" ? PdfConstants.StateOff
             : states.All(static s => s is null) ? value
             : throw new ArgumentException($"The field '{field.Name}' has no state '{value}'. Its states are: {string.Join(", ", states.Where(static s => s is not null).Distinct())}.", nameof(value));
 
         // §12.7.4.2.1, Table 226 — one button of such a group stays on.
-        if (isInput && state == "Off" && (Flags(core, field) & (Radio | NoToggleToOff)) == (Radio | NoToggleToOff) && field.GetValues(core) is [not "Off"])
+        if (isInput && state == PdfConstants.StateOff && (Flags(core, field) & (Radio | NoToggleToOff)) == (Radio | NoToggleToOff) && field.GetValues(core) is [not PdfConstants.StateOff])
             throw new ArgumentException($"The field '{field.Name}' cannot be turned off: one of its buttons must be on.", nameof(value));
 
         changes.Set(field.Number, PdfName.V, PdfName.Get(state));
         for (var i = 0; i < states.Count; i++)
         {
             if (field.Widgets[i].Number != 0)
-                changes.Set(field.Widgets[i].Number, PdfName.AS, PdfName.Get(states[i] is null || states[i] == state ? state : "Off"));
+                changes.Set(field.Widgets[i].Number, PdfName.AS, PdfName.Get(states[i] is null || states[i] == state ? state : PdfConstants.StateOff));
         }
     }
 
     private static string? OnState(PdfDocumentCore core, PdfDictionary widget) =>
-        core.ResolveDict(core.ResolveDict(widget[PdfName.AP])?[PdfName.N])?.Entries.Keys.FirstOrDefault(static k => k != "Off");
+        core.ResolveDict(core.ResolveDict(widget[PdfName.AP])?[PdfName.N])?.Entries.Keys.FirstOrDefault(static k => k != PdfConstants.StateOff);
 
     // ── Flatten ───────────────────────────────────────────────────────────────
 
@@ -210,7 +210,7 @@ public sealed class FormFiller : IFormFiller
                 fields[number] = field;
         }
 
-        var isStale = core.ResolveDict(core.Catalog[PdfName.AcroForm])?["NeedAppearances"] is PdfBoolean { Value: true };
+        var isStale = core.ResolveDict(core.Catalog[PdfName.AcroForm])?[PdfName.NeedAppearances] is PdfBoolean { Value: true };
         foreach (var (pageNumber, page) in core.PageTree.Leaves.DistinctBy(static p => p.ObjNum))
         {
             var annotations = core.ResolveAnnots(page)?.Elements ?? [];
@@ -268,7 +268,7 @@ public sealed class FormFiller : IFormFiller
         var appearance = core.ResolveStream(AnnotationAppearance.GetNormal(core, widget));
         var type = field is null ? null : (core.GetInherited(field.Dict, PdfName.FT) as PdfName)?.Value;
         var values = field?.GetValues(core) ?? [];
-        if (type is "Tx" or "Ch" && values.Any(static v => v.Length > 0) && (appearance is null || isStale))
+        if (type is PdfConstants.FieldTypeText or PdfConstants.FieldTypeChoice && values.Any(static v => v.Length > 0) && (appearance is null || isStale))
         {
             var options = field!.GetOptions(core);
             string[] texts = [.. values.Select(v => options.FirstOrDefault(o => o.Export == v, (Export: v, Display: v)).Display)];
@@ -280,7 +280,7 @@ public sealed class FormFiller : IFormFiller
                 throw new PdfException($"The field '{field.Name}' cannot be flattened: no font can show its value.");
         }
 
-        if (appearance is null && type == "Btn" && values is [not ("" or "Off")] && core.ResolveDict(widget[PdfName.AP])?[PdfName.N] is null)
+        if (appearance is null && type == PdfConstants.FieldTypeButton && values is [not ("" or PdfConstants.StateOff)] && core.ResolveDict(widget[PdfName.AP])?[PdfName.N] is null)
             throw new PdfException($"The field '{field!.Name}' cannot be flattened: it is on, but has no appearance.");
 
         return appearance is null || appearance.Dictionary.IsSubtype(PdfConstants.XObjectForm)

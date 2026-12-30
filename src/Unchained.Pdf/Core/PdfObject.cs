@@ -693,6 +693,135 @@ public sealed class PdfName : PdfObject, IEquatable<PdfName>
     /// <summary>The <c>/R</c> name (encryption revision in the encryption dictionary).</summary>
     public static readonly PdfName R = Get("R");
 
+    /// <summary>The <c>/Author</c> name.</summary>
+    internal static readonly PdfName Author = Get("Author");
+
+    /// <summary>The <c>/BC</c> name.</summary>
+    internal static readonly PdfName BC = Get("BC");
+
+    /// <summary>The <c>/CharSet</c> name.</summary>
+    internal static readonly PdfName CharSet = Get("CharSet");
+
+    /// <summary>The <c>/CIDSet</c> name.</summary>
+    internal static readonly PdfName CIDSet = Get("CIDSet");
+
+    /// <summary>The <c>/CIDSystemInfo</c> name.</summary>
+    internal static readonly PdfName CIDSystemInfo = Get("CIDSystemInfo");
+
+    /// <summary>The <c>/CO</c> name.</summary>
+    internal static readonly PdfName CO = Get("CO");
+
+    /// <summary>The <c>/CreationDate</c> name.</summary>
+    internal static readonly PdfName CreationDate = Get("CreationDate");
+
+    /// <summary>The <c>/CS</c> name.</summary>
+    internal static readonly PdfName CS = Get("CS");
+
+    /// <summary>The <c>/DA</c> name.</summary>
+    internal static readonly PdfName DA = Get("DA");
+
+    /// <summary>The <c>/DestOutputProfile</c> name.</summary>
+    internal static readonly PdfName DestOutputProfile = Get("DestOutputProfile");
+
+    /// <summary>The <c>/Domain</c> name.</summary>
+    internal static readonly PdfName Domain = Get("Domain");
+
+    /// <summary>The <c>/DR</c> name.</summary>
+    internal static readonly PdfName DR = Get("DR");
+
+    /// <summary>The <c>/Ff</c> name.</summary>
+    internal static readonly PdfName Ff = Get("Ff");
+
+    /// <summary>The <c>/ca</c> name.</summary>
+    internal static readonly PdfName FillAlpha = Get("ca");
+
+    /// <summary>The <c>/op</c> name.</summary>
+    internal static readonly PdfName FillOverprint = Get("op");
+
+    /// <summary>The <c>/Function</c> name.</summary>
+    internal static readonly PdfName Function = Get("Function");
+
+    /// <summary>The <c>/Group</c> name.</summary>
+    internal static readonly PdfName Group = Get("Group");
+
+    /// <summary>The <c>/IC</c> name.</summary>
+    internal static readonly PdfName IC = Get("IC");
+
+    /// <summary>The <c>/ImageMask</c> name.</summary>
+    internal static readonly PdfName ImageMask = Get("ImageMask");
+
+    /// <summary>The <c>/InkList</c> name.</summary>
+    internal static readonly PdfName InkList = Get("InkList");
+
+    /// <summary>The <c>/Keywords</c> name.</summary>
+    internal static readonly PdfName Keywords = Get("Keywords");
+
+    /// <summary>The <c>/Mask</c> name.</summary>
+    internal static readonly PdfName Mask = Get("Mask");
+
+    /// <summary>The <c>/NeedAppearances</c> name.</summary>
+    internal static readonly PdfName NeedAppearances = Get("NeedAppearances");
+
+    /// <summary>The <c>/OC</c> name.</summary>
+    internal static readonly PdfName OC = Get("OC");
+
+    /// <summary>The <c>/OPI</c> name.</summary>
+    internal static readonly PdfName OPI = Get("OPI");
+
+    /// <summary>The <c>/Ordering</c> name.</summary>
+    internal static readonly PdfName Ordering = Get("Ordering");
+
+    /// <summary>The <c>/OutputIntents</c> name.</summary>
+    internal static readonly PdfName OutputIntents = Get("OutputIntents");
+
+    /// <summary>The <c>/Params</c> name.</summary>
+    internal static readonly PdfName Params = Get("Params");
+
+    /// <summary>The <c>/Producer</c> name.</summary>
+    internal static readonly PdfName Producer = Get("Producer");
+
+    /// <summary>The <c>/Properties</c> name.</summary>
+    internal static readonly PdfName Properties = Get("Properties");
+
+    /// <summary>The <c>/QuadPoints</c> name.</summary>
+    internal static readonly PdfName QuadPoints = Get("QuadPoints");
+
+    /// <summary>The <c>/Registry</c> name.</summary>
+    internal static readonly PdfName Registry = Get("Registry");
+
+    /// <summary>The <c>/RV</c> name.</summary>
+    internal static readonly PdfName RV = Get("RV");
+
+    /// <summary>The <c>/SigFlags</c> name.</summary>
+    internal static readonly PdfName SigFlags = Get("SigFlags");
+
+    /// <summary>The <c>/SMaskInData</c> name.</summary>
+    internal static readonly PdfName SMaskInData = Get("SMaskInData");
+
+    /// <summary>The <c>/St</c> name.</summary>
+    internal static readonly PdfName St = Get("St");
+
+    /// <summary>The <c>/CA</c> name.</summary>
+    internal static readonly PdfName StrokeAlpha = Get("CA");
+
+    /// <summary>The <c>/OP</c> name.</summary>
+    internal static readonly PdfName StrokeOverprint = Get("OP");
+
+    /// <summary>The <c>/Supplement</c> name.</summary>
+    internal static readonly PdfName Supplement = Get("Supplement");
+
+    /// <summary>The <c>/TR</c> name.</summary>
+    internal static readonly PdfName TR = Get("TR");
+
+    /// <summary>The <c>/Vertices</c> name.</summary>
+    internal static readonly PdfName Vertices = Get("Vertices");
+
+    /// <summary>The <c>/WMode</c> name.</summary>
+    internal static readonly PdfName WMode = Get("WMode");
+
+    /// <summary>The <c>/XFA</c> name.</summary>
+    internal static readonly PdfName XFA = Get("XFA");
+
     private PdfName(string value) => Value = value;
 
     /// <summary>The name string without the leading <c>/</c> delimiter.</summary>

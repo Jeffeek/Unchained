@@ -153,7 +153,7 @@ internal static class PdfUAValidator
             v.Add(E("7.3", "/ViewerPreferences /DisplayDocTitle must be true so the window title bar shows the document title."));
 
         // The /Info /Title or DC title in XMP must be present.
-        var hasInfoTitle = core.Info?.Get<PdfString>("Title") is not null;
+        var hasInfoTitle = core.Info?.Get<PdfString>(PdfName.Title.Value) is not null;
         var hasXmpTitle = HasXmpTitle(core);
         if (!hasInfoTitle && !hasXmpTitle)
             v.Add(W("7.3", "Document has no title in /Info /Title or XMP dc:title. Screen readers use this as the document name."));
@@ -466,7 +466,7 @@ internal static class PdfUAValidator
                 var subtype = dict.GetName(PdfName.Subtype.Value) ?? string.Empty;
 
                 // All annotations except /Popup must have a /Contents or /TU entry (accessible name).
-                if (subtype is not ("Popup" or "Link"))
+                if (subtype is not (PdfConstants.SubtypePopup or PdfConstants.SubtypeLink))
                 {
                     var hasContents = dict[PdfName.Contents] is not null;
                     var hasTu = dict[PdfName.TU] is not null;
@@ -519,7 +519,7 @@ internal static class PdfUAValidator
             return;
 
         var actionDict = core.ResolveAs<PdfDictionary>(openAction);
-        if (actionDict?.GetName("S") == "JavaScript")
+        if (actionDict?.GetName(PdfName.S.Value) == "JavaScript")
             v.Add(E("7.14", "Document /OpenAction contains a JavaScript action, which is not permitted in PDF/UA."));
     }
 

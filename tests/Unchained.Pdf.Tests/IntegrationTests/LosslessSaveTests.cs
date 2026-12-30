@@ -163,7 +163,7 @@ public sealed class LosslessSaveTests : PdfTestBase
                 Catalog, Pages,
                 "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
                 $"<< /Length {content.Length} >>\nstream\n{content}\nendstream",
-                "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"
+                PdfTestConstants.HelveticaFontObject
             ]);
         }
     }

@@ -29,7 +29,7 @@ internal static class BackgroundWriter
                 ? new XElement(
                     PmlNames.Background,
                     raw?.Attributes(),
-                    new XElement(PmlNames.BackgroundProperties, fillElement, new XElement(DmlNames.Dml + "effectLst"))
+                    new XElement(PmlNames.BackgroundProperties, fillElement, new XElement(DmlNames.EffectList))
                 )
                 : null;
         }

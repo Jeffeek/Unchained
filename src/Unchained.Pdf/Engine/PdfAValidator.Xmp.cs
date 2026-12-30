@@ -95,8 +95,8 @@ internal static partial class PdfAValidator
             var doc = XDocument.Parse(xmp);
             XNamespace pdfaidNs = "http://www.aiim.org/pdfa/ns/id/";
 
-            var part = Find(pdfaidNs + "part")?.Trim();
-            var conf = Find(pdfaidNs + "conformance")?.Trim();
+            var part = Find(XmpNames.PdfAPart)?.Trim();
+            var conf = Find(XmpNames.PdfAConformance)?.Trim();
 
             var expectedPart = profile switch
             {
@@ -142,7 +142,7 @@ internal static partial class PdfAValidator
                         continue;
 
                     var (said, found) = (entry.ToText(), Find(name));
-                    var items = name.Namespace == PdfAConverter.DublinCore ? doc.Descendants(name).Descendants(PdfAConverter.Rdf + "li").Take(2).ToList() : [];
+                    var items = name.Namespace == PdfAConverter.DublinCore ? doc.Descendants(name).Descendants(XmpNames.ListItem).Take(2).ToList() : [];
                     if (items.Count > 0)
                         found = items[0].Value;
                     // "Z" means universal time, whatever offset follows it (ISO 32000-1 §7.9.4).
@@ -168,7 +168,7 @@ internal static partial class PdfAValidator
     {
         var declared = ReadExtensionSchemas(doc, isPart1, v);
         var predefined = isPart1 ? Part1Properties : Part2Properties;
-        foreach (var description in doc.Descendants(PdfAConverter.Rdf + "RDF").Elements(PdfAConverter.Rdf + "Description"))
+        foreach (var description in doc.Descendants(XmpNames.Rdf).Elements(XmpNames.Description))
         {
             foreach (var attribute in description.Attributes())
             {
@@ -208,9 +208,9 @@ internal static partial class PdfAValidator
     private static HashSet<(string Namespace, string Name)> ReadExtensionSchemas(XContainer doc, bool isPart1, ICollection<PdfAViolation> v)
     {
         var declared = new HashSet<(string, string)>();
-        foreach (var schema in doc.Descendants(XName.Get("schemas", PdfAExtension)).Elements(PdfAConverter.Rdf + "Bag").Elements(PdfAConverter.Rdf + "li"))
+        foreach (var schema in doc.Descendants(XName.Get("schemas", PdfAExtension)).Elements(PdfAConverter.Rdf + "Bag").Elements(XmpNames.ListItem))
         {
-            var body = schema.Element(PdfAConverter.Rdf + "Description") ?? schema;
+            var body = schema.Element(XmpNames.Description) ?? schema;
             var space = Value(body, Schema + "namespaceURI");
             var types = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var type in Items(body, Schema + "valueType"))
@@ -247,7 +247,7 @@ internal static partial class PdfAValidator
         }
 
         static IEnumerable<XElement> Items(XElement parent, XName name) =>
-            parent.Elements(name).Elements(PdfAConverter.Rdf + "Seq").Elements(PdfAConverter.Rdf + "li").Select(static i => i.Element(PdfAConverter.Rdf + "Description") ?? i);
+            parent.Elements(name).Elements(XmpNames.Sequence).Elements(XmpNames.ListItem).Select(static i => i.Element(XmpNames.Description) ?? i);
 
         static string? Value(XElement parent, XName name) => parent.Element(name)?.Value ?? parent.Attribute(name)?.Value;
     }

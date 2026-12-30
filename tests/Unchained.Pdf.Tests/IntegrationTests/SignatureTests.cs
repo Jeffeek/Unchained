@@ -116,7 +116,7 @@ public sealed class SignatureTests : PdfTestBase
     private static string WithForm(string fields, string more = "") => $"<< /Type /Catalog /Pages 2 0 R /AcroForm {fields} {more} >>";
 
     private static byte[] Raw(string catalog, params string[] more) =>
-        RawPdfBuilder.Build([catalog, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>", .. more]);
+        RawPdfBuilder.Build([catalog, PdfTestConstants.SinglePageTreeObject, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>", .. more]);
 
     [Fact]
     public async Task SecondSignature_IsAppended_AndKeepsTheName()
@@ -338,7 +338,7 @@ public sealed class SignatureTests : PdfTestBase
             RawPdfBuilder.Build(
                 [
                     "<< /Type /Catalog /Pages 2 0 R /AcroForm 4 0 R >>",
-                    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                    PdfTestConstants.SinglePageTreeObject,
                     hasIndirectAnnots ? IndirectPage : FormPage(),
                     FormDictionary,
                     AuthorField,
@@ -887,7 +887,7 @@ public sealed class SignatureTests : PdfTestBase
     public async Task ObjectThatTheSignedFileMisses_CannotBeAdded()
     {
         var signed = await SignedAsync(
-            RawPdfBuilder.Build(["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Annots [40 0 R] >>"])
+            RawPdfBuilder.Build([PdfTestConstants.CatalogObject, PdfTestConstants.SinglePageTreeObject, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Annots [40 0 R] >>"])
         );
         var number = Encoding.Latin1.GetString(signed).LastIndexOf("startxref", StringComparison.Ordinal);
         var previous = Encoding.Latin1.GetString(signed)[(number + 10)..].Split('\n')[0];
@@ -968,7 +968,7 @@ public sealed class SignatureTests : PdfTestBase
     public async Task EverySave_ChangesTheSecondPartOfTheIdentifierOnly()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var doc = await LoadAsync(Raw("<< /Type /Catalog /Pages 2 0 R >>"), ct);
+        await using var doc = await LoadAsync(Raw(PdfTestConstants.CatalogObject), ct);
         var (first, second) = doc.Id.ShouldNotBeNull();
 
         async Task<byte[]> Save(IPdfDocument d, SaveOptions options)

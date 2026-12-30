@@ -38,8 +38,8 @@ internal static class StylesParser
 
         foreach (var numFmt in numFmts.Children(SmlNames.NumFmt))
         {
-            var id = numFmt.GetAttrInt("numFmtId");
-            var code = numFmt.GetAttr("formatCode");
+            var id = numFmt.GetAttrInt(SmlNames.AttributeNumberFormatId);
+            var code = numFmt.GetAttr(SmlNames.AttributeFormatCode);
             if (id.HasValue && code != null)
                 book.AddNumberFormatRaw(new NumberFormat(id.Value, code));
         }
@@ -155,11 +155,11 @@ internal static class StylesParser
     {
         var xf = new CellXf
         {
-            NumberFormatId = element.GetAttrInt("numFmtId", 0),
+            NumberFormatId = element.GetAttrInt(SmlNames.AttributeNumberFormatId, 0),
             FontId = element.GetAttrInt("fontId", 0),
             FillId = element.GetAttrInt("fillId", 0),
             BorderId = element.GetAttrInt("borderId", 0),
-            XfId = element.GetAttrInt("xfId", 0),
+            XfId = element.GetAttrInt(SmlNames.AttributeCellFormatId, 0),
             ApplyNumberFormat = element.GetAttrBool("applyNumberFormat") == true,
             ApplyFont = element.GetAttrBool("applyFont") == true,
             ApplyFill = element.GetAttrBool("applyFill") == true,
@@ -196,7 +196,7 @@ internal static class StylesParser
         foreach (var styleElement in cellStyles.Children(SmlNames.CellStyle))
         {
             var name = styleElement.GetAttr(SmlNames.AttributeName) ?? "Normal";
-            var xfId = styleElement.GetAttrInt("xfId", 0);
+            var xfId = styleElement.GetAttrInt(SmlNames.AttributeCellFormatId, 0);
             var builtInId = styleElement.GetAttrInt("builtinId") ?? -1;
             book.AddNamedStyleRaw(new NamedCellStyle(name, xfId, builtInId));
         }
