@@ -227,11 +227,9 @@ public sealed class SignatureTests : PdfTestBase
     // ── Document time-stamps (ETSI EN 319 142-1 §5.4.3) ───────────────────────
 
     private const string Sha256 = "2.16.840.1.101.3.4.2.1";
-    // The token is only accepted when its time lies within the validity of the certificate.
-    private static readonly DateTimeOffset StampTime = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
 
     // RFC 3161 §2.4.2: a SignedData over TSTInfo, by a certificate that is only for time-stamping.
-    private static byte[] TimeStampToken(byte[] data)
+    private static byte[] TimeStampToken(byte[] data, DateTimeOffset time)
     {
         var info = new AsnWriter(AsnEncodingRules.DER);
         using (info.PushSequence())
@@ -246,7 +244,7 @@ public sealed class SignatureTests : PdfTestBase
             }
 
             info.WriteInteger(1);
-            info.WriteGeneralizedTime(StampTime, true);
+            info.WriteGeneralizedTime(time, true);
         }
 
         using var cert = CreateSelfSignedCert("Test TSA", new X509EnhancedKeyUsageExtension([new Oid("1.3.6.1.5.5.7.3.8")], true));
@@ -273,6 +271,8 @@ public sealed class SignatureTests : PdfTestBase
     ]
     public async Task DocumentTimeStamp_IsVerifiedByItsToken(string kind)
     {
+        // Taken here, not in a static field: the token is only accepted when its time lies within the validity of the certificate, which starts a minute ago.
+        var stampTime = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
         var file = Seal(
             Raw(
                 WithForm("4 0 R"),
@@ -282,7 +282,7 @@ public sealed class SignatureTests : PdfTestBase
             ),
             data =>
             {
-                var token = TimeStampToken(kind == "other data" ? "other"u8.ToArray() : data);
+                var token = TimeStampToken(kind == "other data" ? "other"u8.ToArray() : data, stampTime);
                 if (kind == "broken token signature")
                     token[^1] ^= 1;
                 return token;
@@ -300,7 +300,7 @@ public sealed class SignatureTests : PdfTestBase
             return;
 
         signature.SignerName.ShouldBe("Test TSA");
-        signature.SigningTime.ShouldBe(StampTime);
+        signature.SigningTime.ShouldBe(stampTime);
         signature.Certificate.ShouldNotBeNull();
     }
 
