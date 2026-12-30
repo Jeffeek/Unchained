@@ -21,14 +21,15 @@ internal sealed class MasterParser(OpcPackage package)
         if (part == null)
             return new MasterSlide { PartUri = partUri, RelationshipId = relationshipId };
 
-        var doc = OoXmlHelper.ParseXml(part.Data);
+        var doc = OoXmlHelper.ParseDrawingXml(part.Data);
         var root = doc.Root;
 
         var master = new MasterSlide
         {
             PartUri = partUri,
             RelationshipId = relationshipId,
-            RawElement = root
+            RawElement = root,
+            RelatedParts = RelatedPartReader.Read(package, part)
         };
 
         if (root == null)
@@ -41,7 +42,10 @@ internal sealed class MasterParser(OpcPackage package)
             var themeUri = part.ResolveUri(themeRel.TargetUri);
             var themePart = package.TryGetPart(themeUri);
             if (themePart != null)
+            {
                 master.Theme = ThemeParser.Parse(themePart.Data);
+                master.Theme.RelatedParts = RelatedPartReader.Read(package, themePart);
+            }
         }
 
         // Parse shapes

@@ -20,7 +20,7 @@ internal sealed class LayoutParser(OpcPackage package)
         if (part == null)
             return new SlideLayout { PartUri = partUri, RelationshipId = relationshipId };
 
-        var doc = OoXmlHelper.ParseXml(part.Data);
+        var doc = OoXmlHelper.ParseDrawingXml(part.Data);
         var root = doc.Root;
 
         var layout = new SlideLayout
@@ -34,6 +34,7 @@ internal sealed class LayoutParser(OpcPackage package)
 
         layout.LayoutType = ParseLayoutType(root.GetAttr("type", string.Empty));
         layout.RawElement = root;
+        layout.RelatedParts = RelatedPartReader.Read(package, part);
 
         // Parse shapes from the common slide data
         var cSld = root.Element(PmlNames.CommonSlideData);

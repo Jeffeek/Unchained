@@ -38,7 +38,7 @@ internal sealed class SlideParser(
             };
         }
 
-        var doc = OoXmlHelper.ParseXml(part.Data);
+        var doc = OoXmlHelper.ParseDrawingXml(part.Data);
         var root = doc.Root;
 
         var slide = new Slide
@@ -117,7 +117,7 @@ internal sealed class SlideParser(
             var notesPart = package.TryGetPart(notesUri);
             if (notesPart != null)
             {
-                var notesDoc = OoXmlHelper.ParseXml(notesPart.Data);
+                var notesDoc = OoXmlHelper.ParseDrawingXml(notesPart.Data);
                 if (notesDoc.Root != null)
                     NotesParser.Parse(notesDoc.Root, slide.Notes);
             }
@@ -247,41 +247,10 @@ internal sealed class SlideParser(
 
         // Capture the chart part's own relationships (embedded workbook, chart style/colour parts)
         // so the writer can re-emit them and the chart's r:id references keep resolving.
-        foreach (var chartRel in chartPart.Relationships)
-        {
-            if (chartRel.IsExternal)
-            {
-                shape.RelatedParts.Add(
-                    new ChartRelatedPart
-                    {
-                        RelationshipId = chartRel.Id,
-                        RelationshipType = chartRel.RelationshipType,
-                        IsExternal = true,
-                        Target = chartRel.TargetUri
-                    }
-                );
-                continue;
-            }
-
-            var subUri = chartPart.ResolveUri(chartRel.TargetUri);
-            var subPart = package.TryGetPart(subUri);
-            if (subPart == null)
-                continue;
-
-            shape.RelatedParts.Add(
-                new ChartRelatedPart
-                {
-                    RelationshipId = chartRel.Id,
-                    RelationshipType = chartRel.RelationshipType,
-                    Target = subUri,
-                    ContentType = subPart.ContentType,
-                    Data = subPart.Data
-                }
-            );
-        }
+        shape.RelatedParts = RelatedPartReader.Read(package, chartPart);
 
         // Parse into ChartModel so callers can inspect and modify chart data
-        var chartDoc = OoXmlHelper.ParseXml(chartPart.Data);
+        var chartDoc = OoXmlHelper.ParseDrawingXml(chartPart.Data);
         if (chartDoc.Root != null)
             ChartParser.Parse(chartDoc.Root, shape.Chart);
     }
@@ -306,7 +275,7 @@ internal sealed class SlideParser(
         {
             shape.DataPartData = dataPart.Data;
 
-            var dataDoc = OoXmlHelper.ParseXml(dataPart.Data);
+            var dataDoc = OoXmlHelper.ParseDrawingXml(dataPart.Data);
             var dataModel = dataDoc.Root;
             if (dataModel != null)
             {

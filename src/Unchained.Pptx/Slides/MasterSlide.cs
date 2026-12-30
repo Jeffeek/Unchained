@@ -37,9 +37,15 @@ public sealed class MasterSlide
     /// </summary>
     internal string PartUri { get; set; } = string.Empty;
 
+    /// <summary>The id of this master, assigned on save. The ids after it belong to its layouts.</summary>
+    internal uint MasterId { get; set; }
+
     /// <summary>The relationship ID of this master within the presentation relationships.</summary>
     internal string RelationshipId { get; set; } = string.Empty;
 
     /// <summary>Raw XML preserved for elements not yet modelled (round-trip safety).</summary>
     internal XElement? RawElement { get; set; }
+
+    /// <summary>What <see cref="RawElement" /> refers to by relationship id, e.g. pictures.</summary>
+    internal List<RelatedPart> RelatedParts { get; set; } = [];
 }

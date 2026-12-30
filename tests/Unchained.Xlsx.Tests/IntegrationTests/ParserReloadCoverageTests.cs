@@ -62,6 +62,18 @@ public class ParserReloadCoverageTests
     }
 
     [Fact]
+    public async Task SharedStrings_OnlySpaces_AreKept()
+    {
+        using var document = XlsxFixtures.WithSheets("Data");
+        document.Sheets[0].SetValue(1, 1, " ");
+
+        using var once = await XlsxFixtures.RoundTripAsync(document);
+        using var twice = await XlsxFixtures.RoundTripAsync(once);
+
+        twice.Sheets[0].GetCell(1, 1)!.GetString().ShouldBe(" ");
+    }
+
+    [Fact]
     public async Task SharedStrings_RichTextRun_ConcatenatesText()
     {
         // Inject a sharedStrings.xml with a rich-run <si>, plus a sheet that references it.

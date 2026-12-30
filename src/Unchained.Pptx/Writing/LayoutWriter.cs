@@ -1,5 +1,4 @@
 using System.Xml.Linq;
-using Unchained.Ooxml.Drawing;
 using Unchained.Ooxml.Xml;
 using Unchained.Pptx.Core.Xml;
 using Unchained.Pptx.Models.Themes;
@@ -13,11 +12,11 @@ namespace Unchained.Pptx.Writing;
 internal static class LayoutWriter
 {
     /// <summary>Returns a <c>&lt;p:sldLayout&gt;</c> root element for the given layout.</summary>
-    public static XElement Write(SlideLayout layout)
+    public static XElement Write(SlideLayout layout, IReadOnlySet<string> relationshipIds)
     {
         // Prefer round-trip fidelity if we have the original element
         if (layout.RawElement != null)
-            return layout.RawElement;
+            return LoadedFill.Detach(layout.RawElement, relationshipIds);
 
         var sldLayout = new XElement(PmlNames.SlideLayout, SlideWriter.NamespaceDeclarations());
 
@@ -30,9 +29,7 @@ internal static class LayoutWriter
         if (!string.IsNullOrEmpty(layout.Name))
             cSld.Add(new XAttribute(PmlNames.AttributeName, layout.Name));
 
-        // A picture would need a relationship from this part, which is not written.
-        if (layout.Background.Fill.Type != FillType.Picture)
-            cSld.Add(BackgroundWriter.Write(layout.Background));
+        cSld.Add(BackgroundWriter.Write(layout.Background));
 
         var spTree = SlideWriter.CreateShapeTree(false);
 

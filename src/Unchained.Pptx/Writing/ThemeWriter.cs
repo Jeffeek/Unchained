@@ -12,7 +12,7 @@ namespace Unchained.Pptx.Writing;
 internal static class ThemeWriter
 {
     /// <summary>Returns an <c>&lt;a:theme&gt;</c> element for the given theme.</summary>
-    public static XElement Write(PptxTheme theme)
+    public static XElement Write(PptxTheme theme, IReadOnlySet<string> relationshipIds)
     {
         var dml = DmlNames.Dml;
 
@@ -26,7 +26,7 @@ internal static class ThemeWriter
 
         elements.Add(WriteColorScheme(theme.Colors));
         elements.Add(WriteFontScheme(theme.Fonts));
-        elements.Add(theme.FormatScheme ?? WriteFormatScheme());
+        elements.Add(LoadedFill.Detach(theme.FormatScheme, relationshipIds) ?? WriteFormatScheme());
 
         themeEl.Add(elements);
         themeEl.Add(new XElement(dml + "objectDefaults"));

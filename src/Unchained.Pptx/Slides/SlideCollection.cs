@@ -249,9 +249,7 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
                 // (clear RawElement/identity) so the writer assigns a fresh, non-colliding rId.
                 cloneChart.Chart = sourceChart.Chart;
                 cloneChart.ChartPartData = sourceChart.ChartPartData;
-                cloneChart.RelatedParts.Clear();
-                foreach (var relatedPart in sourceChart.RelatedParts)
-                    cloneChart.RelatedParts.Add(relatedPart);
+                cloneChart.RelatedParts = sourceChart.RelatedParts;
                 cloneChart.RawElement = null;
                 cloneChart.RelationshipId = string.Empty;
                 cloneChart.PartUri = string.Empty;
@@ -372,12 +370,18 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
         {
             Name = source.Name,
             LayoutType = source.LayoutType,
-            Master = master
+            Master = master,
+            RawElement = source.RawElement,
+            RelatedParts = WithoutSlideJumps(source.RelatedParts)
         };
         CloneShapesInto(source.Shapes, clone.Shapes);
         CopyBackground(source.Background, clone.Background);
         return clone;
     }
+
+    // A link to a slide of the source presentation means nothing in this one.
+    private static List<RelatedPart> WithoutSlideJumps(IEnumerable<RelatedPart> parts) =>
+        [.. parts.Where(static part => part.RelationshipType != PmlNames.RelTypeSlide)];
 
     private bool ContainsMaster(MasterSlide master)
     {
@@ -411,7 +415,9 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
         var clone = new MasterSlide
         {
             Name = source.Name,
-            Theme = source.Theme
+            Theme = source.Theme,
+            RawElement = source.RawElement,
+            RelatedParts = WithoutSlideJumps(source.RelatedParts)
         };
         CloneShapesInto(source.Shapes, clone.Shapes);
         CopyBackground(source.Background, clone.Background);

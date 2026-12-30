@@ -67,44 +67,37 @@ internal sealed class PresentationWriter
         );
         contentTypes.RegisterDefault("xml", OoxmlContentTypes.ApplicationXml);
 
-        // Assign master relationship IDs before writing presentation.xml
-        for (var i = 0; i < masters.Count; i++)
-        {
-            var master = masters[i];
-            if (string.IsNullOrEmpty(master.RelationshipId))
-                master.RelationshipId = $"rId{100 + i}";
-        }
-
+        // Assign relationship IDs before writing presentation.xml
         var usedRelIds = slides.Select(static s => s.RelationshipId)
             .Concat(masters.Select(static m => m.RelationshipId))
             .ToHashSet(StringComparer.Ordinal);
+        foreach (var master in masters.Where(static m => string.IsNullOrEmpty(m.RelationshipId)))
+            master.RelationshipId = NextRelId(usedRelIds, 100);
+
         for (var i = 0; i < slides.Count; i++)
         {
             var slide = slides[i];
             if (!string.IsNullOrEmpty(slide.RelationshipId))
                 continue;
 
-            var number = i + 1;
-            while (!usedRelIds.Add($"rId{number}"))
-                number++;
-            slide.RelationshipId = $"rId{number}";
+            slide.RelationshipId = NextRelId(usedRelIds, i + 1);
         }
 
         // Write media assets first so shapes can reference relationship IDs
-        WriteMedia(package, mediaStore);
+        var names = ReserveLoadedNames(slides, masters);
+        WriteMedia(package, mediaStore, names);
 
         // Write masters + their themes + layouts
-        WriteMasters(package, masters, contentTypes);
+        WriteMasters(package, masters, slides, contentTypes, names);
 
-        // Write slides (chart part index + notes/comment index shared across slides)
-        var chartPartIndex = 1;
+        // Write slides (notes/comment index shared across slides)
         var notesPartIndex = 1;
         var commentPartIndex = 1;
         WriteSlides(
             package,
             slides,
             contentTypes,
-            ref chartPartIndex,
+            names,
             ref notesPartIndex,
             ref commentPartIndex
         );
@@ -161,11 +154,68 @@ internal sealed class PresentationWriter
         return !string.IsNullOrEmpty(options?.Password) ? AgileEncryption.Encrypt(zipBytes, options.Password) : zipBytes;
     }
 
+    // ── Names and ids ─────────────────────────────────────────────────────────
+
+    // Loaded parts keep their names, so these are taken before anything new gets one.
+    private static PartNames ReserveLoadedNames(SlideCollection slides, MasterSlideCollection masters)
+    {
+        var names = new PartNames();
+        foreach (var master in masters)
+        {
+            names.Reserve(master.PartUri);
+            foreach (var layout in master.Layouts)
+                names.Reserve(layout.PartUri);
+        }
+
+        foreach (var slide in slides)
+        {
+            names.Reserve(slide.PartUri);
+            foreach (var shape in slide.Shapes)
+            {
+                switch (shape)
+                {
+                    case ChartShape chart:
+                        names.Reserve(chart.PartUri);
+                    break;
+                    case SmartArtShape art:
+                        foreach (var uri in (ReadOnlySpan<string>)[art.DataPartUri, art.LayoutPartUri, art.QuickStylePartUri, art.ColorsPartUri, art.DrawingPartUri])
+                            names.Reserve(uri);
+                    break;
+                }
+            }
+        }
+
+        return names;
+    }
+
+    private static string NextRelId(HashSet<string> used, int number = 1)
+    {
+        while (!used.Add($"rId{number}"))
+            number++;
+        return $"rId{number}";
+    }
+
+    // Gives the images of a part their relationship ids; each part has its own.
+    private static List<EmbeddedImage> AssignImageIds(IEnumerable<EmbeddedImage> source, Func<string> nextId)
+    {
+        var images = source.Where(static image => image.PartUri.Length > 0).Distinct().ToList();
+        foreach (var image in images)
+            image.RelationshipId = nextId();
+        return images;
+    }
+
+    private static void WriteImageRelationships(OpcPackage package, string partUri, List<EmbeddedImage> images)
+    {
+        foreach (var image in images)
+            package.AddRelationship(partUri, image.RelationshipId, PmlNames.RelTypeImage, OpcPackage.GetRelativeUri(partUri, image.PartUri));
+    }
+
     // ── Media ─────────────────────────────────────────────────────────────────
 
     private static void WriteMedia(
         OpcPackage package,
-        MediaStore mediaStore
+        MediaStore mediaStore,
+        PartNames names
     )
     {
         var index = 1;
@@ -175,6 +225,7 @@ internal sealed class PresentationWriter
             var extension = ExtensionForContentType(image.ContentType);
             var uri = $"/ppt/media/image{index++}{extension}";
             image.PartUri = uri;
+            names.Reserve(uri);
             _ = package.AddOrReplacePart(uri, image.ContentType, image.Data.ToArray());
         }
     }
@@ -184,102 +235,97 @@ internal sealed class PresentationWriter
     private static void WriteMasters(
         OpcPackage package,
         MasterSlideCollection masters,
-        ContentTypeMap contentTypes
+        SlideCollection slides,
+        ContentTypeMap contentTypes,
+        PartNames names
     )
     {
-        for (var i = 0; i < masters.Count; i++)
+        var id = 2_147_483_648u; // the lowest id the schema allows for masters and layouts
+        foreach (var master in masters)
         {
-            var master = masters[i];
-            var masterUri = string.IsNullOrEmpty(master.PartUri)
-                ? $"/ppt/slideMasters/slideMaster{i + 1}.xml"
-                : master.PartUri;
+            master.MasterId = id;
+            id += (uint)master.Layouts.Count + 1;
 
-            master.PartUri = masterUri;
-            contentTypes.Register(masterUri, PmlNames.ContentTypeSlideMaster);
+            if (string.IsNullOrEmpty(master.PartUri))
+                master.PartUri = names.Next("/ppt/slideMasters/slideMaster");
 
-            // Write theme
-            var themeUri = $"/ppt/theme/theme{i + 1}.xml";
-            var themeXml = ThemeWriter.Write(master.Theme);
+            // The preserved XML refers to its related parts, so their ids come first.
+            var usedIds = RelatedIds(master.RelatedParts, slides);
+            foreach (var layout in master.Layouts)
+            {
+                if (string.IsNullOrEmpty(layout.RelationshipId) || !usedIds.Add(layout.RelationshipId))
+                    layout.RelationshipId = NextRelId(usedIds);
+            }
+
+            // Layout pictures get ids of their own, so the layouts are written before the master's are assigned.
+            WriteLayouts(package, master.Layouts, slides, contentTypes, names);
+
+            var images = master.RawElement == null
+                ? AssignImageIds(ShapeTextWalker.EnumerateImages(master.Background, master.Shapes), () => NextRelId(usedIds))
+                : [];
             _ = package.AddOrReplacePart(
-                themeUri,
-                PmlNames.ContentTypeTheme,
-                new XDocument(themeXml).ToUtf8Bytes()
-            );
-            contentTypes.Register(themeUri, PmlNames.ContentTypeTheme);
-
-            // Write layouts
-            var layoutUris = WriteLayouts(package, master.Layouts, i + 1, contentTypes);
-
-            // Write master XML
-            var masterXml = MasterWriter.Write(master, themeUri, layoutUris);
-            _ = package.AddOrReplacePart(
-                masterUri,
+                master.PartUri,
                 PmlNames.ContentTypeSlideMaster,
-                new XDocument(masterXml).ToUtf8Bytes()
+                new XDocument(MasterWriter.Write(master, usedIds)).ToUtf8Bytes()
             );
+            contentTypes.Register(master.PartUri, PmlNames.ContentTypeSlideMaster);
 
-            // Master relationships. Layout rels reuse layout.RelationshipId (rId1..N), so the
-            // theme rel must take an ID past that range to avoid colliding on the master part.
-            package.AddRelationship(
-                masterUri,
-                $"rId{layoutUris.Count + 1}",
-                PmlNames.RelTypeTheme,
-                themeUri
-            );
-            foreach (var (layout, layoutUri) in layoutUris)
+            var themeUri = names.Next("/ppt/theme/theme");
+            var themeXml = ThemeWriter.Write(master.Theme, RelatedIds(master.Theme.RelatedParts, slides));
+            _ = package.AddOrReplacePart(themeUri, PmlNames.ContentTypeTheme, new XDocument(themeXml).ToUtf8Bytes());
+            contentTypes.Register(themeUri, PmlNames.ContentTypeTheme);
+            WriteRelatedParts(package, contentTypes, themeUri, master.Theme.RelatedParts, slides, names);
+
+            package.AddRelationship(master.PartUri, NextRelId(usedIds), PmlNames.RelTypeTheme, themeUri);
+            foreach (var layout in master.Layouts)
             {
                 package.AddRelationship(
-                    masterUri,
-                    layout.RelationshipId.Length > 0 ? layout.RelationshipId : "rId1",
+                    master.PartUri,
+                    layout.RelationshipId,
                     PmlNames.RelTypeSlideLayout,
-                    OpcPackage.GetRelativeUri(masterUri, layoutUri)
+                    OpcPackage.GetRelativeUri(master.PartUri, layout.PartUri)
                 );
             }
+
+            WriteImageRelationships(package, master.PartUri, images);
+            WriteRelatedParts(package, contentTypes, master.PartUri, master.RelatedParts, slides, names);
         }
     }
 
-    private static Dictionary<SlideLayout, string> WriteLayouts(
+    private static void WriteLayouts(
         OpcPackage package,
         SlideLayoutCollection layouts,
-        int masterIndex,
-        ContentTypeMap contentTypes
+        SlideCollection slides,
+        ContentTypeMap contentTypes,
+        PartNames names
     )
     {
-        var layoutUris = new Dictionary<SlideLayout, string>();
-        var rIdCounter = 1;
-
-        for (var j = 0; j < layouts.Count; j++)
+        foreach (var layout in layouts)
         {
-            var layout = layouts[j];
-            var layoutUri = string.IsNullOrEmpty(layout.PartUri)
-                ? $"/ppt/slideLayouts/slideLayout{((masterIndex - 1) * 20) + j + 1}.xml"
-                : layout.PartUri;
+            if (string.IsNullOrEmpty(layout.PartUri))
+                layout.PartUri = names.Next("/ppt/slideLayouts/slideLayout");
 
-            layout.PartUri = layoutUri;
-            if (string.IsNullOrEmpty(layout.RelationshipId))
-                layout.RelationshipId = $"rId{rIdCounter++}";
-
-            contentTypes.Register(layoutUri, PmlNames.ContentTypeSlideLayout);
-
-            var layoutXml = LayoutWriter.Write(layout);
+            var usedIds = RelatedIds(layout.RelatedParts, slides);
+            var images = layout.RawElement == null
+                ? AssignImageIds(ShapeTextWalker.EnumerateImages(layout.Background, layout.Shapes), () => NextRelId(usedIds))
+                : [];
             _ = package.AddOrReplacePart(
-                layoutUri,
+                layout.PartUri,
                 PmlNames.ContentTypeSlideLayout,
-                new XDocument(layoutXml).ToUtf8Bytes()
+                new XDocument(LayoutWriter.Write(layout, usedIds)).ToUtf8Bytes()
             );
+            contentTypes.Register(layout.PartUri, PmlNames.ContentTypeSlideLayout);
 
             // Layout → master relationship
             package.AddRelationship(
-                layoutUri,
-                "rId1",
+                layout.PartUri,
+                NextRelId(usedIds),
                 PmlNames.RelTypeSlideMaster,
-                OpcPackage.GetRelativeUri(layoutUri, layout.Master.PartUri)
+                OpcPackage.GetRelativeUri(layout.PartUri, layout.Master.PartUri)
             );
-
-            layoutUris[layout] = layoutUri;
+            WriteImageRelationships(package, layout.PartUri, images);
+            WriteRelatedParts(package, contentTypes, layout.PartUri, layout.RelatedParts, slides, names);
         }
-
-        return layoutUris;
     }
 
     // ── Slides ────────────────────────────────────────────────────────────────
@@ -288,28 +334,15 @@ internal sealed class PresentationWriter
         OpcPackage package,
         SlideCollection slides,
         ContentTypeMap contentTypes,
-        ref int chartPartIndex,
+        PartNames names,
         ref int notesPartIndex,
         ref int commentPartIndex
     )
     {
         // Pre-assign every slide's part URI first, so internal slide-jump hyperlinks can resolve
         // their target (which may be a later slide) while writing each slide's relationships.
-        for (var i = 0; i < slides.Count; i++)
-        {
-            if (string.IsNullOrEmpty(slides[i].PartUri))
-                slides[i].PartUri = $"/ppt/slides/slide{i + 1}.xml";
-        }
-
-        // Unique index for diagram parts belonging to cloned SmartArt shapes (those whose
-        // relationship identity was cleared on clone); keeps their part URIs from colliding
-        // with the target's own diagrams or with each other across slides.
-        var clonedDiagramIndex = 1;
-
-        // Tracks chart sub-part URIs already written this save so a second chart referencing the
-        // same source part (e.g. after a clone) gets a fresh, non-colliding URI instead.
-        var usedChartSubPartUris = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var clonedChartSubPartIndex = 1;
+        foreach (var slide in slides.Where(static s => string.IsNullOrEmpty(s.PartUri)))
+            slide.PartUri = names.Next("/ppt/slides/slide");
 
         foreach (var slide in slides)
         {
@@ -335,17 +368,12 @@ internal sealed class PresentationWriter
             var rId = 2;
 
             // An image can be on several slides, so its ID is only valid for the slide that is written now.
-            var images = ShapeTextWalker.EnumerateImages(slide)
-                .Where(static image => image.PartUri.Length > 0)
-                .Distinct()
-                .ToList();
-            foreach (var image in images)
-                image.RelationshipId = NextId();
+            var images = AssignImageIds(ShapeTextWalker.EnumerateImages(slide.Background, slide.Shapes), NextId);
 
             foreach (var chartShape in slide.Shapes.OfType<ChartShape>())
             {
                 if (string.IsNullOrEmpty(chartShape.PartUri))
-                    chartShape.PartUri = $"/ppt/charts/chart{chartPartIndex++}.xml";
+                    chartShape.PartUri = names.Next("/ppt/charts/chart");
                 if (string.IsNullOrEmpty(chartShape.RelationshipId))
                     chartShape.RelationshipId = NextId();
             }
@@ -355,7 +383,7 @@ internal sealed class PresentationWriter
             // relationship IDs and part URIs here, and the graphic frame's <dgm:relIds> are patched.
             foreach (var smartArt in slide.Shapes.OfType<SmartArtShape>()
                          .Where(static s => string.IsNullOrEmpty(s.DataRelationshipId) && s.DataPartData is not null))
-                AssignClonedSmartArtIdentity(smartArt, NextId, ref clonedDiagramIndex);
+                AssignClonedSmartArtIdentity(smartArt, NextId, names);
 
             // Assign relationship IDs for shape click-hyperlinks (recursing through groups).
             foreach (var shape in ShapeTextWalker.EnumerateAllShapes(slide.Shapes)
@@ -387,15 +415,7 @@ internal sealed class PresentationWriter
                 OpcPackage.GetRelativeUri(slideUri, slide.Layout.PartUri)
             );
 
-            foreach (var image in images)
-            {
-                package.AddRelationship(
-                    slideUri,
-                    image.RelationshipId,
-                    PmlNames.RelTypeImage,
-                    OpcPackage.GetRelativeUri(slideUri, image.PartUri)
-                );
-            }
+            WriteImageRelationships(package, slideUri, images);
 
             foreach (var chartShape in slide.Shapes.OfType<ChartShape>())
             {
@@ -416,7 +436,7 @@ internal sealed class PresentationWriter
 
                 // Re-emit the chart part's own relationships — the embedded workbook and any
                 // chart style/colour parts — so the chart's r:id references keep resolving.
-                WriteChartRelatedParts(package, contentTypes, chartShape, usedChartSubPartUris, ref clonedChartSubPartIndex);
+                WriteRelatedParts(package, contentTypes, chartShape.PartUri, chartShape.RelatedParts, slides, names);
             }
 
             // SmartArt diagrams (M-F): write the referenced diagram parts using the
@@ -537,68 +557,48 @@ internal sealed class PresentationWriter
     private static bool RunLinkNeedsRelationship(RunHyperlink link) =>
         !string.IsNullOrEmpty(link.Url) || link.TargetSlideNumber.HasValue;
 
-    // ── Chart related parts (embedded workbook, style/colour parts) ──────────────
+    // ── Related parts (chart workbooks, pictures of masters, layouts and themes) ─
+
+    // The ids under which the related parts of a preserved part are written.
+    private static HashSet<string> RelatedIds(List<RelatedPart> parts, SlideCollection slides) =>
+        parts.Where(part => IsWritten(part, slides)).Select(static part => part.RelationshipId).ToHashSet(StringComparer.Ordinal);
+
+    // A slide that the part links to may have been removed.
+    private static bool IsWritten(RelatedPart part, SlideCollection slides) =>
+        part.IsExternal || part.Data != null || slides.Any(slide => slide.PartUri.Equals(part.Target, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
-    ///     Writes the parts referenced by a chart's own relationships (embedded spreadsheet, chart
-    ///     style/colour parts) and the chart part's <c>.rels</c>, so the chart's <c>r:id</c> references
-    ///     resolve. Internal targets get a fresh URI when the source URI is already taken this save
-    ///     (as happens when a chart is cloned), keeping copies independent.
+    ///     Writes the parts that <paramref name="ownerUri" /> refers to and its relationships, under their loaded
+    ///     ids, so the ids in its preserved XML resolve. A part gets a new name when its own is taken, as for a clone.
     /// </summary>
-    private static void WriteChartRelatedParts(
+    private static void WriteRelatedParts(
         OpcPackage package,
         ContentTypeMap contentTypes,
-        ChartShape chartShape,
-        ISet<string> usedSubPartUris,
-        ref int clonedIndex
+        string ownerUri,
+        List<RelatedPart> parts,
+        SlideCollection slides,
+        PartNames names
     )
     {
-        foreach (var related in chartShape.RelatedParts)
+        foreach (var part in parts.Where(part => IsWritten(part, slides)))
         {
-            if (related.IsExternal)
+            var target = part.Target;
+            if (part.Data != null)
             {
-                package.AddRelationship(
-                    chartShape.PartUri,
-                    related.RelationshipId,
-                    related.RelationshipType,
-                    related.Target,
-                    isExternal: true
-                );
-                continue;
+                target = part.RelationshipType == PmlNames.RelTypeImage ? names.UniqueImage(target, part.Data) : names.Unique(target);
+                _ = package.AddOrReplacePart(target, part.ContentType, part.Data);
+                contentTypes.Register(target, part.ContentType);
+                WriteRelatedParts(package, contentTypes, target, part.RelatedParts, slides, names);
             }
 
-            if (related.Data is null)
-                continue;
-
-            var subUri = UniquePartUri(related.Target, usedSubPartUris, ref clonedIndex);
-            _ = package.AddOrReplacePart(subUri, related.ContentType, related.Data);
-            contentTypes.Register(subUri, related.ContentType);
             package.AddRelationship(
-                chartShape.PartUri,
-                related.RelationshipId,
-                related.RelationshipType,
-                OpcPackage.GetRelativeUri(chartShape.PartUri, subUri)
+                ownerUri,
+                part.RelationshipId,
+                part.RelationshipType,
+                part.IsExternal ? target : OpcPackage.GetRelativeUri(ownerUri, target),
+                part.IsExternal
             );
         }
-    }
-
-    // Returns the original URI when free this save, otherwise a fresh URI in the same directory
-    // (preserving the file extension) so identical source parts from cloned shapes don't collide.
-    private static string UniquePartUri(string original, ISet<string> used, ref int index)
-    {
-        if (used.Add(original))
-            return original;
-
-        var slash = original.LastIndexOf('/');
-        var directory = slash >= 0 ? original[..(slash + 1)] : "/";
-        var fileName = slash >= 0 ? original[(slash + 1)..] : original;
-
-        string candidate;
-        do
-            candidate = $"{directory}imported{index++}_{fileName}";
-        while (!used.Add(candidate));
-
-        return candidate;
     }
 
     // ── SmartArt diagram parts (M-F) ─────────────────────────────────────────────
@@ -704,9 +704,12 @@ internal sealed class PresentationWriter
     ///     diagram parts (only those actually present), then patches the graphic frame's
     ///     <c>&lt;dgm:relIds&gt;</c> and drawing-extension references so they resolve on save.
     /// </summary>
-    private static void AssignClonedSmartArtIdentity(SmartArtShape shape, Func<string> nextId, ref int diagramIndex)
+    private static void AssignClonedSmartArtIdentity(SmartArtShape shape, Func<string> nextId, PartNames names)
     {
-        var index = diagramIndex++;
+        var index = names.NextNumber(
+            "diagram",
+            static n => [.. new[] { "Data", "Layout", "QuickStyle", "Colors", "Drawing" }.Select(kind => $"/ppt/diagrams/imported{kind}{n}.xml")]
+        );
 
         if (shape.DataPartData is not null)
         {
@@ -816,23 +819,15 @@ internal sealed class PresentationWriter
         );
 
         // Slide master IDs
-        var masterIdLst = new XElement(PmlNames.SlideMasterIdList);
-        for (var i = 0; i < masters.Count; i++)
-        {
-            var master = masters[i];
-            masterIdLst.Add(
-                new XElement(
+        var masterIdLst = new XElement(
+            PmlNames.SlideMasterIdList,
+            masters.Select(static master => new XElement(
                     PmlNames.SlideMasterId,
-                    new XAttribute(PmlNames.AttributeId, (uint)(2_147_483_648 + i)),
-                    new XAttribute(
-                        PmlNames.RelationshipId,
-                        master.RelationshipId.Length > 0
-                            ? master.RelationshipId
-                            : $"rId{100 + i}"
-                    )
+                    new XAttribute(PmlNames.AttributeId, master.MasterId),
+                    new XAttribute(PmlNames.RelationshipId, master.RelationshipId)
                 )
-            );
-        }
+            )
+        );
 
         pres.Add(masterIdLst);
 

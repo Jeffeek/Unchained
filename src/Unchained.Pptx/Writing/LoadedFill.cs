@@ -54,9 +54,10 @@ internal static class LoadedFill
     /// <summary>
     ///     A copy of loaded XML without relationship ids: the writer assigns new ones, and what they point to
     ///     beyond the model's image and click link (SVG originals, linked pictures, hover targets) is not written.
+    ///     Ids in <paramref name="written" /> still resolve in the saved part and stay.
     /// </summary>
     [return: NotNullIfNotNull(nameof(source))]
-    public static XElement? Detach(XElement? source)
+    public static XElement? Detach(XElement? source, IReadOnlySet<string>? written = null)
     {
         if (source == null)
             return null;
@@ -64,7 +65,7 @@ internal static class LoadedFill
         var copy = new XElement(source);
         var ids = copy.DescendantsAndSelf()
             .Attributes()
-            .Where(static a => a.Name.Namespace == PmlNames.Relationships && a.Value.Length > 0)
+            .Where(a => a.Name.Namespace == PmlNames.Relationships && a.Value.Length > 0 && written?.Contains(a.Value) != true)
             .ToList();
 
         foreach (var id in ids)
@@ -75,7 +76,8 @@ internal static class LoadedFill
 
             if (extension != null)
                 extension.Remove();
-            else if (element.Name == DmlNames.Dml + "hlinkHover" || element.Name == DmlNames.Dml + "snd")
+            else if (element.Name == DmlNames.Dml + "hlinkHover" || element.Name == DmlNames.Dml + "snd"
+                     || (written != null && element.Name == DmlNames.HyperlinkClick))
                 element.Remove();
             else
                 id.Remove();

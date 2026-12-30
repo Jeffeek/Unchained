@@ -34,4 +34,7 @@ public sealed class PptxTheme
 
     /// <summary>The loaded fill, line and effect styles, which are written back unchanged.</summary>
     internal XElement? FormatScheme { get; set; }
+
+    /// <summary>What <see cref="FormatScheme" /> refers to by relationship id: the pictures of background fills.</summary>
+    internal List<Unchained.Pptx.Shapes.RelatedPart> RelatedParts { get; set; } = [];
 }

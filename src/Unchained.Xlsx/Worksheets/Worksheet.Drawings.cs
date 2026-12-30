@@ -168,6 +168,6 @@ public sealed partial class Worksheet
         if (drawingPart == null)
             return;
 
-        DrawingParser.Parse(Document, drawingPart, drawingUri, OoXmlHelper.ParseXml(drawingPart.Data).Root!, drawings);
+        DrawingParser.Parse(Document, drawingPart, drawingUri, OoXmlHelper.ParseDrawingXml(drawingPart.Data).Root!, drawings);
     }
 }

@@ -26,11 +26,11 @@ internal static class ShapeTextWalker
         }
     }
 
-    /// <summary>Yields the images of the slide's background and shapes.</summary>
-    public static IEnumerable<EmbeddedImage> EnumerateImages(Slide slide) =>
-        slide.Background.Fill is { Type: FillType.Picture, Picture.Image: { } image }
-            ? EnumerateImages(slide.Shapes).Prepend(image)
-            : EnumerateImages(slide.Shapes);
+    /// <summary>Yields the images of the background and shapes of a slide, layout or master.</summary>
+    public static IEnumerable<EmbeddedImage> EnumerateImages(SlideBackground background, IEnumerable<Shape> shapes) =>
+        background.Fill is { Type: FillType.Picture, Picture.Image: { } image }
+            ? EnumerateImages(shapes).Prepend(image)
+            : EnumerateImages(shapes);
 
     /// <summary>Yields the image of every picture and picture fill in <paramref name="shapes" />, recursing into groups and table cells.</summary>
     public static IEnumerable<EmbeddedImage> EnumerateImages(IEnumerable<Shape> shapes)

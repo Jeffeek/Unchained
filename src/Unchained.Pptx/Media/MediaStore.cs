@@ -172,7 +172,13 @@ public sealed class MediaStore
         // Collect all EmbeddedImage instances that are reachable from any shape.
         var usedImages = new HashSet<EmbeddedImage>(ReferenceEqualityComparer.Instance);
         foreach (var slide in slides)
-            usedImages.UnionWith(ShapeTextWalker.EnumerateImages(slide));
+            usedImages.UnionWith(ShapeTextWalker.EnumerateImages(slide.Background, slide.Shapes));
+        foreach (var master in slides.OwnerMasters ?? [])
+        {
+            usedImages.UnionWith(ShapeTextWalker.EnumerateImages(master.Background, master.Shapes));
+            foreach (var layout in master.Layouts)
+                usedImages.UnionWith(ShapeTextWalker.EnumerateImages(layout.Background, layout.Shapes));
+        }
 
         // Remove images that are not reachable.
         var removedCount = _images.RemoveAll(img => !usedImages.Contains(img));

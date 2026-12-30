@@ -1,5 +1,4 @@
 using System.Xml.Linq;
-using Unchained.Ooxml.Drawing;
 using Unchained.Ooxml.Xml;
 using Unchained.Pptx.Core.Xml;
 using Unchained.Pptx.Slides;
@@ -11,16 +10,19 @@ namespace Unchained.Pptx.Writing;
 /// </summary>
 internal static class MasterWriter
 {
+    private static readonly XName ColorMap = PmlNames.Pml + "clrMap";
+
     /// <summary>Returns a <c>&lt;p:sldMaster&gt;</c> root element for the given master.</summary>
-    public static XElement Write(
-        MasterSlide master,
-        string themeUri,
-        Dictionary<SlideLayout, string> layoutUris
-    )
+    public static XElement Write(MasterSlide master, IReadOnlySet<string> relationshipIds)
     {
         // Prefer round-trip fidelity if we have the original element
         if (master.RawElement != null)
-            return master.RawElement;
+        {
+            var loaded = LoadedFill.Detach(master.RawElement, relationshipIds);
+            loaded.Element(PmlNames.SlideLayoutIdList)?.Remove();
+            loaded.Element(ColorMap)?.AddAfterSelf(WriteLayoutIds(master));
+            return loaded;
+        }
 
         var sldMaster = new XElement(PmlNames.SlideMaster, SlideWriter.NamespaceDeclarations());
 
@@ -29,9 +31,7 @@ internal static class MasterWriter
         if (!string.IsNullOrEmpty(master.Name))
             cSld.Add(new XAttribute(PmlNames.AttributeName, master.Name));
 
-        // A picture would need a relationship from this part, which is not written.
-        if (master.Background.Fill.Type != FillType.Picture)
-            cSld.Add(BackgroundWriter.Write(master.Background));
+        cSld.Add(BackgroundWriter.Write(master.Background));
 
         var spTree = SlideWriter.CreateShapeTree(false);
 
@@ -42,34 +42,29 @@ internal static class MasterWriter
         sldMaster.Add(cSld);
 
         // The slides use the theme colours under their usual names.
-        var clrMap = new XElement(PmlNames.Pml + "clrMap");
+        var clrMap = new XElement(ColorMap);
         foreach (var (name, color) in (ReadOnlySpan<(string, string)>)[("bg1", "lt1"), ("tx1", "dk1"), ("bg2", "lt2"), ("tx2", "dk2")])
             clrMap.Add(new XAttribute(name, color));
         foreach (var name in (ReadOnlySpan<string>)["accent1", "accent2", "accent3", "accent4", "accent5", "accent6", "hlink", "folHlink"])
             clrMap.Add(new XAttribute(name, name));
         sldMaster.Add(clrMap);
 
-        // Layout ID list
-        var sldLayoutIdLst = new XElement(PmlNames.SlideLayoutIdList);
-        var idCounter = 2147483649u;
-        foreach (var layout in master.Layouts)
-        {
-            sldLayoutIdLst.Add(
-                new XElement(
-                    PmlNames.SlideLayoutId,
-                    new XAttribute(PmlNames.AttributeId, idCounter++),
-                    new XAttribute(
-                        PmlNames.RelationshipId,
-                        layout.RelationshipId.Length > 0 ? layout.RelationshipId : "rId1"
-                    )
-                )
-            );
-        }
-
-        sldMaster.Add(sldLayoutIdLst);
+        sldMaster.Add(WriteLayoutIds(master));
 
         sldMaster.Add(new XElement(PmlNames.Pml + "txStyles"));
 
         return sldMaster;
     }
+
+    // Layout ids follow the id of their master, because masters and layouts share one id range.
+    private static XElement WriteLayoutIds(MasterSlide master) =>
+        new(
+            PmlNames.SlideLayoutIdList,
+            master.Layouts.Select((layout, i) => new XElement(
+                    PmlNames.SlideLayoutId,
+                    new XAttribute(PmlNames.AttributeId, master.MasterId + 1 + (uint)i),
+                    new XAttribute(PmlNames.RelationshipId, layout.RelationshipId)
+                )
+            )
+        );
 }

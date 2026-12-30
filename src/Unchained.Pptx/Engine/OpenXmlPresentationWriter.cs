@@ -156,7 +156,7 @@ internal static class OpenXmlPresentationWriter
     // slide XML (timing/animations, colour-map overrides, unmodelled content) verbatim.
     private static void PatchSlidePart(SlidePart part, Slide modelSlide)
     {
-        var slideXml = XElement.Parse(part.Slide?.OuterXml ?? string.Empty);
+        var slideXml = OoXmlHelper.ParseDrawingXml(part.Slide?.OuterXml ?? string.Empty);
         var spTree = slideXml.Element(PmlNames.Pml + "cSld")?.Element(PmlNames.Pml + "spTree");
 
         if (spTree is null)

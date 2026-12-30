@@ -162,13 +162,17 @@ internal static class OpenXmlPresentationParser
         // does not capture (txStyles, clrMap, header/footer placeholders). The writers honour
         // RawElement when present.
         if (masterPart.SlideMaster is { } sdkMaster)
-            master.RawElement = XElement.Parse(sdkMaster.OuterXml, LoadOptions.None);
+        {
+            master.RawElement = OoXmlHelper.ParseDrawingXml(sdkMaster.OuterXml);
+            master.RelatedParts = RelatedPartReader.Read(masterPart);
+        }
 
         // Theme — reuse the shared ThemeParser on the theme part's XML.
         if (masterPart.ThemePart?.Theme is { } sdkTheme)
         {
             var themeXml = XElement.Parse(sdkTheme.OuterXml, LoadOptions.None);
             master.Theme = ThemeParser.Parse(themeXml);
+            master.Theme.RelatedParts = RelatedPartReader.Read(masterPart.ThemePart);
         }
 
         // Master shape tree.
@@ -204,7 +208,10 @@ internal static class OpenXmlPresentationParser
         // Preserve the full layout XML for lossless custom-writer save (placeholders the typed
         // model does not capture).
         if (sdkLayout is not null)
-            layout.RawElement = XElement.Parse(sdkLayout.OuterXml, LoadOptions.None);
+        {
+            layout.RawElement = OoXmlHelper.ParseDrawingXml(sdkLayout.OuterXml);
+            layout.RelatedParts = RelatedPartReader.Read(layoutPart);
+        }
 
         var tree = sdkLayout?.CommonSlideData?.ShapeTree;
         if (tree is not null)
@@ -333,7 +340,7 @@ internal static class OpenXmlPresentationParser
         if (slidePart.NotesSlidePart?.NotesSlide is not { } sdkNotes)
             return slide;
 
-        var notesXml = XElement.Parse(sdkNotes.OuterXml, LoadOptions.None);
+        var notesXml = OoXmlHelper.ParseDrawingXml(sdkNotes.OuterXml);
         NotesParser.Parse(notesXml, slide.Notes);
 
         return slide;
@@ -678,38 +685,9 @@ internal static class OpenXmlPresentationParser
 
         // Capture the chart part's own referenced parts (embedded workbook, chart style/colour
         // parts) and external links, mirroring the custom parser so the writer re-emits them.
-        foreach (var pair in chartPart.Parts)
-        {
-            var part = pair.OpenXmlPart;
-            using var partStream = part.GetStream();
-            using var partMs = new MemoryStream();
-            partStream.CopyTo(partMs);
-            shape.RelatedParts.Add(
-                new ChartRelatedPart
-                {
-                    RelationshipId = pair.RelationshipId,
-                    RelationshipType = part.RelationshipType,
-                    Target = part.Uri.ToString(),
-                    ContentType = part.ContentType,
-                    Data = partMs.ToArray()
-                }
-            );
-        }
+        shape.RelatedParts = RelatedPartReader.Read(chartPart);
 
-        foreach (var external in chartPart.ExternalRelationships)
-        {
-            shape.RelatedParts.Add(
-                new ChartRelatedPart
-                {
-                    RelationshipId = external.Id,
-                    RelationshipType = external.RelationshipType,
-                    IsExternal = true,
-                    Target = external.Uri.ToString()
-                }
-            );
-        }
-
-        var chartDoc = OoXmlHelper.ParseXml(bytes);
+        var chartDoc = OoXmlHelper.ParseDrawingXml(bytes);
         if (chartDoc.Root != null)
             ChartParser.Parse(chartDoc.Root, shape.Chart);
     }
@@ -720,7 +698,7 @@ internal static class OpenXmlPresentationParser
     // spacing, body anchor/margins) maps identically to the custom parser — no divergence.
     private static void ReadTextBody(OpenXmlElement body, TextFrame frame)
     {
-        var element = XElement.Parse(body.OuterXml, LoadOptions.None);
+        var element = OoXmlHelper.ParseDrawingXml(body.OuterXml);
         var parsed = TextParser.ParseTextBody(element);
         frame.AbsorbFrom(parsed);
     }
