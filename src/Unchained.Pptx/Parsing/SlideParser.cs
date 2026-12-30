@@ -232,7 +232,7 @@ internal sealed class SlideParser(
     private void LoadChartPart(OpcPart slidePart, ChartShape shape)
     {
         var rel = slidePart.FindRelationshipById(shape.RelationshipId);
-        if (rel == null)
+        if (rel?.RelationshipType != PmlNames.RelTypeChart)
             return;
 
         var chartUri = slidePart.ResolveUri(rel.TargetUri);
@@ -463,7 +463,7 @@ internal sealed class SlideParser(
 
     private SlideLayout GetFallbackLayout()
     {
-        var layout = masters.FirstOrDefault()?.Layouts.FirstOrDefault();
+        var layout = masters.SelectMany(static m => m.Layouts).FirstOrDefault();
         if (layout != null)
             return layout;
 

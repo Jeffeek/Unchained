@@ -13,6 +13,7 @@ using Unchained.Pptx.Core.Xml;
 using Unchained.Pptx.Engine;
 using Unchained.Pptx.Media;
 using Unchained.Pptx.Models;
+using Unchained.Pptx.Models.Themes;
 using Unchained.Pptx.Security;
 using Unchained.Pptx.Shapes;
 using Unchained.Pptx.Slides;
@@ -73,9 +74,9 @@ internal sealed class PresentationParser
 
     /// <summary>
     ///     Parses an already-opened <see cref="OpcPackage" /> into the presentation model.
-    ///     Takes ownership of <paramref name="package" />.
+    ///     Takes ownership of <paramref name="package" />, and of the <paramref name="engine" /> that opened it, if any.
     /// </summary>
-    public static ParsedPresentation ParsePackage(OpcPackage package)
+    public static ParsedPresentation ParsePackage(OpcPackage package, OoxmlEngine? engine = null)
     {
         // Locate the presentation part via package-level relationships
         var presentationRel = package.PackageRelationships
@@ -126,6 +127,10 @@ internal sealed class PresentationParser
             masters.Add(master);
         }
 
+        // The SDK engine also accepts a presentation without any layout.
+        if (engine != null && masters.All(static m => m.Layouts.Count == 0))
+            AddBlankLayout(masters);
+
         // Parse comment authors (M7)
         var commentAuthorsRel = presentationPart.Relationships
             .FirstOrDefault(static r => r.RelationshipType.Equals(
@@ -174,6 +179,14 @@ internal sealed class PresentationParser
             slides.AddParsed(slide);
         }
 
+        // The SDK engine also finds slides that the presentation does not list.
+        if (engine != null && root.Element(PmlNames.SlideIdList) == null)
+        {
+            var id = 256u;
+            foreach (var slideRel in presentationPart.FindRelationships(PmlNames.RelTypeSlide))
+                slides.AddParsed(slideParser.Parse(presentationPart.ResolveUri(slideRel.TargetUri), slideRel.Id, id++));
+        }
+
         // Update statistics
         properties.SlideCount = slides.Count;
         properties.HiddenSlideCount = slides.Count(static s => s.IsHidden);
@@ -198,11 +211,19 @@ internal sealed class PresentationParser
         )
         {
             SlideShow = slideShow,
-            Preserved = preserved
+            Preserved = preserved,
+            Engine = engine
         };
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
+
+    private static void AddBlankLayout(MasterSlideCollection masters)
+    {
+        var master = new MasterSlide { Name = MasterSlide.DefaultName };
+        master.Layouts.Add(new SlideLayout { Name = "Blank", LayoutType = LayoutType.Blank, Master = master });
+        masters.Add(master);
+    }
 
     /// <summary>
     ///     Captures parts that Unchained does not model but must round-trip verbatim: the VBA macro

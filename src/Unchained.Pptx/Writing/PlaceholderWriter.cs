@@ -18,11 +18,11 @@ internal static class PlaceholderWriter
     ///     where <see cref="Shape.PlaceholderType" /> or <see cref="Shape.PlaceholderIndex" /> was edited.
     ///     Media and custom data references are left out, as their relationships are not written.
     /// </summary>
-    public static XElement WriteApplicationProperties(Shape shape)
+    public static XElement WriteApplicationProperties(Shape shape, IReadOnlySet<string>? written = null)
     {
         var raw = shape.RawElement?.Elements().Elements(PmlNames.ApplicationNonVisualProperties).FirstOrDefault();
         var nvPr = raw is null ? new XElement(PmlNames.ApplicationNonVisualProperties) : new XElement(raw);
-        RemoveRelationshipReferences(nvPr);
+        RemoveRelationshipReferences(nvPr, written);
 
         var ph = nvPr.Element(PmlNames.Placeholder);
         var loadedType = ph is null ? PlaceholderType.None : ShapeParser.ParsePlaceholderType(ph.GetAttr(PmlNames.AttributeType));
@@ -50,13 +50,13 @@ internal static class PlaceholderWriter
     }
 
     // Removes whole entries (a:videoFile, p:custDataLst, a p:ext holding p14:media), not just the id.
-    private static void RemoveRelationshipReferences(XElement nvPr)
+    private static void RemoveRelationshipReferences(XElement nvPr, IReadOnlySet<string>? written)
     {
         var extLst = nvPr.Element(PmlNames.Pml + "extLst");
         nvPr.Elements()
             .Where(e => e != extLst)
             .Concat(extLst?.Elements() ?? [])
-            .Where(static e => e.DescendantsAndSelf().Any(TextWriter.HasRelationshipId))
+            .Where(e => e.DescendantsAndSelf().Any(d => TextWriter.HasLostRelationship(d, written)))
             .ToList()
             .Remove();
 

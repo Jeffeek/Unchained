@@ -37,7 +37,10 @@ internal static class ThemeParser
 
         var fontScheme = elements.Element(DmlNames.FontScheme);
         if (fontScheme != null)
+        {
             theme.Fonts = ParseFontScheme(fontScheme);
+            theme.FontSchemeElement = fontScheme;
+        }
 
         theme.FormatScheme = elements.Element(DmlNames.FormatScheme);
 
@@ -75,7 +78,7 @@ internal static class ThemeParser
 
     // ── Font scheme ───────────────────────────────────────────────────────────
 
-    private static FontScheme ParseFontScheme(XElement fontScheme)
+    internal static FontScheme ParseFontScheme(XElement fontScheme)
     {
         var scheme = new FontScheme
         {

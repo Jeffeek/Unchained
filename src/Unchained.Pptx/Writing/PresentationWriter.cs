@@ -87,6 +87,11 @@ internal sealed class PresentationWriter
         var names = ReserveLoadedNames(slides, masters);
         WriteMedia(package, mediaStore, names);
 
+        // Assign every slide's part URI first, so internal slide-jump hyperlinks can resolve
+        // their target (which may be a later slide) while the relationships are written.
+        foreach (var slide in slides.Where(static s => string.IsNullOrEmpty(s.PartUri)))
+            slide.PartUri = names.Next("/ppt/slides/slide");
+
         // Write masters + their themes + layouts
         WriteMasters(package, masters, slides, contentTypes, names);
 
@@ -168,20 +173,20 @@ internal sealed class PresentationWriter
         }
 
         foreach (var slide in slides)
-        {
             names.Reserve(slide.PartUri);
-            foreach (var shape in slide.Shapes)
+
+        foreach (var shape in slides.SelectMany(static s => s.Shapes)
+                     .Concat(masters.SelectMany(static m => m.Shapes.Concat(m.Layouts.SelectMany(static l => l.Shapes)))))
+        {
+            switch (shape)
             {
-                switch (shape)
-                {
-                    case ChartShape chart:
-                        names.Reserve(chart.PartUri);
-                    break;
-                    case SmartArtShape art:
-                        foreach (var uri in (ReadOnlySpan<string>)[art.DataPartUri, art.LayoutPartUri, art.QuickStylePartUri, art.ColorsPartUri, art.DrawingPartUri])
-                            names.Reserve(uri);
-                    break;
-                }
+                case ChartShape chart:
+                    names.Reserve(chart.PartUri);
+                break;
+                case SmartArtShape art:
+                    foreach (var uri in (ReadOnlySpan<string>)[art.DataPartUri, art.LayoutPartUri, art.QuickStylePartUri, art.ColorsPartUri, art.DrawingPartUri])
+                        names.Reserve(uri);
+                break;
             }
         }
 
@@ -194,6 +199,19 @@ internal sealed class PresentationWriter
             number++;
         return $"rId{number}";
     }
+
+    private static string NextWrittenId(HashSet<string> used, HashSet<string> written)
+    {
+        var id = NextRelId(used);
+        _ = written.Add(id);
+        return id;
+    }
+
+    // The ids that new relationships of a master or layout cannot get, including those of links that are not written.
+    private static HashSet<string> UsedIds(List<RelatedPart> parts, List<Shape> shapes) =>
+        parts.Select(static part => part.RelationshipId)
+            .Concat(shapes.OfType<ChartShape>().Select(static chart => chart.RelationshipId))
+            .ToHashSet(StringComparer.Ordinal);
 
     // Gives the images of a part their relationship ids; each part has its own.
     private static List<EmbeddedImage> AssignImageIds(IEnumerable<EmbeddedImage> source, Func<string> nextId)
@@ -250,7 +268,8 @@ internal sealed class PresentationWriter
                 master.PartUri = names.Next("/ppt/slideMasters/slideMaster");
 
             // The preserved XML refers to its related parts, so their ids come first.
-            var usedIds = RelatedIds(master.RelatedParts, slides);
+            var shapes = WithoutLoadedFrames(master.Shapes);
+            var usedIds = UsedIds(master.RelatedParts, shapes);
             foreach (var layout in master.Layouts)
             {
                 if (string.IsNullOrEmpty(layout.RelationshipId) || !usedIds.Add(layout.RelationshipId))
@@ -260,13 +279,13 @@ internal sealed class PresentationWriter
             // Layout pictures get ids of their own, so the layouts are written before the master's are assigned.
             WriteLayouts(package, master.Layouts, slides, contentTypes, names);
 
-            var images = master.RawElement == null
-                ? AssignImageIds(ShapeTextWalker.EnumerateImages(master.Background, master.Shapes), () => NextRelId(usedIds))
-                : [];
+            var written = RelatedIds(master.RelatedParts, slides);
+            var images = AssignImageIds(ShapeTextWalker.EnumerateImages(master.Background, master.Shapes), NextId);
+            AssignRelationships(shapes, names, NextId);
             _ = package.AddOrReplacePart(
                 master.PartUri,
                 PmlNames.ContentTypeSlideMaster,
-                new XDocument(MasterWriter.Write(master, usedIds)).ToUtf8Bytes()
+                new XDocument(MasterWriter.Write(master, written)).ToUtf8Bytes()
             );
             contentTypes.Register(master.PartUri, PmlNames.ContentTypeSlideMaster);
 
@@ -288,7 +307,11 @@ internal sealed class PresentationWriter
             }
 
             WriteImageRelationships(package, master.PartUri, images);
+            WriteShapeRelationships(package, contentTypes, slides, master.PartUri, shapes, names);
             WriteRelatedParts(package, contentTypes, master.PartUri, master.RelatedParts, slides, names);
+            continue;
+
+            string NextId() => NextWrittenId(usedIds, written);
         }
     }
 
@@ -305,14 +328,15 @@ internal sealed class PresentationWriter
             if (string.IsNullOrEmpty(layout.PartUri))
                 layout.PartUri = names.Next("/ppt/slideLayouts/slideLayout");
 
-            var usedIds = RelatedIds(layout.RelatedParts, slides);
-            var images = layout.RawElement == null
-                ? AssignImageIds(ShapeTextWalker.EnumerateImages(layout.Background, layout.Shapes), () => NextRelId(usedIds))
-                : [];
+            var shapes = WithoutLoadedFrames(layout.Shapes);
+            var usedIds = UsedIds(layout.RelatedParts, shapes);
+            var written = RelatedIds(layout.RelatedParts, slides);
+            var images = AssignImageIds(ShapeTextWalker.EnumerateImages(layout.Background, layout.Shapes), NextId);
+            AssignRelationships(shapes, names, NextId);
             _ = package.AddOrReplacePart(
                 layout.PartUri,
                 PmlNames.ContentTypeSlideLayout,
-                new XDocument(LayoutWriter.Write(layout, usedIds)).ToUtf8Bytes()
+                new XDocument(LayoutWriter.Write(layout, written)).ToUtf8Bytes()
             );
             contentTypes.Register(layout.PartUri, PmlNames.ContentTypeSlideLayout);
 
@@ -324,7 +348,11 @@ internal sealed class PresentationWriter
                 OpcPackage.GetRelativeUri(layout.PartUri, layout.Master.PartUri)
             );
             WriteImageRelationships(package, layout.PartUri, images);
+            WriteShapeRelationships(package, contentTypes, slides, layout.PartUri, shapes, names);
             WriteRelatedParts(package, contentTypes, layout.PartUri, layout.RelatedParts, slides, names);
+            continue;
+
+            string NextId() => NextWrittenId(usedIds, written);
         }
     }
 
@@ -339,11 +367,6 @@ internal sealed class PresentationWriter
         ref int commentPartIndex
     )
     {
-        // Pre-assign every slide's part URI first, so internal slide-jump hyperlinks can resolve
-        // their target (which may be a later slide) while writing each slide's relationships.
-        foreach (var slide in slides.Where(static s => string.IsNullOrEmpty(s.PartUri)))
-            slide.PartUri = names.Next("/ppt/slides/slide");
-
         foreach (var slide in slides)
         {
             var slideUri = slide.PartUri;
@@ -370,33 +393,7 @@ internal sealed class PresentationWriter
             // An image can be on several slides, so its ID is only valid for the slide that is written now.
             var images = AssignImageIds(ShapeTextWalker.EnumerateImages(slide.Background, slide.Shapes), NextId);
 
-            foreach (var chartShape in slide.Shapes.OfType<ChartShape>())
-            {
-                if (string.IsNullOrEmpty(chartShape.PartUri))
-                    chartShape.PartUri = names.Next("/ppt/charts/chart");
-                if (string.IsNullOrEmpty(chartShape.RelationshipId))
-                    chartShape.RelationshipId = NextId();
-            }
-
-            // Cloned SmartArt shapes arrive with their relationship identity cleared (see
-            // SlideCollection cross-deck clone) so their diagram parts get fresh, non-colliding
-            // relationship IDs and part URIs here, and the graphic frame's <dgm:relIds> are patched.
-            foreach (var smartArt in slide.Shapes.OfType<SmartArtShape>()
-                         .Where(static s => string.IsNullOrEmpty(s.DataRelationshipId) && s.DataPartData is not null))
-                AssignClonedSmartArtIdentity(smartArt, NextId, names);
-
-            // Assign relationship IDs for shape click-hyperlinks (recursing through groups).
-            foreach (var shape in ShapeTextWalker.EnumerateAllShapes(slide.Shapes)
-                         .Where(static shape =>
-                             shape.ClickAction is { } action &&
-                             NeedsRelationship(action)
-                         ))
-                shape.ClickAction!.RelationshipId = NextId();
-
-            // Assign relationship IDs for run-level hyperlinks across all text frames.
-            foreach (var link in ShapeTextWalker.EnumerateRunHyperlinks(slide.Shapes)
-                         .Where(RunLinkNeedsRelationship))
-                link.RelationshipId = NextId();
+            AssignRelationships(slide.Shapes, names, NextId);
 
             // Write slide XML (all relationship IDs now set)
             contentTypes.Register(slideUri, PmlNames.ContentTypeSlide);
@@ -417,46 +414,7 @@ internal sealed class PresentationWriter
 
             WriteImageRelationships(package, slideUri, images);
 
-            foreach (var chartShape in slide.Shapes.OfType<ChartShape>())
-            {
-                // Use raw bytes for loaded charts (preserves workbook links);
-                // generate from ChartModel for new charts.
-                var chartBytes = chartShape.ChartPartData
-                                 ?? ChartWriter.Write(chartShape.Chart);
-
-                _ = package.AddOrReplacePart(chartShape.PartUri, PmlNames.ContentTypeChart, chartBytes);
-                contentTypes.Register(chartShape.PartUri, PmlNames.ContentTypeChart);
-
-                package.AddRelationship(
-                    slideUri,
-                    chartShape.RelationshipId,
-                    PmlNames.RelTypeChart,
-                    OpcPackage.GetRelativeUri(slideUri, chartShape.PartUri)
-                );
-
-                // Re-emit the chart part's own relationships — the embedded workbook and any
-                // chart style/colour parts — so the chart's r:id references keep resolving.
-                WriteRelatedParts(package, contentTypes, chartShape.PartUri, chartShape.RelatedParts, slides, names);
-            }
-
-            // SmartArt diagrams (M-F): write the referenced diagram parts using the
-            // relationship IDs/URIs preserved from load, so the graphic frame's <dgm:relIds>
-            // (emitted verbatim from RawElement) continue to resolve.
-            foreach (var smartArt in slide.Shapes.OfType<SmartArtShape>())
-                WriteSmartArtParts(package, contentTypes, slideUri, smartArt);
-
-            // Shape click-hyperlinks (M-G): external URLs become External relationships;
-            // internal slide jumps target the resolved slide part URI.
-            foreach (var shape in ShapeTextWalker.EnumerateAllShapes(slide.Shapes)
-                         .Where(static shape => shape.ClickAction is { } action && NeedsRelationship(action)))
-            {
-                var action = shape.ClickAction!;
-                WriteHyperlinkRelationship(package, slides, slideUri, action.RelationshipId, action.Url, action.TargetSlideNumber);
-            }
-
-            // Run-level hyperlinks (M-G).
-            foreach (var link in ShapeTextWalker.EnumerateRunHyperlinks(slide.Shapes).Where(RunLinkNeedsRelationship))
-                WriteHyperlinkRelationship(package, slides, slideUri, link.RelationshipId, link.Url, link.TargetSlideNumber);
+            WriteShapeRelationships(package, contentTypes, slides, slideUri, slide.Shapes, names);
 
             // Notes (M7)
             if (!string.IsNullOrEmpty(slide.Notes.NotesText))
@@ -513,6 +471,96 @@ internal sealed class PresentationWriter
             }
         }
     }
+
+    // ── Relationships of shapes ───────────────────────────────────────────────
+
+    // Gives charts, SmartArt and links the relationship ids that the shape writers then embed.
+    private static void AssignRelationships(IReadOnlyCollection<Shape> shapes, PartNames names, Func<string> nextId)
+    {
+        foreach (var chartShape in shapes.OfType<ChartShape>())
+        {
+            if (string.IsNullOrEmpty(chartShape.PartUri))
+                chartShape.PartUri = names.Next("/ppt/charts/chart");
+            if (string.IsNullOrEmpty(chartShape.RelationshipId))
+                chartShape.RelationshipId = nextId();
+        }
+
+        // Cloned SmartArt shapes arrive with their relationship identity cleared (see
+        // SlideCollection cross-deck clone) so their diagram parts get fresh, non-colliding
+        // relationship IDs and part URIs here, and the graphic frame's <dgm:relIds> are patched.
+        foreach (var smartArt in shapes.OfType<SmartArtShape>()
+                     .Where(static s => string.IsNullOrEmpty(s.DataRelationshipId) && s.DataPartData is not null))
+            AssignClonedSmartArtIdentity(smartArt, nextId, names);
+
+        // Assign relationship IDs for shape click-hyperlinks (recursing through groups).
+        foreach (var shape in ShapeTextWalker.EnumerateAllShapes(shapes)
+                     .Where(static shape =>
+                         shape.ClickAction is { } action &&
+                         NeedsRelationship(action)
+                     ))
+            shape.ClickAction!.RelationshipId = nextId();
+
+        // Assign relationship IDs for run-level hyperlinks across all text frames.
+        foreach (var link in ShapeTextWalker.EnumerateRunHyperlinks(shapes)
+                     .Where(RunLinkNeedsRelationship))
+            link.RelationshipId = nextId();
+    }
+
+    // Writes the parts and relationships that AssignRelationships made ids for.
+    private static void WriteShapeRelationships(
+        OpcPackage package,
+        ContentTypeMap contentTypes,
+        SlideCollection slides,
+        string ownerUri,
+        IReadOnlyCollection<Shape> shapes,
+        PartNames names
+    )
+    {
+        foreach (var chartShape in shapes.OfType<ChartShape>())
+        {
+            // Use raw bytes for loaded charts (preserves workbook links);
+            // generate from ChartModel for new charts.
+            var chartBytes = chartShape.ChartPartData
+                             ?? ChartWriter.Write(chartShape.Chart);
+
+            _ = package.AddOrReplacePart(chartShape.PartUri, PmlNames.ContentTypeChart, chartBytes);
+            contentTypes.Register(chartShape.PartUri, PmlNames.ContentTypeChart);
+
+            package.AddRelationship(
+                ownerUri,
+                chartShape.RelationshipId,
+                PmlNames.RelTypeChart,
+                OpcPackage.GetRelativeUri(ownerUri, chartShape.PartUri)
+            );
+
+            // Re-emit the chart part's own relationships — the embedded workbook and any
+            // chart style/colour parts — so the chart's r:id references keep resolving.
+            WriteRelatedParts(package, contentTypes, chartShape.PartUri, chartShape.RelatedParts, slides, names);
+        }
+
+        // SmartArt diagrams (M-F): write the referenced diagram parts using the
+        // relationship IDs/URIs preserved from load, so the graphic frame's <dgm:relIds>
+        // (emitted verbatim from RawElement) continue to resolve.
+        foreach (var smartArt in shapes.OfType<SmartArtShape>())
+            WriteSmartArtParts(package, contentTypes, ownerUri, smartArt);
+
+        // Shape click-hyperlinks (M-G): external URLs become External relationships;
+        // internal slide jumps target the resolved slide part URI.
+        foreach (var shape in ShapeTextWalker.EnumerateAllShapes(shapes)
+                     .Where(static shape => shape.ClickAction is { } action && NeedsRelationship(action)))
+        {
+            var action = shape.ClickAction!;
+            WriteHyperlinkRelationship(package, slides, ownerUri, action.RelationshipId, action.Url, action.TargetSlideNumber);
+        }
+
+        // Run-level hyperlinks (M-G).
+        foreach (var link in ShapeTextWalker.EnumerateRunHyperlinks(shapes).Where(RunLinkNeedsRelationship))
+            WriteHyperlinkRelationship(package, slides, ownerUri, link.RelationshipId, link.Url, link.TargetSlideNumber);
+    }
+
+    // The loaded charts and SmartArt of a master or layout are written with its related parts.
+    private static List<Shape> WithoutLoadedFrames(IEnumerable<Shape> shapes) =>
+        [.. shapes.Where(static shape => shape is not (ChartShape or SmartArtShape) || shape.RawElement == null)];
 
     // ── Hyperlinks (M-G) ─────────────────────────────────────────────────────────
 

@@ -2,6 +2,7 @@ using System.Xml.Linq;
 using Unchained.Ooxml.Xml;
 using Unchained.Pptx.Core.Xml;
 using Unchained.Pptx.Models.Themes;
+using Unchained.Pptx.Parsing;
 using Unchained.Pptx.Slides;
 
 namespace Unchained.Pptx.Writing;
@@ -16,7 +17,12 @@ internal static class LayoutWriter
     {
         // Prefer round-trip fidelity if we have the original element
         if (layout.RawElement != null)
-            return LoadedFill.Detach(layout.RawElement, relationshipIds);
+        {
+            var loaded = SlideWriter.WriteLoaded(layout.RawElement, layout.Name, layout.Background, layout.Shapes, relationshipIds);
+            if (layout.LayoutType != LayoutParser.ParseLayoutType((string?)loaded.Attribute("type")))
+                loaded.SetAttributeValue("type", LayoutTypeToString(layout.LayoutType) is { Length: > 0 } type ? type : null);
+            return loaded;
+        }
 
         var sldLayout = new XElement(PmlNames.SlideLayout, SlideWriter.NamespaceDeclarations());
 

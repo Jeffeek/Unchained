@@ -24,13 +24,14 @@ internal sealed class ShapeParser
         ArgumentNullException.ThrowIfNull(spTree);
         ArgumentNullException.ThrowIfNull(collection);
 
-        foreach (var shape in spTree.Elements().Select(TryParseShape).OfType<Shape>())
+        foreach (var shape in spTree.Elements().Select(ParseShape).OfType<Shape>())
             collection.AddParsed(shape);
     }
 
     // ── Shape dispatch ────────────────────────────────────────────────────────
 
-    private Shape? TryParseShape(XElement element) =>
+    /// <summary>Reads one element of a shape tree; <see langword="null" /> when it is not a shape the model knows.</summary>
+    public Shape? ParseShape(XElement element) =>
         element.Name == PmlNames.Shape
             ? ParseAutoShape(element)
             : element.Name == PmlNames.Picture
@@ -259,7 +260,7 @@ internal sealed class ShapeParser
         foreach (var child2 in from child in grpEl.Elements()
                                where child.Name != PmlNames.NonVisualGroupShapeProperties
                                where child.Name != PmlNames.GroupShapeProperties
-                               select TryParseShape(child))
+                               select ParseShape(child))
             shape.Children.AddParsed(child2);
 
         shape.RawElement = grpEl;

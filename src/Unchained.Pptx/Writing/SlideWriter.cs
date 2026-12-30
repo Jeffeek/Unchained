@@ -1,6 +1,8 @@
 using System.Xml.Linq;
 using Unchained.Ooxml.Xml;
 using Unchained.Pptx.Core.Xml;
+using Unchained.Pptx.Parsing;
+using Unchained.Pptx.Shapes;
 using Unchained.Pptx.Slides;
 
 namespace Unchained.Pptx.Writing;
@@ -28,7 +30,7 @@ internal static class SlideWriter
         // Shape tree
         var spTree = CreateShapeTree(true);
 
-        foreach (var el in slide.Shapes.Select(ShapeWriter.Write).OfType<XElement>())
+        foreach (var el in slide.Shapes.Select(static shape => ShapeWriter.Write(shape)).OfType<XElement>())
             spTree.Add(el);
 
         cSld.Add(spTree);
@@ -51,6 +53,75 @@ internal static class SlideWriter
             sld.Add(timingEl);
 
         return sld;
+    }
+
+    // ── Loaded masters and layouts ────────────────────────────────────────────
+
+    /// <summary>
+    ///     A copy of the loaded master or layout <paramref name="raw" /> with the edits made through the model.
+    ///     Shapes that were not edited, and everything the model does not know, stay as they were loaded.
+    /// </summary>
+    internal static XElement WriteLoaded(
+        XElement raw,
+        string name,
+        SlideBackground background,
+        ShapeCollection shapes,
+        IReadOnlySet<string> written
+    )
+    {
+        var copy = LoadedFill.Detach(raw, written);
+        if (raw.Element(PmlNames.CommonSlideData) is not { } rawData || copy.Element(PmlNames.CommonSlideData) is not { } data)
+            return copy;
+
+        // Earlier versions of this library wrote the name of a layout on the root.
+        var loadedName = (string?)rawData.Attribute(PmlNames.AttributeName) ?? (string?)raw.Attribute(PmlNames.AttributeName);
+        if (name != (loadedName ?? string.Empty))
+            data.SetAttributeValue(PmlNames.AttributeName, name);
+
+        data.Element(PmlNames.Background)?.Remove();
+        data.AddFirst(BackgroundWriter.Write(background, written));
+
+        var tree = WriteLoadedTree(rawData.Element(PmlNames.ShapeTree), shapes, written);
+        if (data.Element(PmlNames.ShapeTree) is { } old)
+            old.ReplaceWith(tree);
+        else
+            data.Add(tree);
+        return copy;
+    }
+
+    private static XElement WriteLoadedTree(XElement? raw, ShapeCollection shapes, IReadOnlySet<string> written)
+    {
+        var tree = raw == null ? CreateShapeTree(false) : new XElement(PmlNames.ShapeTree, raw.Attributes());
+
+        // What is not a shape (the header, alternate content) keeps its place after the shape it followed.
+        var extensions = raw?.Element(PmlNames.Pml + "extLst");
+        var loaded = shapes.Select(static shape => shape.RawElement).OfType<XElement>().ToHashSet();
+        var parser = new ShapeParser();
+        var others = (raw?.Elements() ?? [])
+            .Where(element => element != extensions && !loaded.Contains(element) && parser.ParseShape(element) == null)
+            .ToLookup(element => element.ElementsBeforeSelf().LastOrDefault(loaded.Contains));
+
+        AddOthers(null);
+        foreach (var shape in shapes)
+        {
+            tree.Add(WriteLoadedShape(shape, written));
+            if (shape.RawElement != null)
+                AddOthers(shape.RawElement);
+        }
+
+        tree.Add(LoadedFill.Detach(extensions, written));
+        return tree;
+
+        void AddOthers(XElement? anchor) => tree.Add(others[anchor].Select(element => LoadedFill.Detach(element, written)));
+    }
+
+    private static XElement? WriteLoadedShape(Shape shape, IReadOnlySet<string> written)
+    {
+        var now = ShapeWriter.Write(shape, written);
+        if (now == null || shape.RawElement is not { } raw || new ShapeParser().ParseShape(raw) is not { } loaded)
+            return now;
+
+        return XNode.DeepEquals(ShapeWriter.Write(loaded, written), now) ? LoadedFill.Detach(raw, written) : now;
     }
 
     // ── Shared by the slide, layout, master, and notes writers ────────────────

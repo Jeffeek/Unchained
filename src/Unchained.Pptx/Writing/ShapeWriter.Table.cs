@@ -9,12 +9,12 @@ namespace Unchained.Pptx.Writing;
 
 internal static partial class ShapeWriter
 {
-    private static XElement WriteTable(TableShape shape) =>
-        WriteGraphicFrame(shape, DmlNames.GraphicDataTableUri, WriteTableElement(shape));
+    private static XElement WriteTable(TableShape shape, IReadOnlySet<string>? written) =>
+        WriteGraphicFrame(shape, DmlNames.GraphicDataTableUri, WriteTableElement(shape, written), written);
 
-    private static XElement WriteTableElement(TableShape shape)
+    private static XElement WriteTableElement(TableShape shape, IReadOnlySet<string>? written)
     {
-        var tbl = new XElement(DmlNames.Table, WriteTableProperties(shape));
+        var tbl = new XElement(DmlNames.Table, WriteTableProperties(shape, written));
 
         // Column grid
         var tblGrid = new XElement(DmlNames.TableGrid);
@@ -24,7 +24,7 @@ internal static partial class ShapeWriter
                 new XElement(
                     DmlNames.GridColumn,
                     new XAttribute("w", shape.Grid.ColumnWidths[c].Value),
-                    CopyExtensions(LoadedGridColumn(shape.Grid, c))
+                    CopyExtensions(LoadedGridColumn(shape.Grid, c), written)
                 )
             );
         }
@@ -55,21 +55,21 @@ internal static partial class ShapeWriter
                 if (cell.IsVerticalMergeContinuation)
                     tc.Add(new XAttribute("vMerge", "1"));
 
-                tc.Add(TextWriter.WriteAsDml(cell.TextFrame));
-                tc.Add(WriteCellProperties(cell, shape.RawElement != null));
-                tc.Add(CopyExtensions(cell.RawElement));
+                tc.Add(TextWriter.WriteAsDml(cell.TextFrame, written));
+                tc.Add(WriteCellProperties(cell, shape.RawElement != null, written));
+                tc.Add(CopyExtensions(cell.RawElement, written));
 
                 tr.Add(tc);
             }
 
-            tr.Add(CopyExtensions(loadedRow));
+            tr.Add(CopyExtensions(loadedRow, written));
             tbl.Add(tr);
         }
 
         return tbl;
     }
 
-    private static XElement? WriteTableProperties(TableShape shape)
+    private static XElement? WriteTableProperties(TableShape shape, IReadOnlySet<string>? written)
     {
         (string Name, bool Value)[] flags =
         [
@@ -91,7 +91,7 @@ internal static partial class ShapeWriter
         }
 
         // Only changed flags are touched, so tableStyleId and unknown content stay.
-        var tblPr = LoadedFill.Detach(raw);
+        var tblPr = LoadedFill.Detach(raw, written);
         foreach (var (name, value) in flags)
         {
             if ((raw.GetAttrBool(name) ?? false) != value)
@@ -101,33 +101,33 @@ internal static partial class ShapeWriter
         return tblPr;
     }
 
-    private static XElement? WriteCellProperties(TableCell cell, bool isLoadedTable)
+    private static XElement? WriteCellProperties(TableCell cell, bool isLoadedTable, IReadOnlySet<string>? written)
     {
         var raw = cell.RawElement?.Element(DmlNames.TableCellProperties);
         var tcPr = new XElement(DmlNames.TableCellProperties, raw?.Attributes());
 
         // Schema order: lnL, lnR, lnT, lnB, lnTlToBr, lnBlToTr, cell3D, fill, headers, extLst.
         tcPr.Add(
-            WriteBorder(raw, "lnL", cell.LeftBorder),
-            WriteBorder(raw, "lnR", cell.RightBorder),
-            WriteBorder(raw, "lnT", cell.TopBorder),
-            WriteBorder(raw, "lnB", cell.BottomBorder),
-            CopyChild(raw, "lnTlToBr"),
-            CopyChild(raw, "lnBlToTr"),
-            CopyChild(raw, "cell3D")
+            WriteBorder(raw, "lnL", cell.LeftBorder, written),
+            WriteBorder(raw, "lnR", cell.RightBorder, written),
+            WriteBorder(raw, "lnT", cell.TopBorder, written),
+            WriteBorder(raw, "lnB", cell.BottomBorder, written),
+            CopyChild(raw, "lnTlToBr", written),
+            CopyChild(raw, "lnBlToTr", written),
+            CopyChild(raw, "cell3D", written)
         );
 
-        var fill = LoadedFill.Write(raw, cell.Fill);
+        var fill = LoadedFill.Write(raw, cell.Fill, written);
         // A new table has no style to inherit from; in a loaded one an absent fill keeps the style visible.
         if (fill == null && !isLoadedTable && cell.Fill.Type == FillType.None)
             fill = new XElement(DmlNames.NoFill);
 
-        tcPr.Add(fill, CopyChild(raw, "headers"), CopyExtensions(raw));
+        tcPr.Add(fill, CopyChild(raw, "headers", written), CopyExtensions(raw, written));
 
         return cell.RawElement != null && raw == null && !tcPr.HasElements ? null : tcPr;
     }
 
-    private static XElement? WriteBorder(XElement? rawProperties, string name, LineFormat border)
+    private static XElement? WriteBorder(XElement? rawProperties, string name, LineFormat border, IReadOnlySet<string>? written)
     {
         var raw = rawProperties?.Element(DmlNames.Dml + name);
         var loaded = new LineFormat();
@@ -138,7 +138,7 @@ internal static partial class ShapeWriter
         if (border.Fill.IsSpecified != loaded.Fill.IsSpecified || !XNode.DeepEquals(Generate(loaded), now))
             return now;
 
-        return raw == null ? null : LoadedFill.Detach(raw);
+        return raw == null ? null : LoadedFill.Detach(raw, written);
 
         XElement Generate(LineFormat line)
         {
@@ -150,10 +150,10 @@ internal static partial class ShapeWriter
         }
     }
 
-    private static XElement? CopyChild(XElement? raw, string name) =>
-        raw?.Element(DmlNames.Dml + name) is { } child ? LoadedFill.Detach(child) : null;
+    private static XElement? CopyChild(XElement? raw, string name, IReadOnlySet<string>? written) =>
+        raw?.Element(DmlNames.Dml + name) is { } child ? LoadedFill.Detach(child, written) : null;
 
-    private static XElement? CopyExtensions(XElement? raw) => CopyChild(raw, "extLst");
+    private static XElement? CopyExtensions(XElement? raw, IReadOnlySet<string>? written) => CopyChild(raw, "extLst", written);
 
     // Rows and columns are not objects, so their preserved XML is found through a cell loaded with them.
     private static XElement? LoadedGridColumn(TableGrid grid, int column)

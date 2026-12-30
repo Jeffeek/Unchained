@@ -175,21 +175,25 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
     // Deep-copies shapes from source into target via an XML serialize/re-parse round-trip, then
     // transfers resource references (images, audio, video) that the XML round-trip cannot carry —
     // importing referenced media into this document's store so it survives a save.
-    private void CloneShapesInto(ShapeCollection source, ShapeCollection target)
+    // A master or layout passes its own tree, which was written with the ids in written.
+    private void CloneShapesInto(ShapeCollection source, ShapeCollection target, XElement? tree = null, IReadOnlySet<string>? written = null)
     {
         var writable = source
-            .Select(static shape => (Shape: shape, Element: ShapeWriter.Write(shape)))
+            .Select(shape => (Shape: shape, Element: ShapeWriter.Write(shape, written)))
             .Where(static x => x.Element is not null)
             .ToList();
 
         // Copy each written element (some shape writers return the shape's own preserved
         // RawElement — e.g. SmartArt — so a fresh copy keeps the clone's XML independent of source).
-        var spTree = new XElement(PmlNames.GroupShape);
-        foreach (var (_, element) in writable)
-            spTree.Add(new XElement(element!));
+        if (tree is null)
+        {
+            tree = new XElement(PmlNames.GroupShape);
+            foreach (var (_, element) in writable)
+                tree.Add(new XElement(element!));
+        }
 
         var parsedCollection = new ShapeCollection();
-        new ShapeParser().ParseTree(spTree, parsedCollection);
+        new ShapeParser().ParseTree(tree, parsedCollection);
         var parsed = parsedCollection.ToList();
 
         for (var i = 0; i < Math.Min(writable.Count, parsed.Count); i++)
@@ -197,6 +201,7 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
 
         // The re-parsed links hold only a relationship id, which the save cannot resolve without the target.
         foreach (var (from, to) in ShapeTextWalker.EnumerateRunHyperlinks(writable.Select(static x => x.Shape))
+                     .Where(link => !ShapeWriter.IsLostLink(link.RelationshipId, link.Url, link.TargetSlideNumber, written))
                      .Zip(ShapeTextWalker.EnumerateRunHyperlinks(parsed)))
         {
             to.Url = from.Url;
@@ -244,7 +249,8 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
             case (AudioShape sourceAudio, AudioShape cloneAudio):
                 cloneAudio.Audio = sourceAudio.Audio is null ? null : OwnerMedia?.ImportAudio(sourceAudio.Audio) ?? sourceAudio.Audio;
             break;
-            case (ChartShape sourceChart, ChartShape cloneChart):
+            // A loaded chart of a master or layout has no part data; its part is among the related parts.
+            case (ChartShape sourceChart, ChartShape cloneChart) when sourceChart.ChartPartData != null || sourceChart.RawElement == null:
                 // The chart part data carries the chart verbatim; regenerate the graphic frame
                 // (clear RawElement/identity) so the writer assigns a fresh, non-colliding rId.
                 cloneChart.Chart = sourceChart.Chart;
@@ -371,10 +377,11 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
             Name = source.Name,
             LayoutType = source.LayoutType,
             Master = master,
-            RawElement = source.RawElement,
             RelatedParts = WithoutSlideJumps(source.RelatedParts)
         };
-        CloneShapesInto(source.Shapes, clone.Shapes);
+        var written = RelationshipIds(clone.RelatedParts);
+        clone.RawElement = source.RawElement is null ? null : LayoutWriter.Write(source, written);
+        CloneShapesInto(source.Shapes, clone.Shapes, ShapeTree(clone.RawElement), written);
         CopyBackground(source.Background, clone.Background);
         return clone;
     }
@@ -382,6 +389,12 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
     // A link to a slide of the source presentation means nothing in this one.
     private static List<RelatedPart> WithoutSlideJumps(IEnumerable<RelatedPart> parts) =>
         [.. parts.Where(static part => part.RelationshipType != PmlNames.RelTypeSlide)];
+
+    private static HashSet<string> RelationshipIds(IEnumerable<RelatedPart> parts) =>
+        parts.Select(static part => part.RelationshipId).ToHashSet(StringComparer.Ordinal);
+
+    private static XElement? ShapeTree(XElement? root) =>
+        root?.Element(PmlNames.CommonSlideData)?.Element(PmlNames.ShapeTree);
 
     private bool ContainsMaster(MasterSlide master)
     {
@@ -416,10 +429,11 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
         {
             Name = source.Name,
             Theme = source.Theme,
-            RawElement = source.RawElement,
             RelatedParts = WithoutSlideJumps(source.RelatedParts)
         };
-        CloneShapesInto(source.Shapes, clone.Shapes);
+        var written = RelationshipIds(clone.RelatedParts);
+        clone.RawElement = source.RawElement is null ? null : MasterWriter.Write(source, written);
+        CloneShapesInto(source.Shapes, clone.Shapes, ShapeTree(clone.RawElement), written);
         CopyBackground(source.Background, clone.Background);
 
         foreach (var sourceLayout in source.Layouts)

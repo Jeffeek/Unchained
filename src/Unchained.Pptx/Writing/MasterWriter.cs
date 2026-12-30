@@ -18,7 +18,7 @@ internal static class MasterWriter
         // Prefer round-trip fidelity if we have the original element
         if (master.RawElement != null)
         {
-            var loaded = LoadedFill.Detach(master.RawElement, relationshipIds);
+            var loaded = SlideWriter.WriteLoaded(master.RawElement, master.Name, master.Background, master.Shapes, relationshipIds);
             loaded.Element(PmlNames.SlideLayoutIdList)?.Remove();
             loaded.Element(ColorMap)?.AddAfterSelf(WriteLayoutIds(master));
             return loaded;

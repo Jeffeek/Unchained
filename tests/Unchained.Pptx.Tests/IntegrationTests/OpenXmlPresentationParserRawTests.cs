@@ -134,8 +134,8 @@ public sealed class OpenXmlPresentationParserRawTests : PptxTestBase
         var masterShapes = doc.Masters[0].Shapes;
         masterShapes.OfType<TableShape>().ShouldNotBeEmpty();
         masterShapes.OfType<ConnectorShape>().ShouldNotBeEmpty();
-        // In the no-slide-context path only table graphic-frames map; the chart frame yields null.
-        masterShapes.OfType<ChartShape>().ShouldBeEmpty();
+        // The saved master is built from these shapes, so a chart that is not read would be lost.
+        _ = masterShapes.OfType<ChartShape>().ShouldHaveSingleItem();
         await doc.DisposeAsync();
     }
 

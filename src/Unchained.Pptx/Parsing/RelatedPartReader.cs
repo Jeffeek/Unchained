@@ -1,4 +1,3 @@
-using DocumentFormat.OpenXml.Packaging;
 using Unchained.Ooxml.Opc;
 using Unchained.Pptx.Core.Xml;
 using Unchained.Pptx.Shapes;
@@ -54,43 +53,6 @@ internal static class RelatedPartReader
             );
         }
 
-        return result;
-    }
-
-    /// <summary>The same for a part opened with the Open XML SDK.</summary>
-    public static List<RelatedPart> Read(OpenXmlPart part, int depth = 0)
-    {
-        var result = new List<RelatedPart>();
-        foreach (var (id, target) in part.Parts.Select(static p => (p.RelationshipId, p.OpenXmlPart))
-                     .Where(static p => !OwnRelationshipTypes.Contains(p.OpenXmlPart.RelationshipType)))
-        {
-            if (target is SlidePart)
-            {
-                result.Add(SlideJump(id, target.Uri.ToString()));
-                continue;
-            }
-
-            using var stream = target.GetStream();
-            using var data = new MemoryStream();
-            stream.CopyTo(data);
-            result.Add(
-                new RelatedPart
-                {
-                    RelationshipId = id,
-                    RelationshipType = target.RelationshipType,
-                    Target = target.Uri.ToString(),
-                    ContentType = target.ContentType,
-                    Data = data.ToArray(),
-                    RelatedParts = depth < MaxDepth ? Read(target, depth + 1) : []
-                }
-            );
-        }
-
-        result.AddRange(part.ExternalRelationships.Select(static r => External(r.Id, r.RelationshipType, r.Uri.ToString())));
-        result.AddRange(
-            part.HyperlinkRelationships.Where(static r => r.IsExternal)
-                .Select(static r => External(r.Id, r.RelationshipType, r.Uri.ToString()))
-        );
         return result;
     }
 

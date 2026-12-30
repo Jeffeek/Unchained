@@ -26,11 +26,11 @@ internal static class LoadedFill
     ///     Returns the fill element to emit for <paramref name="fill" /> loaded from <paramref name="rawParent" />,
     ///     or <see langword="null" /> when the source had none and the model was not changed.
     /// </summary>
-    public static XElement? Write(XElement? rawParent, FillFormat fill)
+    public static XElement? Write(XElement? rawParent, FillFormat fill, IReadOnlySet<string>? written = null)
     {
         var raw = Find(rawParent);
         if (fill.Type == FillType.Picture)
-            return WritePicture(raw, fill);
+            return WritePicture(raw, fill, written);
 
         var loaded = new FillFormat();
         if (rawParent != null)
@@ -40,7 +40,7 @@ internal static class LoadedFill
         if (fill.IsSpecified != loaded.IsSpecified || !XNode.DeepEquals(Generate(loaded), now))
             return now;
 
-        return raw == null ? null : Detach(raw);
+        return raw == null ? null : Detach(raw, written);
     }
 
     /// <summary>The element <see cref="FillWriter" /> builds for <paramref name="fill" />.</summary>
@@ -86,17 +86,23 @@ internal static class LoadedFill
         return copy;
     }
 
-    private static XElement? WritePicture(XElement? raw, FillFormat fill)
+    private static XElement? WritePicture(XElement? raw, FillFormat fill, IReadOnlySet<string>? written)
     {
+        var rawId = (string?)raw?.Element(DmlNames.Blip)?.Attribute(PmlNames.RelationshipEmbed);
+        var isLoaded = raw?.Name == DmlNames.BlipFill && rawId == fill.Picture?.RelationshipId;
+
+        // The pictures of a master or layout are not in the model; they are saved with its related parts.
+        if (isLoaded && fill.Picture?.Image == null && rawId != null && written?.Contains(rawId) == true)
+            return Detach(raw, written);
+
         // A blipFill without its image shows nothing, so leave the fill out.
         if (fill.Picture?.Image is not { } image)
             return null;
 
-        var rawId = (string?)raw?.Element(DmlNames.Blip)?.Attribute(PmlNames.RelationshipEmbed);
-        if (raw?.Name != DmlNames.BlipFill || rawId != fill.Picture.RelationshipId)
+        if (!isLoaded)
             return Generate(fill);
 
-        var copy = Detach(raw);
+        var copy = Detach(raw!, written);
         if (image.RelationshipId.Length > 0)
             copy.Element(DmlNames.Blip)!.SetAttributeValue(PmlNames.RelationshipEmbed, image.RelationshipId);
         return copy;

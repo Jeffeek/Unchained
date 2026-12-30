@@ -39,11 +39,11 @@ internal static partial class TextWriter
     ///     A copy of <paramref name="element" /> without the descendants that refer to a relationship,
     ///     because the writer does not carry those relationships over to the saved part.
     /// </summary>
-    private static XElement WithoutRelationships(XElement element)
+    private static XElement WithoutRelationships(XElement element, IReadOnlySet<string>? written)
     {
         var copy = new XElement(element);
         copy.Descendants()
-            .Where(HasRelationshipId)
+            .Where(e => HasLostRelationship(e, written))
             // A picture bullet or picture fill is invalid without its blip.
             .Select(e => e.Parent is { } parent && parent != copy && parent.Name.LocalName is "buBlip" or "blipFill" ? parent : e)
             .Distinct()
@@ -52,14 +52,15 @@ internal static partial class TextWriter
         return copy;
     }
 
-    internal static bool HasRelationshipId(XElement element) =>
-        element.Attributes().Any(static a => a.Name.Namespace == PmlNames.Relationships && a.Value.Length > 0);
+    // Ids in written still resolve in the saved part.
+    internal static bool HasLostRelationship(XElement element, IReadOnlySet<string>? written) =>
+        element.Attributes().Any(a => a.Name.Namespace == PmlNames.Relationships && a.Value.Length > 0 && written?.Contains(a.Value) != true);
 
     // loaded = what the writer makes of the loaded element, now = what it makes of the model. Where they agree the
     // model was not edited and the loaded XML stays as it is; where they differ the model wins.
-    private static XElement Merge(XElement? raw, XElement loaded, XElement now, string[][] slots)
+    private static XElement Merge(XElement? raw, XElement loaded, XElement now, string[][] slots, IReadOnlySet<string>? written)
     {
-        var result = raw is null ? new XElement(now.Name) : WithoutRelationships(raw);
+        var result = raw is null ? new XElement(now.Name) : WithoutRelationships(raw, written);
 
         foreach (var name in loaded.Attributes().Concat(now.Attributes()).Select(static a => a.Name).Distinct().ToList())
         {
@@ -106,7 +107,7 @@ internal static partial class TextWriter
 
     // In a placeholder, new content does not state the defaults (top anchor, no autofit, no bullet),
     // because they would override what the layout defines.
-    private static XElement BodyProperties(TextFrame frame, bool inPlaceholder)
+    private static XElement BodyProperties(TextFrame frame, bool inPlaceholder, IReadOnlySet<string>? written)
     {
         if (frame.Source is null && !inPlaceholder)
             return WriteBodyProperties(frame.Format, true);
@@ -127,10 +128,10 @@ internal static partial class TextWriter
 
         var loaded = new TextFrameFormat();
         TextParser.ParseBodyProperties(raw, loaded);
-        return Merge(raw, WriteBodyProperties(loaded, false), WriteBodyProperties(frame.Format, false), BodySlots);
+        return Merge(raw, WriteBodyProperties(loaded, false), WriteBodyProperties(frame.Format, false), BodySlots, written);
     }
 
-    private static XElement? ParagraphProperties(Paragraph para, bool inPlaceholder)
+    private static XElement? ParagraphProperties(Paragraph para, bool inPlaceholder, IReadOnlySet<string>? written)
     {
         if (para.Source is null && !inPlaceholder)
             return NullIfEmpty(WriteParagraphProperties(para, true), null);
@@ -140,10 +141,10 @@ internal static partial class TextWriter
         if (raw is not null)
             TextParser.ParseParagraphProperties(raw, loaded);
 
-        return NullIfEmpty(Merge(raw, WriteParagraphProperties(loaded, false), WriteParagraphProperties(para, false), ParagraphSlots), raw);
+        return NullIfEmpty(Merge(raw, WriteParagraphProperties(loaded, false), WriteParagraphProperties(para, false), ParagraphSlots, written), raw);
     }
 
-    private static XElement? EndParagraphProperties(Paragraph para)
+    private static XElement? EndParagraphProperties(Paragraph para, IReadOnlySet<string>? written)
     {
         if (para.Source is not { } source)
         {
@@ -155,10 +156,10 @@ internal static partial class TextWriter
         }
 
         var raw = source.Element(DmlNames.EndParagraphRunProperties);
-        return raw is null ? null : WithoutRelationships(raw);
+        return raw is null ? null : WithoutRelationships(raw, written);
     }
 
-    private static XElement? RunProperties(Run run)
+    private static XElement? RunProperties(Run run, IReadOnlySet<string>? written)
     {
         if (run.Source is not { } source)
             return WriteRunProperties(run.Format);
@@ -169,12 +170,15 @@ internal static partial class TextWriter
         if (raw is not null && source.Name != DmlNames.LineBreak)
             TextParser.ParseRunProperties(raw, loaded);
 
-        var rPr = Merge(raw, WriteRunProperties(loaded), WriteRunProperties(run.Format), RunSlots);
-        Relink(rPr, raw, DmlNames.HyperlinkClick, run.Format.Hyperlink);
+        var rPr = Merge(raw, WriteRunProperties(loaded), WriteRunProperties(run.Format), RunSlots, written);
+        var click = run.Format.Hyperlink;
+        if (click != null && ShapeWriter.IsLostLink(click.RelationshipId, click.Url, click.TargetSlideNumber, written))
+            click = null;
+        Relink(rPr, raw, DmlNames.HyperlinkClick, click);
 
         // A hover link whose target was never resolved would be left with a stale relationship id.
         var hover = run.Format.HoverHyperlink;
-        if (hover is { RelationshipId.Length: > 0, TargetSlideNumber: null } && string.IsNullOrEmpty(hover.Url))
+        if (hover is { RelationshipId.Length: > 0, TargetSlideNumber: null } && string.IsNullOrEmpty(hover.Url) && written?.Contains(hover.RelationshipId) != true)
             hover = null;
         Relink(rPr, raw, HyperlinkMouseOver, hover);
 
@@ -213,7 +217,7 @@ internal static partial class TextWriter
 
     // ── Runs, fields, and line breaks ─────────────────────────────────────────
 
-    private static XElement WriteRunElement(Run run)
+    private static XElement WriteRunElement(Run run, IReadOnlySet<string>? written)
     {
         var field = run.Source?.Name == DmlNames.Field ? run.Source : null;
         // A field type the model cannot name (datetime4, ...) stays a field until its text is edited.
@@ -227,18 +231,18 @@ internal static partial class TextWriter
             return new XElement(
                 DmlNames.Field,
                 field.Attributes(),
-                RunProperties(run),
-                pPr is null ? null : WithoutRelationships(pPr),
+                RunProperties(run, written),
+                pPr is null ? null : WithoutRelationships(pPr, written),
                 new XElement(DmlNames.Text, run.Text)
             );
         }
 
         if (run.Field.HasValue)
-            return WriteField(run);
+            return WriteField(run, written);
 
         if (run.Text != "\n")
-            return new XElement(DmlNames.Run, RunProperties(run), new XElement(DmlNames.Text, run.Text));
+            return new XElement(DmlNames.Run, RunProperties(run, written), new XElement(DmlNames.Text, run.Text));
 
-        return new XElement(DmlNames.LineBreak, run.Source is null ? null : RunProperties(run));
+        return new XElement(DmlNames.LineBreak, run.Source is null ? null : RunProperties(run, written));
     }
 }

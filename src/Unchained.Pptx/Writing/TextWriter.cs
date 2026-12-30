@@ -17,28 +17,28 @@ internal static partial class TextWriter
     ///     using the PresentationML namespace for the root element name.
     ///     <paramref name="inPlaceholder" /> leaves what new content does not set to the layout.
     /// </summary>
-    public static XElement WriteAsShape(TextFrame frame, bool inPlaceholder = false) =>
-        Write(frame, PmlNames.TextBody, inPlaceholder);
+    public static XElement WriteAsShape(TextFrame frame, bool inPlaceholder = false, IReadOnlySet<string>? written = null) =>
+        Write(frame, PmlNames.TextBody, inPlaceholder, written);
 
     /// <summary>
     ///     Returns a complete <c>&lt;a:txBody&gt;</c> element for the given <paramref name="frame" />,
     ///     using the DrawingML namespace (used inside table cells).
     /// </summary>
-    public static XElement WriteAsDml(TextFrame frame) =>
-        Write(frame, DmlNames.TextBody, false);
+    public static XElement WriteAsDml(TextFrame frame, IReadOnlySet<string>? written = null) =>
+        Write(frame, DmlNames.TextBody, false, written);
 
-    private static XElement Write(TextFrame frame, XName rootName, bool inPlaceholder)
+    private static XElement Write(TextFrame frame, XName rootName, bool inPlaceholder, IReadOnlySet<string>? written)
     {
         var txBody = new XElement(rootName);
-        txBody.Add(BodyProperties(frame, inPlaceholder));
+        txBody.Add(BodyProperties(frame, inPlaceholder, written));
 
         if (frame.Source is not { } source)
             txBody.Add(new XElement(DmlNames.ListStyle));
         else if (source.Element(DmlNames.ListStyle) is { } listStyle)
-            txBody.Add(WithoutRelationships(listStyle));
+            txBody.Add(WithoutRelationships(listStyle, written));
 
         foreach (var para in frame.Paragraphs)
-            txBody.Add(WriteParagraph(para, inPlaceholder));
+            txBody.Add(WriteParagraph(para, inPlaceholder, written));
 
         // Ensure at least one paragraph exists (required by OOXML spec)
         if (frame.Paragraphs.Count == 0)
@@ -120,12 +120,12 @@ internal static partial class TextWriter
 
     // ── Paragraph ─────────────────────────────────────────────────────────────
 
-    private static XElement WriteParagraph(Paragraph para, bool inPlaceholder) =>
+    private static XElement WriteParagraph(Paragraph para, bool inPlaceholder, IReadOnlySet<string>? written) =>
         new(
             DmlNames.Paragraph,
-            ParagraphProperties(para, inPlaceholder),
-            para.Runs.Select(WriteRunElement),
-            EndParagraphProperties(para)
+            ParagraphProperties(para, inPlaceholder, written),
+            para.Runs.Select(run => WriteRunElement(run, written)),
+            EndParagraphProperties(para, written)
         );
 
     private static XElement WriteParagraphProperties(Paragraph para, bool withDefaults)
@@ -234,14 +234,14 @@ internal static partial class TextWriter
 
     // ── Run ───────────────────────────────────────────────────────────────────
 
-    private static XElement WriteField(Run run)
+    private static XElement WriteField(Run run, IReadOnlySet<string>? written)
     {
         var fEl = new XElement(
             DmlNames.Field,
             new XAttribute("id", Guid.NewGuid().ToString("B").ToUpperInvariant()),
             new XAttribute("type", FieldTypeToString(run.Field!.Value))
         );
-        fEl.Add(RunProperties(run));
+        fEl.Add(RunProperties(run, written));
         fEl.Add(new XElement(DmlNames.Text, run.Text));
         return fEl;
     }

@@ -13,7 +13,7 @@ namespace Unchained.Pptx.Writing;
 internal static class BackgroundWriter
 {
     /// <summary>Returns the <c>p:bg</c> element, or <see langword="null" /> when the background is inherited.</summary>
-    public static XElement? Write(SlideBackground background)
+    public static XElement? Write(SlideBackground background, IReadOnlySet<string>? written = null)
     {
         var raw = background.RawElement;
         var fill = background.Fill;
@@ -23,13 +23,13 @@ internal static class BackgroundWriter
         {
             // A theme reference (p:bgRef) is not in the model, so it stays until a fill is set.
             if (fill.Type == FillType.None)
-                return raw == null ? null : LoadedFill.Detach(raw);
+                return raw == null ? null : LoadedFill.Detach(raw, written);
 
-            return LoadedFill.Write(null, fill) is { } newFill
+            return LoadedFill.Write(null, fill, written) is { } fillElement
                 ? new XElement(
                     PmlNames.Background,
                     raw?.Attributes(),
-                    new XElement(PmlNames.BackgroundProperties, newFill, new XElement(DmlNames.Dml + "effectLst"))
+                    new XElement(PmlNames.BackgroundProperties, fillElement, new XElement(DmlNames.Dml + "effectLst"))
                 )
                 : null;
         }
@@ -39,16 +39,16 @@ internal static class BackgroundWriter
         if (fill.Type == FillType.None && loaded.Fill.Type != FillType.None)
             return null; // reset by the caller: inherit again
 
-        var written = LoadedFill.Write(rawProperties, fill);
-        if (written == null)
+        var newFill = LoadedFill.Write(rawProperties, fill, written);
+        if (newFill == null)
             return null;
 
-        var copy = LoadedFill.Detach(raw!);
+        var copy = LoadedFill.Detach(raw!, written);
         var properties = copy.Element(PmlNames.BackgroundProperties)!;
         if (LoadedFill.Find(properties) is { } old)
-            old.ReplaceWith(written);
+            old.ReplaceWith(newFill);
         else
-            properties.AddFirst(written);
+            properties.AddFirst(newFill);
         return copy;
     }
 }

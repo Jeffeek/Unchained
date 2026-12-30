@@ -2,6 +2,7 @@ using System.Xml.Linq;
 using Unchained.Ooxml;
 using Unchained.Ooxml.Drawing;
 using Unchained.Ooxml.Xml;
+using Unchained.Pptx.Parsing;
 using Unchained.Pptx.Themes;
 
 namespace Unchained.Pptx.Writing;
@@ -25,7 +26,7 @@ internal static class ThemeWriter
         var elements = new XElement(DmlNames.ThemeElements);
 
         elements.Add(WriteColorScheme(theme.Colors));
-        elements.Add(WriteFontScheme(theme.Fonts));
+        elements.Add(WriteFontScheme(theme.Fonts, theme.FontSchemeElement));
         elements.Add(LoadedFill.Detach(theme.FormatScheme, relationshipIds) ?? WriteFormatScheme());
 
         themeEl.Add(elements);
@@ -65,8 +66,11 @@ internal static class ThemeWriter
         }
     }
 
-    private static XElement WriteFontScheme(FontScheme fonts)
+    private static XElement WriteFontScheme(FontScheme fonts, XElement? raw)
     {
+        if (raw != null)
+            return UpdateFontScheme(fonts, raw);
+
         var scheme = new XElement(
             DmlNames.FontScheme,
             new XAttribute("name", fonts.Name.Length > 0 ? fonts.Name : "Office")
@@ -76,6 +80,41 @@ internal static class ThemeWriter
         scheme.Add(WriteFontSet(DmlNames.MinorFont, fonts.MinorFont));
 
         return scheme;
+    }
+
+    // A changed font replaces its element, because the panose and charset describe the old one.
+    private static XElement UpdateFontScheme(FontScheme fonts, XElement raw)
+    {
+        var loaded = ThemeParser.ParseFontScheme(raw);
+        var scheme = new XElement(raw);
+        if (fonts.Name != loaded.Name)
+            scheme.SetAttributeValue("name", fonts.Name);
+
+        UpdateFontSet(DmlNames.MajorFont, fonts.MajorFont, loaded.MajorFont);
+        UpdateFontSet(DmlNames.MinorFont, fonts.MinorFont, loaded.MinorFont);
+        return scheme;
+
+        void UpdateFontSet(XName name, ThemeFontSet fontSet, ThemeFontSet loadedSet)
+        {
+            var after = WriteFontSet(name, fontSet);
+            var before = WriteFontSet(name, loadedSet);
+            var set = scheme.Element(name);
+            if (set == null)
+                return;
+
+            foreach (var font in (ReadOnlySpan<XName>)[DmlNames.LatinFont, DmlNames.EastAsianFont, DmlNames.ComplexScriptFont])
+            {
+                if (!XNode.DeepEquals(after.Element(font), before.Element(font)))
+                    set.Element(font)?.ReplaceWith(after.Element(font));
+            }
+
+            var script = DmlNames.Dml + "font";
+            if (after.Elements(script).SequenceEqual(before.Elements(script), XNode.EqualityComparer))
+                return;
+
+            set.Elements(script).Remove();
+            set.Element(DmlNames.ComplexScriptFont)?.AddAfterSelf(after.Elements(script));
+        }
     }
 
     private static XElement WriteFontSet(XName elementName, ThemeFontSet fontSet)

@@ -8,6 +8,7 @@ using Unchained.Ooxml.Xml;
 using Unchained.Pptx.Animations;
 using Unchained.Pptx.Core;
 using Unchained.Pptx.Core.Xml;
+using Unchained.Pptx.Parsing;
 using Unchained.Pptx.Shapes;
 using Unchained.Pptx.Slides;
 using Unchained.Pptx.Writing;
@@ -145,8 +146,8 @@ internal static class OpenXmlPresentationWriter
 
     private static string WriteWholeSlide(SlidePart part, Slide modelSlide)
     {
-        // The background's blip needs an image part in this package before its id is written.
-        if (modelSlide.Background.Fill is { Type: FillType.Picture, Picture.Image: { } image })
+        // A blip needs an image part in this package before its id is written.
+        foreach (var image in ShapeTextWalker.EnumerateImages(modelSlide.Background, modelSlide.Shapes).Distinct())
             EnsureImagePart(part, image);
 
         return SlideWriter.Write(modelSlide).ToString(SaveOptions.DisableFormatting);
@@ -168,7 +169,7 @@ internal static class OpenXmlPresentationWriter
 
         ReconcileShapes(part, spTree, modelSlide.Shapes);
         PatchTransition(slideXml, modelSlide.Transition);
-        PatchBackground(slideXml, modelSlide.Background);
+        PatchBackground(part, slideXml, modelSlide.Background);
         part.Slide = new P.Slide(slideXml.ToString(SaveOptions.DisableFormatting));
         part.Slide.Save();
     }
@@ -184,6 +185,11 @@ internal static class OpenXmlPresentationWriter
         var existing = slideXml.Element(PmlNames.Pml + "transition");
         if (existing is not null)
         {
+            var loaded = new SlideTransition();
+            TransitionParser.Parse(existing, loaded);
+            if (XNode.DeepEquals(TransitionWriter.Write(loaded), generated))
+                return;
+
             existing.ReplaceWith(generated);
             return;
         }
@@ -198,7 +204,7 @@ internal static class OpenXmlPresentationWriter
 
     // Writes an explicit slide background only when the model carries a fill, so slides that inherit
     // their background from the layout/master are left untouched.
-    private static void PatchBackground(XContainer slideXml, SlideBackground background)
+    private static void PatchBackground(SlidePart part, XContainer slideXml, SlideBackground background)
     {
         if (background.Fill.Type == FillType.None)
             return;
@@ -207,12 +213,22 @@ internal static class OpenXmlPresentationWriter
         if (cSld is null)
             return;
 
+        var existing = cSld.Element(PmlNames.Pml + "bg");
+        var loaded = new SlideBackground();
+        BackgroundParser.Parse(existing, loaded);
+        if (loaded.Fill.Type == background.Fill.Type
+            && loaded.Fill.Picture?.RelationshipId == background.Fill.Picture?.RelationshipId
+            && (loaded.Fill.Type == FillType.Picture || XNode.DeepEquals(LoadedFill.Generate(loaded.Fill), LoadedFill.Generate(background.Fill))))
+            return;
+
+        if (background.Fill is { Type: FillType.Picture, Picture.Image: { } image } && !HasImagePart(part, image))
+            EnsureImagePart(part, image);
+
         var bgProperties = new XElement(PmlNames.Pml + "bgPr");
         FillWriter.Write(bgProperties, background.Fill);
         bgProperties.Add(new XElement(DmlNames.Dml + "effectLst"));
         var bg = new XElement(PmlNames.Pml + "bg", bgProperties);
 
-        var existing = cSld.Element(PmlNames.Pml + "bg");
         if (existing is not null)
             existing.ReplaceWith(bg);
         else
@@ -247,7 +263,7 @@ internal static class OpenXmlPresentationWriter
             // A newly-added picture's image isn't in this slide part yet (its model relationship id,
             // if any, comes from the model's media store, not the SDK package) — add it and wire the
             // relationship id the generated blip will reference.
-            foreach (var image in ShapeTextWalker.EnumerateImages([model]).Where(image => !HasImagePart(part, image.RelationshipId)))
+            foreach (var image in ShapeTextWalker.EnumerateImages([model]).Where(image => !HasImagePart(part, image)))
                 EnsureImagePart(part, image);
 
             if (ShapeWriter.Write(model) is not { } generated)
@@ -399,8 +415,11 @@ internal static class OpenXmlPresentationWriter
     private static void PatchDecorative(XContainer cNvPr, Shape model)
     {
         var extLst = cNvPr.Element(DmlNames.Dml + DmlNames.Extended.LocalName);
+        if (model.IsDecorative == ShapeParser.IsDecorative(extLst))
+            return;
+
         var decorativeExt = extLst?.Elements(DmlNames.Dml + "ext")
-            .FirstOrDefault(static e => (string?)e.Attribute("uri") == DecorativeExtensionUri);
+            .FirstOrDefault(static e => e.Elements().Any(static d => d.Name.LocalName == "decorative"));
 
         if (model.IsDecorative)
         {
@@ -429,9 +448,17 @@ internal static class OpenXmlPresentationWriter
             extLst.Remove();
     }
 
-    private static bool HasImagePart(OpenXmlPartContainer part, string relationshipId) =>
-        !string.IsNullOrEmpty(relationshipId)
-        && part.Parts.Any(p => p.RelationshipId == relationshipId && p.OpenXmlPart is ImagePart);
+    // The id of an image is the one it has on the slide it was loaded with or written for last.
+    private static bool HasImagePart(OpenXmlPartContainer part, EmbeddedImage image)
+    {
+        if (part.Parts.FirstOrDefault(p => p.RelationshipId == image.RelationshipId).OpenXmlPart is not ImagePart imagePart)
+            return false;
+
+        using var stream = imagePart.GetStream();
+        using var data = new MemoryStream();
+        stream.CopyTo(data);
+        return data.ToArray().AsSpan().SequenceEqual(image.Data.Span);
+    }
 
     private static void EnsureImagePart(SlidePart part, EmbeddedImage image)
     {
@@ -448,6 +475,10 @@ internal static class OpenXmlPresentationWriter
         var transform = container.Element(transformName);
         if (transform is null)
         {
+            if (model is { RotationDegrees: 0, FlipHorizontal: false, FlipVertical: false }
+                && model.InheritedGeometry == (model.X, model.Y, model.Width, model.Height))
+                return; // the position still comes from the layout
+
             transform = new XElement(transformName);
             container.AddFirst(transform);
         }

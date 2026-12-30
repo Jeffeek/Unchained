@@ -32,6 +32,9 @@ public sealed class PptxTheme
     /// <summary>The major and minor font sets for heading and body text.</summary>
     public FontScheme Fonts { get; set; } = new();
 
+    /// <summary>The loaded font scheme, for what <see cref="Fonts" /> does not carry (panose, charset...); never modified.</summary>
+    internal XElement? FontSchemeElement { get; set; }
+
     /// <summary>The loaded fill, line and effect styles, which are written back unchanged.</summary>
     internal XElement? FormatScheme { get; set; }
 
