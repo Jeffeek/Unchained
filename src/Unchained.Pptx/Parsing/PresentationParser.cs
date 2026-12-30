@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Xml;
 using System.Xml.Linq;
 using Unchained.Ooxml;
 using Unchained.Ooxml.Engine;
@@ -17,6 +18,7 @@ using Unchained.Pptx.Models.Themes;
 using Unchained.Pptx.Security;
 using Unchained.Pptx.Shapes;
 using Unchained.Pptx.Slides;
+using Unchained.Pptx.Writing;
 
 namespace Unchained.Pptx.Parsing;
 
@@ -34,23 +36,7 @@ internal sealed class PresentationParser
     {
         ArgumentNullException.ThrowIfNull(data);
 
-        // Detect OLE CFB (encrypted OOXML) and decrypt if needed (M8)
-        var wasEncrypted = false;
-        if (AgileEncryption.IsCfb(data))
-        {
-            wasEncrypted = true;
-            if (string.IsNullOrEmpty(options?.Password))
-                throw new PptxEncryptedException();
-
-            try
-            {
-                data = AgileEncryption.Decrypt(data, options.Password);
-            }
-            catch (OoXmlEncryptedException ex)
-            {
-                throw new PptxEncryptedException(ex.Message, ex);
-            }
-        }
+        var wasEncrypted = Decrypt(ref data, options);
 
         OpcPackage package;
         try
@@ -70,6 +56,30 @@ internal sealed class PresentationParser
         if (wasEncrypted)
             result.Protection.IsEncrypted = true;
         return result;
+    }
+
+    /// <summary>
+    ///     Replaces the bytes of an encrypted file (an OLE compound file) with the package in it. Returns whether
+    ///     the file was encrypted.
+    /// </summary>
+    /// <exception cref="PptxEncryptedException">The password is missing or wrong.</exception>
+    internal static bool Decrypt(ref byte[] data, OpenOptions? options)
+    {
+        if (!AgileEncryption.IsCfb(data))
+            return false;
+
+        if (string.IsNullOrEmpty(options?.Password))
+            throw new PptxEncryptedException();
+
+        try
+        {
+            data = AgileEncryption.Decrypt(data, options.Password);
+            return true;
+        }
+        catch (OoXmlEncryptedException ex)
+        {
+            throw new PptxEncryptedException(ex.Message, ex);
+        }
     }
 
     /// <summary>
@@ -106,6 +116,7 @@ internal sealed class PresentationParser
 
         // Parse protection (M8)
         var protection = ParseProtection(root);
+        protection.ReadOnlyRecommended = ParseReadOnlyRecommended(presentationPart, package);
 
         // Parse masters (and their themes + layouts)
         var masterParser = new MasterParser(package, mediaStore);
@@ -197,6 +208,8 @@ internal sealed class PresentationParser
         // Capture verbatim-preserved content (VBA project, digital signatures) for round-trip.
         var preserved = CapturePreservedContent(package, presentationPart);
         AttachTableStyles(preserved, slides);
+        CaptureNotesMaster(package, presentationPart, preserved);
+        CaptureCustomShows(package, root, presentationPart, slides, preserved);
 
         return new ParsedPresentation(
             package,
@@ -310,6 +323,66 @@ internal sealed class PresentationParser
         return preserved;
     }
 
+    // The notes master with its theme and pictures, which the notes pages of the slides are linked to.
+    private static void CaptureNotesMaster(OpcPackage package, OpcPart presentationPart, PreservedContent preserved)
+    {
+        var relationship = presentationPart.FindRelationship(PmlNames.RelTypeNotesMaster);
+        if (relationship == null || package.TryGetPart(presentationPart.ResolveUri(relationship.TargetUri)) is not { } part)
+            return;
+
+        var themes = part.FindRelationships(PmlNames.RelTypeTheme)
+            .Select(theme => (theme.Id, Uri: part.ResolveUri(theme.TargetUri)))
+            .Where(theme => package.TryGetPart(theme.Uri) != null)
+            .Select(theme =>
+                {
+                    var target = package.GetPart(theme.Uri);
+                    return new RelatedPart
+                    {
+                        RelationshipId = theme.Id,
+                        RelationshipType = PmlNames.RelTypeTheme,
+                        Target = theme.Uri,
+                        ContentType = target.ContentType,
+                        Data = target.Data,
+                        RelatedParts = RelatedPartReader.Read(package, target)
+                    };
+                }
+            );
+
+        preserved.NotesMaster = new RelatedPart
+        {
+            RelationshipType = PmlNames.RelTypeNotesMaster,
+            Target = presentationPart.ResolveUri(relationship.TargetUri),
+            ContentType = part.ContentType,
+            Data = part.Data,
+            RelatedParts = [.. RelatedPartReader.Read(package, part), .. themes]
+        };
+    }
+
+    // Custom shows list their slides by relationship id, which a save may give to another slide, so they are
+    // kept with the slide id in its place.
+    private static void CaptureCustomShows(OpcPackage package, XContainer root, OpcPart presentationPart, SlideCollection slides, PreservedContent preserved)
+    {
+        if (root.Element(PmlNames.Pml + "custShowLst") is not { } list)
+            return;
+
+        var ids = slides.DistinctBy(static slide => slide.RelationshipId).ToDictionary(static slide => slide.RelationshipId, static slide => slide.SlideId, StringComparer.Ordinal);
+        var copy = new XElement(list);
+        foreach (var entry in copy.Descendants(PmlNames.Pml + "sld").ToList())
+        {
+            if (ids.TryGetValue((string?)entry.Attribute(PmlNames.RelationshipId) ?? string.Empty, out var id))
+                entry.SetAttributeValue(PmlNames.RelationshipId, id);
+            else
+                entry.Remove();
+        }
+
+        preserved.CustomShows = copy;
+
+        // The show settings can name one of them.
+        if (presentationPart.FindRelationship(PmlNames.RelTypePresProps) is { } relationship
+            && package.TryGetPart(presentationPart.ResolveUri(relationship.TargetUri)) is { } properties)
+            preserved.ShownCustomShow = OoXmlHelper.ParseXml(properties.Data).Root?.Element(PmlNames.Pml + "showPr")?.Element(PmlNames.Pml + "custShow");
+    }
+
     private static void AttachTableStyles(PreservedContent preserved, SlideCollection slides)
     {
         var part = preserved.Parts.FirstOrDefault(static p => p.ContentType == PmlNames.ContentTypeTableStyles);
@@ -370,6 +443,20 @@ internal sealed class PresentationParser
         preserved.Parts.Add(captured);
     }
 
+    internal const string ReadOnlyExtensionUri = "{1BD7E111-0CB8-44D6-8891-C1BB2F81B7CC}";
+
+    /// <summary>The read-only recommendation of the presentation properties ([MS-PPTX] readonlyRecommended).</summary>
+    internal static bool ParseReadOnlyRecommended(OpcPart presentationPart, OpcPackage package)
+    {
+        if (presentationPart.FindRelationship(PmlNames.RelTypePresProps) is not { } relationship
+            || package.TryGetPart(presentationPart.ResolveUri(relationship.TargetUri)) is not { } part)
+            return false;
+
+        return OoXmlHelper.ParseXml(part.Data).Root?.Element(PmlNames.Pml + "extLst")?.Elements()
+            .FirstOrDefault(static e => ReadOnlyExtensionUri.Equals((string?)e.Attribute("uri"), StringComparison.OrdinalIgnoreCase))
+            ?.Elements().FirstOrDefault()?.GetAttrBool("val") ?? false;
+    }
+
     internal static SlideShowSettings? ParsePresProps(OpcPart presentationPart, OpcPackage package)
     {
         var rel = presentationPart.Relationships.FirstOrDefault(static r =>
@@ -428,9 +515,9 @@ internal sealed class PresentationParser
                 numberByUri[slides[i].PartUri] = i + 1;
         }
 
-        foreach (var action in from slide in slides from shape in ShapeTextWalker.EnumerateAllShapes(slide.Shapes) select shape.ClickAction)
+        foreach (var action in slides.SelectMany(static slide => ShapeTextWalker.EnumerateShapeLinks(slide.Shapes)))
         {
-            if (action?.TargetSlidePartUri is { } uri && numberByUri.TryGetValue(uri, out var number))
+            if (action.TargetSlidePartUri is { } uri && numberByUri.TryGetValue(uri, out var number))
                 action.TargetSlideNumber = number;
         }
 
@@ -496,17 +583,7 @@ internal sealed class PresentationParser
 
     internal static ProtectionInfo ParseProtection(XContainer root)
     {
-        var protection = new ProtectionInfo();
-        var pml = PmlNames.Pml;
-
-        var modVerEl = root.Element(pml + "modifyVerifier");
-        if (modVerEl == null)
-            return protection;
-
-        protection.WriteProtectionSaltBase64 = modVerEl.GetAttr("saltValue");
-        protection.WriteProtectionHashBase64 = modVerEl.GetAttr("hashValue");
-
-        return protection;
+        return new ProtectionInfo { Verifier = root.Element(PmlNames.Pml + "modifyVerifier") };
     }
 
     internal static SlideSize ParseSlideSize(XContainer root)
@@ -523,6 +600,8 @@ internal sealed class PresentationParser
     internal static DocumentProperties ParseDocumentProperties(OpcPackage package)
     {
         var props = new DocumentProperties();
+        ParseApplicationProperties(package, props);
+        CustomPropertiesXml.Read(package, props.CustomProperties);
 
         // Core properties
         var coreRel = package.PackageRelationships
@@ -540,6 +619,25 @@ internal sealed class PresentationParser
             ParseCoreProperties(corePart.Data, props);
 
         return props;
+    }
+
+    // Company and manager, from app.xml.
+    private static void ParseApplicationProperties(OpcPackage package, OoXmlCoreProperties props)
+    {
+        var relationship = package.PackageRelationships.FirstOrDefault(static r => r.RelationshipType == PmlNames.RelTypeExtendedProperties);
+        if (relationship == null || package.TryGetPart("/" + relationship.TargetUri.TrimStart('/')) is not { } part)
+            return;
+
+        try
+        {
+            var root = OoXmlHelper.ParseXml(part.Data).Root!;
+            props.Company = root.Element(root.Name.Namespace + "Company")?.Value;
+            props.Manager = root.Element(root.Name.Namespace + "Manager")?.Value;
+        }
+        catch (XmlException)
+        {
+            // As for the core properties: not critical.
+        }
     }
 
     private static void ParseCoreProperties(byte[] data, OoXmlCoreProperties props)
@@ -565,6 +663,7 @@ internal sealed class PresentationParser
             props.LastModifiedBy = root.Element(cp + "lastModifiedBy")?.Value;
             props.Category = root.Element(cp + "category")?.Value;
             props.ContentStatus = root.Element(cp + "contentStatus")?.Value;
+            props.Revision = int.TryParse(root.Element(cp + "revision")?.Value, CultureInfo.InvariantCulture, out var revision) ? revision : null;
 
             var created = root.Element(dcterms + "created")?.Value;
             if (created != null && DateTimeOffset.TryParse(created, CultureInfo.InvariantCulture, out var dt))

@@ -8,8 +8,12 @@ namespace Unchained.Pptx.Models;
 /// </summary>
 public sealed class DocumentProperties : OoXmlCoreProperties
 {
-    /// <summary>The revision number, incremented on each save.</summary>
-    public int? RevisionNumber { get; set; }
+    /// <summary>The revision number of the document. A save writes it as it is.</summary>
+    public int? RevisionNumber
+    {
+        get => Revision;
+        set => Revision = value;
+    }
 
     // ── Read-only statistics ──────────────────────────────────────────────────
 

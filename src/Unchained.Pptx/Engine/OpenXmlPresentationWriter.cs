@@ -47,8 +47,9 @@ internal static class OpenXmlPresentationWriter
         var presPart = sdkDoc.PresentationPart
                        ?? throw new PptxException("The held package has no presentation part.");
 
-        // A presentation with no slide id list has no slides to reconcile (e.g. a template with only
-        // masters/layouts).
+        if (presPart.Presentation is { SlideIdList: null } root && (document.Slides.Count > 0 || presPart.SlideParts.Any()))
+            root.SlideIdList = ListSlides(presPart);
+
         var added = new HashSet<Slide>();
         var charts = new List<(Slide, ChartShape)>();
         var jumps = new List<(Slide, string, int)>();
@@ -59,6 +60,16 @@ internal static class OpenXmlPresentationWriter
         }
 
         return PresentationWriter.Complete(engine.Save(), document, added, charts, jumps, options);
+    }
+
+    // A presentation need not list its slides. The list names the ones it has as the parser numbered them on load,
+    // so that they are matched and new ones can be added.
+    private static P.SlideIdList ListSlides(PresentationPart presPart)
+    {
+        var id = 256u;
+        return new P.SlideIdList(
+            presPart.Parts.Where(static p => p.OpenXmlPart is SlidePart).Select(p => new P.SlideId { Id = id++, RelationshipId = p.RelationshipId }).ToList()
+        );
     }
 
     // Matches model slides to the package's slide parts by slide id: a kept slide is patched in
@@ -128,6 +139,7 @@ internal static class OpenXmlPresentationWriter
 
         AssignImageIds(part, modelSlide);
         LinkShapes(part, modelSlide, links);
+        PatchSmartArtText(part, modelSlide);
 
         // Always the loaded XML and not what an earlier save has left, so that every save gives the same.
         XElement slideXml;
@@ -141,6 +153,7 @@ internal static class OpenXmlPresentationWriter
                 .ToHashSet(StringComparer.Ordinal);
             slideXml = SlideWriter.WriteLoaded(loaded, modelSlide.Name, modelSlide.Background, modelSlide.Shapes, ids);
             PatchTransition(slideXml, modelSlide.Transition);
+            PatchTiming(slideXml, modelSlide.Animations);
             if (modelSlide.IsHidden != (slideXml.GetAttrBool(PmlNames.AttributeShow) == false))
                 slideXml.SetAttributeValue(PmlNames.AttributeShow, modelSlide.IsHidden ? "0" : null);
         }
@@ -168,7 +181,7 @@ internal static class OpenXmlPresentationWriter
             links.Charts.Add((modelSlide, chart));
         }
 
-        foreach (var action in shapes.Select(static shape => shape.ClickAction).OfType<HyperlinkAction>().Distinct())
+        foreach (var action in ShapeTextWalker.EnumerateShapeLinks(modelSlide.Shapes).Distinct())
             action.RelationshipId = LinkTo(part, modelSlide, links, action.RelationshipId, action.Url, action.TargetSlideNumber) ?? SlideWriter.LostLinkId;
         foreach (var link in ShapeTextWalker.EnumerateRunHyperlinks(modelSlide.Shapes).Distinct())
             link.RelationshipId = LinkTo(part, modelSlide, links, link.RelationshipId, link.Url, link.TargetSlideNumber) ?? SlideWriter.LostLinkId;
@@ -207,13 +220,13 @@ internal static class OpenXmlPresentationWriter
 
     // Writes the transition only when the model carries one (TransitionWriter returns null otherwise),
     // so a slide whose transition wasn't edited keeps its original element verbatim.
-    private static void PatchTransition(XContainer slideXml, SlideTransition transition)
+    private static void PatchTransition(XElement slideXml, SlideTransition transition)
     {
         var generated = TransitionWriter.Write(transition);
         if (generated is null)
             return;
 
-        var existing = slideXml.Element(PmlNames.Pml + "transition");
+        var existing = slideXml.Element(PmlNames.Transition);
         if (existing is not null)
         {
             var loaded = new SlideTransition();
@@ -225,12 +238,63 @@ internal static class OpenXmlPresentationWriter
             return;
         }
 
-        // In CT_Slide order, transition follows cSld/clrMapOvr and precedes timing.
-        var anchor = slideXml.Element(PmlNames.Pml + "clrMapOvr") ?? slideXml.Element(PmlNames.Pml + "cSld");
-        if (anchor is not null)
-            anchor.AddAfterSelf(generated);
+        Place(slideXml, generated, "clrMapOvr", "cSld");
+    }
+
+    // Writes the animations when they differ from what loading the timing of the slide gives.
+    private static void PatchTiming(XElement slideXml, AnimationTimeline animations)
+    {
+        var existing = slideXml.Element(PmlNames.Timing);
+        var loaded = new AnimationTimeline();
+        if (existing is not null)
+            AnimationParser.Parse(existing, loaded);
+        var generated = AnimationWriter.Write(animations, SlideWriter.ShapeIds(slideXml));
+        if (XNode.DeepEquals(AnimationWriter.Write(loaded), generated))
+            return;
+
+        if (generated is null)
+            existing?.Remove();
+        else if (existing is not null)
+            existing.ReplaceWith(generated);
         else
-            slideXml.AddFirst(generated);
+            Place(slideXml, generated, "transition", "clrMapOvr", "cSld");
+    }
+
+    // Puts a new child of p:sld after the last of those that precede it in the schema. An alternate content form
+    // of the same element is replaced by it, as a slide has only one.
+    private static void Place(XElement slideXml, XElement child, params ReadOnlySpan<string> preceding)
+    {
+        slideXml.Elements().Where(e => e.Name.LocalName == "AlternateContent" && e.Descendants(child.Name).Any()).ToList().Remove();
+        foreach (var name in preceding)
+        {
+            var anchor = slideXml.Elements().LastOrDefault(e => e.Name == PmlNames.Pml + name || e.Elements().Elements(PmlNames.Pml + name).Any());
+            if (anchor is null)
+                continue;
+
+            anchor.AddAfterSelf(child);
+            return;
+        }
+
+        slideXml.AddFirst(child);
+    }
+
+    // Writes the node texts of loaded SmartArt into its data part, where they differ from it.
+    private static void PatchSmartArtText(SlidePart part, Slide modelSlide)
+    {
+        foreach (var art in ShapeTextWalker.EnumerateAllShapes(modelSlide.Shapes).OfType<SmartArtShape>().Where(static art => art.RawElement != null))
+        {
+            if (art.DataRelationshipId.Length == 0 || part.Parts.FirstOrDefault(p => p.RelationshipId == art.DataRelationshipId).OpenXmlPart is not DiagramDataPart data)
+                continue;
+
+            XDocument xml;
+            using (var stream = data.GetStream(FileMode.Open, FileAccess.Read))
+                xml = XDocument.Load(stream, LoadOptions.PreserveWhitespace);
+            if (!SmartArtParser.ApplyTextEdits(xml.Root!, art.Nodes))
+                continue;
+
+            using var updated = new MemoryStream(xml.ToUtf8Bytes());
+            data.FeedData(updated);
+        }
     }
 
     // The id of a relationship to the target of a link: the current one while it leads there, otherwise a new one.

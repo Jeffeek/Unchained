@@ -1,3 +1,6 @@
+using System.Xml.Linq;
+using Unchained.Pptx.Shapes;
+
 namespace Unchained.Pptx.Engine;
 
 /// <summary>
@@ -47,6 +50,15 @@ internal sealed class PreservedContent
     ///     <c>presentation.xml</c> part must be written with the macro-enabled content type.
     /// </summary>
     public bool HasMacros { get; set; }
+
+    /// <summary>The notes master, with its theme and pictures.</summary>
+    public RelatedPart? NotesMaster { get; set; }
+
+    /// <summary>The <c>p:custShowLst</c>, whose <c>r:id</c> attributes hold slide ids.</summary>
+    public XElement? CustomShows { get; set; }
+
+    /// <summary>The <c>p:custShow</c> of the slide show settings.</summary>
+    public XElement? ShownCustomShow { get; set; }
 
     /// <summary>True when there is nothing to preserve (the common case).</summary>
     public bool IsEmpty => Parts.Count == 0 && AnchorRelationships.Count == 0;

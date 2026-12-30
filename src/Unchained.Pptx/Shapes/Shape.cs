@@ -111,6 +111,9 @@ public abstract class Shape
     /// </summary>
     public HyperlinkAction? ClickAction { get; set; }
 
+    // The loaded a:hlinkHover, resolved, saved and copied like the click action.
+    internal HyperlinkAction? HoverAction { get; set; }
+
     // ── Placeholder ─────────────────────────────────────────────────────────────
 
     /// <summary>

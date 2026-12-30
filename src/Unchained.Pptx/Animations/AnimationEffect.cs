@@ -30,4 +30,7 @@ public sealed class AnimationEffect
 
     /// <summary>Timing settings: delay, duration, repeat, auto-reverse.</summary>
     public EffectTiming Timing { get; } = new();
+
+    // The p:par it was loaded from, which is saved again while the effect is not edited.
+    internal System.Xml.Linq.XElement? Source { get; set; }
 }

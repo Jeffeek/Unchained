@@ -92,6 +92,9 @@ internal sealed class PresentationWriter
         foreach (var slide in slides.Where(static s => string.IsNullOrEmpty(s.PartUri)))
             slide.PartUri = names.Next("/ppt/slides/slide");
 
+        // The notes master is written before the slides, whose notes pages link to it.
+        var notesMasterUri = preserved?.NotesMaster is { } notesMaster ? WriteNotesMaster(package, contentTypes, notesMaster, slides, names) : null;
+
         // Write masters + their themes + layouts
         WriteMasters(package, masters, slides, contentTypes, names);
 
@@ -107,9 +110,11 @@ internal sealed class PresentationWriter
         }
 
         // Write presentation-properties part (slide-show settings) when any are set (M-G).
-        var hasPresProps = slideShow?.HasAnySetting == true;
+        var shownCustomShow = preserved?.ShownCustomShow;
+        var readOnly = protection?.ReadOnlyRecommended == true;
+        var hasPresProps = slideShow?.HasAnySetting == true || shownCustomShow != null || readOnly;
         if (hasPresProps)
-            WritePresProps(package, slideShow!, contentTypes);
+            WritePresProps(package, slideShow, contentTypes, shownCustomShow, readOnly);
 
         // Write presentation.xml (includes sections and write-protection). Use the macro-enabled
         // content type when a VBA project is being preserved (M-G).
@@ -123,7 +128,9 @@ internal sealed class PresentationWriter
             protection,
             contentTypes,
             hasPresProps,
-            hasMacros
+            hasMacros,
+            notesMasterUri,
+            preserved?.CustomShows
         );
 
         // Re-emit verbatim-preserved content (VBA project, digital signatures) (M-G).
@@ -143,6 +150,7 @@ internal sealed class PresentationWriter
         // Write core properties (calls EnsurePackageRelationship internally)
         PropertiesWriter.Write(package, properties, WriteAppForPptx);
         contentTypes.Register("/docProps/core.xml", PmlNames.ContentTypeCoreProperties);
+        _ = CustomPropertiesXml.Update(package, new Dictionary<string, object?>(), properties.CustomProperties);
 
         return Encrypt(package.Save(), options);
     }
@@ -207,8 +215,10 @@ internal sealed class PresentationWriter
         isEdited |= UpdateCommentAuthors(package, presentation, document.CommentAuthors);
         isEdited |= WriteImportedTableStyles(package, presentation, slides);
         isEdited |= UpdateSettings(package, presentation, document);
-        isEdited |= UpdateSlideShow(package, presentation, document.SlideShow);
-        isEdited |= PropertiesWriter.Update(package, PresentationParser.ParseDocumentProperties(package), document.Properties, ApplicationName);
+        isEdited |= UpdatePresentationProperties(package, presentation, document);
+        var loadedProperties = PresentationParser.ParseDocumentProperties(package);
+        isEdited |= PropertiesWriter.Update(package, loadedProperties, document.Properties, ApplicationName);
+        isEdited |= CustomPropertiesXml.Update(package, loadedProperties.CustomProperties, document.Properties.CustomProperties);
 
         return Encrypt(isEdited ? package.Save() : saved, options);
     }
@@ -244,12 +254,12 @@ internal sealed class PresentationWriter
             isEdited = true;
         }
 
-        var (loaded, protection) = (PresentationParser.ParseProtection(root), document.Protection);
-        if (loaded.WriteProtectionSaltBase64 != protection.WriteProtectionSaltBase64 || loaded.WriteProtectionHashBase64 != protection.WriteProtectionHashBase64)
+        var (loaded, protection) = (PresentationParser.ParseProtection(root).Verifier, document.Protection.Verifier);
+        if (!XNode.DeepEquals(loaded, protection))
         {
-            root.Element(ModifyVerifier)?.Remove();
-            if (protection.IsWriteProtected)
-                TextWriter.Insert(root, WriteModifyVerifier(protection), PresentationSlots);
+            loaded?.Remove();
+            if (protection != null)
+                TextWriter.Insert(root, new XElement(protection), PresentationSlots);
             isEdited = true;
         }
 
@@ -278,12 +288,16 @@ internal sealed class PresentationWriter
         return isEdited;
     }
 
-    // Writes the slide-show settings when they were edited, and keeps what the model does not know, e.g. a custom show.
-    private static bool UpdateSlideShow(OpcPackage package, OpcPart presentation, SlideShowSettings show)
+    // Writes the slide-show settings and the read-only recommendation when they were edited, and keeps what the model
+    // does not know, e.g. a custom show.
+    private static bool UpdatePresentationProperties(OpcPackage package, OpcPart presentation, PresentationDocument document)
     {
+        var (show, readOnly) = (document.SlideShow, document.Protection.ReadOnlyRecommended);
         var loaded = WriteShowProperties(PresentationParser.ParsePresProps(presentation, package) ?? new SlideShowSettings());
         var now = WriteShowProperties(show);
-        if (XNode.DeepEquals(loaded, now))
+        var isShowEdited = !XNode.DeepEquals(loaded, now);
+        var isReadOnlyEdited = readOnly != PresentationParser.ParseReadOnlyRecommended(presentation, package);
+        if (!isShowEdited && !isReadOnlyEdited)
             return false;
 
         var part = presentation.FindRelationship(PmlNames.RelTypePresProps) is { } relationship
@@ -291,7 +305,7 @@ internal sealed class PresentationWriter
             : null;
         if (part == null)
         {
-            WritePresProps(package, show, new ContentTypeMap());
+            WritePresProps(package, show, new ContentTypeMap(), null, readOnly);
             package.AddRelationship(
                 presentation.Uri,
                 package.NextFreeRelId(presentation.Uri, "rId"),
@@ -302,10 +316,16 @@ internal sealed class PresentationWriter
         }
 
         var root = OoXmlHelper.ParseXml(part.Data).Root!;
-        var raw = root.Element(now.Name);
-        var merged = raw == null ? now : TextWriter.Merge(raw, loaded, now, ShowSlots, null);
-        raw?.Remove();
-        TextWriter.Insert(root, merged, PresentationPropertySlots);
+        if (isShowEdited)
+        {
+            var raw = root.Element(now.Name);
+            var merged = raw == null ? now : TextWriter.Merge(raw, loaded, now, ShowSlots, null);
+            raw?.Remove();
+            TextWriter.Insert(root, merged, PresentationPropertySlots);
+        }
+
+        if (isReadOnlyEdited)
+            SetReadOnlyRecommended(root, readOnly);
         part.Data = root.ToPartBytes();
         return true;
     }
@@ -325,7 +345,7 @@ internal sealed class PresentationWriter
         var usedIds = part.Relationships.Select(static r => r.Id).ToHashSet(StringComparer.Ordinal);
         var written = new HashSet<string>(usedIds, StringComparer.Ordinal);
         var links = NotesLinks(slide.Notes);
-        AssignLinks([], links, slides, true, () => NextWrittenId(usedIds, written));
+        AssignLinks([], links, slides, written, () => NextWrittenId(usedIds, written));
         if (NotesWriter.Write(slide.Notes, written)?.Root is not { } root || XNode.DeepEquals(OoXmlHelper.ParseDrawingXml(part.Data).Root, root))
             return false;
 
@@ -349,7 +369,7 @@ internal sealed class PresentationWriter
         var usedIds = parts.Select(static part => part.RelationshipId).ToHashSet(StringComparer.Ordinal);
         var written = RelatedIds(parts, slides);
         var links = NotesLinks(slide.Notes);
-        AssignLinks([], links, slides, true, () => NextWrittenId(usedIds, written));
+        AssignLinks([], links, slides, written, () => NextWrittenId(usedIds, written));
         if (NotesWriter.Write(slide.Notes, written) is not { } notes)
             return false;
 
@@ -358,8 +378,8 @@ internal sealed class PresentationWriter
         contentTypes.Register(uri, PmlNames.ContentTypeNotesSlide);
         package.AddRelationship(slide.PartUri, relationshipId, PmlNames.RelTypeNotesSlide, OpcPackage.GetRelativeUri(slide.PartUri, uri));
         package.AddRelationship(uri, NextRelId(usedIds), PmlNames.RelTypeSlide, OpcPackage.GetRelativeUri(uri, slide.PartUri));
-        if (FindPresentation(package) is { } presentation && presentation.FindRelationship(PmlNames.RelTypeNotesMaster) is { } master)
-            package.AddRelationship(uri, NextRelId(usedIds), PmlNames.RelTypeNotesMaster, OpcPackage.GetRelativeUri(uri, presentation.ResolveUri(master.TargetUri)));
+        if (package.Parts.FirstOrDefault(static part => part.ContentType == PmlNames.ContentTypeNotesMaster) is { } master)
+            package.AddRelationship(uri, NextRelId(usedIds), PmlNames.RelTypeNotesMaster, OpcPackage.GetRelativeUri(uri, master.Uri));
 
         WriteLinks(package, slides, uri, [], links);
         WriteRelatedParts(package, contentTypes, uri, parts, slides, names);
@@ -701,7 +721,7 @@ internal sealed class PresentationWriter
     private static HashSet<string> UsedIds(List<RelatedPart> parts, List<Shape> shapes) =>
         parts.Select(static part => part.RelationshipId)
             .Concat(shapes.OfType<ChartShape>().Select(static chart => chart.RelationshipId))
-            .Concat(shapes.Select(static shape => shape.ClickAction?.RelationshipId).OfType<string>())
+            .Concat(ShapeTextWalker.EnumerateShapeLinks(shapes).Select(static link => link.RelationshipId))
             .Concat(ShapeTextWalker.EnumerateRunHyperlinks(shapes).Select(static link => link.RelationshipId))
             .ToHashSet(StringComparer.Ordinal);
 
@@ -787,7 +807,7 @@ internal sealed class PresentationWriter
 
             var written = RelatedIds(master.RelatedParts, slides);
             var images = AssignImageIds(master.Background, master.Shapes, master.RelatedParts, NextId);
-            AssignRelationships(shapes, names, slides, true, NextId);
+            AssignRelationships(shapes, names, slides, written, NextId);
             var masterXml = MasterWriter.Write(master, written);
             SlideWriter.RemoveLostLinks(masterXml);
             _ = package.AddOrReplacePart(master.PartUri, PmlNames.ContentTypeSlideMaster, new XDocument(masterXml).ToUtf8Bytes());
@@ -836,7 +856,7 @@ internal sealed class PresentationWriter
             var usedIds = UsedIds(layout.RelatedParts, shapes);
             var written = RelatedIds(layout.RelatedParts, slides);
             var images = AssignImageIds(layout.Background, layout.Shapes, layout.RelatedParts, NextId);
-            AssignRelationships(shapes, names, slides, true, NextId);
+            AssignRelationships(shapes, names, slides, written, NextId);
             var layoutXml = LayoutWriter.Write(layout, written);
             SlideWriter.RemoveLostLinks(layoutXml);
             _ = package.AddOrReplacePart(layout.PartUri, PmlNames.ContentTypeSlideLayout, new XDocument(layoutXml).ToUtf8Bytes());
@@ -893,7 +913,7 @@ internal sealed class PresentationWriter
         // An image can be on several slides, so its ID is only valid for the slide that is written now.
         var images = AssignImageIds(slide.Background, slide.Shapes, slide.RelatedParts, NextId);
 
-        AssignRelationships(shapes, names, slides, false, NextId);
+        AssignRelationships(shapes, names, slides, new HashSet<string>(), NextId);
 
         // Write slide XML (all relationship IDs now set)
         contentTypes.Register(slideUri, PmlNames.ContentTypeSlide);
@@ -918,8 +938,8 @@ internal sealed class PresentationWriter
         WriteShapeRelationships(package, contentTypes, slides, slideUri, shapes, names);
         WriteRelatedParts(package, contentTypes, slideUri, slide.RelatedParts, slides, names);
 
-        // Notes (M7)
-        if (!string.IsNullOrEmpty(slide.Notes.NotesText))
+        // Notes (M7). A loaded notes page is kept also without text, for what else is on it.
+        if (slide.HasNotes && (slide.Notes.RawElement != null || !string.IsNullOrEmpty(slide.Notes.NotesText)))
             _ = AddNotes(package, slide, slides, contentTypes, names, NextId());
 
         // Comments (M7)
@@ -959,7 +979,7 @@ internal sealed class PresentationWriter
 
     // Gives charts, SmartArt and links the relationship ids that the shape writers then embed.
     // The shapes include those in groups.
-    private static void AssignRelationships(IReadOnlyCollection<Shape> shapes, PartNames names, SlideCollection slides, bool hasUnresolvedLinks, Func<string> nextId)
+    private static void AssignRelationships(IReadOnlyCollection<Shape> shapes, PartNames names, SlideCollection slides, IReadOnlySet<string> loadedIds, Func<string> nextId)
     {
         foreach (var chartShape in shapes.OfType<ChartShape>())
         {
@@ -976,22 +996,22 @@ internal sealed class PresentationWriter
                      .Where(static s => string.IsNullOrEmpty(s.DataRelationshipId) && s.DataPartData is not null))
             AssignClonedSmartArtIdentity(smartArt, nextId, names);
 
-        AssignLinks(ClickActions(shapes), RunLinks(shapes), slides, hasUnresolvedLinks, nextId);
+        AssignLinks(ShapeLinks(shapes), RunLinks(shapes), slides, loadedIds, nextId);
     }
 
     // Shapes and runs can share a link, which has one relationship then.
-    private static IEnumerable<HyperlinkAction> ClickActions(IEnumerable<Shape> shapes) =>
-        shapes.Select(static shape => shape.ClickAction).OfType<HyperlinkAction>().Distinct();
+    private static IEnumerable<HyperlinkAction> ShapeLinks(IEnumerable<Shape> shapes) => ShapeTextWalker.EnumerateShapeLinks(shapes).Distinct();
 
     private static IEnumerable<RunHyperlink> RunLinks(IEnumerable<Shape> shapes) => ShapeTextWalker.EnumerateRunHyperlinks(shapes).Distinct();
 
     // Gives every link the id of its relationship. A link whose target is gone or never existed is not written.
-    // Masters, layouts and notes have unresolved links: loaded ones that hold only their id, which may still be written.
+    // Masters, layouts and notes have unresolved links: loaded ones that hold only their id, which is written while the
+    // loaded XML has that relationship. A new id of an earlier save, whose target was cleared since, is not one of them.
     private static void AssignLinks(
         IEnumerable<HyperlinkAction> actions,
         IEnumerable<RunHyperlink> links,
         SlideCollection slides,
-        bool hasUnresolvedLinks,
+        IReadOnlySet<string> loadedIds,
         Func<string> nextId
     )
     {
@@ -1006,7 +1026,7 @@ internal sealed class PresentationWriter
                 return nextId();
 
             // An action such as "next slide" has no relationship.
-            return number == null && (id.Length == 0 || hasUnresolvedLinks) ? id : SlideWriter.LostLinkId;
+            return number == null && (id.Length == 0 || loadedIds.Contains(id)) ? id : SlideWriter.LostLinkId;
         }
     }
 
@@ -1029,7 +1049,7 @@ internal sealed class PresentationWriter
         foreach (var smartArt in shapes.OfType<SmartArtShape>())
             WriteSmartArtParts(package, contentTypes, ownerUri, smartArt);
 
-        WriteLinks(package, slides, ownerUri, ClickActions(shapes), RunLinks(shapes));
+        WriteLinks(package, slides, ownerUri, ShapeLinks(shapes), RunLinks(shapes));
     }
 
     // External URLs become External relationships; slide jumps target the part of the slide (M-G).
@@ -1125,7 +1145,9 @@ internal sealed class PresentationWriter
 
     // A slide that the part links to may have been removed.
     private static bool IsWritten(RelatedPart part, SlideCollection slides) =>
-        part.IsExternal || part.Data != null || slides.Any(slide => slide.PartUri.Equals(part.Target, StringComparison.OrdinalIgnoreCase));
+        part.TargetSlide is { } target
+            ? slides.Contains(target)
+            : !part.IsForeign && (part.IsExternal || part.Data != null || slides.Any(slide => slide.PartUri.Equals(part.Target, StringComparison.OrdinalIgnoreCase)));
 
     /// <summary>
     ///     Writes the parts that <paramref name="ownerUri" /> refers to and its relationships, under their loaded
@@ -1142,7 +1164,7 @@ internal sealed class PresentationWriter
     {
         foreach (var part in parts.Where(part => IsWritten(part, slides)))
         {
-            var target = part.Target;
+            var target = part.TargetSlide?.PartUri ?? part.Target;
             if (part.Data != null)
             {
                 target = part.RelationshipType == PmlNames.RelTypeImage ? names.UniqueImage(target, part.Data) : names.Unique(target);
@@ -1365,8 +1387,10 @@ internal sealed class PresentationWriter
         SectionCollection? sections,
         ProtectionInfo? protection,
         ContentTypeMap contentTypes,
-        bool hasPresProps = false,
-        bool hasMacros = false
+        bool hasPresProps,
+        bool hasMacros,
+        string? notesMasterUri,
+        XElement? customShows
     )
     {
         var pml = PmlNames.Pml;
@@ -1380,6 +1404,10 @@ internal sealed class PresentationWriter
 
         // Slide master IDs
         pres.Add(WriteMasterIds(masters));
+
+        var notesMasterId = NextRelId(masters.Select(static m => m.RelationshipId).Concat(slides.Select(static s => s.RelationshipId)).ToHashSet(StringComparer.Ordinal));
+        if (notesMasterUri != null)
+            pres.Add(new XElement(pml + "notesMasterIdLst", new XElement(pml + "notesMasterId", new XAttribute(PmlNames.RelationshipId, notesMasterId))));
 
         // Slide IDs
         pres.Add(new XElement(PmlNames.SlideIdList, slides.Select(WriteSlideId)));
@@ -1401,9 +1429,12 @@ internal sealed class PresentationWriter
             )
         );
 
+        if (customShows != null)
+            pres.Add(WriteCustomShows(customShows, slides));
+
         // Write-protection (M8)
         if (protection?.IsWriteProtected == true)
-            pres.Add(WriteModifyVerifier(protection));
+            pres.Add(new XElement(protection.Verifier!));
 
         // Sections extension (M7 — PowerPoint 2010+)
         if (sections is { Count: > 0 })
@@ -1417,6 +1448,16 @@ internal sealed class PresentationWriter
         contentTypes.Register(PresentationPartUri, presContentType);
 
         // Presentation relationships
+        if (notesMasterUri != null)
+        {
+            package.AddRelationship(
+                PresentationPartUri,
+                notesMasterId,
+                PmlNames.RelTypeNotesMaster,
+                OpcPackage.GetRelativeUri(PresentationPartUri, notesMasterUri)
+            );
+        }
+
         var rIdCounter = 1;
         foreach (var master in Enumerable.Range(0, masters.Count).Select(i => masters[i]))
         {
@@ -1469,6 +1510,31 @@ internal sealed class PresentationWriter
                 OpcPackage.GetRelativeUri(PresentationPartUri, PresPropsPartUri)
             );
         }
+    }
+
+    private static string WriteNotesMaster(OpcPackage package, ContentTypeMap contentTypes, RelatedPart notesMaster, SlideCollection slides, PartNames names)
+    {
+        var uri = names.Unique(notesMaster.Target);
+        _ = package.AddOrReplacePart(uri, notesMaster.ContentType, notesMaster.Data!);
+        contentTypes.Register(uri, notesMaster.ContentType);
+        WriteRelatedParts(package, contentTypes, uri, notesMaster.RelatedParts, slides, names);
+        return uri;
+    }
+
+    // The loaded custom shows, without the slides that were removed.
+    private static XElement WriteCustomShows(XElement customShows, SlideCollection slides)
+    {
+        var ids = slides.DistinctBy(static slide => slide.SlideId).ToDictionary(static slide => $"{slide.SlideId}", static slide => slide.RelationshipId, StringComparer.Ordinal);
+        var copy = new XElement(customShows);
+        foreach (var entry in copy.Descendants(PmlNames.Pml + "sld").ToList())
+        {
+            if (ids.TryGetValue((string)entry.Attribute(PmlNames.RelationshipId)!, out var relationshipId))
+                entry.SetAttributeValue(PmlNames.RelationshipId, relationshipId);
+            else
+                entry.Remove();
+        }
+
+        return copy;
     }
 
     // ── Preserved content (VBA + digital signatures, M-G) ────────────────────────
@@ -1569,17 +1635,30 @@ internal sealed class PresentationWriter
 
     private static void WritePresProps(
         OpcPackage package,
-        SlideShowSettings show,
-        ContentTypeMap contentTypes
+        SlideShowSettings? show,
+        ContentTypeMap contentTypes,
+        XElement? shownCustomShow,
+        bool isReadOnlyRecommended
     )
     {
+        XElement? showPr = null;
+        if (show?.HasAnySetting == true || shownCustomShow != null)
+        {
+            showPr = WriteShowProperties(show ?? new SlideShowSettings());
+            // A range of slides replaces the custom show.
+            if (shownCustomShow != null && showPr.Element(PmlNames.Pml + "sldRg") == null)
+                TextWriter.Insert(showPr, new XElement(shownCustomShow), ShowSlots);
+        }
+
         var presentationPr = new XElement(
             PmlNames.Pml + "presentationPr",
             new XAttribute(XNamespace.Xmlns + "p", PmlNames.Pml.NamespaceName),
             new XAttribute(XNamespace.Xmlns + "a", DmlNames.Dml.NamespaceName),
             new XAttribute(XNamespace.Xmlns + "r", PmlNames.Relationships.NamespaceName),
-            WriteShowProperties(show)
+            showPr
         );
+        if (isReadOnlyRecommended)
+            SetReadOnlyRecommended(presentationPr, true);
 
         _ = package.AddOrReplacePart(PresPropsPartUri, PmlNames.ContentTypePresProps, presentationPr.ToPartBytes());
         contentTypes.Register(PresPropsPartUri, PmlNames.ContentTypePresProps);
@@ -1637,20 +1716,33 @@ internal sealed class PresentationWriter
         return showPr;
     }
 
-    private static readonly XName ModifyVerifier = PmlNames.Pml + "modifyVerifier";
-
-    private static XElement WriteModifyVerifier(ProtectionInfo protection)
+    private static void SetReadOnlyRecommended(XElement presentationPr, bool value)
     {
-        return new XElement(
-            ModifyVerifier,
-            new XAttribute("cryptProviderType", "rsaAES"),
-            new XAttribute("cryptAlgorithmClass", "hash"),
-            new XAttribute("cryptAlgorithmType", "typeAny"),
-            new XAttribute("cryptAlgorithmSid", "14"), // SHA-512
-            new XAttribute("spinCount", ProtectionInfo.WriteProtectionSpinCount),
-            new XAttribute("saltValue", protection.WriteProtectionSaltBase64!),
-            new XAttribute("hashValue", protection.WriteProtectionHashBase64!)
-        );
+        var p1710 = XNamespace.Get("http://schemas.microsoft.com/office/powerpoint/2017/10/main");
+        var extensions = presentationPr.Element(PmlNames.Pml + "extLst");
+        if (extensions == null)
+        {
+            extensions = new XElement(PmlNames.Pml + "extLst");
+            presentationPr.Add(extensions);
+        }
+
+        extensions.Elements()
+            .Where(static e => PresentationParser.ReadOnlyExtensionUri.Equals((string?)e.Attribute("uri"), StringComparison.OrdinalIgnoreCase))
+            .ToList()
+            .Remove();
+        if (value)
+        {
+            extensions.Add(
+                new XElement(
+                    PmlNames.Pml + "ext",
+                    new XAttribute("uri", PresentationParser.ReadOnlyExtensionUri),
+                    new XElement(p1710 + "readonlyRecommended", new XAttribute("val", "1"))
+                )
+            );
+        }
+
+        if (!extensions.HasElements)
+            extensions.Remove();
     }
 
     // The extension that holds the sections. When slides are given, others are left out: they were removed.

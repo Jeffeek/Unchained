@@ -69,6 +69,7 @@ internal static class NotesWriter
         cSld.Add(spTree);
         notesEl.Add(cSld);
         notesEl.Add(SlideWriter.MasterColorMapping());
+        SlideWriter.RemoveLostLinks(notesEl);
 
         return new XDocument(new XDeclaration("1.0", "UTF-8", "yes"), notesEl);
     }

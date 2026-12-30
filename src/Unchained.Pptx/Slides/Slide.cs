@@ -37,6 +37,9 @@ public sealed class Slide
     /// </summary>
     public int SlideNumber { get; internal set; }
 
+    // A removed slide keeps its last number, which another slide can have since.
+    internal bool IsRemoved { get; set; }
+
     /// <summary>
     ///     <see langword="true" /> when the slide is hidden and will be skipped during a slide show.
     /// </summary>

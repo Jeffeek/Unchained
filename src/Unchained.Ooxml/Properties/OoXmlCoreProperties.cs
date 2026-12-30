@@ -53,4 +53,7 @@ public class OoXmlCoreProperties
 
     /// <summary>The name of the application that created the document.</summary>
     public string? ApplicationName { get; set; }
+
+    // cp:revision. Formats that expose it do so under their own name.
+    internal int? Revision { get; set; }
 }

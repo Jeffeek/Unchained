@@ -370,6 +370,8 @@ internal sealed class ShapeParser
         var hlink = cNvPr.Element(DmlNames.HyperlinkClick);
         if (hlink != null)
             shape.ClickAction = ReadHyperlink(hlink);
+        if (cNvPr.Element(DmlNames.HyperlinkHover) is { } hover)
+            shape.HoverAction = ReadHyperlink(hover);
 
         // Placeholder reference (<p:nvPr>/<p:ph>) — captures the role + index so the slide
         // parser can inherit geometry/formatting from the matching layout placeholder.

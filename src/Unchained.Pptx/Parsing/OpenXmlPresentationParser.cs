@@ -4,6 +4,7 @@ using Unchained.Ooxml.Engine;
 using Unchained.Ooxml.Opc;
 using Unchained.Pptx.Core;
 using Unchained.Pptx.Core.Xml;
+using Unchained.Pptx.Models;
 
 namespace Unchained.Pptx.Parsing;
 
@@ -13,9 +14,10 @@ namespace Unchained.Pptx.Parsing;
 /// </summary>
 internal static class OpenXmlPresentationParser
 {
-    public static ParsedPresentation Parse(byte[] data)
+    public static ParsedPresentation Parse(byte[] data, OpenOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(data);
+        var wasEncrypted = PresentationParser.Decrypt(ref data, options);
 
         // Opened editable and kept open: ownership passes to ParsedPresentation -> the document,
         // so a later SDK-backed save (M5) can mutate this same package in place (parts that the
@@ -26,7 +28,9 @@ internal static class OpenXmlPresentationParser
             if (engine.Format != OoxmlFormat.Presentation)
                 throw new PptxException($"Expected a presentation package but found {engine.Format}.");
 
-            return PresentationParser.ParsePackage(CopyParts((PresentationDocument)engine.Package), engine);
+            var result = PresentationParser.ParsePackage(CopyParts((PresentationDocument)engine.Package), engine);
+            result.Protection.IsEncrypted = wasEncrypted;
+            return result;
         }
         catch
         {

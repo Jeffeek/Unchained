@@ -21,6 +21,7 @@ internal static class AnimationParser
     public static void Parse(XElement timingEl, AnimationTimeline timeline)
     {
         var pml = PmlNames.Pml;
+        timeline.Source = timingEl;
 
         // Navigate to the main sequence
         var tnLst = timingEl.Element(pml + "tnLst");
@@ -30,13 +31,14 @@ internal static class AnimationParser
         if (rootChildren == null)
             return;
 
-        // Main sequence: the first <p:seq> inside the root
-        var mainSeq = rootChildren.Element(pml + "seq");
+        // Main sequence: the first <p:seq> inside the root that is not an interactive one
+        var mainSeq = rootChildren.Elements(pml + "seq")
+            .FirstOrDefault(static s => (string?)s.Element(PmlNames.AnimationContainer)?.Attribute("nodeType") != "interactiveSeq");
         if (mainSeq != null)
             ParseMainSequence(mainSeq, timeline.MainSequence, pml);
 
-        // Interactive sequences: subsequent <p:seq> elements
-        foreach (var interSeq in rootChildren.Elements(pml + "seq").Skip(1))
+        // Interactive sequences: the other <p:seq> elements
+        foreach (var interSeq in rootChildren.Elements(pml + "seq").Where(s => s != mainSeq))
         {
             var triggerShapeId = GetInteractiveTriggerShapeId(interSeq, pml);
             if (triggerShapeId == 0)
@@ -75,11 +77,16 @@ internal static class AnimationParser
             // Determine if this is an OnClick group (has delay=RepeatIndefinite condition)
             var isOnClick = IsClickGroup(groupCtn!, pml);
 
-            // Each inner <p:par> is one effect
+            // PowerPoint puts the effects in a <p:par> for each step of the click group; one without
+            // steps, as earlier versions of this library wrote it, has them in the group itself.
             var isFirst = true;
-            foreach (var effectPar in groupChildren.Elements(pml + "par"))
+            foreach (var effectPar in groupChildren.Elements(pml + "par").SelectMany(par =>
+                         par.Element(PmlNames.AnimationContainer)?.Attribute("presetID") != null
+                             ? [par]
+                             : par.Element(PmlNames.AnimationContainer)?.Element(pml + "childTnLst")?.Elements(pml + "par") ?? []
+                     ))
             {
-                var effect = ParseEffect(effectPar, pml);
+                var effect = ParseEffect(effectPar);
                 if (effect == null)
                     continue;
 
@@ -96,8 +103,10 @@ internal static class AnimationParser
         }
     }
 
-    private static AnimationEffect? ParseEffect(XContainer effectPar, XNamespace pml)
+    /// <summary>The effect of a <c>p:par</c>, or <see langword="null" /> when it is not a preset effect of a shape.</summary>
+    internal static AnimationEffect? ParseEffect(XElement effectPar)
     {
+        var pml = PmlNames.Pml;
         var ctn = effectPar.Element(PmlNames.AnimationContainer);
         if (ctn == null)
             return null;
@@ -108,7 +117,12 @@ internal static class AnimationParser
             return null;
 
         var presetClass = ctn.GetAttr("presetClass", "entr");
-        var durRaw = ctn.GetAttr(PmlNames.AttributeDuration);
+        // PowerPoint states the duration on the behaviors; setting the visibility takes none of it.
+        var durRaw = ctn.GetAttr(PmlNames.AttributeDuration)
+                     ?? ctn.Descendants(PmlNames.AnimationContainer)
+                         .Where(e => e.Parent?.Name == pml + "cBhvr" && e.Parent.Parent?.Name != pml + "set")
+                         .Select(static e => (int?)(int.TryParse((string?)e.Attribute(PmlNames.AttributeDuration), out var d) ? d : 0))
+                         .Max()?.ToString(System.Globalization.CultureInfo.InvariantCulture);
         var durationSeconds = 0.5;
         if (durRaw != null && int.TryParse(durRaw, out var durMs) && durMs > 0)
             durationSeconds = durMs / 1000.0;
@@ -138,6 +152,7 @@ internal static class AnimationParser
 
         var effect = new AnimationEffect
         {
+            Source = effectPar,
             TargetShapeId = targetShapePid,
             Preset = preset,
             Category = category,
@@ -178,8 +193,10 @@ internal static class AnimationParser
 
     private static bool IsClickGroup(XContainer groupCtn, XNamespace pml)
     {
-        var cond = groupCtn.Element(pml + "stCondLst")?.Element(pml + "cond");
-        return cond?.GetAttr(PmlNames.AttributeDelay) == AnimationStrings.RepeatIndefinite;
+        // A group that starts by itself also waits indefinitely, and for the beginning of the sequence.
+        var conditions = groupCtn.Element(pml + "stCondLst")?.Elements(pml + "cond").ToList() ?? [];
+        return conditions.FirstOrDefault()?.GetAttr(PmlNames.AttributeDelay) == AnimationStrings.RepeatIndefinite
+               && conditions.All(static c => (string?)c.Attribute("evt") != "onBegin");
     }
 
     private static EffectTrigger GetTrigger(XElement? ctn)
@@ -198,9 +215,11 @@ internal static class AnimationParser
 
     private static uint GetInteractiveTriggerShapeId(XContainer seqEl, XNamespace pml)
     {
-        // The trigger shape ID is on a nested <p:spTgt spid="N"/> inside prevCondLst/cond/tgtEl.
-        var prevCond = seqEl.Element(pml + "prevCondLst")?.Element(pml + "cond");
-        var spTgt = prevCond?.Descendants(pml + "spTgt").FirstOrDefault();
+        // The trigger shape ID is on a nested <p:spTgt spid="N"/>: PowerPoint has it on the start condition and
+        // the next condition of the sequence, this library also wrote it on the previous condition.
+        var spTgt = new[] { seqEl.Element(PmlNames.AnimationContainer)?.Element(pml + "stCondLst"), seqEl.Element(pml + "nextCondLst"), seqEl.Element(pml + "prevCondLst") }
+            .SelectMany(list => list?.Descendants(pml + "spTgt") ?? [])
+            .FirstOrDefault();
         if (spTgt == null)
             return 0;
 

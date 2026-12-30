@@ -293,10 +293,8 @@ internal sealed class SlideParser(
 
     private static void ResolveHyperlinks(OpcPart slidePart, Slide slide)
     {
-        foreach (var shape in ShapeTextWalker.EnumerateAllShapes(slide.Shapes)
-                     .Where(static shape => shape.ClickAction is not null))
+        foreach (var action in ShapeTextWalker.EnumerateShapeLinks(slide.Shapes))
         {
-            var action = shape.ClickAction!;
             if (ResolveHyperlinkTarget(slidePart, action.RelationshipId) is not { } target)
                 continue;
 

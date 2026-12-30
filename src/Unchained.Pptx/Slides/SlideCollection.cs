@@ -21,16 +21,23 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
     // Maps a source master (from another presentation) to the master imported into this
     // document, so multiple slides cloned from the same source deck reuse one imported master.
     private readonly Dictionary<MasterSlide, MasterSlide> _importedMasters = new(ReferenceEqualityComparer.Instance);
+
+    // Those of them whose jumps a merge has set.
+    private readonly HashSet<MasterSlide> _mergedMasters = new(ReferenceEqualityComparer.Instance);
     private uint _nextSlideId = 256; // OOXML minimum slide ID
 
-    // A removed slide can still be copied back, so its links follow their slides too.
-    private readonly List<Slide> _removed = [];
+    // Whoever still holds a removed slide can copy it back, so its links follow their slides too.
+    // Held weakly, so that its content is freed with the last reference.
+    private readonly List<WeakReference<Slide>> _removed = [];
+    private readonly HashSet<string> _removedPartUris = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     ///     The part names of removed slides. A new slide does not get one of them, because loaded content that the
     ///     model does not know may still link to it by that name.
     /// </summary>
-    internal IEnumerable<string> RemovedPartUris => _removed.Select(static slide => slide.PartUri);
+    internal IEnumerable<string> RemovedPartUris => _removedPartUris;
+
+    private IEnumerable<Slide> Removed => _removed.Select(static reference => reference.TryGetTarget(out var slide) ? slide : null).OfType<Slide>();
 
     /// <summary>
     ///     The owning document's media store, set when this collection is attached to a
@@ -110,12 +117,21 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
     public Slide InsertClone(int index, Slide source)
     {
         ArgumentNullException.ThrowIfNull(source);
-        var isForeign = !_slides.Contains(source) && !_removed.Contains(source);
+        var isForeign = !_slides.Contains(source) && !Removed.Contains(source);
         var masterCount = OwnerMasters?.Count ?? 0;
         var clone = CloneSlide(index, source);
-        if (isForeign)
-            UpdateSlideJumps(clone.Shapes.Concat(MasterShapes(masterCount)), number => number == source.SlideNumber ? clone.SlideNumber : null);
+        if (!isForeign)
+            return clone;
+
+        // Of the jumps, those to the slide itself stay. The number of a removed slide is not its own any more.
+        var ownNumber = source.IsRemoved ? (int?)null : source.SlideNumber;
+        UpdateSlideJumps(clone.Shapes.Concat(MasterShapes(masterCount)), NotesOf([clone]), number => number == ownNumber ? clone.SlideNumber : null);
+        Retarget(clone, Self);
+        foreach (var master in (OwnerMasters ?? []).Skip(masterCount))
+            Retarget(master, Self);
         return clone;
+
+        Slide? Self(RelatedPart part) => LeadsTo(part, source) ? clone : null;
     }
 
     /// <summary>
@@ -140,7 +156,11 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
         if (!_slides.Remove(slide))
             throw new ArgumentException("The slide does not belong to this collection.", nameof(slide));
 
-        _removed.Add(slide);
+        _ = _removed.RemoveAll(static reference => !reference.TryGetTarget(out _));
+        _removed.Add(new WeakReference<Slide>(slide));
+        if (slide.PartUri.Length > 0)
+            _ = _removedPartUris.Add(slide.PartUri);
+        slide.IsRemoved = true;
         RenumberSlides(slide);
     }
 
@@ -154,12 +174,39 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
     {
         var slideCount = _slides.Count;
         var masterCount = OwnerMasters?.Count ?? 0;
-        var clones = source.ToList().ConvertAll(slide => CloneSlide(_slides.Count, slide));
-        UpdateSlideJumps(
-            clones.SelectMany(static clone => clone.Shapes).Concat(MasterShapes(masterCount)),
-            number => number >= 1 && number <= clones.Count ? slideCount + number : null
-        );
+        var sources = source.ToList();
+        var clones = sources.ConvertAll(slide => CloneSlide(_slides.Count, slide));
+        UpdateSlideJumps(clones.SelectMany(static clone => clone.Shapes).Concat(MasterShapes(masterCount)), NotesOf(clones), NewNumber);
+
+        // Content the model does not know and loaded masters refer to a slide by its part.
+        foreach (var clone in clones)
+            Retarget(clone, Copy);
+
+        foreach (var sourceMaster in sources.Select(static slide => slide.Layout?.Master).OfType<MasterSlide>().Distinct())
+        {
+            if (!_importedMasters.TryGetValue(sourceMaster, out var master))
+                continue;
+
+            // The first merge gives its jumps the merged copies, also where AddClone has set them. A later merge
+            // leaves those that still have a copy.
+            var isFirst = _mergedMasters.Add(master);
+            Retarget(master, part => part.IsForeign && (isFirst || part.TargetSlide == null || !_slides.Contains(part.TargetSlide)) ? Copy(part) : null);
+            RestoreJumps(sourceMaster.Shapes, master.Shapes, NewNumber, isFirst);
+            foreach (var (sourceLayout, layout) in sourceMaster.Layouts.Zip(master.Layouts))
+                RestoreJumps(sourceLayout.Shapes, layout.Shapes, NewNumber, isFirst);
+        }
+
         return clones;
+
+        int? NewNumber(int number) => number >= 1 && number <= clones.Count ? slideCount + number : null;
+
+        Slide? Copy(RelatedPart part)
+        {
+            var index = part.TargetSlide is { } target ? sources.IndexOf(target) : -1;
+            if (index < 0 && (part.IsForeign || part.TargetSlide == null))
+                index = sources.FindIndex(slide => LeadsTo(part, slide));
+            return index < 0 ? null : clones[index];
+        }
     }
 
     /// <summary>Adds a slide that was parsed from a file (preserves its existing ID).</summary>
@@ -194,12 +241,37 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
         _slides.Insert(index, clone);
         RenumberSlides();
         clone.Layout = ResolveLayout(source.Layout);
-        clone.RelatedParts = ReferenceEquals(clone.Layout, source.Layout) ? source.RelatedParts : WithoutSlideJumps(source.RelatedParts);
+        var isForeign = !ReferenceEquals(clone.Layout, source.Layout);
+        clone.RelatedParts = isForeign ? AsForeign(source.RelatedParts) : source.RelatedParts;
         clone.RawTree = SlideWriter.WriteTree(source, RelationshipIds(clone.RelatedParts));
         CloneShapesInto(source.Shapes, clone.Shapes, clone.RawTree);
         CopyBackground(source.Background, clone.Background);
+        if (source.HasNotes)
+            CopyNotes(source.Notes, clone, isForeign);
         return clone;
     }
+
+    private static void CopyNotes(NotesSlide source, Slide clone, bool isForeign)
+    {
+        var parts = isForeign ? AsForeign(source.RelatedParts) : source.RelatedParts;
+        if (NotesWriter.Write(source, RelationshipIds(parts))?.Root is not { } xml)
+            return;
+
+        NotesParser.Parse(xml, clone.Notes);
+        clone.Notes.RelatedParts = parts;
+
+        // The targets of links are not in the XML.
+        foreach (var (from, to) in Runs(source).Zip(Runs(clone.Notes)))
+        {
+            to.Format.Hyperlink = CopyLink(from.Format.Hyperlink);
+            to.Format.HoverHyperlink = CopyLink(from.Format.HoverHyperlink);
+        }
+    }
+
+    private static IEnumerable<NotesSlide> NotesOf(IEnumerable<Slide> slides) =>
+        slides.Where(static slide => slide.HasNotes).Select(static slide => slide.Notes);
+
+    private static IEnumerable<Run> Runs(NotesSlide notes) => (notes.NotesTextFrame?.Paragraphs ?? []).SelectMany(static p => p.Runs);
 
     // Deep-copies shapes from source into target via an XML serialize/re-parse round-trip, then
     // transfers resource references (images, audio, video) that the XML round-trip cannot carry —
@@ -255,17 +327,8 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
         if (clone.Fill.Picture is { } pictureFill)
             pictureFill.Image = ImportImage(source.Fill.Picture?.Image);
 
-        // The link target is a relationship, not XML. A copy, because every slide assigns its own id.
-        clone.ClickAction = source.ClickAction is { } action
-            ? new HyperlinkAction
-            {
-                Url = action.Url,
-                TargetSlideNumber = action.TargetSlideNumber,
-                OpenInNewWindow = action.OpenInNewWindow,
-                Tooltip = action.Tooltip,
-                RelationshipId = action.RelationshipId
-            }
-            : null;
+        clone.ClickAction = CopyLink(source.ClickAction);
+        clone.HoverAction = CopyLink(source.HoverAction);
 
         switch (source, clone)
         {
@@ -312,6 +375,31 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
             break;
         }
     }
+
+    // The link target is a relationship, not XML. A copy, because every slide assigns its own id.
+    private static HyperlinkAction? CopyLink(HyperlinkAction? link) =>
+        link == null
+            ? null
+            : new HyperlinkAction
+            {
+                Url = link.Url,
+                TargetSlideNumber = link.TargetSlideNumber,
+                OpenInNewWindow = link.OpenInNewWindow,
+                Tooltip = link.Tooltip,
+                RelationshipId = link.RelationshipId
+            };
+
+    private static RunHyperlink? CopyLink(RunHyperlink? link) =>
+        link == null
+            ? null
+            : new RunHyperlink
+            {
+                Url = link.Url,
+                TargetSlideNumber = link.TargetSlideNumber,
+                Tooltip = link.Tooltip,
+                RelationshipId = link.RelationshipId,
+                TargetPartUri = link.TargetPartUri
+            };
 
     private EmbeddedImage? ImportImage(EmbeddedImage? source) =>
         source is null ? null : OwnerMedia?.ImportImage(source) ?? source;
@@ -394,7 +482,7 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
             Name = source.Name,
             LayoutType = source.LayoutType,
             Master = master,
-            RelatedParts = WithoutSlideJumps(source.RelatedParts)
+            RelatedParts = AsForeign(source.RelatedParts)
         };
         var written = RelationshipIds(clone.RelatedParts);
         _ = PresentationWriter.AssignImageIds(source.Background, source.Shapes, clone.RelatedParts, static () => string.Empty);
@@ -404,9 +492,78 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
         return clone;
     }
 
-    // A link to a slide of the source presentation means nothing in this one.
-    internal static List<RelatedPart> WithoutSlideJumps(IEnumerable<RelatedPart> parts) =>
-        [.. parts.Where(static part => part.RelationshipType != PmlNames.RelTypeSlide)];
+    // A link to a slide of the source presentation means nothing in this one, until it is given a copy of that slide.
+    // It keeps its id, so that the loaded XML that uses it can be written either way.
+    internal static List<RelatedPart> AsForeign(IEnumerable<RelatedPart> parts) =>
+        [.. parts.Select(static part => part.RelationshipType == PmlNames.RelTypeSlide ? part.Jump(part.TargetSlide, true) : part)];
+
+    // The same parts, with each slide jump for which target returns a slide leading there.
+    private static List<RelatedPart> Retarget(List<RelatedPart> parts, Func<RelatedPart, Slide?> target) =>
+        [.. parts.Select(part => part.RelationshipType == PmlNames.RelTypeSlide && target(part) is { } slide ? part.Jump(slide, part.IsForeign) : part)];
+
+    private static void Retarget(MasterSlide master, Func<RelatedPart, Slide?> target)
+    {
+        master.RelatedParts = Retarget(master.RelatedParts, target);
+        foreach (var layout in master.Layouts)
+            layout.RelatedParts = Retarget(layout.RelatedParts, target);
+    }
+
+    private static void Retarget(Slide slide, Func<RelatedPart, Slide?> target)
+    {
+        slide.RelatedParts = Retarget(slide.RelatedParts, target);
+        if (slide.HasNotes)
+            slide.Notes.RelatedParts = Retarget(slide.Notes.RelatedParts, target);
+    }
+
+    private static bool LeadsTo(RelatedPart part, Slide slide) =>
+        part.TargetSlide == slide || (slide.PartUri.Length > 0 && slide.PartUri.Equals(part.Target, StringComparison.OrdinalIgnoreCase));
+
+    // A master that AddClone imported lost its jumps to other slides; a merge brings them back.
+    private static void RestoreJumps(ShapeCollection source, ShapeCollection target, Func<int, int?> newNumber, bool overwrite)
+    {
+        var copies = ShapeTextWalker.EnumerateAllShapes(target).ToLookup(static shape => shape.ShapeId);
+        foreach (var shape in ShapeTextWalker.EnumerateAllShapes(source))
+        {
+            if (copies[shape.ShapeId].FirstOrDefault(c => c.GetType() == shape.GetType()) is not { } copy)
+                continue;
+
+            copy.ClickAction = Choose(copy.ClickAction, Restored(shape.ClickAction));
+            copy.HoverAction = Choose(copy.HoverAction, Restored(shape.HoverAction));
+            if (shape is GroupShape)
+                continue; // the text is that of its children
+
+            foreach (var (from, to) in ShapeTextWalker.EnumerateRuns([shape]).Zip(ShapeTextWalker.EnumerateRuns([copy])))
+            {
+                to.Format.Hyperlink = Choose(to.Format.Hyperlink, RestoredText(from.Format.Hyperlink));
+                to.Format.HoverHyperlink = Choose(to.Format.HoverHyperlink, RestoredText(from.Format.HoverHyperlink));
+            }
+        }
+
+        return;
+
+        T? Choose<T>(T? current, T? restored)
+            where T : class => overwrite ? restored ?? current : current ?? restored;
+
+        HyperlinkAction? Restored(HyperlinkAction? link)
+        {
+            if (link?.TargetSlideNumber is not { } number || newNumber(number) is not { } copy)
+                return null;
+
+            var restored = CopyLink(link)!;
+            restored.TargetSlideNumber = copy;
+            return restored;
+        }
+
+        RunHyperlink? RestoredText(RunHyperlink? link)
+        {
+            if (link?.TargetSlideNumber is not { } number || newNumber(number) is not { } copy)
+                return null;
+
+            var restored = CopyLink(link)!;
+            restored.TargetSlideNumber = copy;
+            return restored;
+        }
+    }
 
     private static HashSet<string> RelationshipIds(IEnumerable<RelatedPart> parts) =>
         parts.Select(static part => part.RelationshipId).ToHashSet(StringComparer.Ordinal);
@@ -447,7 +604,7 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
         {
             Name = source.Name,
             Theme = source.Theme,
-            RelatedParts = WithoutSlideJumps(source.RelatedParts)
+            RelatedParts = AsForeign(source.RelatedParts)
         };
         var written = RelationshipIds(clone.RelatedParts);
         _ = PresentationWriter.AssignImageIds(source.Background, source.Shapes, clone.RelatedParts, static () => string.Empty);
@@ -481,7 +638,10 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
         }
 
         if (moved.Count > 0)
-            UpdateSlideJumps(_slides.Concat(_removed).SelectMany(static slide => slide.Shapes).Concat(MasterShapes(0)), number => moved.GetValueOrDefault(number, number));
+        {
+            var all = _slides.Concat(Removed).ToList();
+            UpdateSlideJumps(all.SelectMany(static slide => slide.Shapes).Concat(MasterShapes(0)), NotesOf(all), number => moved.GetValueOrDefault(number, number));
+        }
     }
 
     // The shapes of the masters from the given one on, and of their layouts.
@@ -489,7 +649,7 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
         (OwnerMasters ?? []).Skip(first).SelectMany(static m => m.Shapes.Concat(m.Layouts.SelectMany(static l => l.Shapes)));
 
     // Links hold the number of their slide, so they get its new number. A link to a slide without one is removed.
-    private static void UpdateSlideJumps(IEnumerable<Shape> source, Func<int, int?> newNumber)
+    private static void UpdateSlideJumps(IEnumerable<Shape> source, IEnumerable<NotesSlide> notes, Func<int, int?> newNumber)
     {
         // Shapes and runs can share a link, so all links are found before the first one changes.
         var updates = new List<Action>();
@@ -497,23 +657,11 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
 
         foreach (var shape in ShapeTextWalker.EnumerateAllShapes(shapes))
         {
-            if (shape.ClickAction is not { TargetSlideNumber: { } number } link)
-                continue;
-
-            var target = newNumber(number);
-            if (target == number)
-                continue;
-
-            updates.Add(() =>
-                {
-                    link.TargetSlideNumber = target;
-                    if (target is null && string.IsNullOrEmpty(link.Url))
-                        shape.ClickAction = null;
-                }
-            );
+            UpdateShape(shape.ClickAction, () => shape.ClickAction = null);
+            UpdateShape(shape.HoverAction, () => shape.HoverAction = null);
         }
 
-        foreach (var format in ShapeTextWalker.EnumerateRuns(shapes).Select(static run => run.Format))
+        foreach (var format in ShapeTextWalker.EnumerateRuns(shapes).Concat(notes.SelectMany(Runs)).Select(static run => run.Format))
         {
             Update(format.Hyperlink, () => format.Hyperlink = null);
             Update(format.HoverHyperlink, () => format.HoverHyperlink = null);
@@ -523,6 +671,24 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
             update();
 
         return;
+
+        void UpdateShape(HyperlinkAction? link, Action remove)
+        {
+            if (link?.TargetSlideNumber is not { } number)
+                return;
+
+            var target = newNumber(number);
+            if (target == number)
+                return;
+
+            updates.Add(() =>
+                {
+                    link.TargetSlideNumber = target;
+                    if (target is null && string.IsNullOrEmpty(link.Url))
+                        remove();
+                }
+            );
+        }
 
         void Update(RunHyperlink? link, Action remove)
         {

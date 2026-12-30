@@ -45,12 +45,25 @@ internal static class SlideWriter
             sld.Add(transitionEl);
 
         // Animation timing (M6)
-        var timingEl = AnimationWriter.Write(slide.Animations);
+        var timingEl = AnimationWriter.Write(slide.Animations, ShapeIds(sld));
         if (timingEl != null)
+        {
+            // shortcut: sounds of loaded effects are left out, as their relationships are not kept; keep them when needed.
+            timingEl.Descendants().Where(static e => e.Name == PmlNames.Pml + "subTnLst" && e.Descendants().Attributes().Any(static a => a.Name.Namespace == PmlNames.Relationships))
+                .ToList()
+                .Remove();
             sld.Add(timingEl);
+        }
 
         return sld;
     }
+
+    /// <summary>The ids of all shapes in the XML of a slide, also of those the model does not know.</summary>
+    internal static HashSet<uint> ShapeIds(XElement slide) =>
+        slide.Descendants()
+            .Where(static e => e.Name.LocalName == "cNvPr")
+            .Select(static e => uint.TryParse((string?)e.Attribute(PmlNames.AttributeId), out var id) ? id : 0)
+            .ToHashSet();
 
     // ── Links without a target ────────────────────────────────────────────────
 

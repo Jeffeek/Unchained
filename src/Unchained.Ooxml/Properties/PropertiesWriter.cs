@@ -97,6 +97,7 @@ internal static class PropertiesWriter
         AddIfPresent(root, Cp + "lastModifiedBy", props.LastModifiedBy);
         AddIfPresent(root, Cp + "category", props.Category);
         AddIfPresent(root, Cp + "contentStatus", props.ContentStatus);
+        AddIfPresent(root, Cp + "revision", props.Revision?.ToString(CultureInfo.InvariantCulture));
         AddDate(root, Dcterms + "created", props.Created);
         AddDate(root, Dcterms + "modified", props.Modified);
         AddDate(root, Cp + "lastPrinted", props.LastPrinted);

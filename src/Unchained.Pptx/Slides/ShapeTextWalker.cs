@@ -26,6 +26,10 @@ internal static class ShapeTextWalker
         }
     }
 
+    /// <summary>Yields the click and hover actions of the shapes, recursing into groups.</summary>
+    public static IEnumerable<HyperlinkAction> EnumerateShapeLinks(IEnumerable<Shape> shapes) =>
+        EnumerateAllShapes(shapes).SelectMany(static shape => new[] { shape.ClickAction, shape.HoverAction }).OfType<HyperlinkAction>();
+
     /// <summary>Yields the images of the background and shapes of a slide, layout or master.</summary>
     public static IEnumerable<EmbeddedImage> EnumerateImages(SlideBackground background, IEnumerable<Shape> shapes) =>
         background.Fill is { Type: FillType.Picture, Picture.Image: { } image }

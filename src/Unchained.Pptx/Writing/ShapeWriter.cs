@@ -255,10 +255,12 @@ internal static partial class ShapeWriter
 
         // Schema order: hlinkClick, hlinkHover, extLst.
         // Click hyperlink (<a:hlinkClick>) — relationship id assigned by PresentationWriter.
-        if (shape.ClickAction is { } action && !IsLostLink(action.RelationshipId, action.Url, action.TargetSlideNumber, written))
-            cNvPr.Add(WriteClickAction(action, source?.Element(DmlNames.HyperlinkClick), raw?.Element(DmlNames.HyperlinkClick)));
+        foreach (var (name, link) in (ReadOnlySpan<(XName, HyperlinkAction?)>)[(DmlNames.HyperlinkClick, shape.ClickAction), (DmlNames.HyperlinkHover, shape.HoverAction)])
+        {
+            if (link is { } action && !IsLostLink(action.RelationshipId, action.Url, action.TargetSlideNumber, written))
+                cNvPr.Add(WriteLink(name, action, source?.Element(name), raw?.Element(name)));
+        }
 
-        cNvPr.Add(raw?.Element(DmlNames.Dml + "hlinkHover"));
         cNvPr.Add(WriteNonVisualExtensions(shape, raw?.Element(DmlNames.Dml + "extLst")));
 
         return cNvPr;
@@ -297,13 +299,13 @@ internal static partial class ShapeWriter
     }
 
     /// <summary>
-    ///     The <c>a:hlinkClick</c> for <paramref name="action" />. It starts from <paramref name="raw" />, a copy of the
-    ///     loaded <paramref name="source" />, while the target is still of the same kind.
+    ///     The <c>a:hlinkClick</c> or <c>a:hlinkHover</c> for <paramref name="action" />. It starts from
+    ///     <paramref name="raw" />, a copy of the loaded <paramref name="source" />, while the target is still of the same kind.
     /// </summary>
-    internal static XElement WriteClickAction(HyperlinkAction action, XElement? source, XElement? raw)
+    private static XElement WriteLink(XName name, HyperlinkAction action, XElement? source, XElement? raw)
     {
         if (source == null || raw == null || !FitsTarget(source, action))
-            return WriteHyperlink(DmlNames.HyperlinkClick, action);
+            return WriteHyperlink(name, action);
 
         raw.SetAttributeValue(PmlNames.Relationships + "id", action.RelationshipId);
         raw.SetAttributeValue("tooltip", string.IsNullOrEmpty(action.Tooltip) ? null : action.Tooltip);

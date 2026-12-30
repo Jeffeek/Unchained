@@ -53,7 +53,7 @@ internal static class LoadedFill
 
     /// <summary>
     ///     A copy of loaded XML without relationship ids: the writer assigns new ones, and what they point to
-    ///     beyond the model's image and click link (SVG originals, linked pictures, hover targets) is not written.
+    ///     beyond the model's images and links (SVG originals, linked pictures, sounds) is not written.
     ///     Ids in <paramref name="written" /> still resolve in the saved part and stay.
     /// </summary>
     [return: NotNullIfNotNull(nameof(source))]

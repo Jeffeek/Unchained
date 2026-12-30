@@ -398,7 +398,7 @@ public sealed class PresentationProcessor : IDisposable
                         () => OdpParser.IsOdp(bytes)
                             ? OdpParser.Parse(bytes)
                             : options?.UseOpenXmlEngine == true
-                                ? OpenXmlPresentationParser.Parse(bytes)
+                                ? OpenXmlPresentationParser.Parse(bytes, options)
                                 : PresentationParser.Parse(bytes, options),
                         cancellationToken
                     )

@@ -14,6 +14,9 @@ public sealed class AnimationTimeline
     /// </summary>
     public AnimationSequence MainSequence { get; } = new();
 
+    // The loaded p:timing, for what the model does not know: media playback and the build list.
+    internal System.Xml.Linq.XElement? Source { get; set; }
+
     /// <summary>
     ///     Sequences that play only when a specific shape is clicked during the slide show.
     /// </summary>

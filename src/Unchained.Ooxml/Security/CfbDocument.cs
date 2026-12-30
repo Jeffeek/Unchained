@@ -17,11 +17,14 @@ public static class CfbDocument
     private const int DirEntrySize = 128;
     private const int DirsPerSector = SectorSize / DirEntrySize; // 4
     private const int FatEntriesPerSector = SectorSize / 4;      // 128
+    private const int HeaderDifatEntries = 109;
+    private const int DifatEntriesPerSector = FatEntriesPerSector - 1; // the last one is the next DIFAT sector
 
     // Special sector/stream values (stored as signed int; these are unsigned sentinel values)
     private const int FreeSect = unchecked((int)0xFFFFFFFF);   // -1
     private const int EndOfChain = unchecked((int)0xFFFFFFFE); // -2
     private const int FatSect = unchecked((int)0xFFFFFFFD);    // -3
+    private const int DifSect = unchecked((int)0xFFFFFFFC);    // -4
     private const int NoStream = unchecked((int)0xFFFFFFFF);   // -1 (same as FreeSect)
     // CFB magic bytes (8)
     private static readonly byte[] Magic =
@@ -104,14 +107,24 @@ public static class CfbDocument
     {
         var fatSectors = new List<int>();
 
-        // First 109 FAT sectors from DIFAT in header
-        for (var i = 0; i < 109 && i < numFatSectors; i++)
+        // The DIFAT lists the FAT sectors: the first 109 in the header, the rest in a chain of DIFAT sectors.
+        for (var i = 0; i < HeaderDifatEntries && i < numFatSectors; i++)
         {
             var s = BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(76 + (i * 4)));
             if (s is FreeSect or EndOfChain or < 0)
                 break;
 
             fatSectors.Add(s);
+        }
+
+        var next = BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(68));
+        var entriesPerSector = (sectorSize / 4) - 1;
+        while (next >= 0 && fatSectors.Count < numFatSectors)
+        {
+            var offset = SectorOffset(next, sectorSize);
+            for (var i = 0; i < entriesPerSector && fatSectors.Count < numFatSectors; i++)
+                fatSectors.Add(BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(offset + (i * 4))));
+            next = BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(offset + (entriesPerSector * 4)));
         }
 
         return ReadSectorInts(data, fatSectors, sectorSize);
@@ -277,19 +290,38 @@ public static class CfbDocument
             nextSector += n;
         }
 
-        var totalSectors = nextSector;
-        // FAT must cover all sectors (including itself)
-        // Actual FAT sector count needed: ceil(totalSectors / 128)
-        // For typical OOXML files totalSectors < 128 so 1 FAT sector suffices
-        var fatSectorCount = Math.Max(1, (totalSectors + FatEntriesPerSector - 1) / FatEntriesPerSector);
+        // Sector 0 is the first FAT sector; further FAT sectors and the DIFAT sectors follow the streams.
+        // Both have to cover themselves, so their numbers are found by growing them until everything fits.
+        var fatSectorCount = 1;
+        var difatSectorCount = 0;
+        while (true)
+        {
+            var total = nextSector + fatSectorCount - 1 + difatSectorCount;
+            var fat = (total + FatEntriesPerSector - 1) / FatEntriesPerSector;
+            var difat = (Math.Max(0, fat - HeaderDifatEntries) + DifatEntriesPerSector - 1) / DifatEntriesPerSector;
+            if (fat == fatSectorCount && difat == difatSectorCount)
+                break;
+
+            (fatSectorCount, difatSectorCount) = (fat, difat);
+        }
+
+        var fatSectors = new int[fatSectorCount];
+        for (var i = 1; i < fatSectorCount; i++)
+            fatSectors[i] = nextSector + i - 1;
+        var firstDifatSector = nextSector + fatSectorCount - 1;
 
         // Build the byte array
+        var totalSectors = firstDifatSector + difatSectorCount;
         var totalFileSize = SectorSize + (totalSectors * SectorSize);
         var result = new byte[totalFileSize];
 
-        WriteHeader(result, fatSectorCount, hasMini);
+        WriteHeader(result, fatSectors, firstDifatSector, difatSectorCount, hasMini);
+        WriteDifat(result, fatSectors, firstDifatSector, difatSectorCount);
         WriteFat(
             result,
+            fatSectors,
+            firstDifatSector,
+            difatSectorCount,
             miniContainerSectors,
             largeEntries,
             largeSectorStarts,
@@ -314,7 +346,7 @@ public static class CfbDocument
         return result;
     }
 
-    private static void WriteHeader(byte[] buf, int fatSectorCount, bool hasMini)
+    private static void WriteHeader(byte[] buf, int[] fatSectors, int firstDifatSector, int difatSectorCount, bool hasMini)
     {
         Magic.CopyTo(buf, 0);
         // CLSID (16 zeros already)
@@ -325,24 +357,39 @@ public static class CfbDocument
         BinaryPrimitives.WriteUInt16LittleEndian(buf.AsSpan(32), 0x0006); // mini-sector = 2^6 = 64
         // reserved: 6 bytes zeros
         BinaryPrimitives.WriteInt32LittleEndian(buf.AsSpan(40), 0); // num dir sectors (0 for v3)
-        BinaryPrimitives.WriteInt32LittleEndian(buf.AsSpan(44), fatSectorCount);
+        BinaryPrimitives.WriteInt32LittleEndian(buf.AsSpan(44), fatSectors.Length);
         BinaryPrimitives.WriteInt32LittleEndian(buf.AsSpan(48), 2); // first dir sector = 2
         // transaction sig: 0
         BinaryPrimitives.WriteInt32LittleEndian(buf.AsSpan(56), MiniStreamCutoff);
         BinaryPrimitives.WriteInt32LittleEndian(buf.AsSpan(60), hasMini ? 1 : EndOfChain); // first miniFAT sector
         BinaryPrimitives.WriteInt32LittleEndian(buf.AsSpan(64), hasMini ? 1 : 0);          // num miniFAT sectors
-        BinaryPrimitives.WriteInt32LittleEndian(buf.AsSpan(68), EndOfChain);               // no DIFAT chain
-        // num DIFAT sectors = 0
+        BinaryPrimitives.WriteInt32LittleEndian(buf.AsSpan(68), difatSectorCount > 0 ? firstDifatSector : EndOfChain);
+        BinaryPrimitives.WriteInt32LittleEndian(buf.AsSpan(72), difatSectorCount);
 
-        // DIFAT[0]: sector 0 is the FAT sector
-        BinaryPrimitives.WriteInt32LittleEndian(buf.AsSpan(76), 0);
-        // remaining DIFAT entries = FREESECT
-        for (var i = 1; i < 109; i++)
-            BinaryPrimitives.WriteInt32LittleEndian(buf.AsSpan(76 + (i * 4)), FreeSect);
+        for (var i = 0; i < HeaderDifatEntries; i++)
+            BinaryPrimitives.WriteInt32LittleEndian(buf.AsSpan(76 + (i * 4)), i < fatSectors.Length ? fatSectors[i] : FreeSect);
+    }
+
+    private static void WriteDifat(byte[] buf, int[] fatSectors, int firstDifatSector, int difatSectorCount)
+    {
+        var index = HeaderDifatEntries;
+        for (var sector = 0; sector < difatSectorCount; sector++)
+        {
+            var offset = SectorOffset(firstDifatSector + sector, SectorSize);
+            for (var i = 0; i < DifatEntriesPerSector; i++, index++)
+                BinaryPrimitives.WriteInt32LittleEndian(buf.AsSpan(offset + (i * 4)), index < fatSectors.Length ? fatSectors[index] : FreeSect);
+            BinaryPrimitives.WriteInt32LittleEndian(
+                buf.AsSpan(offset + (DifatEntriesPerSector * 4)),
+                sector == difatSectorCount - 1 ? EndOfChain : firstDifatSector + sector + 1
+            );
+        }
     }
 
     private static void WriteFat(
         byte[] buf,
+        int[] fatSectors,
+        int firstDifatSector,
+        int difatSectorCount,
         int miniContainerSectors,
         IReadOnlyCollection<(string name, byte[] data)> largeEntries,
         IReadOnlyList<int> largeSectorStarts,
@@ -351,11 +398,13 @@ public static class CfbDocument
     )
     {
         // Fill all entries with FREESECT
-        for (var i = 0; i < FatEntriesPerSector; i++)
-            BinaryPrimitives.WriteInt32LittleEndian(buf.AsSpan(SectorSize + (i * 4)), FreeSect);
+        foreach (var sector in fatSectors)
+            buf.AsSpan(SectorOffset(sector, SectorSize), SectorSize).Fill(0xFF);
 
-        // Sector 0: FAT (self)
-        WriteFatEntry(0, FatSect);
+        foreach (var sector in fatSectors)
+            WriteFatEntry(sector, FatSect);
+        for (var i = 0; i < difatSectorCount; i++)
+            WriteFatEntry(firstDifatSector + i, DifSect);
 
         if (hasMini)
         {
@@ -390,7 +439,11 @@ public static class CfbDocument
 
         return;
 
-        void WriteFatEntry(int sector, int value) => BinaryPrimitives.WriteInt32LittleEndian(buf.AsSpan(SectorSize + (sector * 4)), value);
+        void WriteFatEntry(int sector, int value) =>
+            BinaryPrimitives.WriteInt32LittleEndian(
+                buf.AsSpan(SectorOffset(fatSectors[sector / FatEntriesPerSector], SectorSize) + (sector % FatEntriesPerSector * 4)),
+                value
+            );
     }
 
     private static void WriteMiniFat(byte[] buf, IEnumerable<(string name, byte[] data)> miniEntries)
@@ -446,11 +499,12 @@ public static class CfbDocument
             all.Add((name, data, isMini: false, largeSectorStarts[i], data.Length));
         }
 
-        // Determine child/sibling structure for root's subtree
-        // Build a simple left-skewed binary tree sorted by name (CFB uses Unicode case-insensitive)
+        // The root's subtree is a chain of right siblings, ordered as [MS-CFB] §2.6.4 orders names:
+        // the shorter one first, then by the upper-case characters.
         var sorted = all
             .Select(static (entry, idx) => (entry, idx: idx + 1)) // entry 0 = root
-            .OrderBy(static x => x.entry.name, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(static x => x.entry.name.Length)
+            .ThenBy(static x => x.entry.name.ToUpperInvariant(), StringComparer.Ordinal)
             .ToList();
 
         var leftSibling = new int[all.Count + 1];

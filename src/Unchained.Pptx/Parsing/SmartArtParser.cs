@@ -110,14 +110,15 @@ internal static class SmartArtParser
 
     /// <summary>
     ///     Applies the current <see cref="SmartArtNode.Text" /> of each node back onto its matching
-    ///     <c>dgm:pt</c> in <paramref name="dataModel" />, so edits are reflected on save. Only the text
-    ///     of the first run of the first paragraph is updated; nodes without a model id are skipped.
+    ///     <c>dgm:pt</c> in <paramref name="dataModel" />, so edits are reflected on save. A point whose text was
+    ///     edited gets one plain run per line, the others stay as they are; nodes without a model id are skipped.
+    ///     Returns <see langword="false" /> when nothing was edited.
     /// </summary>
-    public static void ApplyTextEdits(XElement dataModel, IEnumerable<SmartArtNode> nodes)
+    public static bool ApplyTextEdits(XElement dataModel, IEnumerable<SmartArtNode> nodes)
     {
         var ptLst = dataModel.Element(DmlNames.DiagramPointList);
         if (ptLst == null)
-            return;
+            return false;
 
         var byId = new Dictionary<string, XElement>(StringComparer.Ordinal);
         foreach (var pt in ptLst.Elements(DmlNames.DiagramPoint))
@@ -127,13 +128,17 @@ internal static class SmartArtParser
                 byId[modelId] = pt;
         }
 
+        var isEdited = false;
         foreach (var node in Flatten(nodes).Where(static node => !string.IsNullOrEmpty(node.ModelId)))
         {
-            if (!byId.TryGetValue(node.ModelId, out var pt))
+            if (!byId.TryGetValue(node.ModelId, out var pt) || ReadNodeText(pt) == node.Text)
                 continue;
 
             SetNodeText(pt, node.Text);
+            isEdited = true;
         }
+
+        return isEdited;
     }
 
     private static IEnumerable<SmartArtNode> Flatten(IEnumerable<SmartArtNode> nodes)

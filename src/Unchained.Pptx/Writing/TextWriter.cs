@@ -302,6 +302,7 @@ internal static partial class TextWriter
         // Click hyperlink (<a:hlinkClick>) follows the font elements per the rPr schema order.
         // The relationship id is assigned by PresentationWriter before this runs.
         Relink(rPr, null, DmlNames.HyperlinkClick, format.Hyperlink);
+        Relink(rPr, null, HyperlinkMouseOver, format.HoverHyperlink);
 
         return rPr;
     }

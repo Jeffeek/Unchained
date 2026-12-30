@@ -31,7 +31,7 @@ public static class AgileEncryption
 
     // Block keys for dataIntegrity HMAC ([MS-OFFCRYPTO] §2.3.4.14)
     private static readonly byte[] BlockKeyHmacKey =
-        [0x5f, 0xb3, 0xd3, 0xfb, 0xa0, 0x6a, 0x62, 0x36];
+        [0x5f, 0xb2, 0xad, 0x01, 0x0c, 0xb9, 0xe1, 0xf6];
     private static readonly byte[] BlockKeyHmacValue =
         [0xa0, 0x67, 0x7f, 0x02, 0xb2, 0x2c, 0x84, 0x33];
 
@@ -373,7 +373,7 @@ public static class AgileEncryption
                 new XAttribute("hashAlgorithm", "SHA512"),
                 new XAttribute("saltValue", Convert.ToBase64String(passwordSalt)),
                 new XAttribute("encryptedVerifierHashInput", Convert.ToBase64String(encryptedVerifierInput)),
-                new XAttribute("encryptedVerifierHash", Convert.ToBase64String(encryptedVerifierHash)),
+                new XAttribute("encryptedVerifierHashValue", Convert.ToBase64String(encryptedVerifierHash)),
                 new XAttribute("encryptedKeyValue", Convert.ToBase64String(encryptedKeyValue))
             )
         );
@@ -405,7 +405,8 @@ public static class AgileEncryption
             spinCount: (int?)encKeyEl.Attribute("spinCount") ?? SpinCount,
             encryptedKeyValue: B64(encKeyEl, "encryptedKeyValue"),
             encryptedVerifierInput: B64(encKeyEl, "encryptedVerifierHashInput"),
-            encryptedVerifierHash: B64(encKeyEl, "encryptedVerifierHash"));
+            // Earlier versions of this library wrote the name without "Value".
+            encryptedVerifierHash: B64(encKeyEl, encKeyEl.Attribute("encryptedVerifierHashValue") == null ? "encryptedVerifierHash" : "encryptedVerifierHashValue"));
 
         static byte[] B64(XElement el, string attr) =>
             Convert.FromBase64String(

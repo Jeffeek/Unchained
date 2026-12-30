@@ -1,3 +1,5 @@
+using Unchained.Pptx.Slides;
+
 namespace Unchained.Pptx.Shapes;
 
 /// <summary>
@@ -30,4 +32,24 @@ internal sealed class RelatedPart
 
     /// <summary>What the referenced part itself refers to.</summary>
     internal List<RelatedPart> RelatedParts { get; init; } = [];
+
+    /// <summary>
+    ///     <see langword="true" /> for a jump to a slide of another presentation, which is written only when
+    ///     <see cref="TargetSlide" /> is a copy of that slide in this one.
+    /// </summary>
+    internal bool IsForeign { get; private init; }
+
+    /// <summary>The slide that a jump leads to when it is not the one named by <see cref="Target" />.</summary>
+    internal Slide? TargetSlide { get; private init; }
+
+    /// <summary>A copy of this slide jump for another presentation, or one that leads to <paramref name="target" />.</summary>
+    internal RelatedPart Jump(Slide? target, bool isForeign) =>
+        new()
+        {
+            RelationshipId = RelationshipId,
+            RelationshipType = RelationshipType,
+            Target = Target,
+            IsForeign = isForeign,
+            TargetSlide = target
+        };
 }

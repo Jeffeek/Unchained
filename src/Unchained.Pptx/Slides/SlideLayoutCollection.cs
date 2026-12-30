@@ -69,7 +69,7 @@ public sealed class SlideLayoutCollection : IReadOnlyList<SlideLayout>
             Master = Owner ?? source.Master,
             RawElement = source.RawElement, // never modified, so it can be shared
             // The layout may come from another presentation, where a link leads to a slide that is not in this one.
-            RelatedParts = ReferenceEquals(Owner, source.Master) ? source.RelatedParts : SlideCollection.WithoutSlideJumps(source.RelatedParts)
+            RelatedParts = ReferenceEquals(Owner, source.Master) ? source.RelatedParts : SlideCollection.AsForeign(source.RelatedParts)
         };
         clone.Background.CopyFrom(source.Background);
         foreach (var shape in source.Shapes)
