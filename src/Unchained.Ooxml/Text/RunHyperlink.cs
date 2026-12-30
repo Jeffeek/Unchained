@@ -13,7 +13,8 @@ public sealed class RunHyperlink
 
     /// <summary>
     ///     For internal navigation (e.g. a jump to another slide): the 1-based slide number, or
-    ///     <see langword="null" /> when this is an external URL link.
+    ///     <see langword="null" /> when this is an external URL link. It follows the slide when slides are added,
+    ///     moved or removed; a link to a removed slide is removed.
     /// </summary>
     public int? TargetSlideNumber { get; set; }
 

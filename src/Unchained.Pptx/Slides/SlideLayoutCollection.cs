@@ -55,7 +55,7 @@ public sealed class SlideLayoutCollection : IReadOnlyList<SlideLayout>
     }
 
     /// <summary>
-    ///     Creates a deep-ish copy of <paramref name="source" /> (its name, type, and shape list),
+    ///     Creates a deep-ish copy of <paramref name="source" /> (its name, type, background, and shape list),
     ///     attaches it to the owning master, and returns it. The new layout gets fresh part/relationship
     ///     identity so it is written as a distinct part. Shapes are shared by reference, matching the
     ///     slide-clone semantics elsewhere in the API.
@@ -66,8 +66,12 @@ public sealed class SlideLayoutCollection : IReadOnlyList<SlideLayout>
         {
             Name = newName ?? source.Name,
             LayoutType = source.LayoutType,
-            Master = Owner ?? source.Master
+            Master = Owner ?? source.Master,
+            RawElement = source.RawElement, // never modified, so it can be shared
+            // The layout may come from another presentation, where a link leads to a slide that is not in this one.
+            RelatedParts = ReferenceEquals(Owner, source.Master) ? source.RelatedParts : SlideCollection.WithoutSlideJumps(source.RelatedParts)
         };
+        clone.Background.CopyFrom(source.Background);
         foreach (var shape in source.Shapes)
             clone.Shapes.AddParsed(shape);
         _layouts.Add(clone);

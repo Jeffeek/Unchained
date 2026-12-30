@@ -57,12 +57,14 @@ internal static class ShapeTextWalker
 
     /// <summary>Yields every run-level click and hover hyperlink across the text frames of <paramref name="shapes" />.</summary>
     public static IEnumerable<RunHyperlink> EnumerateRunHyperlinks(IEnumerable<Shape> shapes) =>
-        from frame in EnumerateTextFrames(shapes)
-        from paragraph in frame.Paragraphs
-        from run in paragraph.Runs
+        from run in EnumerateRuns(shapes)
         from link in new[] { run.Format.Hyperlink, run.Format.HoverHyperlink }
         where link is not null
         select link;
+
+    /// <summary>Yields every run across the text frames of <paramref name="shapes" />.</summary>
+    public static IEnumerable<Run> EnumerateRuns(IEnumerable<Shape> shapes) =>
+        EnumerateTextFrames(shapes).SelectMany(static frame => frame.Paragraphs).SelectMany(static paragraph => paragraph.Runs);
 
     /// <summary>Yields every text frame carried by the shapes in <paramref name="shapes" />.</summary>
     public static IEnumerable<TextFrame> EnumerateTextFrames(IEnumerable<Shape> shapes)

@@ -8,9 +8,11 @@ using Unchained.Drawing.Encoders;
 using Unchained.Ooxml;
 using Unchained.Ooxml.Drawing;
 using Unchained.Pptx.Engine;
+using Unchained.Pptx.Models;
 using Unchained.Pptx.Shapes;
 using Unchained.Pptx.Tests.Shared;
 using Xunit;
+using SaveOptions = Unchained.Pptx.Models.SaveOptions;
 
 namespace Unchained.Pptx.Tests.IntegrationTests;
 
@@ -324,6 +326,23 @@ public sealed class BackgroundAndTableRoundTripTests : PptxTestBase
         }
     }
 
+    [Theory, InlineData(true), InlineData(false)]
+    public async Task SdkSave_BringsTheStyleOfAClonedTable(bool hasStyles)
+    {
+        await using var source = await LoadAsync(await DeckWithRichTableAsync());
+        var deck = await SaveAsync(PptxFixtures.WithSlides(1));
+        if (hasStyles)
+            deck = AddTableStyles(deck, $"""<a:tblStyleLst xmlns:a="{A}" def="{CustomStyleId}"><a:tblStyle styleId="{CustomStyleId.Replace('1', '9')}" styleName="Other"/></a:tblStyleLst>""");
+        await using var target = await Processor.LoadAsync(deck, new OpenOptions { UseOpenXmlEngine = true }, TestContext.Current.CancellationToken);
+        _ = target.Slides.AddClone(source.Slides[0]);
+
+        var saved = await SaveAsync(target, new SaveOptions { UseOpenXmlEngine = true });
+
+        Part(saved, StylesPart).Elements(A + "tblStyle").Select(static s => s.Attribute("styleName")!.Value).ShouldBe(hasStyles ? ["Other", "Mine"] : ["Mine"]);
+        await using var reloaded = await LoadAsync(saved);
+        reloaded.Slides[1].Shapes.OfType<TableShape>().Single().StyleDefinition.ShouldNotBeNull();
+    }
+
     // ── Helpers ───────────────────────────────────────────────────────────────
 
     private static TableShape Table(PresentationDocument doc) => doc.Slides[0].Shapes.OfType<TableShape>().Single();
@@ -406,10 +425,10 @@ public sealed class BackgroundAndTableRoundTripTests : PptxTestBase
         File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "TestFiles", "python-pptx", name), TestContext.Current.CancellationToken);
 
     // Every saved deck must pass the schema validator and have unique relationship ids.
-    private async Task<byte[]> SaveAsync(PresentationDocument doc)
+    private async Task<byte[]> SaveAsync(PresentationDocument doc, SaveOptions? options = null)
     {
         using var ms = new MemoryStream();
-        await Processor.SaveAsync(doc, ms, cancellationToken: TestContext.Current.CancellationToken);
+        await Processor.SaveAsync(doc, ms, options, cancellationToken: TestContext.Current.CancellationToken);
         var bytes = ms.ToArray();
 
         using var package = DocumentFormat.OpenXml.Packaging.PresentationDocument.Open(new MemoryStream(bytes), false);

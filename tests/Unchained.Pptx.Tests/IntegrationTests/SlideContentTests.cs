@@ -5,6 +5,9 @@ using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Validation;
 using Shouldly;
 using Unchained.Ooxml;
+using Unchained.Ooxml.Charts;
+using Unchained.Ooxml.Drawing;
+using Unchained.Ooxml.Text;
 using Unchained.Pptx.Models;
 using Unchained.Pptx.Models.Shapes;
 using Unchained.Pptx.Shapes;
@@ -22,8 +25,6 @@ namespace Unchained.Pptx.Tests.IntegrationTests;
 /// </summary>
 public sealed class SlideContentTests : PptxTestBase
 {
-    private const string SlidePath = "ppt/slides/slide1.xml";
-
     private static readonly XNamespace P = "http://schemas.openxmlformats.org/presentationml/2006/main";
     private static readonly XNamespace A = "http://schemas.openxmlformats.org/drawingml/2006/main";
     private static readonly XNamespace R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -80,19 +81,23 @@ public sealed class SlideContentTests : PptxTestBase
     private static async Task<byte[]> SampleAsync(string name = "sld-slides.pptx") =>
         await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "TestFiles", "python-pptx", name), TestContext.Current.CancellationToken);
 
-    private static async Task<byte[]> DeckAsync(string content, params (string Id, string Type, string Target, byte[]? Data)[] parts)
+    private static Task<byte[]> DeckAsync(string content, params (string Id, string Type, string Target, byte[]? Data)[] parts) =>
+        DeckAsync("slides/slide1", content, parts);
+
+    private static async Task<byte[]> DeckAsync(string owner, string content, (string Id, string Type, string Target, byte[]? Data)[] parts)
     {
         using var ms = new MemoryStream();
         await ms.WriteAsync(await SampleAsync(), TestContext.Current.CancellationToken);
         using (var zip = new ZipArchive(ms, ZipArchiveMode.Update, true))
         {
-            Change(zip, SlidePath, root => root.Descendants(P + "spTree").Single().Add(XElement.Parse(content).Elements()));
+            Change(zip, $"ppt/{owner}.xml", root => root.Descendants(P + "spTree").Single().Add(XElement.Parse(content).Elements()));
             Change(
                 zip,
-                "ppt/slides/_rels/slide1.xml.rels",
+                $"ppt/{owner.Replace("/", "/_rels/")}.xml.rels",
                 root =>
                 {
-                    root.Elements().Single(static e => ((string)e.Attribute("Type")!).EndsWith("/slideLayout", StringComparison.Ordinal)).SetAttributeValue("Id", "rId2");
+                    // The layout of a slide, or the master of a layout.
+                    root.Elements().Single().SetAttributeValue("Id", "rId2");
                     foreach (var (id, type, target, _) in parts)
                         root.Add(new XElement(Rels + "Relationship", new XAttribute("Id", id), new XAttribute("Type", $"{R}/{type}"), new XAttribute("Target", target)));
                 }
@@ -119,11 +124,14 @@ public sealed class SlideContentTests : PptxTestBase
         return ms.ToArray();
     }
 
-    private static Task<byte[]> UnknownContentDeckAsync() => DeckAsync(
+    private static Task<byte[]> UnknownContentDeckAsync(string owner = "slides/slide1") => DeckAsync(
+        owner,
         Content,
-        ("rId1", "vmlDrawing", "../drawings/vmlDrawing1.vml", """<xml xmlns:v="urn:schemas-microsoft-com:vml"/>"""u8.ToArray()),
-        ("rId3", "oleObject", "../embeddings/oleObject1.bin", Ole),
-        ("rId4", "image", "../media/preview.png", Preview)
+        [
+            ("rId1", "vmlDrawing", "../drawings/vmlDrawing1.vml", """<xml xmlns:v="urn:schemas-microsoft-com:vml"/>"""u8.ToArray()),
+            ("rId3", "oleObject", "../embeddings/oleObject1.bin", Ole),
+            ("rId4", "image", "../media/preview.png", Preview)
+        ]
     );
 
     private static void Change(ZipArchive zip, string path, Action<XElement> change)
@@ -149,7 +157,22 @@ public sealed class SlideContentTests : PptxTestBase
         new OpenXmlValidator(FileFormatVersions.Office2016).Validate(package, TestContext.Current.CancellationToken)
             .Select(static e => $"{e.Part?.Uri}{e.Path?.XPath}: {e.Description}")
             .ShouldBeEmpty();
+        foreach (var slide in package.PresentationPart!.SlideParts)
+            ShouldResolve(slide);
         return ms.ToArray();
+    }
+
+    // Every relationship id in the XML of a part is in its relationships.
+    private static void ShouldResolve(OpenXmlPart part)
+    {
+        var ids = part.Parts.Select(static p => p.RelationshipId)
+            .Concat(part.ExternalRelationships.Select(static r => r.Id))
+            .Concat(part.HyperlinkRelationships.Select(static r => r.Id))
+            .ToList();
+        ids.ShouldBeUnique();
+        using var stream = part.GetStream();
+        XDocument.Load(stream).Descendants().Attributes().Where(static a => a.Name.Namespace == R && a.Value.Length > 0)
+            .ShouldAllBe(a => ids.Contains(a.Value));
     }
 
     private static (SlidePart Part, XElement Xml) Slide(Sdk package, int index)
@@ -172,11 +195,16 @@ public sealed class SlideContentTests : PptxTestBase
     private static void ShouldHaveUnknownContent(byte[] deck, int index)
     {
         using var package = Sdk.Open(new MemoryStream(deck), false);
-        var (part, xml) = Slide(package, index);
-        var ids = part.Parts.Select(static p => p.RelationshipId).Concat(part.ExternalRelationships.Select(static r => r.Id)).ToList();
-        ids.ShouldBeUnique();
-        xml.Descendants().Attributes().Where(static a => a.Name.Namespace == R).ShouldAllBe(a => ids.Contains(a.Value));
+        var part = Slide(package, index).Part;
         _ = part.SlideLayoutPart.ShouldNotBeNull();
+        ShouldHaveUnknownContent(part);
+    }
+
+    private static void ShouldHaveUnknownContent(OpenXmlPart part)
+    {
+        ShouldResolve(part);
+        using var stream = part.GetStream();
+        var xml = XDocument.Load(stream).Root!;
 
         Names(xml.Descendants(P + "spTree").Single()).TakeLast(5).ShouldBe(["First", "Equation", "Second", "Sheet", "Group"]);
         var group = xml.Descendants(P + "grpSp").Last();
@@ -185,7 +213,7 @@ public sealed class SlideContentTests : PptxTestBase
             Data(part.GetPartById((string)fallback.Descendants(A + "blip").Single().Attribute(R + "embed")!)).ShouldBe(Preview);
         foreach (var ole in xml.Descendants(P + "oleObj"))
             Data(part.GetPartById((string)ole.Attribute(R + "id")!)).ShouldBe(Ole);
-        _ = part.VmlDrawingParts.ShouldHaveSingleItem();
+        _ = part.GetPartsOfType<VmlDrawingPart>().ShouldHaveSingleItem();
 
         static IEnumerable<string?> Names(XElement tree) =>
             tree.Elements().Where(static e => !e.Name.LocalName.EndsWith("Pr", StringComparison.Ordinal) && e.Name.LocalName != "extLst")
@@ -338,5 +366,285 @@ public sealed class SlideContentTests : PptxTestBase
 
         Link(package, "Jump").ShouldBe((null, null));
         Link(package, "Next").ShouldBe((null, null));
+    }
+
+    // ── Links on text ─────────────────────────────────────────────────────────
+
+    private static string LinkedText(int id, string name, string link) =>
+        Box(id, name).Replace("</p:sp>", $"""<p:txBody><a:bodyPr/><a:p><a:r><a:rPr lang="en-US">{link}</a:rPr><a:t>{name}</a:t></a:r></a:p></p:txBody></p:sp>""");
+
+    // Text of slide 1 that leads to slides 2 and 3 (click and hover) and to a site.
+    private static Task<byte[]> LinkedTextDeckAsync() => DeckAsync(
+        $"""
+         <x xmlns:p="{P}" xmlns:a="{A}" xmlns:r="{R}">
+           {LinkedText(100, "Jump", """<a:hlinkClick r:id="rId8" action="ppaction://hlinksldjump"/>""")}
+           {LinkedText(101, "Hover", """<a:hlinkMouseOver r:id="rId8" action="ppaction://hlinksldjump"/>""")}
+           {LinkedText(102, "Second", """<a:hlinkClick r:id="rId7" action="ppaction://hlinksldjump"/>""")}
+           {LinkedText(103, "Next", """<a:hlinkClick r:id="" action="ppaction://hlinkshowjump?jump=nextslide"/>""")}
+           {LinkedText(104, "Plain", "")}
+         </x>
+         """,
+        ("rId7", "slide", "slide2.xml", null),
+        ("rId8", "slide", "slide3.xml", null)
+    );
+
+    private static Run Text(PresentationDocument doc, string name, int slide = 0) =>
+        Runs(doc.Slides[slide].Shapes).Single(r => r.Text == name);
+
+    private static IEnumerable<Run> Runs(IEnumerable<Shape> shapes) =>
+        shapes.OfType<AutoShape>().SelectMany(static s => s.TextFrame.Paragraphs).SelectMany(static p => p.Runs);
+
+    private static (string? Action, string? Target) TextLink(byte[] deck, string text, int slide = 0, string element = "hlinkClick")
+    {
+        using var package = Sdk.Open(new MemoryStream(deck), false);
+        var (part, xml) = Slide(package, slide);
+        var link = xml.Descendants(A + "r").Single(e => (string?)e.Element(A + "t") == text).Descendants(A + element).SingleOrDefault();
+        var id = (string?)link?.Attribute(R + "id");
+        return ((string?)link?.Attribute("action"), string.IsNullOrEmpty(id)
+            ? null
+            : part.HyperlinkRelationships.FirstOrDefault(r => r.Id == id)?.Uri.OriginalString ?? SlideName((SlidePart)part.GetPartById(id)));
+    }
+
+    private static string SlideName(SlidePart part)
+    {
+        using var stream = part.GetStream();
+        return (string?)XDocument.Load(stream).Root!.Element(P + "cSld")!.Attribute("name") ?? string.Empty;
+    }
+
+    private static void NameSlides(PresentationDocument doc)
+    {
+        foreach (var slide in doc.Slides)
+            slide.Name = $"S{slide.SlideNumber}";
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NewAndEditedTextLinks_AreSaved(bool openXmlEngine)
+    {
+        const string jump = "ppaction://hlinksldjump";
+        await using var doc = await LoadAsync(await NamedAsync(await LinkedTextDeckAsync()), openXmlEngine);
+        Text(doc, "Plain").Format.Hyperlink = RunHyperlink.ToUrl("https://example.com/a%20b");
+        Text(doc, "Jump").Format.Hyperlink!.TargetSlideNumber = 2;
+        Text(doc, "Second").Format.Hyperlink = RunHyperlink.ToSlide(3);
+        doc.Slides[0].Shapes.AddTextBox(Inch, Inch, Inch, Inch, "Added");
+        Text(doc, "Added").Format.Hyperlink = RunHyperlink.ToSlide(2);
+        var group = doc.Slides[0].Shapes.AddGroup();
+        group.Children.AddTextBox(Inch, Inch, Inch, Inch, "Grouped").ClickAction = HyperlinkAction.ToUrl("https://example.com/group");
+        Runs(group.Children).Single().Format.Hyperlink = RunHyperlink.ToUrl("https://example.com/text");
+
+        for (var i = 0; i < 2; i++) // the second save starts from what the first one left
+        {
+            var bytes = await SaveAsync(doc, openXmlEngine);
+            TextLink(bytes, "Plain").ShouldBe((null, "https://example.com/a%20b"));
+            TextLink(bytes, "Jump").ShouldBe((jump, "S2"));
+            TextLink(bytes, "Second").ShouldBe((jump, "S3"));
+            TextLink(bytes, "Added").ShouldBe((jump, "S2"));
+            TextLink(bytes, "Hover", 0, "hlinkMouseOver").ShouldBe((jump, "S3"));
+            TextLink(bytes, "Next").ShouldBe(("ppaction://hlinkshowjump?jump=nextslide", null));
+            TextLink(bytes, "Grouped").ShouldBe((null, "https://example.com/text"));
+        }
+
+        if (!openXmlEngine)
+            return;
+
+        Text(doc, "Plain").Format.Hyperlink!.Url = null;
+        TextLink(await SaveAsync(doc, openXmlEngine), "Plain").Target.ShouldBeNull();
+    }
+
+    // Gives the slides of a deck names, by which the tests tell them apart.
+    private async Task<byte[]> NamedAsync(byte[] deck)
+    {
+        await using var doc = await LoadAsync(deck);
+        NameSlides(doc);
+        return await SaveAsync(doc);
+    }
+
+    // ── Jumps follow their slide ──────────────────────────────────────────────
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UneditedJumps_FollowTheirSlide(bool openXmlEngine)
+    {
+        await using var doc = await LoadAsync(await NamedAsync(await LinkedTextDeckAsync()), openXmlEngine);
+        doc.Slides[0].Shapes.Single(static s => s.Name == "Next").ClickAction = HyperlinkAction.ToSlide(3);
+        var layout = doc.Slides[0].Layout;
+
+        _ = doc.Slides.InsertBlank(1, layout);
+        await ShouldLeadToThirdAsync(4);
+        doc.Slides.MoveTo(3, 0);
+        await ShouldLeadToThirdAsync(1);
+        doc.Slides.RemoveAt(2);
+        await ShouldLeadToThirdAsync(1);
+        _ = doc.Slides.InsertClone(0, doc.Slides[1]);
+        await ShouldLeadToThirdAsync(2);
+
+        async Task ShouldLeadToThirdAsync(int number)
+        {
+            var index = doc.Slides.ToList().FindLastIndex(static s => s.Name == "S1");
+            Text(doc, "Jump", index).Format.Hyperlink!.TargetSlideNumber.ShouldBe(number);
+            var bytes = await SaveAsync(doc, openXmlEngine);
+            TextLink(bytes, "Jump", index).Target.ShouldBe("S3");
+            TextLink(bytes, "Hover", index, "hlinkMouseOver").Target.ShouldBe("S3");
+            TextLink(bytes, "Second", index).Target.ShouldBe("S2");
+            using var package = Sdk.Open(new MemoryStream(bytes), false);
+            var (part, xml) = Slide(package, index);
+            var link = xml.Descendants(P + "cNvPr").Single(static e => (string?)e.Attribute("name") == "Next").Element(A + "hlinkClick")!;
+            SlideName((SlidePart)part.GetPartById((string)link.Attribute(R + "id")!)).ShouldBe("S3");
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task JumpToARemovedSlide_IsRemoved_AndItsTextStays(bool openXmlEngine)
+    {
+        await using var doc = await LoadAsync(await NamedAsync(await LinkedTextDeckAsync()), openXmlEngine);
+        var shared = HyperlinkAction.ToSlide(3);
+        foreach (var name in (string[])["Plain", "Next"])
+            doc.Slides[0].Shapes.Single(s => s.Name == name).ClickAction = shared;
+        doc.Slides.RemoveAt(2);
+        _ = doc.Slides.AddBlank(doc.Slides[0].Layout); // takes the number of the removed slide
+
+        for (var i = 0; i < 2; i++)
+        {
+            var bytes = await SaveAsync(doc, openXmlEngine);
+            TextLink(bytes, "Jump").ShouldBe((null, null));
+            TextLink(bytes, "Hover", 0, "hlinkMouseOver").ShouldBe((null, null));
+            TextLink(bytes, "Second").Target.ShouldBe("S2");
+            using var package = Sdk.Open(new MemoryStream(bytes), false);
+            Link(package, "Plain").ShouldBe((null, null));
+            Link(package, "Next").ShouldBe((null, null));
+            package.PresentationPart!.SlideParts.Count().ShouldBe(3);
+            Slide(package, 0).Part.Parts.Select(static p => p.OpenXmlPart).OfType<SlidePart>().ShouldHaveSingleItem();
+        }
+    }
+
+    // A link in alternate content is not in the model, and refers to its slide by the name of the part.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task JumpOfUnknownContent_ToARemovedSlide_DoesNotLeadToANewOne(bool openXmlEngine)
+    {
+        var box = Linked(101, "Equation", """r:id="rId8" action="ppaction://hlinksldjump" """);
+        var deck = await DeckAsync(
+            $"""
+             <x xmlns:p="{P}" xmlns:a="{A}" xmlns:r="{R}" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">
+               <mc:AlternateContent><mc:Choice xmlns:a14="http://schemas.microsoft.com/office/drawing/2010/main" Requires="a14">{box}</mc:Choice><mc:Fallback>{box}</mc:Fallback></mc:AlternateContent>
+             </x>
+             """,
+            ("rId8", "slide", "slide3.xml", null)
+        );
+        await using var doc = await LoadAsync(deck, openXmlEngine);
+        doc.Slides.Remove(doc.Slides.Single(static s => s.PartUri == "/ppt/slides/slide3.xml"));
+        _ = doc.Slides.AddBlank(doc.Slides[0].Layout);
+
+        using var package = Sdk.Open(new MemoryStream(await SaveAsync(doc, openXmlEngine)), false);
+
+        var (part, xml) = Slide(package, 0);
+        xml.Descendants(A + "hlinkClick").ShouldBeEmpty();
+        part.Parts.Select(static p => p.OpenXmlPart).OfType<SlidePart>().ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NewTextJump_HasTheActionThatPowerPointFollows(bool openXmlEngine)
+    {
+        await using var doc = await LoadAsync(await SampleAsync(), openXmlEngine);
+        _ = doc.Slides[0].Shapes.AddTextBox(Inch, Inch, Inch, Inch, "Go");
+        Text(doc, "Go").Format.Hyperlink = RunHyperlink.ToSlide(2);
+
+        TextLink(await SaveAsync(doc, openXmlEngine), "Go").Action.ShouldBe("ppaction://hlinksldjump");
+    }
+
+    // ── SDK save of content on loaded slides ──────────────────────────────────
+
+    [Fact]
+    public async Task SdkSave_OfAChartAddedToALoadedSlide_WritesItsPart()
+    {
+        await using var doc = await LoadAsync(await SampleAsync("cht-charts.pptx"), true);
+        var before = doc.Slides[0].Shapes.OfType<ChartShape>().Count();
+        doc.Slides[0].Shapes.AddChart(ChartType.Pie, Inch, Inch, Inch, Inch).ClickAction = HyperlinkAction.ToUrl("https://example.com/");
+        _ = doc.Slides[0].Shapes.AddChart(ChartType.Line, Inch, Inch, Inch, Inch);
+
+        for (var i = 0; i < 2; i++)
+        {
+            var bytes = await SaveAsync(doc, true);
+            using var package = Sdk.Open(new MemoryStream(bytes), false);
+            var charts = Slide(package, 0).Part.ChartParts.ToList();
+            charts.Count.ShouldBe(before + 2);
+            charts.Select(static c => c.Uri).ShouldBeUnique();
+
+            await using var again = await LoadAsync(bytes);
+            again.Slides[0].Shapes.OfType<ChartShape>().TakeLast(2).Select(static c => c.Chart.Type).ShouldBe([ChartType.Pie, ChartType.Line]);
+        }
+    }
+
+    [Fact]
+    public async Task SdkSave_OfAChangedShapeType_WritesTheGeometry()
+    {
+        var deck = await DeckAsync($"""<x xmlns:p="{P}" xmlns:a="{A}">{Box(100, "Changed")}{Box(101, "Same").Replace("rect", "decagon")}</x>""");
+        await using var doc = await LoadAsync(deck, true);
+        doc.Slides[0].Shapes.OfType<AutoShape>().Single(static s => s.Name == "Changed").ShapeType = AutoShapeType.Ellipse;
+
+        using var package = Sdk.Open(new MemoryStream(await SaveAsync(doc, true)), false);
+
+        Slide(package, 0).Xml.Descendants(A + "prstGeom").TakeLast(2).Select(static e => (string?)e.Attribute("prst")).ShouldBe(["ellipse", "decagon"]);
+    }
+
+    [Fact]
+    public async Task SdkSave_WritesAddedEditedAndRemovedComments()
+    {
+        await using var doc = await LoadAsync(await SampleAsync(), true);
+        var ann = doc.CommentAuthors.Add("Ann");
+        _ = doc.Slides[0].AddComment("one", default, ann);
+        _ = doc.Slides[0].AddComment("two", default, ann);
+        _ = doc.Slides.AddBlank(doc.Slides[0].Layout).AddComment("new slide", default, ann);
+        _ = await SaveAsync(doc, true);
+        var bytes = await SaveAsync(doc, true);
+
+        await using var again = await LoadAsync(bytes, true);
+        Comments(again, 0).ShouldBe(["Ann: one", "Ann: two"]);
+        Comments(again, again.Slides.Count - 1).ShouldBe(["Ann: new slide"]);
+        again.Slides[0].GetComments()[0].Text = "edited";
+        again.Slides[0].RemoveComment(again.Slides[0].GetComments()[1]);
+        _ = again.Slides[0].AddComment("three", default, again.CommentAuthors.Add("Bob"));
+        again.Slides[^1].RemoveComment(again.Slides[^1].GetComments()[0]);
+
+        await using var last = await LoadAsync(await SaveAsync(again, true));
+        Comments(last, 0).ShouldBe(["Ann: edited", "Bob: three"]);
+        Comments(last, last.Slides.Count - 1).ShouldBeEmpty();
+
+        static IEnumerable<string> Comments(PresentationDocument doc, int slide) =>
+            doc.Slides[slide].GetComments().Select(static c => $"{c.Author.Name}: {c.Text}");
+    }
+
+    // ── Cloned layouts ────────────────────────────────────────────────────────
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ClonedLayout_KeepsUnknownContentAndBackground(bool openXmlEngine)
+    {
+        await using var doc = await LoadAsync(await UnknownContentDeckAsync("slideLayouts/slideLayout1"), openXmlEngine);
+        var layouts = doc.Masters[0].Layouts;
+        _ = layouts[0].Background.Fill.SetSolid(ColorSpec.FromRgb(1, 2, 3));
+        var clone = layouts.AddClone(layouts[0], "Copy");
+        _ = layouts[0].Background.Fill.SetSolid(ColorSpec.FromRgb(4, 5, 6));
+        doc.Slides[0].Layout = clone;
+
+        using var package = Sdk.Open(new MemoryStream(await SaveAsync(doc, openXmlEngine)), false);
+
+        var master = package.PresentationPart!.SlideMasterParts.Single();
+        master.SlideLayoutParts.Count().ShouldBe(2);
+        foreach (var layout in master.SlideLayoutParts)
+            ShouldHaveUnknownContent(layout);
+        var copy = Slide(package, 0).Part.SlideLayoutPart!;
+        using var stream = copy.GetStream();
+        var data = XDocument.Load(stream).Root!.Element(P + "cSld")!;
+        ((string?)data.Attribute("name")).ShouldBe("Copy");
+        ((string?)data.Element(P + "bg")!.Descendants(A + "srgbClr").Single().Attribute("val")).ShouldBe("010203");
     }
 }

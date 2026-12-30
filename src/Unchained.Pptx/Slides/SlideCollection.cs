@@ -1,7 +1,7 @@
 using System.Collections;
 using System.Xml.Linq;
-using Unchained.Ooxml.Drawing;
 using Unchained.Ooxml.Media;
+using Unchained.Ooxml.Text;
 using Unchained.Pptx.Core.Xml;
 using Unchained.Pptx.Media;
 using Unchained.Pptx.Parsing;
@@ -22,6 +22,12 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
     // document, so multiple slides cloned from the same source deck reuse one imported master.
     private readonly Dictionary<MasterSlide, MasterSlide> _importedMasters = new(ReferenceEqualityComparer.Instance);
     private uint _nextSlideId = 256; // OOXML minimum slide ID
+
+    /// <summary>
+    ///     The part names of removed slides. A new slide does not get one of them, because loaded content that the
+    ///     model does not know may still link to it by that name.
+    /// </summary>
+    internal List<string> RemovedPartUris { get; } = [];
 
     /// <summary>
     ///     The owning document's media store, set when this collection is attached to a
@@ -126,15 +132,12 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
         if (!_slides.Remove(slide))
             throw new ArgumentException("The slide does not belong to this collection.", nameof(slide));
 
-        RenumberSlides();
+        RemovedPartUris.Add(slide.PartUri);
+        RenumberSlides(slide);
     }
 
     /// <summary>Removes the slide at the given zero-based index.</summary>
-    public void RemoveAt(int index)
-    {
-        _slides.RemoveAt(index);
-        RenumberSlides();
-    }
+    public void RemoveAt(int index) => Remove(_slides[index]);
 
     // ── Internal helpers ─────────────────────────────────────────────────────
 
@@ -327,26 +330,13 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
         }
     }
 
-    // Copies a slide/master/layout background. Solid/gradient/pattern settings are shared by
-    // reference (immutable configuration); a picture fill is rebuilt with its image imported into
+    // Copies a slide/master/layout background. The image of a picture fill is imported into
     // this document's media store so it resolves on save.
     private void CopyBackground(SlideBackground source, SlideBackground target)
     {
-        var sourceFill = source.Fill;
-        var targetFill = target.Fill;
-        target.RawElement = source.RawElement;
-        targetFill.Type = sourceFill.Type;
-        targetFill.Solid = sourceFill.Solid;
-        targetFill.Gradient = sourceFill.Gradient;
-        targetFill.Pattern = sourceFill.Pattern;
-        targetFill.Picture = sourceFill.Picture is null
-            ? null
-            : new PictureFill
-            {
-                Image = ImportImage(sourceFill.Picture.Image),
-                StretchMode = sourceFill.Picture.StretchMode,
-                RelationshipId = sourceFill.Picture.RelationshipId
-            };
+        target.CopyFrom(source);
+        if (target.Fill.Picture is { } picture)
+            picture.Image = ImportImage(picture.Image);
     }
 
     // Resolves the layout a cloned slide should use. A slide cloned within the same presentation
@@ -391,7 +381,7 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
     }
 
     // A link to a slide of the source presentation means nothing in this one.
-    private static List<RelatedPart> WithoutSlideJumps(IEnumerable<RelatedPart> parts) =>
+    internal static List<RelatedPart> WithoutSlideJumps(IEnumerable<RelatedPart> parts) =>
         [.. parts.Where(static part => part.RelationshipType != PmlNames.RelTypeSlide)];
 
     private static HashSet<string> RelationshipIds(IEnumerable<RelatedPart> parts) =>
@@ -449,9 +439,73 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
         return clone;
     }
 
-    private void RenumberSlides()
+    private void RenumberSlides(Slide? removed = null)
     {
+        var moved = new Dictionary<int, int?>();
+        if (removed is not null)
+            moved[removed.SlideNumber] = null;
+
         for (var i = 0; i < _slides.Count; i++)
-            _slides[i].SlideNumber = i + 1;
+        {
+            var slide = _slides[i];
+            if (slide.SlideNumber == i + 1)
+                continue;
+
+            if (slide.SlideNumber > 0) // a new slide has no number yet
+                moved[slide.SlideNumber] = i + 1;
+            slide.SlideNumber = i + 1;
+        }
+
+        if (moved.Count > 0)
+            UpdateSlideJumps(moved);
+    }
+
+    // Links hold the number of their slide, so they get its new number. A link to a removed slide is removed.
+    private void UpdateSlideJumps(Dictionary<int, int?> moved)
+    {
+        // Shapes and runs can share a link, so all links are found before the first one changes.
+        var updates = new List<Action>();
+        var shapes = _slides.SelectMany(static slide => slide.Shapes)
+            .Concat((OwnerMasters ?? []).SelectMany(static m => m.Shapes.Concat(m.Layouts.SelectMany(static l => l.Shapes))))
+            .ToList();
+
+        foreach (var shape in ShapeTextWalker.EnumerateAllShapes(shapes))
+        {
+            if (shape.ClickAction is not { TargetSlideNumber: { } number } link || !moved.TryGetValue(number, out var target))
+                continue;
+
+            updates.Add(() =>
+                {
+                    link.TargetSlideNumber = target;
+                    if (target is null && string.IsNullOrEmpty(link.Url))
+                        shape.ClickAction = null;
+                }
+            );
+        }
+
+        foreach (var format in ShapeTextWalker.EnumerateRuns(shapes).Select(static run => run.Format))
+        {
+            Update(format.Hyperlink, () => format.Hyperlink = null);
+            Update(format.HoverHyperlink, () => format.HoverHyperlink = null);
+        }
+
+        foreach (var update in updates)
+            update();
+
+        return;
+
+        void Update(RunHyperlink? link, Action remove)
+        {
+            if (link?.TargetSlideNumber is not { } number || !moved.TryGetValue(number, out var target))
+                return;
+
+            updates.Add(() =>
+                {
+                    link.TargetSlideNumber = target;
+                    if (target is null && string.IsNullOrEmpty(link.Url))
+                        remove();
+                }
+            );
+        }
     }
 }

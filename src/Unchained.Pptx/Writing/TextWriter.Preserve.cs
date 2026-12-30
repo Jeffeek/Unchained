@@ -199,18 +199,15 @@ internal static partial class TextWriter
         element.SetAttributeValue("tooltip", string.IsNullOrEmpty(link.Tooltip) ? null : link.Tooltip);
 
         // A loaded link may have been retargeted between a slide jump and a URL.
-        if (loaded is not null)
+        var action = (string?)element.Attribute("action");
+        if (!string.IsNullOrEmpty(link.Url))
         {
-            var action = (string?)element.Attribute("action");
-            if (!string.IsNullOrEmpty(link.Url))
-            {
-                if (action?.StartsWith("ppaction://hlinksldjump", StringComparison.Ordinal) == true
-                    || action?.StartsWith("ppaction://hlinkshowjump", StringComparison.Ordinal) == true)
-                    element.SetAttributeValue("action", null);
-            }
-            else if (link.TargetSlideNumber.HasValue)
-                element.SetAttributeValue("action", "ppaction://hlinksldjump");
+            if (action?.StartsWith("ppaction://hlinksldjump", StringComparison.Ordinal) == true
+                || action?.StartsWith("ppaction://hlinkshowjump", StringComparison.Ordinal) == true)
+                element.SetAttributeValue("action", null);
         }
+        else if (link.TargetSlideNumber.HasValue) // PowerPoint follows a link to a slide only with this action
+            element.SetAttributeValue("action", "ppaction://hlinksldjump");
 
         Insert(rPr, element, RunSlots);
     }

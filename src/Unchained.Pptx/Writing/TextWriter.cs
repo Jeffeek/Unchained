@@ -301,17 +301,7 @@ internal static partial class TextWriter
 
         // Click hyperlink (<a:hlinkClick>) follows the font elements per the rPr schema order.
         // The relationship id is assigned by PresentationWriter before this runs.
-        // ReSharper disable once InvertIf
-        if (format.Hyperlink is { } link)
-        {
-            var hlink = new XElement(
-                DmlNames.HyperlinkClick,
-                new XAttribute(PmlNames.Relationships + "id", link.RelationshipId)
-            );
-            if (!string.IsNullOrEmpty(link.Tooltip))
-                hlink.Add(new XAttribute("tooltip", link.Tooltip));
-            rPr.Add(hlink);
-        }
+        Relink(rPr, null, DmlNames.HyperlinkClick, format.Hyperlink);
 
         return rPr;
     }

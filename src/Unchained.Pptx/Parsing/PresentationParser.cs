@@ -430,7 +430,7 @@ internal sealed class PresentationParser
         foreach (var action in from slide in slides from shape in ShapeTextWalker.EnumerateAllShapes(slide.Shapes) select shape.ClickAction)
         {
             if (action?.TargetSlidePartUri is { } uri && numberByUri.TryGetValue(uri, out var number))
-                action.TargetSlideNumber = action.LoadedSlideNumber = number;
+                action.TargetSlideNumber = number;
         }
 
         // Run-level slide-jump links.

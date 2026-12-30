@@ -65,14 +65,15 @@ internal static class OpenXmlPresentationWriter
         // A presentation with no slide id list has no slides to reconcile (e.g. a template with only
         // masters/layouts).
         var added = new HashSet<Slide>();
+        var charts = new List<(Slide, ChartShape)>();
         var jumps = new List<(Slide, string, int)>();
         if (presPart.Presentation?.SlideIdList is { } slideIdList)
         {
-            ReconcileSlides(presPart, slideIdList, document.Slides, added, jumps);
+            ReconcileSlides(presPart, slideIdList, document.Slides, added, charts, jumps);
             presPart.Presentation.Save();
         }
 
-        return PresentationWriter.Complete(engine.Save(), document, added, jumps);
+        return PresentationWriter.Complete(engine.Save(), document, added, charts, jumps);
     }
 
     // Matches model slides to the package's slide parts by slide id: a kept slide is patched in
@@ -83,6 +84,7 @@ internal static class OpenXmlPresentationWriter
         OpenXmlElement slideIdList,
         SlideCollection modelSlides,
         HashSet<Slide> added,
+        List<(Slide, ChartShape)> charts,
         List<(Slide, string, int)> jumps
     )
     {
@@ -110,7 +112,7 @@ internal static class OpenXmlPresentationWriter
         foreach (var (part, _) in existing.Values)
             _ = presPart.DeletePart(part);
 
-        var links = new SlideLinks(modelSlides.Count, [.. kept.Select(static k => k.Part)], jumps);
+        var links = new SlideLinks(modelSlides, [.. kept.Select(static k => k.Part)], charts, jumps);
         slideIdList.RemoveAllChildren<P.SlideId>();
         foreach (var (model, part, slideId) in kept)
         {
@@ -119,9 +121,14 @@ internal static class OpenXmlPresentationWriter
         }
     }
 
-    // What a link to a slide needs: the slides that stay in the package, and the list of links whose
-    // relationship PresentationWriter writes, when every slide has its part.
-    private sealed record SlideLinks(int SlideCount, HashSet<SlidePart> Parts, List<(Slide Slide, string RelationshipId, int TargetNumber)> Added);
+    // What links and new charts need: the slides, the parts of those that stay in the package, and the lists of charts
+    // and links to slides that PresentationWriter writes, when every slide has its part.
+    private sealed record SlideLinks(
+        SlideCollection Slides,
+        HashSet<SlidePart> Parts,
+        List<(Slide Slide, ChartShape Chart)> Charts,
+        List<(Slide Slide, string RelationshipId, int TargetNumber)> Jumps
+    );
 
     private static string WriteWholeSlide(SlidePart part, Slide modelSlide)
     {
@@ -149,8 +156,30 @@ internal static class OpenXmlPresentationWriter
         ReconcileShapes(part, spTree, modelSlide, links);
         PatchTransition(slideXml, modelSlide.Transition);
         PatchBackground(part, slideXml, modelSlide.Background);
+        RemoveLostLinks(part, slideXml, links);
         part.Slide = new P.Slide(slideXml.ToString(SaveOptions.DisableFormatting));
         part.Slide.Save();
+    }
+
+    // Removes the links that lead nowhere, also from content that is not patched, and what still refers to removed slides.
+    private static void RemoveLostLinks(SlidePart part, XElement slideXml, SlideLinks links)
+    {
+        foreach (var removed in part.Parts.Where(p => p.OpenXmlPart is SlidePart slide && !links.Parts.Contains(slide)).ToList())
+            _ = part.DeletePart(removed.RelationshipId);
+
+        var ids = part.Parts.Select(static p => p.RelationshipId)
+            .Concat(part.HyperlinkRelationships.Select(static r => r.Id))
+            .Concat(part.ExternalRelationships.Select(static r => r.Id))
+            .Concat(links.Jumps.Select(static jump => jump.RelationshipId))
+            .ToHashSet(StringComparer.Ordinal);
+        slideXml.Descendants()
+            .Where(e => e.Name.Namespace == DmlNames.Dml
+                        && e.Name.LocalName is "hlinkClick" or "hlinkHover" or "hlinkMouseOver"
+                        && (string?)e.Attribute(PmlNames.Relationships + "id") is { Length: > 0 } id
+                        && !ids.Contains(id)
+            )
+            .ToList()
+            .Remove();
     }
 
     // Writes the transition only when the model carries one (TransitionWriter returns null otherwise),
@@ -232,7 +261,8 @@ internal static class OpenXmlPresentationWriter
         var ordered = new List<XElement>();
         foreach (var model in modelSlide.Shapes)
         {
-            if (model.ShapeId != 0 && byId.TryGetValue(model.ShapeId, out var matched))
+            // A new shape is generated on every save, also when an earlier save has put it into this package.
+            if (model is { ShapeId: not 0, RawElement: not null } && byId.TryGetValue(model.ShapeId, out var matched))
             {
                 PatchShape(part, matched, model, modelSlide, links);
                 ordered.Add(matched);
@@ -245,12 +275,18 @@ internal static class OpenXmlPresentationWriter
             foreach (var image in ShapeTextWalker.EnumerateImages([model]).Where(image => !HasImagePart(part, image)))
                 EnsureImagePart(part, image);
 
-            if (ShapeWriter.Write(model) is not { } generated)
-                continue;
+            foreach (var action in ShapeTextWalker.EnumerateAllShapes([model]).Select(static s => s.ClickAction).OfType<HyperlinkAction>().Distinct())
+                action.RelationshipId = LinkTo(part, modelSlide, links, action.RelationshipId, action.Url, action.TargetSlideNumber) ?? LostId();
+            LinkText(part, model, modelSlide, links);
 
-            if (CommonProperties(generated) is { } cNvPr)
-                PatchHyperlink(part, cNvPr, model, modelSlide, links);
-            ordered.Add(generated);
+            if (model is ChartShape { RawElement: null } chart)
+            {
+                chart.RelationshipId = NewId();
+                links.Charts.Add((modelSlide, chart));
+            }
+
+            if (ShapeWriter.Write(model) is { } generated)
+                ordered.Add(generated);
         }
 
         foreach (var element in existing.Except(ordered))
@@ -292,13 +328,20 @@ internal static class OpenXmlPresentationWriter
                 if (spPr is not null)
                 {
                     PatchTransform(spPr, DmlNames.Dml + "xfrm", model);
+                    var loaded = new AutoShape();
+                    ShapeParser.ReadShapeProperties(spPr, loaded);
+                    if (model is AutoShape shape && shape.ShapeType != loaded.ShapeType)
+                        ReplaceGeometry(spPr, model);
                     PatchFill(spPr, model.Fill);
                     PatchLine(spPr, model.Line);
                     PatchEffects(spPr, model.Effects);
                 }
 
                 if (model is AutoShape auto)
+                {
+                    LinkText(part, auto, modelSlide, links);
                     PatchTextBody(element, auto);
+                }
             }
             break;
             case "cxnSp":
@@ -308,10 +351,7 @@ internal static class OpenXmlPresentationWriter
                 {
                     PatchTransform(spPr, DmlNames.Dml + "xfrm", model);
                     if (model is ConnectorShape connector && connector.ConnectorType != ShapeParser.ReadConnectorType(spPr))
-                    {
-                        spPr.Elements().Where(static e => e.Name == DmlNames.PresetGeometry || e.Name == DmlNames.CustomGeometry).Remove();
-                        spPr.Element(DmlNames.Transform)!.AddAfterSelf(ShapeWriter.CreateGeometry(connector));
-                    }
+                        ReplaceGeometry(spPr, connector);
 
                     PatchLine(spPr, model.Line);
                     PatchEffects(spPr, model.Effects);
@@ -341,6 +381,16 @@ internal static class OpenXmlPresentationWriter
         }
     }
 
+    private static void ReplaceGeometry(XElement spPr, Shape model)
+    {
+        spPr.Elements().Where(static e => e.Name == DmlNames.PresetGeometry || e.Name == DmlNames.CustomGeometry).Remove();
+        var geometry = ShapeWriter.CreateGeometry(model);
+        if (spPr.Element(DmlNames.Transform) is { } transform)
+            transform.AddAfterSelf(geometry);
+        else
+            spPr.AddFirst(geometry); // the position comes from the layout
+    }
+
     // Name, alt-text (descr), alt-title, hidden, hyperlink, and the decorative flag all live on the
     // shape's cNvPr.
     private static void PatchNonVisual(SlidePart part, XElement shapeElement, Shape model, Slide modelSlide, SlideLinks links)
@@ -357,7 +407,7 @@ internal static class OpenXmlPresentationWriter
         PatchDecorative(cNvPr, model);
     }
 
-    // Writes the click hyperlink with the relationship it needs. A loaded link that was not edited keeps its own.
+    // Writes the click hyperlink with the relationship it needs.
     private static void PatchHyperlink(SlidePart part, XElement cNvPr, Shape model, Slide modelSlide, SlideLinks links)
     {
         var existing = cNvPr.Element(DmlNames.HyperlinkClick);
@@ -368,26 +418,7 @@ internal static class OpenXmlPresentationWriter
         }
 
         var loadedId = (string?)existing?.Attribute(PmlNames.Relationships + "id") ?? string.Empty;
-        var loadedSlide = part.Parts.FirstOrDefault(p => p.RelationshipId == loadedId).OpenXmlPart as SlidePart;
-        var number = action.TargetSlideNumber;
-        if (!string.IsNullOrEmpty(action.Url))
-            _ = EnsureHyperlinkRelationship(part, action, action.Url);
-        else if (number == action.LoadedSlideNumber
-                 && (loadedSlide is null
-                     ? number is null && part.HyperlinkRelationships.All(r => r.Id != loadedId)
-                     : links.Parts.Contains(loadedSlide)))
-            action.RelationshipId = loadedId;
-        else if (number >= 1 && number <= links.SlideCount && (loadedSlide is null || number != action.LoadedSlideNumber))
-        {
-            action.RelationshipId = $"R{Guid.NewGuid():N}";
-            links.Added.Add((modelSlide, action.RelationshipId, number.Value));
-        }
-        else
-        {
-            existing?.Remove(); // the target was cleared, or its slide is gone
-            return;
-        }
-
+        action.RelationshipId = LinkTo(part, modelSlide, links, loadedId, action.Url, action.TargetSlideNumber) ?? LostId();
         var link = ShapeWriter.WriteClickAction(action, existing, existing is null ? null : new XElement(existing));
         if (existing is not null)
             existing.ReplaceWith(link);
@@ -395,16 +426,41 @@ internal static class OpenXmlPresentationWriter
             cNvPr.AddFirst(link); // hlinkClick is the first child of cNvPr
     }
 
-    private static string EnsureHyperlinkRelationship(OpenXmlPartContainer part, HyperlinkAction action, string url)
+    // Gives the links on the text of a shape the relationships they need.
+    private static void LinkText(SlidePart part, Shape model, Slide modelSlide, SlideLinks links)
     {
-        if (!string.IsNullOrEmpty(action.RelationshipId)
-            && part.HyperlinkRelationships.Any(r => r.Id == action.RelationshipId && r.Uri.ToString() == url))
-            return action.RelationshipId;
-
-        var relationship = part.AddHyperlinkRelationship(new Uri(url, UriKind.RelativeOrAbsolute), true);
-        action.RelationshipId = relationship.Id;
-        return relationship.Id;
+        foreach (var link in ShapeTextWalker.EnumerateRunHyperlinks([model]).Distinct())
+            link.RelationshipId = LinkTo(part, modelSlide, links, link.RelationshipId, link.Url, link.TargetSlideNumber) ?? LostId();
     }
+
+    // The id of a relationship to the target of a link: the current one while it leads there, otherwise a new one.
+    // Null when the link has no target any more. An action such as "next slide" needs no relationship.
+    private static string? LinkTo(SlidePart part, Slide modelSlide, SlideLinks links, string id, string? url, int? number)
+    {
+        if (!string.IsNullOrEmpty(url))
+        {
+            return part.HyperlinkRelationships.Any(r => r.Id == id && r.Uri.OriginalString == url)
+                ? id
+                : part.AddHyperlinkRelationship(new Uri(url, UriKind.RelativeOrAbsolute), true).Id;
+        }
+
+        var target = part.Parts.FirstOrDefault(p => p.RelationshipId == id).OpenXmlPart;
+        if (number is null)
+            return id.Length == 0 || target is not (null or SlidePart) ? id : null;
+        if (number < 1 || number > links.Slides.Count)
+            return null;
+        if (target is SlidePart && target.Uri.ToString() == links.Slides[number.Value - 1].PartUri)
+            return id;
+
+        var newId = NewId();
+        links.Jumps.Add((modelSlide, newId, number.Value));
+        return newId;
+    }
+
+    private static string NewId() => $"R{Guid.NewGuid():N}";
+
+    // An id without a relationship, by which RemoveLostLinks finds a link that has no target any more.
+    private static string LostId() => NewId();
 
     // Adds/removes the Office 2017 "decorative" extension in cNvPr's extLst.
     private static void PatchDecorative(XContainer cNvPr, Shape model)

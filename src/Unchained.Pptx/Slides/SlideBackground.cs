@@ -20,6 +20,19 @@ public sealed class SlideBackground
     /// <summary>The loaded <c>p:bg</c> element; never modified.</summary>
     internal XElement? RawElement { get; set; }
 
+    /// <summary>Takes over the background of <paramref name="source" />. Only a picture fill is copied; other settings are shared.</summary>
+    internal void CopyFrom(SlideBackground source)
+    {
+        RawElement = source.RawElement;
+        Fill.Type = source.Fill.Type;
+        Fill.Solid = source.Fill.Solid;
+        Fill.Gradient = source.Fill.Gradient;
+        Fill.Pattern = source.Fill.Pattern;
+        Fill.Picture = source.Fill.Picture is { } picture
+            ? new PictureFill { Image = picture.Image, StretchMode = picture.StretchMode, RelationshipId = picture.RelationshipId }
+            : null;
+    }
+
     // A p:bgRef is not modelled, but it still overrides the backgrounds it would otherwise inherit.
     internal bool IsThemeReference => RawElement?.Element(PmlNames.BackgroundReference) != null;
 }

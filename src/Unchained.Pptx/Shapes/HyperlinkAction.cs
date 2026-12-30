@@ -12,6 +12,7 @@ public sealed class HyperlinkAction
 
     /// <summary>
     ///     The one-based slide number to navigate to when <see cref="Url" /> is <see langword="null" />.
+    ///     It follows the slide when slides are added, moved or removed; a link to a removed slide is removed.
     /// </summary>
     public int? TargetSlideNumber { get; set; }
 
@@ -36,9 +37,6 @@ public sealed class HyperlinkAction
     ///     <see cref="TargetSlideNumber" /> in a post-pass once all slides are known.
     /// </summary>
     internal string? TargetSlidePartUri { get; set; }
-
-    /// <summary>The <see cref="TargetSlideNumber" /> given by the loaded link, to tell whether it was edited.</summary>
-    internal int? LoadedSlideNumber { get; set; }
 
     /// <summary>Creates a hyperlink action that opens the given URL.</summary>
     public static HyperlinkAction ToUrl(string url, bool openInNewWindow = false) =>
