@@ -92,10 +92,10 @@ internal static class DrawingWriter
                 new XElement(
                     Xdr + SmlNames.XdrCnVPr,
                     new XAttribute("id", picture.ShapeId.ToString(CultureInfo.InvariantCulture)),
-                    new XAttribute("name", name)
+                    new XAttribute(SmlNames.AttributeName, name)
                 ),
                 new XElement(
-                    Xdr + "cNvPicPr",
+                    Xdr + SmlNames.XdrCnVPicPr,
                     new XElement(A + "picLocks", new XAttribute("noChangeAspect", "1"))
                 )
             ),
@@ -132,11 +132,11 @@ internal static class DrawingWriter
             Xdr + "graphicFrame",
             new XAttribute("macro", string.Empty),
             new XElement(
-                Xdr + "nvGraphicFramePr",
+                Xdr + SmlNames.XdrNvGraphicFramePr,
                 new XElement(
                     Xdr + SmlNames.XdrCnVPr,
                     new XAttribute("id", chart.ShapeId.ToString(CultureInfo.InvariantCulture)),
-                    new XAttribute("name", name)
+                    new XAttribute(SmlNames.AttributeName, name)
                 ),
                 new XElement(Xdr + "cNvGraphicFramePr")
             ),
@@ -149,7 +149,7 @@ internal static class DrawingWriter
                 A + "graphic",
                 new XElement(
                     A + "graphicData",
-                    new XAttribute("uri", C.NamespaceName),
+                    new XAttribute(DmlNames.AttributeUri, C.NamespaceName),
                     new XElement(
                         C + "chart",
                         new XAttribute(R + "id", chart.RelationshipId)

@@ -1,6 +1,7 @@
 using System.Xml.Linq;
 using Unchained.Ooxml.Drawing;
 using Unchained.Ooxml.Xml;
+using Unchained.Pptx.Core.Xml;
 
 namespace Unchained.Pptx.Parsing;
 
@@ -43,10 +44,10 @@ internal static class EffectParser
         Color = ColorParser.Parse(el),
         BlurRadius = el.GetAttrEmu("blurRad"),
         Distance = el.GetAttrEmu("dist"),
-        DirectionDegrees = AngleToDegrees(el.GetAttrInt("dir")),
+        DirectionDegrees = AngleToDegrees(el.GetAttrInt(PmlNames.AttributeDirection)),
         ScaleHorizontalPercent = PercentOrDefault(el.GetAttrInt("sx"), 100),
         ScaleVerticalPercent = PercentOrDefault(el.GetAttrInt("sy"), 100),
-        Alignment = el.GetAttr("algn", "tl"),
+        Alignment = el.GetAttr(DmlNames.AttributeAlignment, "tl"),
         RotateWithShape = el.GetAttrBool("rotWithShape") ?? false
     };
 
@@ -55,7 +56,7 @@ internal static class EffectParser
         Color = ColorParser.Parse(el),
         BlurRadius = el.GetAttrEmu("blurRad"),
         Distance = el.GetAttrEmu("dist"),
-        DirectionDegrees = AngleToDegrees(el.GetAttrInt("dir"))
+        DirectionDegrees = AngleToDegrees(el.GetAttrInt(PmlNames.AttributeDirection))
     };
 
     private static GlowEffect ParseGlow(XElement el) => new()
@@ -70,7 +71,7 @@ internal static class EffectParser
         StartOpacityPercent = PercentOrDefault(el.GetAttrInt("stA"), 100),
         EndOpacityPercent = PercentOrDefault(el.GetAttrInt("endA"), 0),
         Distance = el.GetAttrEmu("dist"),
-        DirectionDegrees = AngleToDegrees(el.GetAttrInt("dir"))
+        DirectionDegrees = AngleToDegrees(el.GetAttrInt(PmlNames.AttributeDirection))
     };
 
     private static double AngleToDegrees(int? sixtyThousandths) =>

@@ -4,6 +4,7 @@ using Unchained.Ooxml.Drawing;
 using Unchained.Ooxml.Text;
 using Unchained.Ooxml.Xml;
 using Unchained.Pptx.Core.Xml;
+using Unchained.Pptx.Writing;
 
 namespace Unchained.Pptx.Parsing;
 
@@ -176,7 +177,7 @@ internal static class TextParser
     private static Run ParseField(XElement fEl)
     {
         var run = ParseRun(fEl);
-        run.Field = ParseFieldType(fEl.GetAttr("type"));
+        run.Field = ParseFieldType(fEl.GetAttr(PmlNames.AttributeType));
         return run;
     }
 
@@ -282,7 +283,7 @@ internal static class TextParser
             bullet.Type = BulletType.Numbered;
             bullet.Numbered = new NumberedBulletFormat
             {
-                Style = ParseNumberedBulletStyle(buAutoNum.GetAttr("type", "arabicPeriod")),
+                Style = ParseNumberedBulletStyle(buAutoNum.GetAttr(PmlNames.AttributeType, "arabicPeriod")),
                 StartAt = buAutoNum.GetAttrInt("startAt", 1)
             };
         }
@@ -352,9 +353,9 @@ internal static class TextParser
 
     private static TextDirection ParseTextDirection(string value) => value switch
     {
-        "vert" or "eaVert" => TextDirection.Vertical90,
-        "vert270" => TextDirection.Vertical270,
-        "mongolianVert" => TextDirection.Stacked,
+        TransitionStrings.DirVert or "eaVert" => TextDirection.Vertical90,
+        TransitionStrings.DirVert270 => TextDirection.Vertical270,
+        TransitionStrings.DirMongolianVert => TextDirection.Stacked,
         _ => TextDirection.Horizontal
     };
 

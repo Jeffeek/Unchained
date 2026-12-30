@@ -36,18 +36,18 @@ internal static class PivotWriter
                 new XAttribute("type", "worksheet"),
                 new XElement(
                     X + "worksheetSource",
-                    new XAttribute("ref", pivot.SourceRange.ToA1()),
+                    new XAttribute(SmlNames.AttributeRef, pivot.SourceRange.ToA1()),
                     new XAttribute(SmlNames.AttrSheet, pivot.SourceSheetName)
                 )
             )
         );
 
-        var cacheFields = new XElement(X + "cacheFields", new XAttribute("count", pivot.Fields.Count.ToString(CultureInfo.InvariantCulture)));
+        var cacheFields = new XElement(X + "cacheFields", new XAttribute(SmlNames.AttributeCount, pivot.Fields.Count.ToString(CultureInfo.InvariantCulture)));
         foreach (var field in pivot.Fields)
         {
-            var cacheField = new XElement(X + "cacheField", new XAttribute("name", field.Name), new XAttribute("numFmtId", "0"));
+            var cacheField = new XElement(X + "cacheField", new XAttribute(SmlNames.AttributeName, field.Name), new XAttribute("numFmtId", "0"));
 
-            var sharedItems = new XElement(X + "sharedItems", new XAttribute("count", field.Items.Count.ToString(CultureInfo.InvariantCulture)));
+            var sharedItems = new XElement(X + "sharedItems", new XAttribute(SmlNames.AttributeCount, field.Items.Count.ToString(CultureInfo.InvariantCulture)));
             foreach (var item in field.Items)
                 sharedItems.Add(new XElement(X + "s", new XAttribute("v", item)));
             cacheField.Add(sharedItems);
@@ -69,7 +69,7 @@ internal static class PivotWriter
             X + "pivotCacheRecords",
             new XAttribute(XNamespace.Xmlns + "r", R.NamespaceName),
             new XAttribute(
-                "count",
+                SmlNames.AttributeCount,
                 pivot.CacheRecords.Count.ToString(CultureInfo.InvariantCulture)
             )
         );
@@ -108,7 +108,7 @@ internal static class PivotWriter
         // The displayed range spans target + a small header; a spreadsheet app recomputes the real extent.
         var location = new XElement(
             X + "location",
-            new XAttribute("ref", pivot.TargetCell.ToA1()),
+            new XAttribute(SmlNames.AttributeRef, pivot.TargetCell.ToA1()),
             new XAttribute("firstHeaderRow", "1"),
             new XAttribute("firstDataRow", "1"),
             new XAttribute("firstDataCol", "1")
@@ -117,7 +117,7 @@ internal static class PivotWriter
         var root = new XElement(
             X + "pivotTableDefinition",
             new XAttribute(XNamespace.Xmlns + "r", R.NamespaceName),
-            new XAttribute("name", pivot.Name),
+            new XAttribute(SmlNames.AttributeName, pivot.Name),
             new XAttribute("cacheId", pivot.CacheId.ToString(CultureInfo.InvariantCulture)),
             new XAttribute("applyNumberFormats", "0"),
             new XAttribute("applyBorderFormats", "0"),
@@ -139,7 +139,7 @@ internal static class PivotWriter
         );
 
         // pivotFields — one per cache field, marked with its axis.
-        var pivotFields = new XElement(X + "pivotFields", new XAttribute("count", pivot.Fields.Count.ToString(CultureInfo.InvariantCulture)));
+        var pivotFields = new XElement(X + "pivotFields", new XAttribute(SmlNames.AttributeCount, pivot.Fields.Count.ToString(CultureInfo.InvariantCulture)));
         foreach (var field in pivot.Fields)
             pivotFields.Add(WritePivotField(field));
         root.Add(pivotFields);
@@ -181,7 +181,7 @@ internal static class PivotWriter
             {
                 var items = new XElement(
                     X + "items",
-                    new XAttribute("count", (field.Items.Count + 1).ToString(CultureInfo.InvariantCulture))
+                    new XAttribute(SmlNames.AttributeCount, (field.Items.Count + 1).ToString(CultureInfo.InvariantCulture))
                 );
                 for (var i = 0; i < field.Items.Count; i++)
                     items.Add(new XElement(X + "item", new XAttribute("x", i.ToString(CultureInfo.InvariantCulture))));
@@ -197,7 +197,7 @@ internal static class PivotWriter
     private static XElement WriteFieldIndexList(string name, IEnumerable<int> indices)
     {
         var list = indices.ToList();
-        var el = new XElement(X + name, new XAttribute("count", list.Count.ToString(CultureInfo.InvariantCulture)));
+        var el = new XElement(X + name, new XAttribute(SmlNames.AttributeCount, list.Count.ToString(CultureInfo.InvariantCulture)));
         foreach (var idx in list)
             el.Add(new XElement(X + "field", new XAttribute("x", idx.ToString(CultureInfo.InvariantCulture))));
         return el;
@@ -205,7 +205,7 @@ internal static class PivotWriter
 
     private static XElement WritePageFields(IReadOnlyCollection<PivotField> pageFields)
     {
-        var el = new XElement(X + "pageFields", new XAttribute("count", pageFields.Count.ToString(CultureInfo.InvariantCulture)));
+        var el = new XElement(X + "pageFields", new XAttribute(SmlNames.AttributeCount, pageFields.Count.ToString(CultureInfo.InvariantCulture)));
         foreach (var field in pageFields)
         {
             el.Add(
@@ -222,12 +222,12 @@ internal static class PivotWriter
 
     private static XElement WriteDataFields(IReadOnlyCollection<PivotDataField> dataFields)
     {
-        var el = new XElement(X + "dataFields", new XAttribute("count", dataFields.Count.ToString(CultureInfo.InvariantCulture)));
+        var el = new XElement(X + "dataFields", new XAttribute(SmlNames.AttributeCount, dataFields.Count.ToString(CultureInfo.InvariantCulture)));
         foreach (var data in dataFields)
         {
             var dataEl = new XElement(
                 X + "dataField",
-                new XAttribute("name", data.Name),
+                new XAttribute(SmlNames.AttributeName, data.Name),
                 new XAttribute("fld", data.SourceIndex.ToString(CultureInfo.InvariantCulture)),
                 new XAttribute("baseField", "0"),
                 new XAttribute("baseItem", "0")

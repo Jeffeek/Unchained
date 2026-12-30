@@ -61,7 +61,7 @@ internal static partial class ShapeWriter
         var txBody = TextWriter.WriteAsShape(shape.TextFrame, shape.IsPlaceholder, written);
         if (loaded == null || loaded.Element(PmlNames.TextBody) != null || !XNode.DeepEquals(txBody, TextWriter.WriteAsShape(new TextFrame(), shape.IsPlaceholder)))
             spEl.Add(txBody);
-        spEl.Add(LoadedFill.Detach(loaded?.Element(PmlNames.Pml + "extLst"), written));
+        spEl.Add(LoadedFill.Detach(loaded?.Element(PmlNames.Extended), written));
 
         return spEl;
     }
@@ -97,7 +97,7 @@ internal static partial class ShapeWriter
 
         picEl.Add(WriteShapeProperties(shape, loaded?.Element(PmlNames.ShapeProperties), PmlNames.ShapeProperties, written));
         picEl.Add(LoadedFill.Detach(loaded?.Element(PmlNames.Pml + "style"), written));
-        picEl.Add(LoadedFill.Detach(loaded?.Element(PmlNames.Pml + "extLst"), written));
+        picEl.Add(LoadedFill.Detach(loaded?.Element(PmlNames.Extended), written));
 
         return picEl;
     }
@@ -122,7 +122,7 @@ internal static partial class ShapeWriter
         {
             cxnEl.Add(WriteShapeProperties(shape, loaded.Element(PmlNames.ShapeProperties), PmlNames.ShapeProperties, written));
             cxnEl.Add(LoadedFill.Detach(loaded.Element(PmlNames.Pml + "style"), written));
-            cxnEl.Add(LoadedFill.Detach(loaded.Element(PmlNames.Pml + "extLst"), written));
+            cxnEl.Add(LoadedFill.Detach(loaded.Element(PmlNames.Extended), written));
             return cxnEl;
         }
 
@@ -157,7 +157,7 @@ internal static partial class ShapeWriter
 
         // Where the loaded ids stay valid, the children that were not edited stay as they were loaded.
         grpEl.Add(SlideWriter.WriteChildren(loaded, shape.Children, child => written == null ? Write(child, written, kept) : SlideWriter.WriteLoadedShape(child, written), kept));
-        grpEl.Add(LoadedFill.Detach(loaded?.Element(PmlNames.Pml + "extLst"), written));
+        grpEl.Add(LoadedFill.Detach(loaded?.Element(PmlNames.Extended), written));
 
         return grpEl;
     }
@@ -252,7 +252,7 @@ internal static partial class ShapeWriter
         cNvPr.SetAttributeValue(PmlNames.AttributeName, shape.Name);
         cNvPr.SetAttributeValue("title", string.IsNullOrEmpty(shape.AltTextTitle) ? null : shape.AltTextTitle);
         cNvPr.SetAttributeValue(DmlNames.AttributeDescription, string.IsNullOrEmpty(shape.AltText) ? null : shape.AltText);
-        cNvPr.SetAttributeValue("hidden", shape.IsHidden ? "1" : null);
+        cNvPr.SetAttributeValue(DmlNames.AttributeHidden, shape.IsHidden ? "1" : null);
 
         // Schema order: hlinkClick, hlinkHover, extLst.
         // Click hyperlink (<a:hlinkClick>) — relationship id assigned by PresentationWriter.
@@ -262,7 +262,7 @@ internal static partial class ShapeWriter
                 cNvPr.Add(WriteLink(name, action, source?.Element(name), raw?.Element(name)));
         }
 
-        cNvPr.Add(WriteNonVisualExtensions(shape, raw?.Element(DmlNames.Dml + "extLst")));
+        cNvPr.Add(WriteNonVisualExtensions(shape, raw?.Element(DmlNames.Extended)));
 
         return cNvPr;
     }
@@ -275,9 +275,9 @@ internal static partial class ShapeWriter
 
         const string uri = "{FF2B5EF4-FFF2-40B4-BE49-F238E27FC236}";
         var extLst = new XElement(
-            DmlNames.Dml + "extLst",
+            DmlNames.Extended,
             raw?.Elements().Where(static ext =>
-                (string?)ext.Attribute("uri") != uri && ext.Elements().All(static e => e.Name.LocalName != "decorative")
+                (string?)ext.Attribute(DmlNames.AttributeUri) != uri && ext.Elements().All(static e => e.Name.LocalName != "decorative")
             )
         );
 
@@ -287,7 +287,7 @@ internal static partial class ShapeWriter
             extLst.Add(
                 new XElement(
                     DmlNames.Dml + "ext",
-                    new XAttribute("uri", uri),
+                    new XAttribute(DmlNames.AttributeUri, uri),
                     new XElement(
                         a16 + "decorative",
                         new XAttribute(DmlNames.AttributeValue, "1")
@@ -428,7 +428,7 @@ internal static partial class ShapeWriter
             effects,
             raw.Element(DmlNames.Dml + "scene3d"),
             threeD,
-            raw.Element(DmlNames.Dml + "extLst")
+            raw.Element(DmlNames.Extended)
         );
     }
 
@@ -463,7 +463,7 @@ internal static partial class ShapeWriter
             raw?.Elements().Where(static e => e.Name.LocalName is "round" or "bevel" or "miter"),
             Part(DmlNames.HeadEnd),
             Part(DmlNames.TailEnd),
-            raw?.Element(DmlNames.Dml + "extLst")
+            raw?.Element(DmlNames.Extended)
         );
 
         return raw != null || ln.HasAttributes || ln.HasElements ? ln : null;

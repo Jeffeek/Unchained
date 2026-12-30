@@ -91,13 +91,13 @@ internal sealed class FontUsage
     {
         switch (_core.ResolveAny(space))
         {
-            case PdfName name when name.Value switch { "G" => PdfConstants.DeviceGray, "RGB" => PdfConstants.DeviceRgb, "CMYK" => PdfConstants.DeviceCmyk, var v => v } is var full && full.StartsWith("Device", StringComparison.Ordinal) && full != "DeviceN":
+            case PdfName name when name.Value switch { "G" => PdfConstants.DeviceGray, "RGB" => PdfConstants.DeviceRgb, "CMYK" => PdfConstants.DeviceCmyk, var v => v } is var full && full.StartsWith("Device", StringComparison.Ordinal) && full != PdfConstants.DeviceN:
                 _ = DeviceColors.Add(full);
             break;
-            case PdfArray { Count: > 1 } parts when _core.ResolveAny(parts[0]) is PdfName { Value: "Indexed" or "I" or "Pattern" }:
+            case PdfArray { Count: > 1 } parts when _core.ResolveAny(parts[0]) is PdfName { Value: PdfConstants.Indexed or "I" or "Pattern" }:
                 AddColors(parts[1]);
             break;
-            case PdfArray { Count: > 2 } parts when _core.ResolveAny(parts[0]) is PdfName { Value: "Separation" or "DeviceN" }:
+            case PdfArray { Count: > 2 } parts when _core.ResolveAny(parts[0]) is PdfName { Value: PdfConstants.Separation or PdfConstants.DeviceN }:
                 AddColors(parts[2]);
             break;
         }

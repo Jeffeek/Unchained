@@ -2,6 +2,7 @@ using System.Xml.Linq;
 using Unchained.Ooxml;
 using Unchained.Ooxml.Drawing;
 using Unchained.Ooxml.Xml;
+using Unchained.Pptx.Core.Xml;
 using Unchained.Pptx.Parsing;
 using Unchained.Pptx.Themes;
 
@@ -34,8 +35,8 @@ internal static class ThemeWriter
                           new XElement(dml + "objectDefaults"),
                           new XElement(dml + "extraClrSchemeLst")
                       );
-        if (theme.Name != ((string?)themeEl.Attribute("name") ?? string.Empty) || theme.RawElement == null)
-            themeEl.SetAttributeValue("name", theme.Name);
+        if (theme.Name != ((string?)themeEl.Attribute(PmlNames.AttributeName) ?? string.Empty) || theme.RawElement == null)
+            themeEl.SetAttributeValue(PmlNames.AttributeName, theme.Name);
 
         // The three schemes are required, in this order; the rest of the loaded XML stays.
         var elements = themeEl.Element(DmlNames.ThemeElements)!;
@@ -55,7 +56,7 @@ internal static class ThemeWriter
     private static XElement WriteColorScheme(ColorScheme colors, XElement? raw)
     {
         var loaded = raw == null ? null : ThemeParser.ParseColorScheme(raw);
-        var scheme = new XElement(DmlNames.ColorScheme, raw?.Attributes() ?? [new XAttribute("name", "Custom")]);
+        var scheme = new XElement(DmlNames.ColorScheme, raw?.Attributes() ?? [new XAttribute(PmlNames.AttributeName, "Custom")]);
         foreach (var (name, slot) in Slots)
         {
             var color = ColorWriter.Write(colors[slot]);
@@ -63,7 +64,7 @@ internal static class ThemeWriter
             scheme.Add(source != null && XNode.DeepEquals(color, ColorWriter.Write(loaded![slot])) ? source : new XElement(name, color));
         }
 
-        scheme.Add(raw?.Element(DmlNames.Dml + "extLst"));
+        scheme.Add(raw?.Element(DmlNames.Extended));
         return scheme;
     }
 
@@ -74,7 +75,7 @@ internal static class ThemeWriter
 
         var scheme = new XElement(
             DmlNames.FontScheme,
-            new XAttribute("name", fonts.Name.Length > 0 ? fonts.Name : "Office")
+            new XAttribute(PmlNames.AttributeName, fonts.Name.Length > 0 ? fonts.Name : "Office")
         );
 
         scheme.Add(WriteFontSet(DmlNames.MajorFont, fonts.MajorFont));
@@ -89,7 +90,7 @@ internal static class ThemeWriter
         var loaded = ThemeParser.ParseFontScheme(raw);
         var scheme = new XElement(raw);
         if (fonts.Name != loaded.Name)
-            scheme.SetAttributeValue("name", fonts.Name);
+            scheme.SetAttributeValue(PmlNames.AttributeName, fonts.Name);
 
         UpdateFontSet(DmlNames.MajorFont, fonts.MajorFont, loaded.MajorFont);
         UpdateFontSet(DmlNames.MinorFont, fonts.MinorFont, loaded.MinorFont);
@@ -145,7 +146,7 @@ internal static class ThemeWriter
         var dml = DmlNames.Dml;
         var scheme = new XElement(
             DmlNames.FormatScheme,
-            new XAttribute("name", "Office")
+            new XAttribute(PmlNames.AttributeName, "Office")
         );
 
         // Minimal fill, line, and effect style lists required by OOXML

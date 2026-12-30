@@ -96,13 +96,13 @@ internal static class DmlNames
     // ── Namespaces ───────────────────────────────────────────────────────────
 
     /// <summary>DrawingML main namespace: <c>http://schemas.openxmlformats.org/drawingml/2006/main</c></summary>
-    public static readonly XNamespace Dml = "http://schemas.openxmlformats.org/drawingml/2006/main";
+    public static readonly XNamespace Dml = OoxmlNamespaces.DrawingML;
 
     /// <summary>DrawingML chart namespace.</summary>
-    public static readonly XNamespace Chart = "http://schemas.openxmlformats.org/drawingml/2006/chart";
+    public static readonly XNamespace Chart = OoxmlNamespaces.Chart;
 
     /// <summary>SmartArt diagram namespace (<c>dgm:</c>).</summary>
-    public static readonly XNamespace Diagram = "http://schemas.openxmlformats.org/drawingml/2006/diagram";
+    public static readonly XNamespace Diagram = GraphicDataDiagramUri;
 
     /// <summary><c>&lt;dgm:relIds&gt;</c> — references the four SmartArt parts from the graphic frame.</summary>
     public static readonly XName DiagramRelIds = Diagram + "relIds";

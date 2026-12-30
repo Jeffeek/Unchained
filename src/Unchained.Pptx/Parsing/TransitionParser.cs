@@ -59,7 +59,7 @@ internal static class TransitionParser
     private static TransitionEffect MapElement(XElement el)
     {
         var local = el.Name.LocalName;
-        var dir = (string?)el.Attribute("dir") ?? string.Empty;
+        var dir = (string?)el.Attribute(PmlNames.AttributeDirection) ?? string.Empty;
 
         return local switch
         {
@@ -104,7 +104,7 @@ internal static class TransitionParser
                 _ => TransitionEffect.UncoverLeft
             },
 
-            "zoom" => dir == "out" ? TransitionEffect.ZoomOut : TransitionEffect.ZoomIn,
+            "zoom" => dir == TransitionStrings.ZoomDirOut ? TransitionEffect.ZoomOut : TransitionEffect.ZoomIn,
 
             "blinds" => dir == TransitionStrings.DirVert
                 ? TransitionEffect.BlindsVertical

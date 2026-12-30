@@ -67,6 +67,7 @@ internal static class SmlNames
     public const string AttributeName = "name";
     public const string AttributeDisplayName = "displayName";
     public const string AttributeRef = "ref";
+    public const string AttributeCount = "count";
     public const string AttributeErrorTitle = "errorTitle";
     public const string AttributeErrorMessage = "error";
     public const string AttributePromptTitle = "promptTitle";

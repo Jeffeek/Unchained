@@ -103,37 +103,37 @@ internal static class TransitionWriter
             TransitionEffect.Newsflash => new XElement(pml + "newsflash"),
             TransitionEffect.Morph => new XElement(PmlNames.PowerPoint2015 + "morph", new XAttribute("option", "byObject")),
 
-            TransitionEffect.PushLeft => new XElement(pml + "push", new XAttribute("dir", "l")),
-            TransitionEffect.PushRight => new XElement(pml + "push", new XAttribute("dir", "r")),
-            TransitionEffect.PushUp => new XElement(pml + "push", new XAttribute("dir", "u")),
-            TransitionEffect.PushDown => new XElement(pml + "push", new XAttribute("dir", "d")),
+            TransitionEffect.PushLeft => new XElement(pml + "push", new XAttribute(PmlNames.AttributeDirection, "l")),
+            TransitionEffect.PushRight => new XElement(pml + "push", new XAttribute(PmlNames.AttributeDirection, "r")),
+            TransitionEffect.PushUp => new XElement(pml + "push", new XAttribute(PmlNames.AttributeDirection, "u")),
+            TransitionEffect.PushDown => new XElement(pml + "push", new XAttribute(PmlNames.AttributeDirection, "d")),
 
-            TransitionEffect.WipeLeft => new XElement(pml + "wipe", new XAttribute("dir", "l")),
-            TransitionEffect.WipeRight => new XElement(pml + "wipe", new XAttribute("dir", "r")),
-            TransitionEffect.WipeUp => new XElement(pml + "wipe", new XAttribute("dir", "u")),
-            TransitionEffect.WipeDown => new XElement(pml + "wipe", new XAttribute("dir", "d")),
+            TransitionEffect.WipeLeft => new XElement(pml + "wipe", new XAttribute(PmlNames.AttributeDirection, "l")),
+            TransitionEffect.WipeRight => new XElement(pml + "wipe", new XAttribute(PmlNames.AttributeDirection, "r")),
+            TransitionEffect.WipeUp => new XElement(pml + "wipe", new XAttribute(PmlNames.AttributeDirection, "u")),
+            TransitionEffect.WipeDown => new XElement(pml + "wipe", new XAttribute(PmlNames.AttributeDirection, "d")),
 
-            TransitionEffect.CoverLeft => new XElement(pml + "cover", new XAttribute("dir", "l")),
-            TransitionEffect.CoverRight => new XElement(pml + "cover", new XAttribute("dir", "r")),
-            TransitionEffect.CoverUp => new XElement(pml + "cover", new XAttribute("dir", "u")),
-            TransitionEffect.CoverDown => new XElement(pml + "cover", new XAttribute("dir", "d")),
+            TransitionEffect.CoverLeft => new XElement(pml + "cover", new XAttribute(PmlNames.AttributeDirection, "l")),
+            TransitionEffect.CoverRight => new XElement(pml + "cover", new XAttribute(PmlNames.AttributeDirection, "r")),
+            TransitionEffect.CoverUp => new XElement(pml + "cover", new XAttribute(PmlNames.AttributeDirection, "u")),
+            TransitionEffect.CoverDown => new XElement(pml + "cover", new XAttribute(PmlNames.AttributeDirection, "d")),
 
-            TransitionEffect.UncoverLeft => new XElement(pml + "pull", new XAttribute("dir", "l")),
-            TransitionEffect.UncoverRight => new XElement(pml + "pull", new XAttribute("dir", "r")),
-            TransitionEffect.UncoverUp => new XElement(pml + "pull", new XAttribute("dir", "u")),
-            TransitionEffect.UncoverDown => new XElement(pml + "pull", new XAttribute("dir", "d")),
+            TransitionEffect.UncoverLeft => new XElement(pml + "pull", new XAttribute(PmlNames.AttributeDirection, "l")),
+            TransitionEffect.UncoverRight => new XElement(pml + "pull", new XAttribute(PmlNames.AttributeDirection, "r")),
+            TransitionEffect.UncoverUp => new XElement(pml + "pull", new XAttribute(PmlNames.AttributeDirection, "u")),
+            TransitionEffect.UncoverDown => new XElement(pml + "pull", new XAttribute(PmlNames.AttributeDirection, "d")),
 
-            TransitionEffect.ZoomIn => new XElement(pml + "zoom", new XAttribute("dir", TransitionStrings.ZoomDirIn)),
-            TransitionEffect.ZoomOut => new XElement(pml + "zoom", new XAttribute("dir", "out")),
+            TransitionEffect.ZoomIn => new XElement(pml + "zoom", new XAttribute(PmlNames.AttributeDirection, TransitionStrings.ZoomDirIn)),
+            TransitionEffect.ZoomOut => new XElement(pml + "zoom", new XAttribute(PmlNames.AttributeDirection, TransitionStrings.ZoomDirOut)),
 
-            TransitionEffect.BlindsHorizontal => new XElement(pml + "blinds", new XAttribute("dir", TransitionStrings.DirHorz)),
-            TransitionEffect.BlindsVertical => new XElement(pml + "blinds", new XAttribute("dir", TransitionStrings.DirVert)),
+            TransitionEffect.BlindsHorizontal => new XElement(pml + "blinds", new XAttribute(PmlNames.AttributeDirection, TransitionStrings.DirHorz)),
+            TransitionEffect.BlindsVertical => new XElement(pml + "blinds", new XAttribute(PmlNames.AttributeDirection, TransitionStrings.DirVert)),
 
-            TransitionEffect.CheckerHorizontal => new XElement(pml + "checker", new XAttribute("dir", TransitionStrings.DirHorz)),
-            TransitionEffect.CheckerVertical => new XElement(pml + "checker", new XAttribute("dir", TransitionStrings.DirVert)),
+            TransitionEffect.CheckerHorizontal => new XElement(pml + "checker", new XAttribute(PmlNames.AttributeDirection, TransitionStrings.DirHorz)),
+            TransitionEffect.CheckerVertical => new XElement(pml + "checker", new XAttribute(PmlNames.AttributeDirection, TransitionStrings.DirVert)),
 
-            TransitionEffect.CombHorizontal => new XElement(pml + "comb", new XAttribute("dir", TransitionStrings.DirHorz)),
-            TransitionEffect.CombVertical => new XElement(pml + "comb", new XAttribute("dir", TransitionStrings.DirVert)),
+            TransitionEffect.CombHorizontal => new XElement(pml + "comb", new XAttribute(PmlNames.AttributeDirection, TransitionStrings.DirHorz)),
+            TransitionEffect.CombVertical => new XElement(pml + "comb", new XAttribute(PmlNames.AttributeDirection, TransitionStrings.DirVert)),
 
             _ => null
         };

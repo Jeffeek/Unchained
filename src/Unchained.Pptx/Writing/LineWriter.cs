@@ -2,6 +2,7 @@ using System.Xml.Linq;
 using Unchained.Ooxml;
 using Unchained.Ooxml.Drawing;
 using Unchained.Ooxml.Xml;
+using Unchained.Pptx.Core.Xml;
 
 namespace Unchained.Pptx.Writing;
 
@@ -65,8 +66,8 @@ internal static class LineWriter
     private static XElement WriteArrow(XName elementName, ArrowFormat arrow) =>
         new(
             elementName,
-            new XAttribute("type", LineStyles.ArrowTypeToString(arrow.HeadType)),
+            new XAttribute(PmlNames.AttributeType, LineStyles.ArrowTypeToString(arrow.HeadType)),
             new XAttribute("w", LineStyles.ArrowSizeToString(arrow.Width)),
-            new XAttribute("len", LineStyles.ArrowSizeToString(arrow.Length))
+            new XAttribute(PmlNames.AttributeLength, LineStyles.ArrowSizeToString(arrow.Length))
         );
 }

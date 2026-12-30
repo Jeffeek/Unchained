@@ -218,6 +218,9 @@ internal static class PmlNames
     /// <summary>Length attribute: <c>len</c></summary>
     public const string AttributeLength = "len";
 
+    /// <summary>Direction attribute: <c>dir</c></summary>
+    public const string AttributeDirection = "dir";
+
     /// <summary>Width attribute: <c>w</c></summary>
     public const string AttributeWidthPx = "w";
 
@@ -244,7 +247,7 @@ internal static class PmlNames
     public static readonly XNamespace Pml = "http://schemas.openxmlformats.org/presentationml/2006/main";
 
     /// <summary>Relationship namespace: <c>http://schemas.openxmlformats.org/officeDocument/2006/relationships</c></summary>
-    public static readonly XNamespace Relationships = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    public static readonly XNamespace Relationships = OoxmlNamespaces.OfficeDocument;
 
     /// <summary>PowerPoint 2010 namespace (<c>p14</c>).</summary>
     public static readonly XNamespace PowerPoint2010 = "http://schemas.microsoft.com/office/powerpoint/2010/main";

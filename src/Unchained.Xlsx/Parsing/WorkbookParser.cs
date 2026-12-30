@@ -69,7 +69,7 @@ internal static class WorkbookParser
         // ReSharper disable once LoopCanBePartlyConvertedToQuery
         foreach (var element in definedNames.Children(SmlNames.DefinedName))
         {
-            var name = element.GetAttr("name");
+            var name = element.GetAttr(SmlNames.AttributeName);
             if (name == null)
                 continue;
 
@@ -91,7 +91,7 @@ internal static class WorkbookParser
 
         foreach (var sheetElement in sheetsElement.Children(SmlNames.Sheet))
         {
-            var name = sheetElement.GetAttr("name") ?? "Sheet";
+            var name = sheetElement.GetAttr(SmlNames.AttributeName) ?? "Sheet";
             var sheetId = sheetElement.GetAttrInt("sheetId", 0);
             var relId = (string?)sheetElement.Attribute(SmlNames.R + "id") ?? string.Empty;
             var state = ParseState(sheetElement.GetAttr("state"));
@@ -180,8 +180,8 @@ internal static class WorkbookParser
             return;
 
         XNamespace cp = "http://schemas.openxmlformats.org/package/2006/metadata/core-properties";
-        XNamespace dc = "http://purl.org/dc/elements/1.1/";
-        XNamespace dcterms = "http://purl.org/dc/terms/";
+        XNamespace dc = OoxmlNamespaces.DublinCore;
+        XNamespace dcterms = OoxmlNamespaces.DublinTerms;
 
         props.Title = (string?)root.Element(dc + "title");
         props.Subject = (string?)root.Element(dc + "subject");

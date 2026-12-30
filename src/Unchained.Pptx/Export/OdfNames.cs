@@ -1,4 +1,5 @@
 using System.Xml.Linq;
+using Unchained.Ooxml.Xml;
 
 namespace Unchained.Pptx.Export;
 
@@ -20,5 +21,5 @@ internal static class OdfNames
     public static readonly XNamespace Manifest = "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0";
     public static readonly XNamespace Meta = "urn:oasis:names:tc:opendocument:xmlns:meta:1.0";
     public static readonly XNamespace XLink = "http://www.w3.org/1999/xlink";
-    public static readonly XNamespace Dc = "http://purl.org/dc/elements/1.1/";
+    public static readonly XNamespace Dc = OoxmlNamespaces.DublinCore;
 }

@@ -35,8 +35,8 @@ internal static class ExportText
         !string.IsNullOrEmpty(latinFont)
             ? latinFont switch
             {
-                "+mj-lt" => fontScheme.MajorFont.LatinFont is { Length: > 0 } mj ? mj : TextConstants.FallbackLatinFont,
-                "+mn-lt" => fontScheme.MinorFont.LatinFont is { Length: > 0 } mn ? mn : TextConstants.FallbackLatinFont,
+                TextConstants.ThemeMajorLatinFont => fontScheme.MajorFont.LatinFont is { Length: > 0 } mj ? mj : TextConstants.FallbackLatinFont,
+                TextConstants.ThemeMinorLatinFont => fontScheme.MinorFont.LatinFont is { Length: > 0 } mn ? mn : TextConstants.FallbackLatinFont,
                 _ => latinFont
             }
             : TextConstants.FallbackLatinFont;

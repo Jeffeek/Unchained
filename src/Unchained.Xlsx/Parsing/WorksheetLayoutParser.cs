@@ -150,7 +150,7 @@ internal static class WorksheetLayoutParser
 
     private static void ParseAutoFilter(Worksheet sheet, XElement root)
     {
-        var reference = root.Child(SmlNames.AutoFilter)?.GetAttr("ref");
+        var reference = root.Child(SmlNames.AutoFilter)?.GetAttr(SmlNames.AttributeRef);
         if (reference != null)
             sheet.SetParsedAutoFilter(CellRange.FromA1(reference));
     }

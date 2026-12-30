@@ -400,7 +400,7 @@ internal sealed class CmykConversion
         var rgb = PdfName.Get(PdfConstants.DeviceRgb);
         switch (kind.Value)
         {
-            case "Indexed" or "I" when space.Count >= 4 && IsCmyk(space[1]):
+            case PdfConstants.Indexed or "I" when space.Count >= 4 && IsCmyk(space[1]):
             {
                 var lookup = _core.ResolveAny(space[3]) switch
                 {
@@ -416,10 +416,10 @@ internal sealed class CmykConversion
                 return new PdfArray([space[0], rgb, space[2], new PdfString(palette, true)]);
             }
 
-            case "Separation" when space.Count >= 4 && IsCmyk(space[2]):
+            case PdfConstants.Separation when space.Count >= 4 && IsCmyk(space[2]):
                 return SampledFunction(space[3], [0, 1]) is { } tint ? new PdfArray([space[0], space[1], rgb, tint]) : space;
 
-            case "DeviceN" when space.Count >= 4 && IsCmyk(space[2]):
+            case PdfConstants.DeviceN when space.Count >= 4 && IsCmyk(space[2]):
             {
                 var names = (_core.ResolveAny(space[1]) as PdfArray)?.Elements ?? [];
                 var inputs = names.Count;
@@ -437,7 +437,7 @@ internal sealed class CmykConversion
                 {
                     if (_core.ResolveAny(names[i]) is PdfName { Value: not ("Cyan" or "Magenta" or "Yellow" or "Black" or "None") } spot && colorants[spot.Value] is null &&
                         SampledFunction(space[3], [0, 1], i, inputs) is { } alone)
-                        colorants = colorants.With(spot.Value, new PdfArray([PdfName.Get("Separation"), spot, rgb, alone]));
+                        colorants = colorants.With(spot.Value, new PdfArray([PdfName.Get(PdfConstants.Separation), spot, rgb, alone]));
                 }
 
                 if (colorants.Entries.Count > 0)

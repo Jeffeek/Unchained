@@ -211,7 +211,7 @@ public sealed class PageContentEditor : IPageContentEditor
             [PdfName.Subtype.Value] = PdfName.Get("Image"),
             [PdfName.Width.Value] = new PdfInteger(width),
             [PdfName.Height.Value] = new PdfInteger(height),
-            [PdfName.ColorSpace.Value] = PdfName.Get(isMask ? "DeviceGray" : "DeviceRGB"),
+            [PdfName.ColorSpace.Value] = PdfName.Get(isMask ? PdfConstants.DeviceGray : PdfConstants.DeviceRgb),
             [PdfName.BitsPerComponent.Value] = new PdfInteger(8),
             [PdfName.Filter.Value] = PdfName.FlateDecode,
             [PdfName.Length.Value] = new PdfInteger(data.Length)

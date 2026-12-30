@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Xml.Linq;
 using Unchained.Ooxml.Media;
+using Unchained.Ooxml.Xml;
 
 namespace Unchained.Ooxml.Opc;
 
@@ -272,7 +273,7 @@ internal sealed class OpcPackage : IDisposable
     private static IEnumerable<OpcRelationship> ParseRelationships(byte[] bytes)
     {
         var doc = XDocument.Load(new MemoryStream(bytes));
-        var ns = XNamespace.Get("http://schemas.openxmlformats.org/package/2006/relationships");
+        var ns = XNamespace.Get(OoxmlNamespaces.PackageRelationships);
 
         return (from el in doc.Root?.Elements(ns + "Relationship") ?? []
                 let id = (string?)el.Attribute("Id") ?? string.Empty
@@ -284,7 +285,7 @@ internal sealed class OpcPackage : IDisposable
 
     private static byte[] SerializeRelationships(IEnumerable<OpcRelationship> relationships)
     {
-        var ns = XNamespace.Get("http://schemas.openxmlformats.org/package/2006/relationships");
+        var ns = XNamespace.Get(OoxmlNamespaces.PackageRelationships);
         var root = new XElement(ns + "Relationships");
 
         foreach (var rel in relationships)

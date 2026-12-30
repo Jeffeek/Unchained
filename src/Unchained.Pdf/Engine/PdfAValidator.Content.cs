@@ -80,7 +80,7 @@ internal static partial class PdfAValidator
                     break;
                     case "CS" or "cs" when name is not null:
                         var cmyk = false;
-                        if (name is not ("DeviceGray" or "DeviceRGB" or "DeviceCMYK" or "Pattern"))
+                        if (name is not (PdfConstants.DeviceGray or PdfConstants.DeviceRgb or PdfConstants.DeviceCmyk or "Pattern"))
                         {
                             Need("ColorSpace", name);
                             cmyk = IsIccCmyk(Resource("ColorSpace", name));
@@ -131,7 +131,7 @@ internal static partial class PdfAValidator
         }
 
         private bool IsIccCmyk(PdfObject? space) =>
-            space is PdfArray { Count: > 1 } a && core.ResolveAny(a[0]) is PdfName { Value: "ICCBased" } && core.ResolveStream(a[1]) is { } profile &&
+            space is PdfArray { Count: > 1 } a && core.ResolveAny(a[0]) is PdfName { Value: PdfConstants.IccBased } && core.ResolveStream(a[1]) is { } profile &&
             core.ResolveAny(profile.Dictionary["N"]).ReadInt() == 4;
 
         private void CheckOperand(PdfObject operand, ICollection<PdfAViolation> found)

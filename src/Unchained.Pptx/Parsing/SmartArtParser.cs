@@ -1,5 +1,6 @@
 using System.Xml.Linq;
 using Unchained.Ooxml.Xml;
+using Unchained.Pptx.Core.Xml;
 using Unchained.Pptx.Shapes;
 
 namespace Unchained.Pptx.Parsing;
@@ -34,7 +35,7 @@ internal static class SmartArtParser
                 continue;
 
             points[modelId] = pt;
-            if ((string?)pt.Attribute("type") == "doc")
+            if ((string?)pt.Attribute(PmlNames.AttributeType) == "doc")
                 docPoint = pt;
         }
 
@@ -43,7 +44,7 @@ internal static class SmartArtParser
         var childLinks = new Dictionary<string, List<(int Order, string DestId)>>(StringComparer.Ordinal);
         var cxnLst = dataModel.Element(DmlNames.DiagramConnectionList);
         foreach (var cxn in (cxnLst?.Elements(DmlNames.DiagramConnection) ?? [])
-                 .Where(static cxn => (string?)cxn.Attribute("type") == null)) // skip presOf/presParOf/etc.
+                 .Where(static cxn => (string?)cxn.Attribute(PmlNames.AttributeType) == null)) // skip presOf/presParOf/etc.
         {
             var srcId = (string?)cxn.Attribute("srcId");
             var destId = (string?)cxn.Attribute("destId");
@@ -151,7 +152,7 @@ internal static class SmartArtParser
     {
         var a = DmlNames.Dml;
         var presented = (dataModel.Element(DmlNames.DiagramConnectionList)?.Elements(DmlNames.DiagramConnection) ?? [])
-            .Where(static cxn => (string?)cxn.Attribute("type") == "presOf")
+            .Where(static cxn => (string?)cxn.Attribute(PmlNames.AttributeType) == "presOf")
             .ToLookup(static cxn => (string?)cxn.Attribute("destId") ?? string.Empty, static cxn => (string?)cxn.Attribute("srcId") ?? string.Empty);
 
         foreach (var shape in drawing.Descendants(Drawing + "sp"))
@@ -220,7 +221,7 @@ internal static class SmartArtParser
                     a + "p",
                     new XElement(
                         a + "r",
-                        new XElement(a + "rPr", new XAttribute("lang", "en-US")),
+                        new XElement(a + "rPr", new XAttribute(DmlNames.AttributeLanguage, "en-US")),
                         new XElement(a + "t", line)
                     )
                 )

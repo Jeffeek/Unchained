@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Xml.Linq;
 using Unchained.Ooxml.Drawing;
 using Unchained.Ooxml.Xml;
+using Unchained.Pptx.Core.Xml;
 
 namespace Unchained.Pptx.Writing;
 
@@ -45,7 +46,7 @@ internal static class EffectWriter
                 A + "innerShdw",
                 new XAttribute("blurRad", inner.BlurRadius.Value),
                 new XAttribute("dist", inner.Distance.Value),
-                new XAttribute("dir", DegreesToAngle(inner.DirectionDegrees))
+                new XAttribute(PmlNames.AttributeDirection, DegreesToAngle(inner.DirectionDegrees))
             );
             el.Add(ColorWriter.Write(inner.Color));
             lst.Add(el);
@@ -57,10 +58,10 @@ internal static class EffectWriter
                 A + "outerShdw",
                 new XAttribute("blurRad", outer.BlurRadius.Value),
                 new XAttribute("dist", outer.Distance.Value),
-                new XAttribute("dir", DegreesToAngle(outer.DirectionDegrees)),
+                new XAttribute(PmlNames.AttributeDirection, DegreesToAngle(outer.DirectionDegrees)),
                 new XAttribute("sx", PercentToThousandths(outer.ScaleHorizontalPercent)),
                 new XAttribute("sy", PercentToThousandths(outer.ScaleVerticalPercent)),
-                new XAttribute("algn", outer.Alignment),
+                new XAttribute(DmlNames.AttributeAlignment, outer.Alignment),
                 new XAttribute("rotWithShape", outer.RotateWithShape ? "1" : "0")
             );
             el.Add(ColorWriter.Write(outer.Color));
@@ -76,7 +77,7 @@ internal static class EffectWriter
                     new XAttribute("stA", PercentToThousandths(refl.StartOpacityPercent)),
                     new XAttribute("endA", PercentToThousandths(refl.EndOpacityPercent)),
                     new XAttribute("dist", refl.Distance.Value),
-                    new XAttribute("dir", DegreesToAngle(refl.DirectionDegrees))
+                    new XAttribute(PmlNames.AttributeDirection, DegreesToAngle(refl.DirectionDegrees))
                 )
             );
         }

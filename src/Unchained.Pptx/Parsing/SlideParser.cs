@@ -95,7 +95,7 @@ internal sealed class SlideParser(
         slide.RelatedParts = ReadKeptParts(
             part,
             spTree,
-            [slide.TransitionSource, slide.TimingSource, root.Element(PmlNames.Pml + "extLst"), .. SlideWriter.UnmodelledSlideData(root)]
+            [slide.TransitionSource, slide.TimingSource, root.Element(PmlNames.Extended), .. SlideWriter.UnmodelledSlideData(root)]
         );
 
         // Resolve embedded images (second pass)

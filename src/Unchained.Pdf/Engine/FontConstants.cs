@@ -10,6 +10,9 @@ internal static class FontConstants
     /// </summary>
     internal const double Type3DefaultMatrixScale = 0.001;
 
+    /// <summary>A new default Type3 <c>/FontMatrix</c>.</summary>
+    internal static double[] Type3DefaultMatrix() => [Type3DefaultMatrixScale, 0, 0, Type3DefaultMatrixScale, 0, 0];
+
     /// <summary>
     ///     Maximum number of CIDs in a single CIDToGIDMap range.
     ///     Guards against malformed /W arrays that specify excessively large ranges.

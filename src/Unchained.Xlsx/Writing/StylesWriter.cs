@@ -34,7 +34,7 @@ internal static class StylesWriter
         if (custom.Count == 0)
             return;
 
-        var numFmts = new XElement(SmlNames.NumFmts, new XAttribute("count", custom.Count));
+        var numFmts = new XElement(SmlNames.NumFmts, new XAttribute(SmlNames.AttributeCount, custom.Count));
         foreach (var format in custom)
         {
             numFmts.Add(
@@ -50,7 +50,7 @@ internal static class StylesWriter
     }
 
     private static XElement WriteTable(XName name, int count, IEnumerable<XElement> items) =>
-        new(name, new XAttribute("count", count), items);
+        new(name, new XAttribute(SmlNames.AttributeCount, count), items);
 
     private static XElement WriteFont(CellFont font)
     {
@@ -212,12 +212,12 @@ internal static class StylesWriter
         if (book.NamedStyles.Count == 0)
             return;
 
-        var cellStyles = new XElement(SmlNames.CellStyles, new XAttribute("count", book.NamedStyles.Count));
+        var cellStyles = new XElement(SmlNames.CellStyles, new XAttribute(SmlNames.AttributeCount, book.NamedStyles.Count));
         foreach (var style in book.NamedStyles)
         {
             var element = new XElement(
                 SmlNames.CellStyle,
-                new XAttribute("name", style.Name),
+                new XAttribute(SmlNames.AttributeName, style.Name),
                 new XAttribute("xfId", style.XfId.ToString(CultureInfo.InvariantCulture))
             );
             if (style.IsBuiltIn)

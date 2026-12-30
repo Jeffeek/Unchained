@@ -195,7 +195,7 @@ internal static class StylesParser
 
         foreach (var styleElement in cellStyles.Children(SmlNames.CellStyle))
         {
-            var name = styleElement.GetAttr("name") ?? "Normal";
+            var name = styleElement.GetAttr(SmlNames.AttributeName) ?? "Normal";
             var xfId = styleElement.GetAttrInt("xfId", 0);
             var builtInId = styleElement.GetAttrInt("builtinId") ?? -1;
             book.AddNamedStyleRaw(new NamedCellStyle(name, xfId, builtInId));

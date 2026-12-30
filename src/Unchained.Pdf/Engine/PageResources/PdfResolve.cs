@@ -1,3 +1,4 @@
+using Unchained.Drawing.Primitives;
 using Unchained.Pdf.Core;
 using Unchained.Pdf.Document;
 using Unchained.Pdf.Parsing.Filters;
@@ -154,7 +155,7 @@ internal static class PdfResolve
             ];
 
         internal double[] GetFormMatrix() => form.Dictionary[PdfName.Matrix] is not PdfArray m || m.Elements.Count < 6
-            ? [1, 0, 0, 1, 0, 0]
+            ? Matrix2D.Identity()
             :
             [
                 m.Elements[0].ReadIntOrReal(),

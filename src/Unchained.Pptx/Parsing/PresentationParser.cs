@@ -515,9 +515,9 @@ internal sealed class PresentationParser
             || package.TryGetPart(presentationPart.ResolveUri(relationship.TargetUri)) is not { } part)
             return false;
 
-        return OoXmlHelper.ParseXml(part.Data).Root?.Element(PmlNames.Pml + "extLst")?.Elements()
-            .FirstOrDefault(static e => ReadOnlyExtensionUri.Equals((string?)e.Attribute("uri"), StringComparison.OrdinalIgnoreCase))
-            ?.Elements().FirstOrDefault()?.GetAttrBool("val") ?? false;
+        return OoXmlHelper.ParseXml(part.Data).Root?.Element(PmlNames.Extended)?.Elements()
+            .FirstOrDefault(static e => ReadOnlyExtensionUri.Equals((string?)e.Attribute(DmlNames.AttributeUri), StringComparison.OrdinalIgnoreCase))
+            ?.Elements().FirstOrDefault()?.GetAttrBool(DmlNames.AttributeValue) ?? false;
     }
 
     internal static SlideShowSettings? ParsePresProps(OpcPart presentationPart, OpcPackage package)
@@ -712,11 +712,11 @@ internal sealed class PresentationParser
             if (root == null)
                 return;
 
-            var dc = XNamespace.Get("http://purl.org/dc/elements/1.1/");
+            var dc = XNamespace.Get(OoxmlNamespaces.DublinCore);
             var cp = XNamespace.Get(
                 "http://schemas.openxmlformats.org/package/2006/metadata/core-properties"
             );
-            var dcterms = XNamespace.Get("http://purl.org/dc/terms/");
+            var dcterms = XNamespace.Get(OoxmlNamespaces.DublinTerms);
 
             props.Title = root.Element(dc + "title")?.Value;
             props.Subject = root.Element(dc + "subject")?.Value;

@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using Unchained.Drawing;
+using Unchained.Drawing.Primitives;
 using Unchained.Pdf.Content;
 using Unchained.Pdf.Core;
 using Unchained.Pdf.Document;
@@ -74,7 +75,7 @@ internal sealed partial class FieldAppearance
         var rotation = (((core.ResolveAny(decoration?["R"]).ReadInt() % 360) + 360) % 360) / 90;
         if (rotation % 2 == 1)
             (width, height) = (height, width);
-        double[] matrix = rotation switch { 1 => [0, 1, -1, 0, height, 0], 2 => [-1, 0, 0, -1, width, height], 3 => [0, -1, 1, 0, 0, width], _ => [1, 0, 0, 1, 0, 0] };
+        double[] matrix = rotation switch { 1 => [0, 1, -1, 0, height, 0], 2 => [-1, 0, 0, -1, width, height], 3 => [0, -1, 1, 0, 0, width], _ => Matrix2D.Identity() };
         double[] box = [0, 0, width, height];
 
         // §12.7.3.3: only the marked part of an existing appearance changes.

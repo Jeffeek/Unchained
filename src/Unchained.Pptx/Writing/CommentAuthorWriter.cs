@@ -25,7 +25,7 @@ internal static class CommentAuthorWriter
                 new XElement(
                     pml + "cmAuthor",
                     new XAttribute("id", author.Id),
-                    new XAttribute("name", author.Name),
+                    new XAttribute(PmlNames.AttributeName, author.Name),
                     new XAttribute("initials", author.Initials),
                     new XAttribute("lastIdx", author.LastIndex),
                     new XAttribute("clrIdx", author.Id % 8)

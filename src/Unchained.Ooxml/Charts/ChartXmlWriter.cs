@@ -68,7 +68,7 @@ public static class ChartXmlWriter
         var a = DmlNames.Dml;
         var run = new XElement(a + "r");
         if (withRunProperties)
-            run.Add(new XElement(a + "rPr", new XAttribute("lang", "en-US"), new XAttribute("dirty", "0")));
+            run.Add(new XElement(a + "rPr", new XAttribute(DmlNames.AttributeLanguage, "en-US"), new XAttribute(DmlNames.AttributeDirty, "0")));
         run.Add(new XElement(a + "t", titleText));
 
         return new XElement(

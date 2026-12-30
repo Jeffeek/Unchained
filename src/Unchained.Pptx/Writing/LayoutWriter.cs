@@ -19,8 +19,8 @@ internal static class LayoutWriter
         if (layout.RawElement != null)
         {
             var loaded = SlideWriter.WriteLoaded(layout.RawElement, layout.Name, layout.Background, layout.Shapes, relationshipIds);
-            if (layout.LayoutType != LayoutParser.ParseLayoutType((string?)loaded.Attribute("type")))
-                loaded.SetAttributeValue("type", LayoutTypeToString(layout.LayoutType) is { Length: > 0 } type ? type : null);
+            if (layout.LayoutType != LayoutParser.ParseLayoutType((string?)loaded.Attribute(PmlNames.AttributeType)))
+                loaded.SetAttributeValue(PmlNames.AttributeType, LayoutTypeToString(layout.LayoutType) is { Length: > 0 } type ? type : null);
             SlideWriter.RemoveTimingOfRemovedShapes(loaded);
             return loaded;
         }
@@ -29,7 +29,7 @@ internal static class LayoutWriter
 
         var typeString = LayoutTypeToString(layout.LayoutType);
         if (!string.IsNullOrEmpty(typeString))
-            sldLayout.Add(new XAttribute("type", typeString));
+            sldLayout.Add(new XAttribute(PmlNames.AttributeType, typeString));
 
         // Common slide data
         var cSld = new XElement(PmlNames.CommonSlideData);

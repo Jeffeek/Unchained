@@ -29,7 +29,7 @@ internal static class TableParser
 
         foreach (var column in (root.Child(TableColumns)?.Children(TableColumn) ?? []).Select(static columnElement => new ListColumn(
                          columnElement.GetAttrInt("id", 0),
-                         columnElement.GetAttr("name") ?? string.Empty
+                         columnElement.GetAttr(SmlNames.AttributeName) ?? string.Empty
                      )
                      {
                          TotalsLabel = columnElement.GetAttr("totalsRowLabel"),
@@ -44,7 +44,7 @@ internal static class TableParser
         if (styleInfo == null)
             return table;
 
-        table.StyleName = styleInfo.GetAttr("name") ?? table.StyleName;
+        table.StyleName = styleInfo.GetAttr(SmlNames.AttributeName) ?? table.StyleName;
         table.ShowFirstColumn = styleInfo.GetAttrBool("showFirstColumn") == true;
         table.ShowLastColumn = styleInfo.GetAttrBool("showLastColumn") == true;
         table.ShowBandedRows = styleInfo.GetAttrBool("showRowStripes") != false;

@@ -265,7 +265,7 @@ internal static partial class WorkbookWriter
         {
             var element = new XElement(
                 SmlNames.Sheet,
-                new XAttribute("name", sheet.Name),
+                new XAttribute(SmlNames.AttributeName, sheet.Name),
                 new XAttribute("sheetId", sheet.SheetId.ToString(CultureInfo.InvariantCulture)),
                 new XAttribute(SmlNames.R + "id", sheet.RelationshipId)
             );
@@ -300,7 +300,7 @@ internal static partial class WorkbookWriter
         {
             var element = new XElement(
                 SmlNames.DefinedName,
-                new XAttribute("name", name.Name),
+                new XAttribute(SmlNames.AttributeName, name.Name),
                 name.Formula
             );
 

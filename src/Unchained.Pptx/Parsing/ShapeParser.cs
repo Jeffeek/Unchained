@@ -39,7 +39,7 @@ internal sealed class ShapeParser
     /// <summary>True for a child of a shape tree or group that is neither a shape nor one of its properties, e.g. alternate content.</summary>
     internal static bool IsUnknown(XElement element) =>
         !IsShape(element) && element.Name != PmlNames.NonVisualGroupShapeProperties && element.Name != PmlNames.GroupShapeProperties
-        && element.Name != PmlNames.Pml + "extLst";
+        && element.Name != PmlNames.Extended;
 
     /// <summary>What the writer copies from <paramref name="tree" /> as it is: unknown elements and graphic frames, also in groups.</summary>
     internal static IEnumerable<XElement> UnknownContent(XElement tree) =>
@@ -358,12 +358,12 @@ internal sealed class ShapeParser
         shape.Name = cNvPr.GetAttr(PmlNames.AttributeName, string.Empty);
         shape.AltText = cNvPr.GetAttr(DmlNames.AttributeDescription);
         shape.AltTextTitle = cNvPr.GetAttr("title");
-        shape.IsHidden = cNvPr.GetAttrBool("hidden") ?? false;
+        shape.IsHidden = cNvPr.GetAttrBool(DmlNames.AttributeHidden) ?? false;
 
         // IsDecorative: Microsoft extension stored in a16:creationId ext list.
         // The standard attribute is on the cNvPr/@decor extension or extLst.
         // Check for <a:extLst><a:ext><a16:decorative val="1"/></a:ext></a:extLst>.
-        shape.IsDecorative = IsDecorative(cNvPr.Element(DmlNames.Dml + "extLst"));
+        shape.IsDecorative = IsDecorative(cNvPr.Element(DmlNames.Extended));
 
         // Click hyperlink (<a:hlinkClick>) — capture the relationship id + tooltip; the target is
         // resolved against the slide's relationships in a second pass (SlideParser).

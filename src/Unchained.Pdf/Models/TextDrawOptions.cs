@@ -13,7 +13,7 @@ namespace Unchained.Pdf.Models;
 ///     Fill colour as an RGB triple with components in [0, 1]. Defaults to black.
 /// </param>
 public sealed record TextDrawOptions(
-    string FontName = "Helvetica",
+    string FontName = PdfConstants.FontHelvetica,
     float FontSize = 12f,
     (float R, float G, float B) Color = default
 )

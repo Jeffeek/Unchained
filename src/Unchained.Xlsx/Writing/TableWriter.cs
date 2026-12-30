@@ -17,9 +17,9 @@ internal static class TableWriter
             SmlNames.X + "table",
             new XAttribute("xmlns", SmlNames.X.NamespaceName),
             new XAttribute("id", table.Id.ToString(CultureInfo.InvariantCulture)),
-            new XAttribute("name", table.Name),
-            new XAttribute("displayName", table.DisplayName),
-            new XAttribute("ref", table.Range.ToA1())
+            new XAttribute(SmlNames.AttributeName, table.Name),
+            new XAttribute(SmlNames.AttributeDisplayName, table.DisplayName),
+            new XAttribute(SmlNames.AttributeRef, table.Range.ToA1())
         );
 
         if (!table.ShowHeaderRow)
@@ -34,12 +34,12 @@ internal static class TableWriter
                 table.Range.TopLeft,
                 new CellReference(table.Range.TopLeft.Row, table.Range.BottomRight.Column)
             );
-            root.Add(new XElement(SmlNames.AutoFilter, new XAttribute("ref", filterRange.ToA1())));
+            root.Add(new XElement(SmlNames.AutoFilter, new XAttribute(SmlNames.AttributeRef, filterRange.ToA1())));
         }
 
         var columns = new XElement(
             SmlNames.X + "tableColumns",
-            new XAttribute("count", table.Columns.Count.ToString(CultureInfo.InvariantCulture))
+            new XAttribute(SmlNames.AttributeCount, table.Columns.Count.ToString(CultureInfo.InvariantCulture))
         );
         foreach (var column in table.Columns)
             columns.Add(WriteColumn(column));
@@ -48,7 +48,7 @@ internal static class TableWriter
         root.Add(
             new XElement(
                 SmlNames.X + "tableStyleInfo",
-                new XAttribute("name", table.StyleName),
+                new XAttribute(SmlNames.AttributeName, table.StyleName),
                 new XAttribute("showFirstColumn", table.ShowFirstColumn ? "1" : "0"),
                 new XAttribute("showLastColumn", table.ShowLastColumn ? "1" : "0"),
                 new XAttribute("showRowStripes", table.ShowBandedRows ? "1" : "0"),
@@ -64,7 +64,7 @@ internal static class TableWriter
         var element = new XElement(
             SmlNames.X + "tableColumn",
             new XAttribute("id", column.Id.ToString(CultureInfo.InvariantCulture)),
-            new XAttribute("name", column.Name)
+            new XAttribute(SmlNames.AttributeName, column.Name)
         );
 
         if (column.TotalsFunction != TotalsRowFunction.None)

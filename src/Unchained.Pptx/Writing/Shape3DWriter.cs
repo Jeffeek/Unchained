@@ -1,6 +1,7 @@
 using System.Xml.Linq;
 using Unchained.Ooxml.Drawing;
 using Unchained.Ooxml.Xml;
+using Unchained.Pptx.Core.Xml;
 
 namespace Unchained.Pptx.Writing;
 
@@ -23,7 +24,7 @@ internal static class Shape3DWriter
         if (threeD.ContourWidth.Value != 0)
             sp3D.Add(new XAttribute("contourW", threeD.ContourWidth.Value));
         if (!string.IsNullOrEmpty(threeD.Material))
-            sp3D.Add(new XAttribute("prstMaterial", threeD.Material));
+            sp3D.Add(new XAttribute(PmlNames.AttributePrstMaterial, threeD.Material));
 
         if (threeD.TopBevel is { } bt)
             sp3D.Add(WriteBevel("bevelT", bt));

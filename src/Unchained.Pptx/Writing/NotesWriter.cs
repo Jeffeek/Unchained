@@ -44,7 +44,7 @@ internal static class NotesWriter
                     new XElement(
                         pml + PmlNames.CommonNonVisualProperties.LocalName,
                         new XAttribute("id", "2"),
-                        new XAttribute("name", "Slide Image Placeholder 1")
+                        new XAttribute(PmlNames.AttributeName, "Slide Image Placeholder 1")
                     ),
                     new XElement(
                         pml + "cNvSpPr",
@@ -57,7 +57,7 @@ internal static class NotesWriter
                     ),
                     new XElement(
                         pml + "nvPr",
-                        new XElement(pml + "ph", new XAttribute("type", "sldImg"))
+                        new XElement(pml + "ph", new XAttribute(PmlNames.AttributeType, "sldImg"))
                     )
                 ),
                 new XElement(pml + "spPr")
@@ -107,7 +107,7 @@ internal static class NotesWriter
                 new XElement(
                     pml + PmlNames.CommonNonVisualProperties.LocalName,
                     new XAttribute("id", "3"),
-                    new XAttribute("name", "Notes Placeholder 2")
+                    new XAttribute(PmlNames.AttributeName, "Notes Placeholder 2")
                 ),
                 new XElement(
                     pml + "cNvSpPr",
@@ -117,7 +117,7 @@ internal static class NotesWriter
                     pml + "nvPr",
                     new XElement(
                         pml + "ph",
-                        new XAttribute("type", "body"),
+                        new XAttribute(PmlNames.AttributeType, "body"),
                         new XAttribute(CmlNames.AttributeIndex, "1")
                     )
                 )

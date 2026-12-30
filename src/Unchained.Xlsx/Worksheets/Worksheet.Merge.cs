@@ -45,7 +45,7 @@ public sealed partial class Worksheet
         if (mergeCells == null)
             return;
 
-        foreach (var reference in mergeCells.Children(SmlNames.MergeCell).Select(static mergeCell => mergeCell.GetAttr("ref")).OfType<string>())
+        foreach (var reference in mergeCells.Children(SmlNames.MergeCell).Select(static mergeCell => mergeCell.GetAttr(SmlNames.AttributeRef)).OfType<string>())
             MergedCellsInternal.Add(CellRange.FromA1(reference));
     }
 }

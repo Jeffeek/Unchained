@@ -203,7 +203,7 @@ internal static partial class PdfAValidator
             if (space.Count < 2 || space[0] is not PdfName kind)
                 return;
 
-            if (kind.Value == "DeviceN" && core.ResolveAny(space[1]) is PdfArray names)
+            if (kind.Value == PdfConstants.DeviceN && core.ResolveAny(space[1]) is PdfArray names)
             {
                 if (names.Count > (isPart1 ? 8 : 32))
                     v.Add(E("6.1.12", "A DeviceN color space has too many components.", number));
@@ -214,7 +214,7 @@ internal static partial class PdfAValidator
             }
 
             // PDF 1.4 knows the profiles of version 2 only (§6.2.3.2). Byte 8 is the version.
-            if (!isPart1 || kind.Value != "ICCBased" || core.ResolveStream(space[1]) is not { } source || !profiles.Add(source))
+            if (!isPart1 || kind.Value != PdfConstants.IccBased || core.ResolveStream(space[1]) is not { } source || !profiles.Add(source))
                 return;
 
             try
@@ -274,7 +274,7 @@ internal static partial class PdfAValidator
                         CheckImage(core, mask.Dictionary, isPart1, number, v);
                 }
             }
-            else if (dict.IsSubtype("Form"))
+            else if (dict.IsSubtype(PdfConstants.XObjectForm))
             {
                 if (dict["PS"] is not null || dict.GetName("Subtype2") == "PS")
                     v.Add(E("6.2.5", "A form XObject must not have PostScript (/PS, /Subtype2 /PS).", number));

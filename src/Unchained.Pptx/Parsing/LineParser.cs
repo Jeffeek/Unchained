@@ -2,6 +2,7 @@ using System.Xml.Linq;
 using Unchained.Ooxml;
 using Unchained.Ooxml.Drawing;
 using Unchained.Ooxml.Xml;
+using Unchained.Pptx.Core.Xml;
 
 namespace Unchained.Pptx.Parsing;
 
@@ -26,9 +27,9 @@ internal static class LineParser
         var head = ln.Element(DmlNames.HeadEnd);
         if (head != null)
         {
-            line.HeadArrow.HeadType = LineStyles.ParseArrowType(head.GetAttr("type", "none"));
+            line.HeadArrow.HeadType = LineStyles.ParseArrowType(head.GetAttr(PmlNames.AttributeType, "none"));
             line.HeadArrow.Width = LineStyles.ParseArrowSize(head.GetAttr("w", "med"));
-            line.HeadArrow.Length = LineStyles.ParseArrowSize(head.GetAttr("len", "med"));
+            line.HeadArrow.Length = LineStyles.ParseArrowSize(head.GetAttr(PmlNames.AttributeLength, "med"));
         }
 
         // Tail arrowhead
@@ -36,9 +37,9 @@ internal static class LineParser
         if (tail == null)
             return;
 
-        line.TailArrow.HeadType = LineStyles.ParseArrowType(tail.GetAttr("type", "none"));
+        line.TailArrow.HeadType = LineStyles.ParseArrowType(tail.GetAttr(PmlNames.AttributeType, "none"));
         line.TailArrow.Width = LineStyles.ParseArrowSize(tail.GetAttr("w", "med"));
-        line.TailArrow.Length = LineStyles.ParseArrowSize(tail.GetAttr("len", "med"));
+        line.TailArrow.Length = LineStyles.ParseArrowSize(tail.GetAttr(PmlNames.AttributeLength, "med"));
     }
 
     /// <summary>

@@ -124,7 +124,7 @@ internal static partial class WorksheetWriter
         if (cell is { IsArrayFormula: true, ArrayFormulaRange: { } range })
         {
             formula.SetAttributeValue("t", "array");
-            formula.SetAttributeValue("ref", range.ToA1());
+            formula.SetAttributeValue(SmlNames.AttributeRef, range.ToA1());
         }
 
         element.Add(formula);
@@ -198,10 +198,10 @@ internal static partial class WorksheetWriter
 
         var mergeCells = new XElement(
             SmlNames.MergeCells,
-            new XAttribute("count", ranges.Count.ToString(CultureInfo.InvariantCulture))
+            new XAttribute(SmlNames.AttributeCount, ranges.Count.ToString(CultureInfo.InvariantCulture))
         );
         foreach (var range in ranges)
-            mergeCells.Add(new XElement(SmlNames.MergeCell, new XAttribute("ref", range.ToA1())));
+            mergeCells.Add(new XElement(SmlNames.MergeCell, new XAttribute(SmlNames.AttributeRef, range.ToA1())));
 
         var sheetData = root.Child(SmlNames.SheetData);
         if (sheetData != null)
@@ -243,17 +243,17 @@ internal static partial class WorksheetWriter
         var dimension = root.Child(SmlNames.Dimension);
         if (used is null)
         {
-            dimension?.SetAttributeValue("ref", "A1");
+            dimension?.SetAttributeValue(SmlNames.AttributeRef, "A1");
             return;
         }
 
         if (dimension == null)
         {
-            dimension = new XElement(SmlNames.Dimension, new XAttribute("ref", used.Value.ToA1()));
+            dimension = new XElement(SmlNames.Dimension, new XAttribute(SmlNames.AttributeRef, used.Value.ToA1()));
             root.AddFirst(dimension);
         }
         else
-            dimension.SetAttributeValue("ref", used.Value.ToA1());
+            dimension.SetAttributeValue(SmlNames.AttributeRef, used.Value.ToA1());
     }
 
     private static string Num(double value) =>
@@ -265,7 +265,7 @@ internal static partial class WorksheetWriter
     {
         var container = new XElement(
             SmlNames.DataValidations,
-            new XAttribute("count", validations.Count.ToString(CultureInfo.InvariantCulture))
+            new XAttribute(SmlNames.AttributeCount, validations.Count.ToString(CultureInfo.InvariantCulture))
         );
 
         foreach (var validation in validations)
@@ -299,13 +299,13 @@ internal static partial class WorksheetWriter
         if (errorStyle != null)
             element.SetAttributeValue("errorStyle", errorStyle);
         if (!string.IsNullOrEmpty(validation.ErrorTitle))
-            element.SetAttributeValue("errorTitle", validation.ErrorTitle);
+            element.SetAttributeValue(SmlNames.AttributeErrorTitle, validation.ErrorTitle);
         if (!string.IsNullOrEmpty(validation.ErrorMessage))
-            element.SetAttributeValue("error", validation.ErrorMessage);
+            element.SetAttributeValue(SmlNames.AttributeErrorMessage, validation.ErrorMessage);
         if (!string.IsNullOrEmpty(validation.PromptTitle))
-            element.SetAttributeValue("promptTitle", validation.PromptTitle);
+            element.SetAttributeValue(SmlNames.AttributePromptTitle, validation.PromptTitle);
         if (!string.IsNullOrEmpty(validation.Prompt))
-            element.SetAttributeValue("prompt", validation.Prompt);
+            element.SetAttributeValue(SmlNames.AttributePrompt, validation.Prompt);
 
         element.SetAttributeValue("sqref", string.Join(' ', validation.Ranges.Select(static r => r.ToA1())));
 

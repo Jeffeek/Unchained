@@ -52,7 +52,7 @@ internal static class PlaceholderWriter
     // Removes whole entries (a:videoFile, p:custDataLst, a p:ext holding p14:media), not just the id.
     private static void RemoveRelationshipReferences(XElement nvPr, IReadOnlySet<string>? written)
     {
-        var extLst = nvPr.Element(PmlNames.Pml + "extLst");
+        var extLst = nvPr.Element(PmlNames.Extended);
         nvPr.Elements()
             .Where(e => e != extLst)
             .Concat(extLst?.Elements() ?? [])

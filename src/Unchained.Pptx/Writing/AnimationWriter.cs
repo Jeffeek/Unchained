@@ -44,7 +44,7 @@ internal static class AnimationWriter
         var rootCtn = new XElement(
             PmlNames.AnimationContainer,
             new XAttribute("id", ids.Next()),
-            new XAttribute("dur", AnimationStrings.RepeatIndefinite),
+            new XAttribute(PmlNames.AttributeDuration, AnimationStrings.RepeatIndefinite),
             new XAttribute("restart", "whenNotActive"),
             new XAttribute("nodeType", "tmRoot")
         );
@@ -111,7 +111,7 @@ internal static class AnimationWriter
     private static void Retime(XElement ctn, EffectTiming loaded, EffectTiming timing)
     {
         if (timing.DelaySeconds != loaded.DelaySeconds)
-            ctn.Element(Pml + "stCondLst")?.Element(Pml + "cond")?.SetAttributeValue("delay", (int)(timing.DelaySeconds * 1000));
+            ctn.Element(Pml + "stCondLst")?.Element(Pml + "cond")?.SetAttributeValue(PmlNames.AttributeDelay, (int)(timing.DelaySeconds * 1000));
         SetSpeed(ctn, timing, loaded);
         if (timing.DurationSeconds == loaded.DurationSeconds)
             return;
@@ -124,12 +124,12 @@ internal static class AnimationWriter
         var ratio = timing.DurationSeconds / loaded.DurationSeconds;
         foreach (var behavior in behaviors)
         {
-            Scale(behavior.Attribute("dur"));
-            Scale(behavior.Element(Pml + "stCondLst")?.Element(Pml + "cond")?.Attribute("delay"));
+            Scale(behavior.Attribute(PmlNames.AttributeDuration));
+            Scale(behavior.Element(Pml + "stCondLst")?.Element(Pml + "cond")?.Attribute(PmlNames.AttributeDelay));
         }
 
-        if (ctn.Attribute("dur") != null || behaviors.Count == 0)
-            ctn.SetAttributeValue("dur", Math.Max(1, (int)(timing.DurationSeconds * 1000)));
+        if (ctn.Attribute(PmlNames.AttributeDuration) != null || behaviors.Count == 0)
+            ctn.SetAttributeValue(PmlNames.AttributeDuration, Math.Max(1, (int)(timing.DurationSeconds * 1000)));
         return;
 
         void Scale(XAttribute? attribute)
@@ -172,7 +172,7 @@ internal static class AnimationWriter
         var seqCtn = new XElement(
             PmlNames.AnimationContainer,
             new XAttribute("id", id),
-            new XAttribute("dur", AnimationStrings.RepeatIndefinite),
+            new XAttribute(PmlNames.AttributeDuration, AnimationStrings.RepeatIndefinite),
             new XAttribute("nodeType", "mainSeq"),
             seqChildren
         );
@@ -194,7 +194,7 @@ internal static class AnimationWriter
                 new XElement(
                     Pml + "cond",
                     new XAttribute("evt", evt),
-                    new XAttribute("delay", "0"),
+                    new XAttribute(PmlNames.AttributeDelay, "0"),
                     new XElement(Pml + "tgtEl", new XElement(Pml + "sldTgt"))
                 )
             );
@@ -216,7 +216,7 @@ internal static class AnimationWriter
             var startsOnClick = effects[next].Trigger == EffectTrigger.OnClick;
             var condition = mainSequenceId == null && isFirstGroup
                 ? Condition(0)
-                : new XElement(Pml + "cond", new XAttribute("delay", AnimationStrings.RepeatIndefinite));
+                : new XElement(Pml + "cond", new XAttribute(PmlNames.AttributeDelay, AnimationStrings.RepeatIndefinite));
             var conditions = new XElement(Pml + "stCondLst", condition);
             if (!startsOnClick && isFirstGroup && mainSequenceId is { } sequenceId)
             {
@@ -224,8 +224,8 @@ internal static class AnimationWriter
                     new XElement(
                         Pml + "cond",
                         new XAttribute("evt", "onBegin"),
-                        new XAttribute("delay", "0"),
-                        new XElement(Pml + "tn", new XAttribute("val", sequenceId))
+                        new XAttribute(PmlNames.AttributeDelay, "0"),
+                        new XElement(Pml + "tn", new XAttribute(DmlNames.AttributeValue, sequenceId))
                     )
                 );
             }
@@ -254,7 +254,7 @@ internal static class AnimationWriter
 
         return;
 
-        static XElement Condition(int delay) => new(Pml + "cond", new XAttribute("delay", delay));
+        static XElement Condition(int delay) => new(Pml + "cond", new XAttribute(PmlNames.AttributeDelay, delay));
 
         static XElement Par(int id, XElement conditions, XElement children) =>
             new(
@@ -316,7 +316,7 @@ internal static class AnimationWriter
             new XAttribute("fill", AnimationStrings.FillHold),
             new XAttribute("grpId", grpId!),
             new XAttribute("nodeType", nodeType),
-            new XAttribute("dur", durMs)
+            new XAttribute(PmlNames.AttributeDuration, durMs)
         );
 
         SetSpeed(ctn, effect.Timing);
@@ -326,7 +326,7 @@ internal static class AnimationWriter
                 Pml + "stCondLst",
                 new XElement(
                     Pml + "cond",
-                    new XAttribute("delay", delayMs)
+                    new XAttribute(PmlNames.AttributeDelay, delayMs)
                 )
             )
         );
@@ -377,7 +377,7 @@ internal static class AnimationWriter
             new XElement(
                 PmlNames.AnimationContainer,
                 new XAttribute("id", ids.Next()),
-                new XAttribute("dur", "1"),
+                new XAttribute(PmlNames.AttributeDuration, "1"),
                 new XAttribute("fill", AnimationStrings.FillHold)
             ),
             new XElement(
@@ -413,7 +413,7 @@ internal static class AnimationWriter
             new XElement(
                 PmlNames.AnimationContainer,
                 new XAttribute("id", ids.Next()),
-                new XAttribute("dur", durMs)
+                new XAttribute(PmlNames.AttributeDuration, durMs)
             ),
             new XElement(
                 Pml + "tgtEl",
@@ -458,7 +458,7 @@ internal static class AnimationWriter
         var seqCtn = new XElement(
             PmlNames.AnimationContainer,
             new XAttribute("id", ids.Next()),
-            new XAttribute("dur", AnimationStrings.RepeatIndefinite),
+            new XAttribute(PmlNames.AttributeDuration, AnimationStrings.RepeatIndefinite),
             new XAttribute("restart", "whenNotActive"),
             new XAttribute("fill", AnimationStrings.FillHold),
             new XAttribute("evtFilter", "cancelBubble"),
@@ -484,7 +484,7 @@ internal static class AnimationWriter
             new(
                 Pml + "cond",
                 new XAttribute("evt", evt),
-                new XAttribute("delay", "0"),
+                new XAttribute(PmlNames.AttributeDelay, "0"),
                 new XElement(Pml + "tgtEl", new XElement(Pml + "spTgt", new XAttribute("spid", triggerShapeId)))
             );
     }

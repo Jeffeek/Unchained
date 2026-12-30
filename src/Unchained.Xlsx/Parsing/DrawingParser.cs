@@ -128,7 +128,7 @@ internal static class DrawingParser
             return null;
 
         var image = new EmbeddedImage(mediaPart.ContentType, mediaPart.Data) { PartUri = mediaUri };
-        var name = (string?)pic.Element(Xdr + SmlNames.XdrCnVPicPr)?.Element(Xdr + SmlNames.XdrCnVPr)?.Attribute("name") ?? string.Empty;
+        var name = (string?)pic.Element(Xdr + SmlNames.XdrCnVPicPr)?.Element(Xdr + SmlNames.XdrCnVPr)?.Attribute(SmlNames.AttributeName) ?? string.Empty;
 
         return new PictureDrawing(image)
         {
@@ -151,7 +151,7 @@ internal static class DrawingParser
         if (chartPart == null)
             return null;
 
-        var name = (string?)frame.Element(Xdr + SmlNames.XdrNvGraphicFramePr)?.Element(Xdr + SmlNames.XdrCnVPr)?.Attribute("name") ?? string.Empty;
+        var name = (string?)frame.Element(Xdr + SmlNames.XdrNvGraphicFramePr)?.Element(Xdr + SmlNames.XdrCnVPr)?.Attribute(SmlNames.AttributeName) ?? string.Empty;
 
         return new ChartDrawing
         {

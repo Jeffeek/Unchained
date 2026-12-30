@@ -62,12 +62,12 @@ internal static partial class TextWriter
         var bodyPr = new XElement(DmlNames.BodyProperties);
 
         if (!format.WrapText)
-            bodyPr.Add(new XAttribute("wrap", "none"));
+            bodyPr.Add(new XAttribute(PmlNames.AttributeWrap, "none"));
         else if (format.Specified.HasFlag(TextFrameParts.Wrap))
-            bodyPr.Add(new XAttribute("wrap", "square"));
+            bodyPr.Add(new XAttribute(PmlNames.AttributeWrap, "square"));
 
         if (withDefaults || format.Specified.HasFlag(TextFrameParts.Anchor))
-            bodyPr.Add(new XAttribute("anchor", AnchorToString(format.VerticalAnchor)));
+            bodyPr.Add(new XAttribute(PmlNames.AttributeAnchor, AnchorToString(format.VerticalAnchor)));
 
         if (format.Specified.HasFlag(TextFrameParts.MarginLeft))
             bodyPr.Add(new XAttribute("lIns", format.MarginLeft.Value));
@@ -208,7 +208,7 @@ internal static partial class TextWriter
                 pPr.Add(
                     new XElement(
                         DmlNames.BulletAutoNumber,
-                        new XAttribute("type", NumberedStyleToString(bullet.Numbered.Style)),
+                        new XAttribute(PmlNames.AttributeType, NumberedStyleToString(bullet.Numbered.Style)),
                         new XAttribute("startAt", bullet.Numbered.StartAt)
                     )
                 );
@@ -239,7 +239,7 @@ internal static partial class TextWriter
         var fEl = new XElement(
             DmlNames.Field,
             new XAttribute("id", Guid.NewGuid().ToString("B").ToUpperInvariant()),
-            new XAttribute("type", FieldTypeToString(run.Field!.Value))
+            new XAttribute(PmlNames.AttributeType, FieldTypeToString(run.Field!.Value))
         );
         fEl.Add(RunProperties(run, written));
         fEl.Add(new XElement(DmlNames.Text, run.Text));

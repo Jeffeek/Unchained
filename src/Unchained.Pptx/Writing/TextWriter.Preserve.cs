@@ -219,7 +219,7 @@ internal static partial class TextWriter
         var field = run.Source?.Name == DmlNames.Field ? run.Source : null;
         // A field type the model cannot name (datetime4, ...) stays a field until its text is edited.
         var keepsField = field is not null
-                         && run.Field == TextParser.ParseFieldType((string?)field.Attribute("type"))
+                         && run.Field == TextParser.ParseFieldType((string?)field.Attribute(PmlNames.AttributeType))
                          && (run.Field.HasValue || run.Text == (field.Element(DmlNames.Text)?.Value ?? string.Empty));
 
         if (keepsField)

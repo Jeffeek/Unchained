@@ -79,7 +79,7 @@ internal sealed class TextFont
 
         if (font.IsSubtype("Type3"))
         {
-            var matrix = core.ResolveAny(font![PdfName.FontMatrix]).ReadDoubleArray() is { Length: >= 6 } m ? m : [FontConstants.Type3DefaultMatrixScale, 0, 0, FontConstants.Type3DefaultMatrixScale, 0, 0];
+            var matrix = core.ResolveAny(font![PdfName.FontMatrix]).ReadDoubleArray() is { Length: >= 6 } m ? m : FontConstants.Type3DefaultMatrix();
             _scale = matrix[0];
             if (core.ResolveAny(font[PdfName.FontBBox]).ReadDoubleArray() is { Length: >= 4 } box && box[3] > box[1])
                 (Descent, Ascent) = (box[1] * matrix[3], box[3] * matrix[3]);

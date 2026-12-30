@@ -91,7 +91,7 @@ public static class CmlNames
 
     /// <summary>The DrawingML Chart main namespace.</summary>
     public static readonly XNamespace Cml =
-        "http://schemas.openxmlformats.org/drawingml/2006/chart";
+        OoxmlNamespaces.Chart;
 
     // ── Structure ──────────────────────────────────────────────────────────────
     public static readonly XName ChartSpace = Cml + "chartSpace";

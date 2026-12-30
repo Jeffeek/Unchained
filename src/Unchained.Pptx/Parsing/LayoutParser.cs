@@ -33,7 +33,7 @@ internal sealed class LayoutParser(OpcPackage package, MediaStore? mediaStore = 
         if (root == null)
             return layout;
 
-        layout.LayoutType = ParseLayoutType(root.GetAttr("type", string.Empty));
+        layout.LayoutType = ParseLayoutType(root.GetAttr(PmlNames.AttributeType, string.Empty));
         layout.RawElement = root;
         layout.RelatedParts = RelatedPartReader.Read(package, part);
 

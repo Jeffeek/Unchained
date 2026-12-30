@@ -72,7 +72,7 @@ internal static partial class WorksheetWriter
 
         var tableParts = new XElement(
             SmlNames.TableParts,
-            new XAttribute("count", tables.Count.ToString(CultureInfo.InvariantCulture))
+            new XAttribute(SmlNames.AttributeCount, tables.Count.ToString(CultureInfo.InvariantCulture))
         );
         foreach (var table in tables)
             tableParts.Add(new XElement(SmlNames.TablePart, new XAttribute(SmlNames.R + "id", table.RelationshipId)));
@@ -160,7 +160,7 @@ internal static partial class WorksheetWriter
         if (sheet.AutoFilterOrNull is not { } range)
             return;
 
-        InsertOrdered(root, new XElement(SmlNames.AutoFilter, new XAttribute("ref", range.ToA1())));
+        InsertOrdered(root, new XElement(SmlNames.AutoFilter, new XAttribute(SmlNames.AttributeRef, range.ToA1())));
     }
 
     private static void WriteMargins(Worksheet sheet, XElement root)

@@ -47,7 +47,7 @@ internal static class SlideWriter
 
         sld.Add(Copy(CurrentTransition(slide.TransitionSource, slide.Transition), kept));
         sld.Add(WriteTiming(slide, ShapeIds(sld), kept));
-        sld.Add(loaded?.Element(PmlNames.Pml + "extLst"));
+        sld.Add(loaded?.Element(PmlNames.Extended));
         RemoveTimingOfRemovedShapes(sld);
 
         return sld;
@@ -255,7 +255,7 @@ internal static class SlideWriter
                 LoadedFill.Detach(raw.Element(PmlNames.NonVisualGroupShapeProperties), kept),
                 LoadedFill.Detach(raw.Element(PmlNames.GroupShapeProperties), kept)
             );
-        tree.Add(WriteChildren(raw, shapes, write, kept), LoadedFill.Detach(raw?.Element(PmlNames.Pml + "extLst"), kept));
+        tree.Add(WriteChildren(raw, shapes, write, kept), LoadedFill.Detach(raw?.Element(PmlNames.Extended), kept));
         return tree;
     }
 

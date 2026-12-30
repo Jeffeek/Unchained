@@ -229,7 +229,7 @@ internal static class PageFontResolver
                             }
                         )
                         .ToArray()
-                    : [FontConstants.Type3DefaultMatrixScale, 0, 0, FontConstants.Type3DefaultMatrixScale, 0, 0];
+                    : FontConstants.Type3DefaultMatrix();
 
                 // /Encoding: maps char codes 0–255 to glyph names.
                 var encoding = new string?[256];

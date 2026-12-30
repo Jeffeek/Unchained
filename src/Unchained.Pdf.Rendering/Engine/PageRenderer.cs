@@ -256,7 +256,7 @@ internal sealed partial class PageRenderer
 
             // ── Images, forms, shadings ───────────────────────────────────────
             case "Do" when n is [PdfName name, ..] && _scope.Content.Resource(PdfName.XObject, name.Value) is PdfStream xObject && _layers?.IsVisible(xObject.Dictionary["OC"]) != false:
-                if (xObject.Dictionary.IsSubtype("Form"))
+                if (xObject.Dictionary.IsSubtype(PdfConstants.XObjectForm))
                     PaintForm(xObject, _scope.Content.Current.Ctm);
                 else if (xObject.Dictionary.IsSubtype("Image"))
                     PaintImage(xObject);

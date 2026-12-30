@@ -1,4 +1,5 @@
 using System.Xml.Linq;
+using Unchained.Ooxml.Xml;
 using Unchained.Pptx.Core.Xml;
 using Unchained.Pptx.Slides;
 
@@ -23,14 +24,14 @@ internal static class SectionParser
     {
         var pml = PmlNames.Pml;
 
-        var extLst = presentationRoot.Element(pml + "extLst");
+        var extLst = presentationRoot.Element(PmlNames.Extended);
         if (extLst == null)
             return;
 
         // ReSharper disable once LoopCanBePartlyConvertedToQuery
         foreach (var ext in extLst.Elements(pml + "ext"))
         {
-            var uri = (string?)ext.Attribute("uri");
+            var uri = (string?)ext.Attribute(DmlNames.AttributeUri);
             if (!SectionExtUri.Equals(uri, StringComparison.OrdinalIgnoreCase))
                 continue;
 
@@ -40,7 +41,7 @@ internal static class SectionParser
 
             foreach (var sec in sectionLst.Elements(P14 + "section"))
             {
-                var name = (string?)sec.Attribute("name") ?? string.Empty;
+                var name = (string?)sec.Attribute(PmlNames.AttributeName) ?? string.Empty;
                 var section = new PptxSection(name) { Id = (string?)sec.Attribute("id") ?? PptxSection.NewId() };
 
                 var sldIdLst = sec.Element(P14 + "sldIdLst");

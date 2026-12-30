@@ -23,9 +23,9 @@ internal static class PropertiesWriter
     // ── XML namespaces ─────────────────────────────────────────────────────────
 
     private static readonly XNamespace Cp = "http://schemas.openxmlformats.org/package/2006/metadata/core-properties";
-    private static readonly XNamespace Dc = "http://purl.org/dc/elements/1.1/";
-    private static readonly XNamespace Dcterms = "http://purl.org/dc/terms/";
-    private static readonly XNamespace Xsi = "http://www.w3.org/2001/XMLSchema-instance";
+    private static readonly XNamespace Dc = OoxmlNamespaces.DublinCore;
+    private static readonly XNamespace Dcterms = OoxmlNamespaces.DublinTerms;
+    private static readonly XNamespace Xsi = OoxmlNamespaces.XmlSchemaInstance;
     private static readonly XNamespace Ep = "http://schemas.openxmlformats.org/officeDocument/2006/extended-properties";
 
     /// <summary>

@@ -286,14 +286,14 @@ internal sealed class PresentationWriter
         var sections = WriteSections(document.Sections, document.Slides);
         if (!XNode.DeepEquals(WriteSections(loadedSections, null), sections))
         {
-            var extensions = root.Element(PmlNames.Pml + "extLst");
+            var extensions = root.Element(PmlNames.Extended);
             if (extensions == null)
             {
-                extensions = new XElement(PmlNames.Pml + "extLst");
+                extensions = new XElement(PmlNames.Extended);
                 root.Add(extensions);
             }
 
-            extensions.Elements().Where(static e => SectionParser.SectionExtUri.Equals((string?)e.Attribute("uri"), StringComparison.OrdinalIgnoreCase)).Remove();
+            extensions.Elements().Where(static e => SectionParser.SectionExtUri.Equals((string?)e.Attribute(DmlNames.AttributeUri), StringComparison.OrdinalIgnoreCase)).Remove();
             if (document.Sections.Count > 0)
                 extensions.Add(sections);
             if (!extensions.HasElements)
@@ -1480,7 +1480,7 @@ internal sealed class PresentationWriter
 
         // Sections extension (M7 — PowerPoint 2010+)
         if (sections is { Count: > 0 })
-            pres.Add(new XElement(pml + "extLst", WriteSections(sections, slides)));
+            pres.Add(new XElement(PmlNames.Extended, WriteSections(sections, slides)));
 
         if (preserved?.Presentation is { } loaded)
             KeepLoaded(pres, loaded);
@@ -1595,15 +1595,15 @@ internal sealed class PresentationWriter
         string[] own = ["sldMasterIdLst", "notesMasterIdLst", "handoutMasterIdLst", "sldIdLst", "sldSz", "notesSz", "custShowLst", "modifyVerifier", "extLst"];
         written.Add(loaded.Elements().Where(e => e.Name.Namespace != pml || !own.Contains(e.Name.LocalName)).ToList());
 
-        var extensions = loaded.Element(pml + "extLst")?.Elements()
-            .Where(static e => !SectionParser.SectionExtUri.Equals((string?)e.Attribute("uri"), StringComparison.OrdinalIgnoreCase))
+        var extensions = loaded.Element(PmlNames.Extended)?.Elements()
+            .Where(static e => !SectionParser.SectionExtUri.Equals((string?)e.Attribute(DmlNames.AttributeUri), StringComparison.OrdinalIgnoreCase))
             .ToList() ?? [];
         if (extensions.Count > 0)
         {
-            if (written.Element(pml + "extLst") is { } list)
+            if (written.Element(PmlNames.Extended) is { } list)
                 list.Add(extensions);
             else
-                written.Add(new XElement(pml + "extLst", extensions));
+                written.Add(new XElement(PmlNames.Extended, extensions));
         }
 
         written.ReplaceNodes(
@@ -1834,15 +1834,15 @@ internal sealed class PresentationWriter
     private static void SetReadOnlyRecommended(XElement presentationPr, bool value)
     {
         var p1710 = XNamespace.Get("http://schemas.microsoft.com/office/powerpoint/2017/10/main");
-        var extensions = presentationPr.Element(PmlNames.Pml + "extLst");
+        var extensions = presentationPr.Element(PmlNames.Extended);
         if (extensions == null)
         {
-            extensions = new XElement(PmlNames.Pml + "extLst");
+            extensions = new XElement(PmlNames.Extended);
             presentationPr.Add(extensions);
         }
 
         extensions.Elements()
-            .Where(static e => PresentationParser.ReadOnlyExtensionUri.Equals((string?)e.Attribute("uri"), StringComparison.OrdinalIgnoreCase))
+            .Where(static e => PresentationParser.ReadOnlyExtensionUri.Equals((string?)e.Attribute(DmlNames.AttributeUri), StringComparison.OrdinalIgnoreCase))
             .ToList()
             .Remove();
         if (value)
@@ -1850,8 +1850,8 @@ internal sealed class PresentationWriter
             extensions.Add(
                 new XElement(
                     PmlNames.Pml + "ext",
-                    new XAttribute("uri", PresentationParser.ReadOnlyExtensionUri),
-                    new XElement(p1710 + "readonlyRecommended", new XAttribute("val", "1"))
+                    new XAttribute(DmlNames.AttributeUri, PresentationParser.ReadOnlyExtensionUri),
+                    new XElement(p1710 + "readonlyRecommended", new XAttribute(DmlNames.AttributeValue, "1"))
                 )
             );
         }
@@ -1872,7 +1872,7 @@ internal sealed class PresentationWriter
         {
             var sec = new XElement(
                 p14 + "section",
-                new XAttribute("name", section.Name),
+                new XAttribute(PmlNames.AttributeName, section.Name),
                 new XAttribute("id", section.Id)
             );
 
@@ -1883,7 +1883,7 @@ internal sealed class PresentationWriter
             sectionLst.Add(sec);
         }
 
-        return new XElement(PmlNames.Pml + "ext", new XAttribute("uri", SectionParser.SectionExtUri), sectionLst);
+        return new XElement(PmlNames.Pml + "ext", new XAttribute(DmlNames.AttributeUri, SectionParser.SectionExtUri), sectionLst);
     }
 
     // ── Properties helpers ────────────────────────────────────────────────────

@@ -45,8 +45,7 @@ public static class AgileEncryption
         if (data.Length < 8)
             return false;
 
-        ReadOnlySpan<byte> magic = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
-        return data.AsSpan(0, 8).SequenceEqual(magic);
+        return data.AsSpan(0, 8).SequenceEqual(CfbDocument.Magic);
     }
 
     /// <summary>
@@ -358,7 +357,7 @@ public static class AgileEncryption
 
         var keyEncryptor = new XElement(
             enc + "keyEncryptor",
-            new XAttribute("uri", "http://schemas.microsoft.com/office/2006/keyEncryptor/password")
+            new XAttribute("uri", OoxmlNamespaces.MsKeyEncryptorPassword)
         );
         keyEncryptor.Add(
             new XElement(

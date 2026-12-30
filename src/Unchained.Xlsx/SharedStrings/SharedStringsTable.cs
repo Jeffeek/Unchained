@@ -89,7 +89,7 @@ internal sealed class SharedStringsTable
         var root = new XElement(
             SmlNames.Sst,
             new XAttribute("xmlns", SmlNames.X.NamespaceName),
-            new XAttribute("count", _strings.Count),
+            new XAttribute(SmlNames.AttributeCount, _strings.Count),
             new XAttribute("uniqueCount", _strings.Count)
         );
 

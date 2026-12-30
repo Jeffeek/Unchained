@@ -150,7 +150,7 @@ internal static class WorksheetParser
         if (formulaType == "array")
         {
             cell.IsArrayFormula = true;
-            var refAttr = formulaElement.GetAttr("ref");
+            var refAttr = formulaElement.GetAttr(SmlNames.AttributeRef);
             if (refAttr != null)
                 cell.ArrayFormulaRange = CellRange.FromA1(refAttr);
         }
