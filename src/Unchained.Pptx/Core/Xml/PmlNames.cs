@@ -69,6 +69,9 @@ internal static class PmlNames
     public const string RelTypePresProps = RelBase + "presProps";
     public const string RelTypeTableStyles = RelBase + "tableStyles";
 
+    /// <summary>Relationship type from a slide to the VML drawing of its OLE objects.</summary>
+    public const string RelTypeVmlDrawing = RelBase + "vmlDrawing";
+
     /// <summary>Relationship type for the VBA macro project part (<c>vbaProject.bin</c>).</summary>
     public const string RelTypeVbaProject =
         "http://schemas.microsoft.com/office/2006/relationships/vbaProject";

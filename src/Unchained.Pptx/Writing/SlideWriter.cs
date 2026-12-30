@@ -12,8 +12,11 @@ namespace Unchained.Pptx.Writing;
 /// </summary>
 internal static class SlideWriter
 {
-    /// <summary>Returns a <c>&lt;p:sld&gt;</c> element for the given slide.</summary>
-    public static XElement Write(Slide slide)
+    /// <summary>
+    ///     Returns a <c>&lt;p:sld&gt;</c> element for the given slide. Content the model does not know keeps the
+    ///     relationship ids in <paramref name="kept" />.
+    /// </summary>
+    public static XElement Write(Slide slide, IReadOnlySet<string>? kept = null)
     {
         var sld = new XElement(PmlNames.Slide, NamespaceDeclarations());
 
@@ -27,13 +30,7 @@ internal static class SlideWriter
 
         cSld.Add(BackgroundWriter.Write(slide.Background));
 
-        // Shape tree
-        var spTree = CreateShapeTree(true);
-
-        foreach (var el in slide.Shapes.Select(static shape => ShapeWriter.Write(shape)).OfType<XElement>())
-            spTree.Add(el);
-
-        cSld.Add(spTree);
+        cSld.Add(WriteTree(slide, kept));
         sld.Add(cSld);
 
         // Colour map override
@@ -81,7 +78,7 @@ internal static class SlideWriter
         data.Element(PmlNames.Background)?.Remove();
         data.AddFirst(BackgroundWriter.Write(background, written));
 
-        var tree = WriteLoadedTree(rawData.Element(PmlNames.ShapeTree), shapes, written);
+        var tree = WriteTree(rawData.Element(PmlNames.ShapeTree), shapes, shape => WriteLoadedShape(shape, written), written, false);
         if (data.Element(PmlNames.ShapeTree) is { } old)
             old.ReplaceWith(tree);
         else
@@ -89,30 +86,60 @@ internal static class SlideWriter
         return copy;
     }
 
-    private static XElement WriteLoadedTree(XElement? raw, ShapeCollection shapes, IReadOnlySet<string> written)
+    /// <summary>The <c>p:spTree</c> of a slide.</summary>
+    internal static XElement WriteTree(Slide slide, IReadOnlySet<string>? kept) =>
+        WriteTree(slide.RawTree, slide.Shapes, shape => ShapeWriter.Write(shape, null, kept), kept, true);
+
+    private static XElement WriteTree(
+        XElement? raw,
+        ShapeCollection shapes,
+        Func<Shape, XElement?> write,
+        IReadOnlySet<string>? kept,
+        bool withChildTransform
+    )
     {
-        var tree = raw == null ? CreateShapeTree(false) : new XElement(PmlNames.ShapeTree, raw.Attributes());
-
-        // What is not a shape (the header, alternate content) keeps its place after the shape it followed.
-        var extensions = raw?.Element(PmlNames.Pml + "extLst");
-        var loaded = shapes.Select(static shape => shape.RawElement).OfType<XElement>().ToHashSet();
-        var parser = new ShapeParser();
-        var others = (raw?.Elements() ?? [])
-            .Where(element => element != extensions && !loaded.Contains(element) && parser.ParseShape(element) == null)
-            .ToLookup(element => element.ElementsBeforeSelf().LastOrDefault(loaded.Contains));
-
-        AddOthers(null);
-        foreach (var shape in shapes)
-        {
-            tree.Add(WriteLoadedShape(shape, written));
-            if (shape.RawElement != null)
-                AddOthers(shape.RawElement);
-        }
-
-        tree.Add(LoadedFill.Detach(extensions, written));
+        var tree = raw?.Element(PmlNames.NonVisualGroupShapeProperties) == null
+            ? CreateShapeTree(withChildTransform)
+            : new XElement(
+                PmlNames.ShapeTree,
+                raw.Attributes(),
+                LoadedFill.Detach(raw.Element(PmlNames.NonVisualGroupShapeProperties), kept),
+                LoadedFill.Detach(raw.Element(PmlNames.GroupShapeProperties), kept)
+            );
+        tree.Add(WriteChildren(raw, shapes, write, kept), LoadedFill.Detach(raw?.Element(PmlNames.Pml + "extLst"), kept));
         return tree;
+    }
 
-        void AddOthers(XElement? anchor) => tree.Add(others[anchor].Select(element => LoadedFill.Detach(element, written)));
+    /// <summary>
+    ///     The shapes of a tree or group. What the model does not know in <paramref name="raw" /> (alternate content)
+    ///     keeps its place after the shape it followed.
+    /// </summary>
+    internal static IEnumerable<XElement?> WriteChildren(
+        XElement? raw,
+        ShapeCollection shapes,
+        Func<Shape, XElement?> write,
+        IReadOnlySet<string>? kept
+    )
+    {
+        var others = raw?.Elements().Where(ShapeParser.IsUnknown).ToList() ?? [];
+        if (others.Count == 0)
+            return shapes.Select(write);
+
+        // The frame of a cloned chart is generated again, so that shape is found by its id.
+        var sources = shapes.Select(shape =>
+                shape.RawElement?.Parent == raw
+                    ? shape.RawElement
+                    : raw!.Elements().FirstOrDefault(e => ShapeParser.IsShape(e) && ShapeParser.ReadShapeId(e) == shape.ShapeId)
+            )
+            .ToList();
+        var anchors = sources.OfType<XElement>().ToHashSet();
+        var byAnchor = others.ToLookup(
+            other => other.ElementsBeforeSelf().LastOrDefault(anchors.Contains),
+            other => LoadedFill.Detach(other, kept)
+        );
+
+        return byAnchor[null]
+            .Concat(shapes.SelectMany((shape, i) => (sources[i] is { } source && anchors.Remove(source) ? byAnchor[source] : []).Prepend(write(shape))));
     }
 
     private static XElement? WriteLoadedShape(Shape shape, IReadOnlySet<string> written)

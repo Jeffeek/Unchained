@@ -63,20 +63,28 @@ internal static class OpenXmlPresentationWriter
                        ?? throw new PptxException("The held package has no presentation part.");
 
         // A presentation with no slide id list has no slides to reconcile (e.g. a template with only
-        // masters/layouts) — leave it untouched.
-        if (presPart.Presentation?.SlideIdList is not { } slideIdList)
-            return engine.Save();
+        // masters/layouts).
+        var added = new HashSet<Slide>();
+        var jumps = new List<(Slide, string, int)>();
+        if (presPart.Presentation?.SlideIdList is { } slideIdList)
+        {
+            ReconcileSlides(presPart, slideIdList, document.Slides, added, jumps);
+            presPart.Presentation.Save();
+        }
 
-        ReconcileSlides(presPart, slideIdList, document.Slides);
-        presPart.Presentation.Save();
-
-        return engine.Save();
+        return PresentationWriter.Complete(engine.Save(), document, added, jumps);
     }
 
     // Matches model slides to the package's slide parts by slide id: a kept slide is patched in
-    // place, a removed slide's part is deleted, an added slide gets a new part (reusing an existing
-    // layout). The SlideIdList is then rebuilt in model order — giving add/delete/reorder.
-    private static void ReconcileSlides(OpenXmlPartContainer presPart, OpenXmlElement slideIdList, SlideCollection modelSlides)
+    // place, a removed slide's part is deleted. The SlideIdList is then rebuilt in model order.
+    // An added slide is left to PresentationWriter, as this package never gets it.
+    private static void ReconcileSlides(
+        OpenXmlPartContainer presPart,
+        OpenXmlElement slideIdList,
+        SlideCollection modelSlides,
+        HashSet<Slide> added,
+        List<(Slide, string, int)> jumps
+    )
     {
         var existing = new Dictionary<uint, (SlidePart Part, P.SlideId SlideId)>();
         foreach (var slideId in slideIdList.Elements<P.SlideId>())
@@ -87,62 +95,33 @@ internal static class OpenXmlPresentationWriter
                 existing[id] = (part, slideId);
         }
 
-        // Any existing layout works as the template for a newly-created slide's required layout link.
-        var templateLayout = existing.Values
-            .Select(static v => v.Part.SlideLayoutPart)
-            .FirstOrDefault(static l => l is not null);
-
-        var ordered = new List<P.SlideId>();
-        var kept = new HashSet<uint>();
+        var kept = new List<(Slide Model, SlidePart Part, P.SlideId SlideId)>();
         foreach (var modelSlide in modelSlides)
         {
-            if (modelSlide.SlideId != 0 && existing.TryGetValue(modelSlide.SlideId, out var match))
+            if (existing.Remove(modelSlide.SlideId, out var match))
             {
-                PatchSlidePart(match.Part, modelSlide);
-                ordered.Add(match.SlideId);
-                _ = kept.Add(modelSlide.SlideId);
-                continue;
+                modelSlide.PartUri = match.Part.Uri.ToString();
+                kept.Add((modelSlide, match.Part, match.SlideId));
             }
-
-            var newPart = CreateSlidePart(presPart, templateLayout, modelSlide);
-            ordered.Add(
-                new P.SlideId
-                {
-                    Id = modelSlide.SlideId != 0 ? modelSlide.SlideId : NextSlideId(existing.Keys, ordered),
-                    RelationshipId = presPart.GetIdOfPart(newPart)
-                }
-            );
+            else
+                _ = added.Add(modelSlide);
         }
 
-        foreach (var (id, entry) in existing)
-        {
-            if (!kept.Contains(id))
-                _ = presPart.DeletePart(entry.Part);
-        }
+        foreach (var (part, _) in existing.Values)
+            _ = presPart.DeletePart(part);
 
-        // Rebuild the list in model order (detaches then re-attaches the kept ids, appends new ones).
+        var links = new SlideLinks(modelSlides.Count, [.. kept.Select(static k => k.Part)], jumps);
         slideIdList.RemoveAllChildren<P.SlideId>();
-        foreach (var slideId in ordered)
+        foreach (var (model, part, slideId) in kept)
+        {
+            PatchSlidePart(part, model, links);
             _ = slideIdList.AppendChild(slideId);
+        }
     }
 
-    private static uint NextSlideId(IEnumerable<uint> existingIds, IEnumerable<P.SlideId> pending)
-    {
-        var max = existingIds.Aggregate(255u, Math.Max); // OOXML minimum usable slide id is 256
-        max = pending.Aggregate(max, static (current, slideId) => Math.Max(current, slideId.Id?.Value ?? 0));
-        return max + 1;
-    }
-
-    private static SlidePart CreateSlidePart(OpenXmlPartContainer presPart, SlideLayoutPart? layout, Slide modelSlide)
-    {
-        var slidePart = presPart.AddNewPart<SlidePart>();
-        if (layout is not null)
-            _ = slidePart.AddPart(layout);
-
-        slidePart.Slide = new P.Slide(WriteWholeSlide(slidePart, modelSlide));
-        slidePart.Slide.Save();
-        return slidePart;
-    }
+    // What a link to a slide needs: the slides that stay in the package, and the list of links whose
+    // relationship PresentationWriter writes, when every slide has its part.
+    private sealed record SlideLinks(int SlideCount, HashSet<SlidePart> Parts, List<(Slide Slide, string RelationshipId, int TargetNumber)> Added);
 
     private static string WriteWholeSlide(SlidePart part, Slide modelSlide)
     {
@@ -155,7 +134,7 @@ internal static class OpenXmlPresentationWriter
 
     // Patches a single slide part in place: shapes, transition, and background — preserving all other
     // slide XML (timing/animations, colour-map overrides, unmodelled content) verbatim.
-    private static void PatchSlidePart(SlidePart part, Slide modelSlide)
+    private static void PatchSlidePart(SlidePart part, Slide modelSlide, SlideLinks links)
     {
         var slideXml = OoXmlHelper.ParseDrawingXml(part.Slide?.OuterXml ?? string.Empty);
         var spTree = slideXml.Element(PmlNames.Pml + "cSld")?.Element(PmlNames.Pml + "spTree");
@@ -167,7 +146,7 @@ internal static class OpenXmlPresentationWriter
             return;
         }
 
-        ReconcileShapes(part, spTree, modelSlide.Shapes);
+        ReconcileShapes(part, spTree, modelSlide, links);
         PatchTransition(slideXml, modelSlide.Transition);
         PatchBackground(part, slideXml, modelSlide.Background);
         part.Slide = new P.Slide(slideXml.ToString(SaveOptions.DisableFormatting));
@@ -238,24 +217,24 @@ internal static class OpenXmlPresentationWriter
     // Matches live shape elements to model shapes by id: kept shapes are patched in place, removed
     // ones are dropped, added ones are generated. The result is re-inserted in model order after the
     // tree's own non-visual/group-props header.
-    private static void ReconcileShapes(SlidePart part, XContainer spTree, ShapeCollection modelShapes)
+    private static void ReconcileShapes(SlidePart part, XContainer spTree, Slide modelSlide, SlideLinks links)
     {
-        var existing = spTree.Elements().Where(IsShapeElement).ToList();
+        var existing = spTree.Elements().Where(ShapeParser.IsShape).ToList();
 
         var byId = new Dictionary<uint, XElement>();
         foreach (var element in existing)
         {
-            var id = ShapeIdOf(element);
+            var id = ShapeParser.ReadShapeId(element);
             if (id != 0)
                 _ = byId.TryAdd(id, element);
         }
 
         var ordered = new List<XElement>();
-        foreach (var model in modelShapes)
+        foreach (var model in modelSlide.Shapes)
         {
             if (model.ShapeId != 0 && byId.TryGetValue(model.ShapeId, out var matched))
             {
-                PatchShape(part, matched, model);
+                PatchShape(part, matched, model, modelSlide, links);
                 ordered.Add(matched);
                 continue;
             }
@@ -269,38 +248,41 @@ internal static class OpenXmlPresentationWriter
             if (ShapeWriter.Write(model) is not { } generated)
                 continue;
 
+            if (CommonProperties(generated) is { } cNvPr)
+                PatchHyperlink(part, cNvPr, model, modelSlide, links);
             ordered.Add(generated);
         }
 
-        foreach (var element in existing)
+        foreach (var element in existing.Except(ordered))
             element.Remove();
 
-        var anchor = spTree.Elements().LastOrDefault(static e => e.Name.LocalName is "nvGrpSpPr" or "grpSpPr");
+        // A shape moves only when its order changed, so that other content (alternate content) keeps its place.
+        var anchor = spTree.Elements().LastOrDefault(static e => e.Name == PmlNames.NonVisualGroupShapeProperties || e.Name == PmlNames.GroupShapeProperties);
         foreach (var element in ordered)
         {
-            if (anchor is not null)
+            var next = (anchor?.ElementsAfterSelf() ?? spTree.Elements()).FirstOrDefault(ShapeParser.IsShape);
+            if (next != element)
             {
-                anchor.AddAfterSelf(element);
-                anchor = element;
+                if (element.Parent is not null)
+                    element.Remove();
+                if (next is not null)
+                    next.AddBeforeSelf(element);
+                else if (spTree.Element(PmlNames.Pml + "extLst") is { } extensions)
+                    extensions.AddBeforeSelf(element);
+                else
+                    spTree.Add(element);
             }
-            else
-                spTree.Add(element);
+
+            anchor = element;
         }
     }
 
-    private static bool IsShapeElement(XElement element) =>
-        element.Name.LocalName is "sp" or "pic" or "graphicFrame" or "grpSp" or "cxnSp";
+    private static XElement? CommonProperties(XElement shapeElement) =>
+        shapeElement.Elements().Elements(PmlNames.CommonNonVisualProperties).FirstOrDefault();
 
-    private static uint ShapeIdOf(XContainer shapeElement)
+    private static void PatchShape(SlidePart part, XElement element, Shape model, Slide modelSlide, SlideLinks links)
     {
-        var nv = shapeElement.Elements().FirstOrDefault(static e => e.Name.LocalName.StartsWith("nv", StringComparison.Ordinal));
-        var idValue = nv?.Element(PmlNames.Pml + PmlNames.CommonNonVisualProperties.LocalName)?.Attribute("id")?.Value;
-        return uint.TryParse(idValue, out var id) ? id : 0u;
-    }
-
-    private static void PatchShape(OpenXmlPartContainer part, XElement element, Shape model)
-    {
-        PatchNonVisual(part, element, model);
+        PatchNonVisual(part, element, model, modelSlide, links);
 
         switch (element.Name.LocalName)
         {
@@ -325,6 +307,12 @@ internal static class OpenXmlPresentationWriter
                 if (spPr is not null)
                 {
                     PatchTransform(spPr, DmlNames.Dml + "xfrm", model);
+                    if (model is ConnectorShape connector && connector.ConnectorType != ShapeParser.ReadConnectorType(spPr))
+                    {
+                        spPr.Elements().Where(static e => e.Name == DmlNames.PresetGeometry || e.Name == DmlNames.CustomGeometry).Remove();
+                        spPr.Element(DmlNames.Transform)!.AddAfterSelf(ShapeWriter.CreateGeometry(connector));
+                    }
+
                     PatchLine(spPr, model.Line);
                     PatchEffects(spPr, model.Effects);
                 }
@@ -355,11 +343,9 @@ internal static class OpenXmlPresentationWriter
 
     // Name, alt-text (descr), alt-title, hidden, hyperlink, and the decorative flag all live on the
     // shape's cNvPr.
-    private static void PatchNonVisual(OpenXmlPartContainer part, XContainer shapeElement, Shape model)
+    private static void PatchNonVisual(SlidePart part, XElement shapeElement, Shape model, Slide modelSlide, SlideLinks links)
     {
-        var nv = shapeElement.Elements().FirstOrDefault(static e => e.Name.LocalName.StartsWith("nv", StringComparison.Ordinal));
-        var cNvPr = nv?.Element(PmlNames.Pml + PmlNames.CommonNonVisualProperties.LocalName);
-        if (cNvPr is null)
+        if (CommonProperties(shapeElement) is not { } cNvPr)
             return;
 
         cNvPr.SetAttributeValue("name", model.Name);
@@ -367,37 +353,46 @@ internal static class OpenXmlPresentationWriter
         cNvPr.SetAttributeValue("title", string.IsNullOrEmpty(model.AltTextTitle) ? null : model.AltTextTitle);
         cNvPr.SetAttributeValue("hidden", model.IsHidden ? "1" : null);
 
-        PatchHyperlink(part, cNvPr, model);
+        PatchHyperlink(part, cNvPr, model, modelSlide, links);
         PatchDecorative(cNvPr, model);
     }
 
-    // Sets/clears the click hyperlink, adding an external OPC relationship for the URL when needed.
-    private static void PatchHyperlink(OpenXmlPartContainer part, XContainer cNvPr, Shape model)
+    // Writes the click hyperlink with the relationship it needs. A loaded link that was not edited keeps its own.
+    private static void PatchHyperlink(SlidePart part, XElement cNvPr, Shape model, Slide modelSlide, SlideLinks links)
     {
-        var existing = cNvPr.Element(DmlNames.Dml + "hlinkClick");
-        var url = model.ClickAction?.Url;
-
-        if (string.IsNullOrEmpty(url))
+        var existing = cNvPr.Element(DmlNames.HyperlinkClick);
+        if (model.ClickAction is not { } action)
         {
             existing?.Remove();
             return;
         }
 
-        var relationshipId = EnsureHyperlinkRelationship(part, model.ClickAction!, url);
-
-        var hlink = existing;
-        if (hlink is null)
+        var loadedId = (string?)existing?.Attribute(PmlNames.Relationships + "id") ?? string.Empty;
+        var loadedSlide = part.Parts.FirstOrDefault(p => p.RelationshipId == loadedId).OpenXmlPart as SlidePart;
+        var number = action.TargetSlideNumber;
+        if (!string.IsNullOrEmpty(action.Url))
+            _ = EnsureHyperlinkRelationship(part, action, action.Url);
+        else if (number == action.LoadedSlideNumber
+                 && (loadedSlide is null
+                     ? number is null && part.HyperlinkRelationships.All(r => r.Id != loadedId)
+                     : links.Parts.Contains(loadedSlide)))
+            action.RelationshipId = loadedId;
+        else if (number >= 1 && number <= links.SlideCount && (loadedSlide is null || number != action.LoadedSlideNumber))
         {
-            hlink = new XElement(DmlNames.Dml + "hlinkClick");
-            // hlinkClick precedes any extLst in cNvPr's child order.
-            var extLst = cNvPr.Element(DmlNames.Dml + DmlNames.Extended.LocalName);
-            if (extLst is not null)
-                extLst.AddBeforeSelf(hlink);
-            else
-                cNvPr.Add(hlink);
+            action.RelationshipId = $"R{Guid.NewGuid():N}";
+            links.Added.Add((modelSlide, action.RelationshipId, number.Value));
+        }
+        else
+        {
+            existing?.Remove(); // the target was cleared, or its slide is gone
+            return;
         }
 
-        hlink.SetAttributeValue(PmlNames.Relationships + "id", relationshipId);
+        var link = ShapeWriter.WriteClickAction(action, existing, existing is null ? null : new XElement(existing));
+        if (existing is not null)
+            existing.ReplaceWith(link);
+        else
+            cNvPr.AddFirst(link); // hlinkClick is the first child of cNvPr
     }
 
     private static string EnsureHyperlinkRelationship(OpenXmlPartContainer part, HyperlinkAction action, string url)

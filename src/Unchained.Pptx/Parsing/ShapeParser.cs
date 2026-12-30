@@ -26,7 +26,42 @@ internal sealed class ShapeParser
 
         foreach (var shape in spTree.Elements().Select(ParseShape).OfType<Shape>())
             collection.AddParsed(shape);
+        collection.ReserveIds(spTree);
     }
+
+    // ── Content that is not a shape of the model ──────────────────────────────
+
+    /// <summary>True for an element that is read into a <see cref="Shape" />.</summary>
+    internal static bool IsShape(XElement element) =>
+        element.Name == PmlNames.Shape || element.Name == PmlNames.Picture || element.Name == PmlNames.GraphicFrame
+        || element.Name == PmlNames.GroupShape || element.Name == PmlNames.Connector;
+
+    /// <summary>True for a child of a shape tree or group that is neither a shape nor one of its properties, e.g. alternate content.</summary>
+    internal static bool IsUnknown(XElement element) =>
+        !IsShape(element) && element.Name != PmlNames.NonVisualGroupShapeProperties && element.Name != PmlNames.GroupShapeProperties
+        && element.Name != PmlNames.Pml + "extLst";
+
+    /// <summary>What the writer copies from <paramref name="tree" /> as it is: unknown elements and graphic frames, also in groups.</summary>
+    internal static IEnumerable<XElement> UnknownContent(XElement tree) =>
+        tree.Elements().SelectMany(static element =>
+            element.Name == PmlNames.GroupShape
+                ? UnknownContent(element)
+                : IsUnknown(element) || (element.Name == PmlNames.GraphicFrame && !IsKnownGraphic(GraphicUri(element)))
+                    ? [element]
+                    : []
+        );
+
+    private static string? GraphicUri(XElement frame) =>
+        frame.Element(DmlNames.Graphic)?.Element(DmlNames.GraphicData)?.GetAttr(DmlNames.AttributeUri);
+
+    private static bool IsKnownGraphic(string? uri) =>
+        uri is DmlNames.GraphicDataTableUri or DmlNames.GraphicDataChartUri or DmlNames.GraphicDataDiagramUri;
+
+    /// <summary>The id of the shape that <paramref name="element" /> describes, or 0.</summary>
+    internal static uint ReadShapeId(XElement element) =>
+        uint.TryParse((string?)element.Elements().Elements(PmlNames.CommonNonVisualProperties).FirstOrDefault()?.Attribute(PmlNames.AttributeId), out var id)
+            ? id
+            : 0;
 
     // ── Shape dispatch ────────────────────────────────────────────────────────
 
@@ -257,11 +292,7 @@ internal sealed class ShapeParser
 
         ReadShapeProperties(grpEl.Element(PmlNames.GroupShapeProperties), shape);
 
-        foreach (var child2 in from child in grpEl.Elements()
-                               where child.Name != PmlNames.NonVisualGroupShapeProperties
-                               where child.Name != PmlNames.GroupShapeProperties
-                               select ParseShape(child))
-            shape.Children.AddParsed(child2);
+        ParseTree(grpEl, shape.Children);
 
         shape.RawElement = grpEl;
         return shape;
@@ -275,12 +306,15 @@ internal sealed class ShapeParser
         ReadNonVisualProperties(cxnEl.Element(PmlNames.NonVisualConnectorProperties), shape);
         ReadTransform(cxnEl.Element(PmlNames.ShapeProperties), shape);
         ReadFillAndLine(cxnEl.Element(PmlNames.ShapeProperties), shape);
+        shape.ConnectorType = ReadConnectorType(cxnEl.Element(PmlNames.ShapeProperties));
 
-        var prst = cxnEl.Element(PmlNames.ShapeProperties)
-            ?.Element(DmlNames.PresetGeometry)
-            ?.GetAttr(DmlNames.AttributePreset, string.Empty);
+        shape.RawElement = cxnEl;
+        return shape;
+    }
 
-        shape.ConnectorType = prst switch
+    /// <summary>The routing style that the preset geometry of a connector's <c>p:spPr</c> stands for.</summary>
+    internal static ConnectorType ReadConnectorType(XElement? spPr) =>
+        spPr?.Element(DmlNames.PresetGeometry)?.GetAttr(DmlNames.AttributePreset, string.Empty) switch
         {
             "bentConnector2" or "bentConnector3" or "bentConnector4" or "bentConnector5"
                 => ConnectorType.Bent,
@@ -288,10 +322,6 @@ internal sealed class ShapeParser
                 => ConnectorType.Curved,
             _ => ConnectorType.Straight
         };
-
-        shape.RawElement = cxnEl;
-        return shape;
-    }
 
     // ── Shared read helpers ───────────────────────────────────────────────────
 

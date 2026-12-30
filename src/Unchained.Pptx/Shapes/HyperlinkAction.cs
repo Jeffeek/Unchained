@@ -37,6 +37,9 @@ public sealed class HyperlinkAction
     /// </summary>
     internal string? TargetSlidePartUri { get; set; }
 
+    /// <summary>The <see cref="TargetSlideNumber" /> given by the loaded link, to tell whether it was edited.</summary>
+    internal int? LoadedSlideNumber { get; set; }
+
     /// <summary>Creates a hyperlink action that opens the given URL.</summary>
     public static HyperlinkAction ToUrl(string url, bool openInNewWindow = false) =>
         new() { Url = url, OpenInNewWindow = openInNewWindow };

@@ -7,7 +7,7 @@ internal sealed class PartNames
 {
     private readonly HashSet<string> _used = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, int> _last = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, List<(byte[] Data, string Uri)>> _images = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<(ReadOnlyMemory<byte> Data, string Uri)> _images = [];
     private int _imported;
 
     /// <summary>Marks the name of a loaded part as taken; an empty name is ignored.</summary>
@@ -15,6 +15,13 @@ internal sealed class PartNames
     {
         if (uri.Length > 0)
             _ = _used.Add(uri);
+    }
+
+    /// <summary>Marks the name of a stored picture as taken; <see cref="UniqueImage" /> gives it to every copy of that picture.</summary>
+    public void ReserveImage(string uri, ReadOnlyMemory<byte> data)
+    {
+        _ = _used.Add(uri);
+        _images.Add((data, uri));
     }
 
     /// <summary>The next free number for all names that <paramref name="toNames" /> builds from it, which are then taken.</summary>
@@ -49,20 +56,17 @@ internal sealed class PartNames
         return candidate;
     }
 
-    /// <summary>The name for a picture. One picture used by many layouts is stored once.</summary>
-    public string UniqueImage(string original, byte[] data)
+    /// <summary>The name for a picture. One picture used by many slides or layouts is stored once.</summary>
+    public string UniqueImage(string original, ReadOnlyMemory<byte> data)
     {
-        if (!_images.TryGetValue(original, out var known))
-            _images[original] = known = [];
-
-        foreach (var (knownData, uri) in known)
+        foreach (var (knownData, uri) in _images)
         {
-            if (ReferenceEquals(knownData, data) || knownData.AsSpan().SequenceEqual(data))
+            if (knownData.Span.SequenceEqual(data.Span))
                 return uri;
         }
 
         var name = Unique(original);
-        known.Add((data, name));
+        _images.Add((data, name));
         return name;
     }
 }

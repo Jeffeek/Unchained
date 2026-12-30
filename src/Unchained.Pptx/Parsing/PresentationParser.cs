@@ -108,7 +108,7 @@ internal sealed class PresentationParser
         var protection = ParseProtection(root);
 
         // Parse masters (and their themes + layouts)
-        var masterParser = new MasterParser(package);
+        var masterParser = new MasterParser(package, mediaStore);
         // ReSharper disable once LoopCanBePartlyConvertedToQuery
         foreach (var masterIdEl in root.Elements(PmlNames.SlideMasterIdList)
                      .SelectMany(static l => l.Elements(PmlNames.SlideMasterId)))
@@ -430,7 +430,7 @@ internal sealed class PresentationParser
         foreach (var action in from slide in slides from shape in ShapeTextWalker.EnumerateAllShapes(slide.Shapes) select shape.ClickAction)
         {
             if (action?.TargetSlidePartUri is { } uri && numberByUri.TryGetValue(uri, out var number))
-                action.TargetSlideNumber = number;
+                action.TargetSlideNumber = action.LoadedSlideNumber = number;
         }
 
         // Run-level slide-jump links.

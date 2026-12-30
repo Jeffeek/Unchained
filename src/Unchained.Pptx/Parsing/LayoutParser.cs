@@ -1,6 +1,7 @@
 using Unchained.Ooxml.Opc;
 using Unchained.Ooxml.Xml;
 using Unchained.Pptx.Core.Xml;
+using Unchained.Pptx.Media;
 using Unchained.Pptx.Models.Themes;
 using Unchained.Pptx.Slides;
 
@@ -9,7 +10,7 @@ namespace Unchained.Pptx.Parsing;
 /// <summary>
 ///     Parses a slide layout OPC part into a <see cref="SlideLayout" />.
 /// </summary>
-internal sealed class LayoutParser(OpcPackage package)
+internal sealed class LayoutParser(OpcPackage package, MediaStore? mediaStore = null)
 {
     /// <summary>
     ///     Parses the layout at <paramref name="partUri" /> and returns a <see cref="SlideLayout" />.
@@ -41,14 +42,10 @@ internal sealed class LayoutParser(OpcPackage package)
         // Earlier versions of this library wrote the name on the root.
         layout.Name = cSld?.GetAttr(PmlNames.AttributeName) ?? root.GetAttr(PmlNames.AttributeName, string.Empty);
         BackgroundParser.Parse(cSld?.Element(PmlNames.Background), layout.Background);
-        var spTree = cSld?.Element(PmlNames.ShapeTree);
+        if (cSld?.Element(PmlNames.ShapeTree) is { } spTree)
+            new ShapeParser().ParseTree(spTree, layout.Shapes);
 
-        if (spTree == null)
-            return layout;
-
-        var shapeParser = new ShapeParser();
-        shapeParser.ParseTree(spTree, layout.Shapes);
-
+        new ImageResolver(package, mediaStore ?? new MediaStore()).Resolve(part, layout.Background, layout.Shapes);
         return layout;
     }
 

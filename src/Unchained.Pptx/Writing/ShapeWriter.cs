@@ -18,14 +18,18 @@ internal static partial class ShapeWriter
     ///     Returns the PresentationML element(s) for <paramref name="shape" />.
     ///     Unknown types return <see langword="null" /> and are skipped by the caller.
     ///     Relationship ids in <paramref name="written" /> still resolve in the saved part and stay in loaded XML.
+    ///     On slides that holds only for content the model does not know, whose ids are in <paramref name="kept" />.
     /// </summary>
-    public static XElement? Write(Shape shape, IReadOnlySet<string>? written = null) => shape switch
+    public static XElement? Write(Shape shape, IReadOnlySet<string>? written = null, IReadOnlySet<string>? kept = null) => shape switch
     {
+        // An unknown graphic frame, e.g. an OLE object.
+        AutoShape { RawElement: { } raw } frame when raw.Name == PmlNames.GraphicFrame =>
+            WriteLoadedFrame(frame, LoadedFill.Detach(raw, kept ?? written), written),
         AutoShape auto => WriteAutoShape(auto, written),
         PictureShape pic => WritePicture(pic, written),
         TableShape table => WriteTable(table, written),
         ConnectorShape connector => WriteConnector(connector, written),
-        GroupShape group => WriteGroup(group, written),
+        GroupShape group => WriteGroup(group, written, kept ?? written),
         ChartShape chart => WriteChart(chart, written),
         SmartArtShape { RawElement: { } raw } smartArt => WriteLoadedFrame(smartArt, raw, written),
         _ => shape.RawElement // preserve unknown shape types verbatim
@@ -35,7 +39,6 @@ internal static partial class ShapeWriter
 
     private static XElement WriteAutoShape(AutoShape shape, IReadOnlySet<string>? written)
     {
-        // Unknown graphic frames are loaded as AutoShape too, so the element kind is checked.
         var loaded = Loaded(shape, PmlNames.Shape);
         var spEl = new XElement(PmlNames.Shape, loaded?.Attributes());
 
@@ -122,19 +125,7 @@ internal static partial class ShapeWriter
         var spPr = new XElement(PmlNames.ShapeProperties);
         spPr.Add(CreateTransform(shape));
 
-        var prst = shape.ConnectorType switch
-        {
-            ConnectorType.Bent => "bentConnector3",
-            ConnectorType.Curved => "curvedConnector3",
-            _ => "straightConnector1"
-        };
-        spPr.Add(
-            new XElement(
-                DmlNames.PresetGeometry,
-                new XAttribute(DmlNames.AttributePreset, prst),
-                new XElement(DmlNames.AdjustValueList)
-            )
-        );
+        spPr.Add(CreateGeometry(shape));
 
         LineWriter.Write(spPr, shape.Line);
         cxnEl.Add(spPr);
@@ -144,7 +135,7 @@ internal static partial class ShapeWriter
 
     // ── Group ─────────────────────────────────────────────────────────────────
 
-    private static XElement WriteGroup(GroupShape shape, IReadOnlySet<string>? written)
+    private static XElement WriteGroup(GroupShape shape, IReadOnlySet<string>? written, IReadOnlySet<string>? kept)
     {
         var loaded = Loaded(shape, PmlNames.GroupShape);
         var grpEl = new XElement(PmlNames.GroupShape, loaded?.Attributes());
@@ -160,9 +151,7 @@ internal static partial class ShapeWriter
 
         grpEl.Add(WriteShapeProperties(shape, loaded?.Element(PmlNames.GroupShapeProperties), PmlNames.GroupShapeProperties, written));
 
-        foreach (var childEl in shape.Children.Select(child => Write(child, written)).OfType<XElement>())
-            grpEl.Add(childEl);
-
+        grpEl.Add(SlideWriter.WriteChildren(loaded, shape.Children, child => Write(child, written, kept), kept));
         grpEl.Add(LoadedFill.Detach(loaded?.Element(PmlNames.Pml + "extLst"), written));
 
         return grpEl;
@@ -188,7 +177,7 @@ internal static partial class ShapeWriter
         );
     }
 
-    // A loaded chart or SmartArt frame. Its content refers to parts that PresentationWriter writes under
+    // A loaded chart, SmartArt or unknown frame. Its content refers to parts that PresentationWriter writes under
     // the loaded relationship ids, so only the shape's own properties and its position are taken from the model.
     private static XElement WriteLoadedFrame(Shape shape, XElement raw, IReadOnlySet<string>? written)
     {
@@ -303,7 +292,11 @@ internal static partial class ShapeWriter
         return extLst.HasElements ? extLst : null;
     }
 
-    private static XElement WriteClickAction(HyperlinkAction action, XElement? source, XElement? raw)
+    /// <summary>
+    ///     The <c>a:hlinkClick</c> for <paramref name="action" />. It starts from <paramref name="raw" />, a copy of the
+    ///     loaded <paramref name="source" />, while the target is still of the same kind.
+    /// </summary>
+    internal static XElement WriteClickAction(HyperlinkAction action, XElement? source, XElement? raw)
     {
         if (source == null || raw == null || !FitsTarget(source, action))
             return WriteHyperlink(DmlNames.HyperlinkClick, action);
@@ -323,7 +316,7 @@ internal static partial class ShapeWriter
     private static bool FitsTarget(XElement source, HyperlinkAction action) =>
         (string?)source.Attribute("action") switch
         {
-            null => true,
+            null => !action.TargetSlideNumber.HasValue || !string.IsNullOrEmpty(action.Url),
             // A link of a master or layout is not resolved, so it has its target only after an edit.
             _ when action.TargetSlideNumber == null
                    && string.IsNullOrEmpty(action.Url)
@@ -344,6 +337,10 @@ internal static partial class ShapeWriter
         // r:id is empty string for links with no backing relationship (e.g. unresolved); OOXML
         // permits r:id="" to mean "no external target".
         el.Add(new XAttribute(PmlNames.Relationships + "id", action.RelationshipId));
+
+        // PowerPoint follows a link to a slide only with this action.
+        if (action.TargetSlideNumber.HasValue && string.IsNullOrEmpty(action.Url))
+            el.Add(new XAttribute("action", "ppaction://hlinksldjump"));
 
         if (!string.IsNullOrEmpty(action.Tooltip))
             el.Add(new XAttribute("tooltip", action.Tooltip));
@@ -374,14 +371,15 @@ internal static partial class ShapeWriter
         XElement? geometry = null;
         if (!isGroup)
         {
-            var type = (shape as AutoShape)?.ShapeType;
-            geometry = source != null && (type == null || type == ((AutoShape)loaded).ShapeType)
+            var isEdited = shape switch
+            {
+                AutoShape auto => auto.ShapeType != ((AutoShape)loaded).ShapeType,
+                ConnectorShape connector => connector.ConnectorType != ShapeParser.ReadConnectorType(raw),
+                _ => false
+            };
+            geometry = source != null && !isEdited
                 ? raw.Element(DmlNames.PresetGeometry) ?? raw.Element(DmlNames.CustomGeometry)
-                : new XElement(
-                    DmlNames.PresetGeometry,
-                    new XAttribute(DmlNames.AttributePreset, PresetGeometryToString(type ?? AutoShapeType.Rectangle)),
-                    new XElement(DmlNames.AdjustValueList)
-                );
+                : CreateGeometry(shape);
         }
 
         XElement? fill;
@@ -425,6 +423,20 @@ internal static partial class ShapeWriter
             threeD,
             raw.Element(DmlNames.Dml + "extLst")
         );
+    }
+
+    /// <summary>The preset geometry for the type of <paramref name="shape" />.</summary>
+    internal static XElement CreateGeometry(Shape shape)
+    {
+        var preset = shape switch
+        {
+            AutoShape auto => PresetGeometryToString(auto.ShapeType),
+            ConnectorShape { ConnectorType: ConnectorType.Bent } => "bentConnector3",
+            ConnectorShape { ConnectorType: ConnectorType.Curved } => "curvedConnector3",
+            ConnectorShape => "straightConnector1",
+            _ => "rect"
+        };
+        return new XElement(DmlNames.PresetGeometry, new XAttribute(DmlNames.AttributePreset, preset), new XElement(DmlNames.AdjustValueList));
     }
 
     // a:ln is merged part by part, so that an edit keeps the other parts and what the model does not know.

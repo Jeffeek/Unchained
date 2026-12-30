@@ -91,7 +91,7 @@ internal static class LoadedFill
         var rawId = (string?)raw?.Element(DmlNames.Blip)?.Attribute(PmlNames.RelationshipEmbed);
         var isLoaded = raw?.Name == DmlNames.BlipFill && rawId == fill.Picture?.RelationshipId;
 
-        // The pictures of a master or layout are not in the model; they are saved with its related parts.
+        // A picture that could not be read may still be among the related parts of a master or layout.
         if (isLoaded && fill.Picture?.Image == null && rawId != null && written?.Contains(rawId) == true)
             return Detach(raw, written);
 

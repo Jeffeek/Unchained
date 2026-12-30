@@ -243,6 +243,153 @@ public sealed class MasterEditTests : PptxTestBase
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task EditedMasterOrLayout_IsSavedByTheSdkEngine(bool layout)
+    {
+        await using var doc = await LoadAsync(await DecoratedDeckAsync(), true);
+        Edit(doc, layout);
+
+        ShouldBeEdited(await SaveAsync(doc, true), layout);
+        var bytes = await SaveAsync(doc, true);
+        ShouldBeEdited(bytes, layout);
+        ShouldBeEdited(await SaveAsync(doc), layout);
+
+        using var zip = new ZipArchive(new MemoryStream(bytes));
+        zip.Entries.Count(static e => e.FullName.StartsWith("ppt/theme/", StringComparison.Ordinal)).ShouldBe(1);
+        zip.Entries.Count(e => Read(e).AsSpan().SequenceEqual(Logo)).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task SdkSave_WithoutMasterEdits_LeavesMastersLayoutsAndThemeUntouched()
+    {
+        var deck = await DecoratedDeckAsync();
+        await using var doc = await LoadAsync(deck, true);
+        _ = doc.Slides[0].Shapes.AddTextBox(Inch, Inch, Inch, Inch, "edited");
+
+        using var before = new ZipArchive(new MemoryStream(deck));
+        using var after = new ZipArchive(new MemoryStream(await SaveAsync(doc, true)));
+
+        foreach (var entry in before.Entries.Where(static e => e.FullName.Contains("/slideMasters/slide") || e.FullName.Contains("/slideLayouts/slide") || e.FullName.Contains("/theme")))
+            Read(after.GetEntry(entry.FullName)!).ShouldBe(Read(entry), entry.FullName);
+    }
+
+    [Fact]
+    public async Task SdkSave_WritesNewLayoutsChartsAndMasters()
+    {
+        await using var other = await LoadAsync(await DecoratedDeckAsync());
+        await using var doc = await LoadAsync(await SampleAsync("cht-charts.pptx"), true);
+        var layout = doc.Masters[0].Layouts.AddLayout("Added layout");
+        _ = layout.Shapes.AddChart(Unchained.Ooxml.Charts.ChartType.ColumnClustered, Inch, Inch, Inch, Inch);
+        _ = doc.Slides.AddBlank(layout);
+        _ = doc.Slides.AddClone(other.Slides[0]);
+        var slides = doc.Slides.Count;
+
+        _ = await SaveAsync(doc, true);
+        var bytes = await SaveAsync(doc, true);
+
+        ShouldBeDecorated(bytes);
+        await using var again = await LoadAsync(bytes);
+        again.Slides.Count.ShouldBe(slides);
+        again.Masters.Count.ShouldBe(2);
+        again.Slides[^2].Layout.Name.ShouldBe("Added layout");
+        again.Slides[^1].Layout.Name.ShouldBe(other.Slides[0].Layout.Name);
+        again.Slides[^1].Master.ShouldBeSameAs(again.Masters[1]);
+
+        static void ShouldBeDecorated(byte[] deck)
+        {
+            using var package = Sdk.Open(new MemoryStream(deck), false);
+            var (master, masterXml) = Part(package, false, 1);
+            Picture(master, Named(masterXml, "Logo")).ShouldBe(Logo);
+            var added = ((SlideMasterPart)Part(package, false).Part).SlideLayoutParts.Single(static l => l.ChartParts.Any());
+            ((string?)Xml(added).Element(P + "cSld")!.Attribute("name")).ShouldBe("Added layout");
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Layouts_KeepTheOrderOfTheMaster(bool openXmlEngine)
+    {
+        using var ms = new MemoryStream();
+        await ms.WriteAsync(await SampleAsync("mst-slide-layouts.pptx"), TestContext.Current.CancellationToken);
+        using (var zip = new ZipArchive(ms, ZipArchiveMode.Update, true))
+            Change(zip, "ppt/slideMasters/_rels/slideMaster1.xml.rels", static root => root.ReplaceNodes(root.Elements().Reverse().ToList()));
+        await using var expected = await LoadAsync(await SampleAsync("mst-slide-layouts.pptx"));
+        await using var doc = await LoadAsync(ms.ToArray(), openXmlEngine);
+
+        doc.Masters[0].Layouts.Select(static l => l.Name).ShouldBe(expected.Masters[0].Layouts.Select(static l => l.Name));
+    }
+
+    // ── Pictures of masters and layouts ───────────────────────────────────────
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PictureOfMasterAndLayout_IsReadable_AndStoredOnce(bool openXmlEngine)
+    {
+        await using var doc = await LoadAsync(await DecoratedDeckAsync(), openXmlEngine);
+        var master = doc.Masters[0];
+        foreach (var shapes in (ShapeCollection[])[master.Shapes, master.Layouts[0].Shapes])
+        {
+            shapes.OfType<PictureShape>().Single(static s => s.Name == "Logo").Image!.Data.ToArray().ShouldBe(Logo);
+            shapes.Single(static s => s.Name == "Box").Fill.Picture!.Image!.Data.ToArray().ShouldBe(Logo);
+        }
+
+        _ = doc.Media.RemoveUnused(doc.Slides);
+        doc.Media.Images.Count(static i => i.Data.Span.SequenceEqual(Logo)).ShouldBe(1);
+        var bytes = await SaveAsync(doc);
+
+        Copies(bytes, Logo).ShouldBe(1);
+        using var package = Sdk.Open(new MemoryStream(bytes), false);
+        foreach (var layout in (bool[])[false, true])
+        {
+            var (part, xml) = Part(package, layout);
+            Picture(part, Named(xml, "Logo")).ShouldBe(Logo);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ReplacedPictureOfAMaster_IsSaved_AndTheOldOneIsNot(bool openXmlEngine)
+    {
+        await using var doc = await LoadAsync(await DecoratedDeckAsync(), openXmlEngine);
+        var image = doc.Media.AddImage(NewPicture, "image/png");
+        foreach (var shapes in (ShapeCollection[])[doc.Masters[0].Shapes, doc.Masters[0].Layouts[0].Shapes])
+        {
+            shapes.OfType<PictureShape>().Single(static s => s.Name == "Logo").Image = image;
+            shapes.Single(static s => s.Name == "Box").Fill.Picture!.Image = image;
+        }
+
+        _ = doc.Media.RemoveUnused(doc.Slides);
+
+        var bytes = await SaveAsync(doc, openXmlEngine);
+
+        Copies(bytes, Logo).ShouldBe(0);
+        Copies(bytes, NewPicture).ShouldBe(1);
+        using var package = Sdk.Open(new MemoryStream(bytes), false);
+        var (part, xml) = Part(package, false);
+        Picture(part, Named(xml, "Logo")).ShouldBe(NewPicture);
+        Picture(part, Named(xml, "Box")).ShouldBe(NewPicture);
+        _ = Named(xml, "Logo").Descendants(A + "srcRect").ShouldHaveSingleItem();
+    }
+
+    private static int Copies(byte[] deck, byte[] picture)
+    {
+        using var zip = new ZipArchive(new MemoryStream(deck));
+        return zip.Entries.Count(e => Read(e).AsSpan().SequenceEqual(picture));
+    }
+
+    private static byte[] Read(ZipArchiveEntry entry)
+    {
+        using var stream = entry.Open();
+        using var data = new MemoryStream();
+        stream.CopyTo(data);
+        return data.ToArray();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task EditOfOneShape_LeavesTheRestAsLoaded(bool openXmlEngine)
     {
         var deck = await DecoratedDeckAsync();
@@ -384,6 +531,55 @@ public sealed class MasterEditTests : PptxTestBase
         minor.Attribute("panose").ShouldBeNull(); // it described the old font
 
         static XElement Fonts(byte[] bytes) => Xml(bytes, "ppt/theme/theme1.xml").Descendants(A + "fontScheme").Single();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Theme_StaysAsLoaded_ExceptTheChangedColor(bool openXmlEngine)
+    {
+        using var ms = new MemoryStream();
+        await ms.WriteAsync(await SampleAsync("sld-slides.pptx"), TestContext.Current.CancellationToken);
+        using (var zip = new ZipArchive(ms, ZipArchiveMode.Update, true))
+        {
+            Change(
+                zip,
+                "ppt/theme/theme1.xml",
+                static root =>
+                {
+                    root.Descendants(A + "clrScheme").Single().SetAttributeValue("name", "Company");
+                    root.Elements().Where(static e => e.Name != A + "themeElements").Remove();
+                    root.Add(
+                        XElement.Parse(
+                            $"""
+                             <x xmlns:a="{A}">
+                               <a:objectDefaults><a:spDef><a:spPr><a:noFill/></a:spPr><a:bodyPr/><a:lstStyle/></a:spDef></a:objectDefaults>
+                               <a:extraClrSchemeLst><a:extraClrScheme>{root.Descendants(A + "clrScheme").Single()}<a:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/></a:extraClrScheme></a:extraClrSchemeLst>
+                               <a:custClrLst><a:custClr name="Brand"><a:srgbClr val="ABCDEF"/></a:custClr></a:custClrLst>
+                               <a:extLst><a:ext uri="urn:test"><t:kept xmlns:t="urn:test"/></a:ext></a:extLst>
+                             </x>
+                             """
+                        ).Elements()
+                    );
+                }
+            );
+        }
+
+        await using var doc = await LoadAsync(ms.ToArray(), openXmlEngine);
+        var expected = Theme(ms.ToArray());
+        Theme(await SaveAsync(doc)).ToString().ShouldBe(expected.ToString());
+
+        doc.Masters[0].Theme.Colors.Accent1 = ColorSpec.FromRgb(0x12, 0x34, 0x56);
+        doc.Masters[0].Theme.Name = "Renamed";
+
+        expected.SetAttributeValue("name", "Renamed");
+        expected.Element(A + "themeElements")!.Element(A + "clrScheme")!.Element(A + "accent1")!
+            .ReplaceNodes(new XElement(A + "srgbClr", new XAttribute("val", "123456")));
+        Theme(await SaveAsync(doc)).ToString().ShouldBe(expected.ToString());
+        if (openXmlEngine)
+            Theme(await SaveAsync(doc, true)).ToString().ShouldBe(expected.ToString());
+
+        static XElement Theme(byte[] bytes) => Xml(bytes, "ppt/theme/theme1.xml");
     }
 
     // ── SDK engine ────────────────────────────────────────────────────────────

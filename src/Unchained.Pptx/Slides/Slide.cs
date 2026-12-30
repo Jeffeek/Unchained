@@ -106,6 +106,12 @@ public sealed class Slide
     /// <summary>Colour map override element, preserved verbatim.</summary>
     internal XElement? ColorMapOverrideElement { get; set; }
 
+    /// <summary>The loaded shape tree, for the content that is not a shape the model knows; never modified.</summary>
+    internal XElement? RawTree { get; set; }
+
+    /// <summary>What the content that the model does not know refers to by relationship id, e.g. the data of OLE objects.</summary>
+    internal List<RelatedPart> RelatedParts { get; set; } = [];
+
     /// <summary>
     ///     OPC part URI of this slide (e.g. <c>/ppt/slides/slide1.xml</c>).
     ///     Used internally by the writer.

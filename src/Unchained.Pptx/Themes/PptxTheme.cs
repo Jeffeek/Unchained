@@ -32,12 +32,9 @@ public sealed class PptxTheme
     /// <summary>The major and minor font sets for heading and body text.</summary>
     public FontScheme Fonts { get; set; } = new();
 
-    /// <summary>The loaded font scheme, for what <see cref="Fonts" /> does not carry (panose, charset...); never modified.</summary>
-    internal XElement? FontSchemeElement { get; set; }
+    /// <summary>The loaded <c>a:theme</c> element, for what the model does not carry; never modified.</summary>
+    internal XElement? RawElement { get; set; }
 
-    /// <summary>The loaded fill, line and effect styles, which are written back unchanged.</summary>
-    internal XElement? FormatScheme { get; set; }
-
-    /// <summary>What <see cref="FormatScheme" /> refers to by relationship id: the pictures of background fills.</summary>
+    /// <summary>What <see cref="RawElement" /> refers to by relationship id: the pictures of background fills.</summary>
     internal List<Unchained.Pptx.Shapes.RelatedPart> RelatedParts { get; set; } = [];
 }

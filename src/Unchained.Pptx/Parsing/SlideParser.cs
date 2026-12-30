@@ -1,5 +1,4 @@
-using Unchained.Ooxml.Drawing;
-using Unchained.Ooxml.Media;
+using System.Xml.Linq;
 using Unchained.Ooxml.Opc;
 using Unchained.Ooxml.Text;
 using Unchained.Ooxml.Xml;
@@ -78,6 +77,8 @@ internal sealed class SlideParser(
         {
             var shapeParser = new ShapeParser();
             shapeParser.ParseTree(spTree, slide.Shapes);
+            slide.RawTree = spTree;
+            slide.RelatedParts = ReadUnknownParts(part, spTree);
         }
 
         // Parse transition and animations (M6)
@@ -92,7 +93,7 @@ internal sealed class SlideParser(
         slide.ColorMapOverrideElement = root.Element(PmlNames.ColorMapOverride);
 
         // Resolve embedded images (second pass)
-        ResolveImages(part, slide);
+        new ImageResolver(package, mediaStore).Resolve(part, slide.Background, slide.Shapes);
 
         // Resolve chart parts (second pass)
         ResolveCharts(part, slide);
@@ -140,85 +141,22 @@ internal sealed class SlideParser(
         return slide;
     }
 
-    // ── Image resolution ──────────────────────────────────────────────────────
+    // ── Content the model does not know ───────────────────────────────────────
 
-    private void ResolveImages(OpcPart slidePart, Slide slide)
+    private List<RelatedPart> ReadUnknownParts(OpcPart slidePart, XElement spTree)
     {
-        ResolveFillImage(slidePart, slide.Background.Fill);
+        var attributes = ShapeParser.UnknownContent(spTree).DescendantsAndSelf().Attributes().ToList();
+        if (attributes.Count == 0)
+            return [];
 
-        // Walk all shapes and resolve picture fills and PictureShape images.
-        ResolveImagesInCollection(slidePart, slide.Shapes);
-    }
-
-    private void ResolveFillImage(OpcPart slidePart, FillFormat fill)
-    {
-        if (fill is { Type: FillType.Picture, Picture: { Image: null, RelationshipId: { } relationshipId } picture })
-            picture.Image = ResolveImageRelationship(slidePart, relationshipId);
-    }
-
-    private void ResolveImagesInCollection(OpcPart slidePart, ShapeCollection shapes)
-    {
-        foreach (var shape in shapes)
-        {
-            // Resolve PictureShape blipFill (p:pic/p:blipFill/a:blip r:embed)
-            if (shape is PictureShape { Image: null } pictureShape)
-            {
-                var rawEl = pictureShape.RawElement;
-                if (rawEl != null)
-                {
-                    var blipFill = rawEl.Element(PmlNames.BlipFill);
-                    var blip = blipFill?.Element(DmlNames.Blip);
-                    var rId = (string?)blip?.Attribute(PmlNames.RelationshipEmbed)
-                              ?? (string?)blip?.Attribute(PmlNames.RelationshipId);
-                    if (rId != null)
-                        pictureShape.Image = ResolveImageRelationship(slidePart, rId);
-                }
-            }
-
-            // Resolve spPr blipFill on any shape type (e.g. AutoShape background images)
-            ResolveFillImage(slidePart, shape.Fill);
-
-            if (shape is TableShape table)
-            {
-                for (var r = 0; r < table.Grid.RowCount; r++)
-                {
-                    for (var c = 0; c < table.Grid.ColumnCount; c++)
-                        ResolveFillImage(slidePart, table.Grid[c, r].Fill);
-                }
-            }
-
-            // Recurse into groups
-            if (shape is GroupShape group)
-                ResolveImagesInCollection(slidePart, group.Children);
-        }
-    }
-
-    private EmbeddedImage? ResolveImageRelationship(OpcPart sourcePart, string relationshipId)
-    {
-        var rel = sourcePart.FindRelationshipById(relationshipId);
-
-        if (rel == null)
-            return null;
-
-        var imageUri = sourcePart.ResolveUri(rel.TargetUri);
-        var imagePart = package.TryGetPart(imageUri);
-        if (imagePart == null)
-            return null;
-
-        // Check if already in the media store (dedup by URI)
-        var existing = mediaStore.Images.FirstOrDefault(img =>
-            img.PartUri.Equals(imageUri, StringComparison.OrdinalIgnoreCase)
-        );
-
-        if (existing != null)
-            return existing;
-
-        var image = new EmbeddedImage(imagePart.ContentType, imagePart.Data)
-        {
-            PartUri = imageUri,
-            RelationshipId = relationshipId
-        };
-        return mediaStore.AddImage(image);
+        var ids = attributes.Where(static a => a.Name.Namespace == PmlNames.Relationships).Select(static a => a.Value).ToHashSet(StringComparer.Ordinal);
+        // An OLE object names its shape in the VML drawing, but not the relationship to that drawing.
+        var usesVml = attributes.Exists(static a => a.Name == "spid");
+        return
+        [
+            .. RelatedPartReader.Read(package, slidePart)
+                .Where(related => ids.Contains(related.RelationshipId) || (usesVml && related.RelationshipType == PmlNames.RelTypeVmlDrawing))
+        ];
     }
 
     // ── Chart resolution ──────────────────────────────────────────────────────

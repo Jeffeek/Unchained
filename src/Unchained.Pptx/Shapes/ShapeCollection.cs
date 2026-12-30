@@ -1,7 +1,9 @@
 using System.Collections;
+using System.Xml.Linq;
 using Unchained.Ooxml;
 using Unchained.Ooxml.Charts;
 using Unchained.Ooxml.Media;
+using Unchained.Pptx.Core.Xml;
 using Unchained.Pptx.Models.Shapes;
 
 namespace Unchained.Pptx.Shapes;
@@ -315,6 +317,16 @@ public sealed class ShapeCollection : IReadOnlyList<Shape>
     }
 
     // ── Internal helpers ─────────────────────────────────────────────────────
+
+    /// <summary>Keeps new shapes from getting an id that is used anywhere in <paramref name="tree" />, also by content the model does not know.</summary>
+    internal void ReserveIds(XElement tree)
+    {
+        foreach (var properties in tree.Descendants(PmlNames.CommonNonVisualProperties))
+        {
+            if (uint.TryParse((string?)properties.Attribute(PmlNames.AttributeId), out var id) && id >= _nextShapeId && id < int.MaxValue)
+                _nextShapeId = id + 1;
+        }
+    }
 
     /// <summary>Assigns a shape ID and appends the shape. Called by all factory methods.</summary>
     private void Enroll(Shape shape)

@@ -167,7 +167,9 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
             Layout = ResolveLayout(source.Layout)
         };
 
-        CloneShapesInto(source.Shapes, clone.Shapes);
+        clone.RelatedParts = ReferenceEquals(clone.Layout, source.Layout) ? source.RelatedParts : WithoutSlideJumps(source.RelatedParts);
+        clone.RawTree = SlideWriter.WriteTree(source, RelationshipIds(clone.RelatedParts));
+        CloneShapesInto(source.Shapes, clone.Shapes, clone.RawTree);
         CopyBackground(source.Background, clone.Background);
         return clone;
     }
@@ -175,7 +177,7 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
     // Deep-copies shapes from source into target via an XML serialize/re-parse round-trip, then
     // transfers resource references (images, audio, video) that the XML round-trip cannot carry —
     // importing referenced media into this document's store so it survives a save.
-    // A master or layout passes its own tree, which was written with the ids in written.
+    // A slide, or a loaded master or layout, passes its own tree, which was written with the ids in written.
     private void CloneShapesInto(ShapeCollection source, ShapeCollection target, XElement? tree = null, IReadOnlySet<string>? written = null)
     {
         var writable = source
@@ -210,6 +212,7 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
 
         foreach (var shape in parsed)
             target.AddParsed(shape);
+        target.ReserveIds(tree);
     }
 
     // Copies media object references from a source shape onto its freshly-parsed clone, recursing
@@ -380,6 +383,7 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
             RelatedParts = WithoutSlideJumps(source.RelatedParts)
         };
         var written = RelationshipIds(clone.RelatedParts);
+        _ = PresentationWriter.AssignImageIds(source.Background, source.Shapes, clone.RelatedParts, static () => string.Empty);
         clone.RawElement = source.RawElement is null ? null : LayoutWriter.Write(source, written);
         CloneShapesInto(source.Shapes, clone.Shapes, ShapeTree(clone.RawElement), written);
         CopyBackground(source.Background, clone.Background);
@@ -432,6 +436,7 @@ public sealed class SlideCollection : IReadOnlyList<Slide>
             RelatedParts = WithoutSlideJumps(source.RelatedParts)
         };
         var written = RelationshipIds(clone.RelatedParts);
+        _ = PresentationWriter.AssignImageIds(source.Background, source.Shapes, clone.RelatedParts, static () => string.Empty);
         clone.RawElement = source.RawElement is null ? null : MasterWriter.Write(source, written);
         CloneShapesInto(source.Shapes, clone.Shapes, ShapeTree(clone.RawElement), written);
         CopyBackground(source.Background, clone.Background);
